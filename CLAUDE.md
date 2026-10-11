@@ -1,0 +1,144 @@
+# CLAUDE.md — Retro Forge
+
+**Mission:** an IDE for classic consoles with an AI pair — prompt in, a
+playable game out, and the generated source is ALWAYS visible, editable and
+rebuildable by the user; never a black box.
+
+The product is **console-neutral**. Wii, GameCube, PS1, GBA and PSP all ship
+eventually; the Wii target is built FIRST because its toolchain is the
+easiest, not because the product is about the Wii. **Name nothing "Wii
+Forge."** No name, directory, class, package, env var, UI string or commit
+message treats the Wii as the product.
+
+Read this file before touching anything. It is the memory every session
+starts from.
+
+---
+
+## Folder map
+
+| Path | What lives there |
+|---|---|
+| `toolchain/` | The Docker build box and the scripts that drive it (`Dockerfile`, `build.sh`, `NOTES.md`). The only thing that compiles console code. |
+| `templates/` | Game templates — the shared engine and the genre templates, ported per console. |
+| `forge/` | The web front end. Plain HTML/CSS/JS, no build step. |
+| `server/` | The API and build queue. Node.js. |
+| `games/` | Game projects, generated or authored. |
+| `scripts/` | Repo-level bash scripts. |
+| `dist/` | Build output. Gitignored, never committed. |
+
+Directories appear when the prompt that needs them arrives. The map is fixed
+in advance so nothing lands somewhere improvised.
+
+## Conventions
+
+- **Every game builds via `toolchain/build.sh`.** Not a bare `make`, not a
+  host compiler, not an IDE — one entry point, so a build is identical on a
+  laptop and in CI.
+- **`dist/` and `build/` are gitignored.** Nothing generated is ever
+  committed: no `.dol`, no `.elf`, no `.map`, no object files.
+- **One feature per commit.**
+
+## Language rules
+
+| Area | Language | Build |
+|---|---|---|
+| Console game code | **C (C99)** | GNU Make |
+| Build & packaging scripts | **bash** | — |
+| Asset generators | **Python 3** | — |
+| `forge/`, `server/`, `cli/`, `mcp/` | **Node.js 20+, plain JavaScript, ES modules** | none |
+| Front end | plain **HTML/CSS/JS** | none |
+| API spec | **YAML** | — |
+
+**Never introduce another language, framework or build step without asking.**
+
+### TypeScript is STRICTLY BANNED
+
+- No `.ts`, `.tsx` or `.mts` files.
+- No `tsconfig.json`.
+- No `typescript`, `ts-node` or `tsx` package in any `package.json`.
+- No transpile or build step of any kind.
+
+JSDoc comments for editor hints are fine — that is the supported way to get
+type checking in an editor here. Third-party packages that happen to be
+written in TypeScript are used through their published JavaScript; the ban is
+on **code in this repo**, not on dependencies.
+
+## Hard rules
+
+- **The SD package is the default output.** SD card is the medium every
+  softmodded Wii can already run. Disc images are a collector's edition for
+  drive-modded consoles, never the main path.
+- **Original content only.** No Nintendo (or Sony, Sega, anyone's) characters,
+  names, assets or SDK files, ever. Open-source toolchains only. This is a
+  legal boundary, not a style preference — it holds in generated games, in
+  prompts, in test fixtures and in documentation.
+- **Never let a session end with a broken build.**
+- **Never code against a libogc/GRRLIB/SDK API from memory.** Read the
+  installed headers (`$DEVKITPRO/libogc/include`, the container's copy) or the
+  official docs first. An invented function signature that happens to compile
+  is worse than one that does not.
+
+---
+
+## REPO DISCIPLINE — APPLIES TO EVERY PROMPT
+
+*Transcribed verbatim from page 1 of `retro-forge-prompts.pdf`.*
+
+> This is a real repository, not a one-shot generation. These rules bind
+> every session; Prompt 1 writes them into CLAUDE.md so no session forgets:
+>
+> - One prompt = one branch = one merge. Work on prompt-NN-short-name;
+>   merge to main only after the done-when passes, with the evidence
+>   (command + output) pasted into the merge commit message.
+> - Small, reviewable increments — never a feature dump. Edit a few files,
+>   build, commit; repeat. Conventional Commits (feat:, fix:, test:,
+>   docs:, chore:). A single commit that "implements the whole prompt" is
+>   forbidden.
+> - Self-review before merge: run `git diff main` and read it as a
+>   reviewer — delete dead code, debug prints, commented-out blocks and
+>   stray TODOs BEFORE merging. Append a 3-line CHANGELOG.md entry per
+>   prompt.
+> - CI from Prompt 3 onward: .github/workflows/ci.yml runs the build on
+>   every push (later smoke.sh and `make verify`). Red CI never merges —
+>   no exceptions, including for you.
+> - Style by config, not vibes: .editorconfig + .clang-format committed in
+>   Prompt 1 and applied to all C; `node --check` on every JS file in CI.
+> - Tests ride with the code: where a prompt builds logic (collision math,
+>   slug/parse code, the queue, limits), its unit test lands in the same
+>   branch, host-runnable, wired into `make test` / smoke.sh.
+
+---
+
+## Environment (verified 2026-10-11, this machine)
+
+| Tool | Version | Note |
+|---|---|---|
+| Docker | 29.4.3, Docker Desktop | `hello-world` runs; host is `aarch64` |
+| git | 2.50.1 (Apple Git-155) | |
+| Node.js | v24.16.0 | satisfies the 20+ rule |
+| Python | 3.13.13 | |
+| GNU Make | 3.81 (Apple's) | ancient, but console builds run in Docker |
+| clang-format | 21.0.0 | **not on `PATH`** — invoke as `xcrun clang-format` |
+| Dolphin | not installed | `brew install --cask dolphin` |
+| devkitPro | not installed on the host | correct: it lives in the container |
+
+- **`devkitpro/devkitppc` publishes a native `arm64` image**, so the build box
+  runs natively on Apple Silicon with no QEMU emulation penalty. Verify with
+  `docker manifest inspect devkitpro/devkitppc:latest` before assuming an
+  image is multi-arch — most retro toolchain images are amd64-only, and a
+  silently emulated build is slow enough to look broken.
+- Apply the C style with `xcrun clang-format -i <files>`; check it with
+  `xcrun clang-format --dry-run -Werror <files>`.
+
+## Reference
+
+- `PLATFORM_PLAN.md` — what the product is and why.
+- `retro-forge-prompts.pdf` — all 47 prompts, the build order, and the
+  discipline rules quoted above.
+- `retro-forge-plan-analysis.pdf` — the analysis behind the plan.
+
+No PDF tooling is installed here. To read the prompt pack, decode it with
+Python's stdlib: the streams are ASCII85 then Flate
+(`zlib.decompress(base64.a85decode(raw, adobe=True))`), and non-ASCII is
+octal-escaped cp1252.

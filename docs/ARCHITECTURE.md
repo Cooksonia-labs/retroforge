@@ -40,10 +40,19 @@ every tool is a *cross* tool prefixed `powerpc-eabi-`. From
 
 ```make
 PREFIX  :=  powerpc-eabi-
-export CC   :=  $(PREFIX)gcc
-export CXX  :=  $(PREFIX)g++
-export LD   :=  $(PREFIX)ld      # overridden by the project Makefile, see 2.5
+
+export AS       :=  $(PREFIX)as
+export CC       :=  $(PREFIX)gcc
+export CXX      :=  $(PREFIX)g++
+export AR       :=  $(PREFIX)gcc-ar
+export OBJCOPY  :=  $(PREFIX)objcopy
+export STRIP    :=  $(PREFIX)strip
+export NM       :=  $(PREFIX)gcc-nm
+export RANLIB   :=  $(PREFIX)gcc-ranlib
 ```
+
+Note what is *absent*: there is no `LD`. devkitPro deliberately leaves the
+linker to the project — see §2.2.
 
 The compile recipe itself lives in `$DEVKITPPC/base_rules`:
 
@@ -84,11 +93,27 @@ From `wii_rules`:
 	$(SILENTCMD)$(LD)  $^ $(LDFLAGS) $(LIBPATHS) $(LIBS) -o $@
 ```
 
+`$(LD)` here is **not** `powerpc-eabi-ld`. `base_tools` never defines `LD`;
+the project Makefile does, and it picks a compiler driver, not the raw linker:
+
+```make
+ifeq ($(strip $(CPPFILES)),)
+    export LD := $(CC)      # no C++ in the project -> link with gcc
+else
+    export LD := $(CXX)     # any .cpp present    -> link with g++
+endif
+```
+
+That matters. Linking through the `gcc` driver is what supplies the C runtime
+startup object, the `-mrvl` specs and the default libraries; calling `ld`
+directly would get you none of them. The `ifeq` exists because a C++ program
+additionally needs the C++ standard library, which only the `g++` driver adds.
+
 ELF (Executable and Linkable Format) is the standard Unix executable
 container: a header, a program-header table, and named sections (`.text` for
 code, `.data` for initialised data, `.bss` for zero-filled space, plus symbols
-and debug info). Your Mac and every Linux box run ELF-like formats natively.
-**The Wii does not.**
+and debug info). Linux runs ELF natively; macOS uses Mach-O, a different
+container solving the same problem. **The Wii runs neither.**
 
 `-mrvl` pulls in `$DEVKITPPC/powerpc-eabi/lib/rvl.ld`, which fixes where
 things land in memory:
@@ -229,9 +254,14 @@ Installed at `$DEVKITPRO/libogc/`, with the Wii build of each library in
 | `libwiiuse.a` (473 KB) | Wiimote protocol: buttons, accelerometer, IR, expansions |
 | `libbte.a` (469 KB) | the Bluetooth stack wiiuse talks over |
 
-The rest are there when you need them: `libfat.a` (SD/USB filesystems),
-`libasnd.a` / `libaesnd.a` (sound), `libfreetype`-adjacent text via portlibs,
-`libdi.a` (disc), `libwiikeyboard.a`, and others.
+The other eleven in that directory, for when you need them: `libfat.a`
+(FAT filesystems on SD/USB), `libasnd.a` and `libaesnd.a` (sound),
+`libmad.a` (MP3) and `libmodplay.a` (tracker music), `libdi.a` (disc drive),
+`libiso9660.a` (disc filesystem), `libwiikeyboard.a` (USB keyboard),
+`libtinysmb.a` (network shares), `libgxflux.a` (a GX helper layer) and
+`libdb.a` (remote debugging). Anything beyond that — PNG, JPEG, FreeType —
+comes from devkitPro's *portlibs*, a separate tree at
+`$DEVKITPRO/portlibs/wii/`, not from libogc.
 
 **Link order matters.** The linker resolves left to right, so a library must
 appear *after* whatever references it. `-lwiiuse -lbte -logc -lm` is exactly
@@ -342,10 +372,19 @@ rmode = VIDEO_GetPreferredMode(NULL);            /* ogc/video.h:200 */
 xfb = MEM_K0_TO_K1(SYS_AllocateFramebuffer(rmode));
 ```
 
+`VIDEO_Init()` is documented as *"Initializes the VIDEO subsystem. This call
+should be done in the early stages of your main()"* — it is the first thing
+`video_init()` does, and nothing else here works before it.
+
 `VIDEO_GetPreferredMode(GXRModeObj *mode)` returns a `GXRModeObj *` describing
-what this console and TV want — resolution, scan mode, filters. It reads the
-console's own settings, which is why the same `.dol` adapts to NTSC, PAL and
-progressive without a build flag.
+the mode to use — resolution, scan mode, filters. Worth being honest about
+this one: unlike its neighbours it carries **no doc comment** in `video.h`, so
+the header alone does not tell you how it decides. What the header *does* show
+is that libogc can see the relevant console state directly — the adjacent
+`VIDEO_HaveComponentCable()` *"returns 1 when a Component (YPbPr) cable is
+connected"* and `VIDEO_GetVideoScanMode()` reports the current scan mode. The
+practical upshot, which you can confirm by running one `.dol` on an NTSC and a
+PAL console, is that the same binary adapts without a build flag.
 
 `SYS_AllocateFramebuffer(GXRModeObj *rmode)` (`ogc/system.h:300`) allocates a
 correctly sized, correctly aligned external framebuffer.
@@ -384,8 +423,11 @@ void CON_Init(void *framebuffer, int xstart, int ystart,
 So: draw into `xfb`, inset 20 pixels from the left and top, as wide and tall as
 the framebuffer, with each row `fbWidth * VI_DISPLAY_PIX_SZ` bytes apart.
 `VI_DISPLAY_PIX_SZ` is `2` (`ogc/video_types.h:47`, *"multiplier to get real
-pixel size in bytes"*) — the Wii's framebuffer is 16 bits per pixel in YUY2,
-not 32-bit RGBA.
+pixel size in bytes"*) — the Wii's framebuffer is **16 bits per pixel, and in
+a YUV format rather than RGBA**. libogc confirms the colour space in passing:
+`VIDEO_ClearFrameBuffer`'s header comment documents its `color` parameter as
+*"YUYUV value to use for clearing"* (`ogc/video.h`). If you ever write pixels
+by hand, that is the encoding you have to produce.
 
 (Note `gccore.h` includes `ogc/consol.h`, spelled without the `e`. That file
 is one line: `#include "console.h"`. Both spellings work; `console.h` is where
@@ -415,14 +457,23 @@ things (`ogc/video_types.h:120`):
 ```
 
 Format in the upper bits, scan mode in the low two: `VI_INTERLACE` = 0,
-`VI_NON_INTERLACE` = 1, `VI_PROGRESSIVE` = 2.
+`VI_NON_INTERLACE` = 1, `VI_PROGRESSIVE` = 2. libogc confirms that numbering
+from the other direction too — `VIDEO_GetVideoScanMode()` is documented as
+returning *"0 when interlaced, 1 when non interlaced and 2 when progressive"*
+(`ogc/video.h`).
 
-So `rmode->viTVMode & VI_NON_INTERLACE` is a **test of bit 0**. It's true only
-for non-interlaced modes — and notably *not* for progressive (mode 2, bit 0
-clear). In an interlaced mode a full frame is two fields, so one `WaitVSync`
-is half a frame; the extra wait in non-interlaced mode equalises the settling
-time before anything is drawn. This is the stock devkitPro template idiom,
-copied verbatim into the starter.
+So `rmode->viTVMode & VI_NON_INTERLACE` is a **test of bit 0**, not an
+equality check. Bit 0 is set for mode 1 only, so the branch is taken for
+non-interlaced modes and *not* for progressive (mode 2 — bit 0 clear) or
+interlaced (mode 0). The effect: in a non-interlaced mode the code waits two
+retraces before returning instead of one.
+
+Why it waits twice is not documented anywhere in the libogc headers. This is
+the stock devkitPro template idiom, copied verbatim into every example
+including this starter, and the honest answer is that it is cargo that works
+rather than something the SDK explains. Treat it as "settling time the
+templates all use", not as a rule you understand — and don't build logic on
+top of an assumed meaning.
 
 ### The loop itself
 
@@ -442,10 +493,14 @@ vertical retrace."* It blocks. That single call is what paces the entire game
 
 That gives you **59.94 Hz on NTSC** (the familiar "60fps") and **50 Hz on
 PAL**, and the number is a property of the user's television, not your code.
-Which means: *do not assume 60*. If you move the player two pixels per
-iteration, they move 20% slower on a PAL console. Real games either derive
-movement from the detected mode or use a fixed timestep. The starter doesn't —
-it's a skeleton — and that's a bug any game grown from it will inherit.
+
+Which means: *do not assume 60*. Move the player two pixels per iteration and
+they travel 119.9 px/s on NTSC but only 100 px/s on PAL — the PAL player is
+**about 17% slower**, or equivalently the NTSC one is 20% faster. That is a
+difference you can feel. Real games either scale movement by the detected
+field rate or run a fixed timestep and interpolate. The starter does neither;
+it is a skeleton, and this is a bug every game grown from it inherits until
+someone fixes it.
 
 Overrun has no safety net either. If your frame takes longer than one retrace,
 `VIDEO_WaitVSync()` simply returns at the *next* one and you are running at
@@ -545,10 +600,12 @@ loop to live in once a real Wii is in play. Before that, Dolphin opens a
 
 ### A note on discs
 
-The Wii's homebrew medium is the SD card. Burned DVD-Rs only work on older
-drive-modded consoles — post-2009 Wiis physically cannot read DVD-R. Hence the
-rule in `CLAUDE.md`: the SD package is the default output, and discs are a
-collector's edition, never the main channel.
+The Wii's homebrew medium is the SD card. As `wii-starter/README.md` puts it,
+burned DVD-Rs "only work on older, drive-modded consoles (post-2009 Wiis can't
+read DVD-R at all), so treat disc releases as a collector's edition for
+modded-console owners, not your main channel." That is where `CLAUDE.md`'s
+"the SD package is the default output" rule comes from — it is a hardware
+constraint, not a preference.
 
 ---
 
@@ -574,8 +631,9 @@ filesystems, IOS communication. `#include <gccore.h>` gets you most of it.
 render state submitted to the GPU. Powerful, verbose, and what GRRLIB wraps.
 
 **XFB (external framebuffer)** — The buffer in main RAM that the VI scans out
-to the TV. 16 bits per pixel in YUY2, not RGBA. Always written through an
-uncached (`0xC…`) address so the VI never reads stale cache.
+to the TV. Two bytes per pixel (`VI_DISPLAY_PIX_SZ`), in a YUV encoding rather
+than RGBA. Always written through an uncached (`0xC…`) address so the VI never
+reads stale cache.
 
 **VI (Video Interface) / vblank** — The hardware that continuously reads the
 XFB and drives the TV. The **vertical blank** is the gap between the end of

@@ -1,27 +1,10 @@
-# Retro Forge
+# wii-starter
 
-An IDE for classic consoles with an AI pair: prompt in, a playable game out —
-and the generated source is always visible, editable and rebuildable. Never a
-black box.
+A minimal, real Wii homebrew game skeleton: boots on actual hardware (or Dolphin),
+reads the Wiimote (D-pad + IR pointer), moves a character, and exits cleanly to
+the Homebrew Channel. This is the seed every Wii game grows from.
 
-The product is console-neutral; Wii, GameCube, PS1, GBA and PSP all ship
-eventually. The Wii is built first because its toolchain is the easiest, and
-everything below is about that first target.
-
-- **What this is and why** — [`PLATFORM_PLAN.md`](PLATFORM_PLAN.md)
-- **How a Wii game actually works** — [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
-- **Rules every session follows** — [`CLAUDE.md`](CLAUDE.md)
-
----
-
-## wii-starter
-
-`wii-starter/` is a minimal, real Wii homebrew game skeleton: it boots on
-actual hardware (or Dolphin), reads the Wiimote (D-pad + IR pointer), moves a
-character, and exits cleanly to the Homebrew Channel. This is the seed every
-Wii game grows from.
-
-### 1. Install the toolchain (once)
+## 1. Install the toolchain (once)
 
 devkitPro ships its own package manager (`dkp-pacman`).
 
@@ -43,19 +26,15 @@ export DEVKITPRO=/opt/devkitpro
 export DEVKITPPC=$DEVKITPRO/devkitPPC
 ```
 
-Installing locally is optional. Once the containerised toolchain lands,
-`toolchain/build.sh` becomes the supported path and nothing has to be
-installed on your machine but Docker.
-
-### 2. Build
+## 2. Build
 
 ```sh
-cd wii-starter && make
+make
 ```
 
 Output: `wii-starter.dol` — this IS the game.
 
-### 3. Run it
+## 3. Run it
 
 **Fastest (no console needed):** open `wii-starter.dol` in the
 [Dolphin emulator](https://dolphin-emu.org). File → Open. Done.
@@ -72,7 +51,7 @@ Output: `wii-starter.dol` — this IS the game.
 `make run` uses `wiiload` to push the .dol to the console instantly —
 this is the dev loop you'll live in.
 
-### 4. Where to go next
+## 4. Where to go next
 
 - Real graphics: add **GRRLIB** (`dkp-pacman` has it, or build from GitHub) —
   gives you easy 2D sprites/3D on top of GX. Keep the same main loop.
@@ -87,9 +66,3 @@ The Wii's native homebrew medium is the SD card — every softmodded Wii can run
 this .dol with zero extra steps. Burned DVD-Rs only work on older, drive-modded
 consoles (post-2009 Wiis can't read DVD-R at all), so treat disc releases as a
 collector's edition for modded-console owners, not your main channel.
-
----
-
-*Retro Forge is a fan-made homebrew project built entirely with open-source
-tools. It is not affiliated with or endorsed by Nintendo, Sony, Sega, or any
-console manufacturer.*

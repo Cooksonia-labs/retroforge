@@ -18,8 +18,8 @@
 #include <gccore.h>
 #include <wiiuse/wpad.h>
 
-static void *xfb = NULL;              /* external framebuffer */
-static GXRModeObj *rmode = NULL;      /* TV render mode */
+static void *xfb = NULL;         /* external framebuffer */
+static GXRModeObj *rmode = NULL; /* TV render mode */
 
 static void video_init(void)
 {
@@ -48,28 +48,32 @@ int main(int argc, char **argv)
     WPAD_SetDataFormat(WPAD_CHAN_0, WPAD_FMT_BTNS_ACC_IR);
     WPAD_SetVRes(WPAD_CHAN_0, rmode->fbWidth, rmode->xfbHeight);
 
-    int px = 10, py = 8;              /* player position in text cells */
+    int px = 10, py = 8; /* player position in text cells */
     int frame = 0;
 
     while (1) {
         WPAD_ScanPads();
         u32 pressed = WPAD_ButtonsDown(WPAD_CHAN_0);
-        u32 held    = WPAD_ButtonsHeld(WPAD_CHAN_0);
+        u32 held = WPAD_ButtonsHeld(WPAD_CHAN_0);
 
         if (pressed & WPAD_BUTTON_HOME)
-            exit(0);                  /* back to Homebrew Channel */
+            exit(0); /* back to Homebrew Channel */
 
-        if (held & WPAD_BUTTON_UP    && py > 4)  py--;
-        if (held & WPAD_BUTTON_DOWN  && py < 20) py++;
-        if (held & WPAD_BUTTON_LEFT  && px > 1)  px--;
-        if (held & WPAD_BUTTON_RIGHT && px < 60) px++;
+        if (held & WPAD_BUTTON_UP && py > 4)
+            py--;
+        if (held & WPAD_BUTTON_DOWN && py < 20)
+            py++;
+        if (held & WPAD_BUTTON_LEFT && px > 1)
+            px--;
+        if (held & WPAD_BUTTON_RIGHT && px < 60)
+            px++;
 
         /* IR pointer */
         ir_t ir;
         WPAD_IR(WPAD_CHAN_0, &ir);
 
         /* "Render": clear screen, draw HUD + player */
-        printf("\x1b[2J");            /* clear console */
+        printf("\x1b[2J"); /* clear console */
         printf("\x1b[2;2H  wii-starter  |  frame %d", frame++);
         printf("\x1b[3;2H  D-pad: move   A: ping   HOME: quit");
         if (ir.valid)
@@ -81,7 +85,7 @@ int main(int argc, char **argv)
 
         printf("\x1b[%d;%dH@", py, px);
 
-        VIDEO_WaitVSync();            /* lock the loop to 60/50 Hz */
+        VIDEO_WaitVSync(); /* lock the loop to 60/50 Hz */
     }
 
     return 0;

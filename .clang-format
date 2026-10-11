@@ -1,0 +1,34 @@
+# C style for every line of console game code in this repo.
+#
+# Apply:  xcrun clang-format -i <files>     (macOS: clang-format ships inside
+#                                            Xcode, not on the bare PATH)
+# Check:  xcrun clang-format --dry-run -Werror <files>
+---
+Language: Cpp
+BasedOnStyle: LLVM
+
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
+ColumnLimit: 80
+
+# Functions brace on their own line, control flow braces attached -- the
+# shape wii-starter/source/main.c is already written in.
+BreakBeforeBraces: Linux
+PointerAlignment: Right
+
+# One statement per line, always. The permissive setting (WithoutElse) does
+# not merely *allow* short ifs, it actively collapses ones already written
+# across two lines -- which squeezed `if (...) exit(0); /* comment */` to
+# exactly 80 columns in the starter. Predictability wins.
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortFunctionsOnASingleLine: None
+
+# libogc headers are order-sensitive: gccore.h expects the libc headers it
+# depends on to come first, and wiiuse/wpad.h expects gccore.h. Never let the
+# formatter reshuffle an include block.
+SortIncludes: false
+
+AlignTrailingComments: true
+SpaceAfterCStyleCast: true

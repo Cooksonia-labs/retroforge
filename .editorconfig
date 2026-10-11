@@ -1,0 +1,37 @@
+# Style by config, not vibes. See CLAUDE.md.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+# Console game code. Must agree with .clang-format (IndentWidth: 4).
+[*.{c,h}]
+indent_size = 4
+
+# Make is tab-sensitive: spaces in a recipe break the build outright.
+[{Makefile,Makefile.*,*.mk,*.mak,*_rules}]
+indent_style = tab
+
+# Build and packaging scripts.
+[*.{sh,bash}]
+indent_size = 4
+
+# Asset generators.
+[*.py]
+indent_size = 4
+
+# Node (plain JS, ES modules) and the front end.
+[*.{js,mjs,cjs,html,css}]
+indent_size = 2
+
+[*.{yml,yaml,json}]
+indent_size = 2
+
+# Trailing whitespace is meaningful in Markdown (hard line break).
+[*.md]
+trim_trailing_whitespace = false

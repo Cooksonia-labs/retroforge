@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<app version="1">
+  <name>Wii Starter</name>
+  <coder>Your Name</coder>
+  <version>0.1</version>
+  <release_date>20261011000000</release_date>
+  <short_description>Minimal starter game</short_description>
+  <long_description>A minimal Wii homebrew starter: D-pad moves a character, IR pointer is read, HOME exits. Built with devkitPPC + libogc.</long_description>
+</app>

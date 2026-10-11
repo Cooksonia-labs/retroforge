@@ -1,7 +1,19 @@
-node_modules/
+# Build output. Nothing generated is ever committed -- see CLAUDE.md.
 build/
 dist/
-.DS_Store
+
+# devkitPPC / Wii build artefacts
+*.elf
+*.dol
+*.map
+
+# Node
+node_modules/
+
+# Secrets
 .env
 .env.*
+
+# Editor / OS noise
+.DS_Store
 .claude-flow/

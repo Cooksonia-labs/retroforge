@@ -2,6 +2,12 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 12 — templates/pointer-shooter
+
+- Added `templates/pointer-shooter`: IR crosshair, A shoots hit-scan, 20 waves with a boss every fifth, six movement patterns, lives, combo scoring, looping music, and a high score written to SD. Split `config.h` (every feel constant) / `wave.c` (the curve) / `target.c` (the patterns) / `run.c` (the run's state) / `hud.c` (every pixel) / `main.c` (the rules), each file under 500 lines. `.dol` 1.57 MB — +11.7 KB over wii-starter, since libfat, GRRLIB and the audio were already linked there.
+- The REAL-GAME BAR is enforced as arithmetic rather than asserted in prose: `test_wave.c` holds the boss cadence, the escalating curve, 22m40s of wave clocks against the bar's 15 minutes, a distinct pattern set per wave with something new in each, every clamp in `config.h` being reached by some wave, and every wave having more spawn capacity than the kills it demands. The save file is one checksummed line of text, so a half-written one reads as "no score" instead of replacing a real one.
+- 11,098 host checks across four new suites, every one mutation-tested: 70 deliberate breakages one at a time, 68 caught. Three suites had to be sharpened first, and the holes were instructive. `test_hiscore.c` caught 13 of 21 because every bad-line case also carried a bad checksum, so nine other guards were never exercised at all — fixed by exposing `hiscore_checksum()` and forging lines wrong in exactly one way, with a control line that must *parse*. `test_target.c`'s helper relabelled a target's pattern after spawn had already set its velocity from it, hiding a real defect. And `run_add_score()` added into a `long` on the assumption it was wider than `int`; `powerpc-eabi` makes both 32 bits (verified with the cross compiler), so a large award overflowed negative and the score went backwards. The two surviving mutations are documented where they live: one is provably equivalent, the other is unreachable on a 64-bit host by construction.
+
 ## Prompt 11 — sound
 
 - Added `scripts/gen-sfx.py` (deterministic, all waveforms synthesised — no third-party audio) and `templates/common/sound.{h,c}` on asndlib: `sound_play(SfxId)`, `music_play(MusicMood)`/`music_stop()`.

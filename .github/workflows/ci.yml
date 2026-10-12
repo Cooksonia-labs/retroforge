@@ -141,6 +141,13 @@ jobs:
       - name: Every config.h constant must be referenced
         run: ./scripts/check-config-constants.sh
 
+      # templates/README.md and CUSTOMIZING.md are read by the forge agent to
+      # pick a template and reskin it, so a stale path or a renamed function
+      # there becomes a wrong generated game later. Documentation rots
+      # silently; nothing else in this repo would notice.
+      - name: Every file and function the docs name must exist
+        run: ./scripts/check-doc-references.sh
+
       - name: Syntax-check every JavaScript file
         run: |
           count=0

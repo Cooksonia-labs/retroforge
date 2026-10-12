@@ -15,14 +15,19 @@ permissions:
 jobs:
   wii-build:
     name: Compile wii-starter in the toolchain container
-    runs-on: ubuntu-latest
+    # Pinned rather than ubuntu-latest: that label starts migrating to Ubuntu
+    # 26 on 2026-10-19, and an OS change landing mid-project is noise we do
+    # not need. Everything that matters compiles inside the pinned toolchain
+    # image anyway, so the runner OS only has to be stable. Revisit once
+    # Ubuntu 26 has settled.
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
 
       - name: Build the toolchain image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: toolchain
           load: true
@@ -100,11 +105,16 @@ jobs:
 
   javascript:
     name: node --check
-    runs-on: ubuntu-latest
+    # Pinned rather than ubuntu-latest: that label starts migrating to Ubuntu
+    # 26 on 2026-10-19, and an OS change landing mid-project is noise we do
+    # not need. Everything that matters compiles inside the pinned toolchain
+    # image anyway, so the runner OS only has to be stable. Revisit once
+    # Ubuntu 26 has settled.
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '20'
 

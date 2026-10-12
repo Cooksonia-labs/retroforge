@@ -45,6 +45,8 @@ def run_tests():
 
 
 def main():
+    if len(sys.argv) != 2:
+        sys.exit("usage: mutate.py <mutations-json>")
     mutations = json.loads(pathlib.Path(sys.argv[1]).read_text())
     caught = survived = setup_fail = 0
 

@@ -48,19 +48,18 @@ jobs:
           docker run --rm retroforge/wii-toolchain:ci \
             sh -c 'echo "DEVKITPRO=$DEVKITPRO DEVKITPPC=$DEVKITPPC"; elf2dol -h 2>&1 | head -1'
 
-      # This is the same command documented in the merge commit for this
-      # change. If the two ever drift, CI stops being evidence for the thing
-      # a human is told to type.
-      - name: Compile wii-starter
-        run: |
-          docker run --rm \
-            -v "$PWD/wii-starter":/game \
-            -w /game \
-            --user "$(id -u):$(id -g)" \
-            retroforge/wii-toolchain:ci make
+      # CI runs the same script a human runs, rather than its own private
+      # docker invocation. If CI used a different command, it would stop
+      # being evidence for the thing anyone is told to type. RETROFORGE_IMAGE
+      # points build.sh at the image already built above, so it reuses the
+      # layer cache instead of rebuilding.
+      - name: Compile wii-starter via toolchain/build.sh
+        env:
+          RETROFORGE_IMAGE: retroforge/wii-toolchain:ci
+        run: ./toolchain/build.sh wii-starter
 
       - name: Show the built artifacts
-        run: ls -l wii-starter/wii-starter.dol wii-starter/wii-starter.elf
+        run: ls -l wii-starter/wii-starter.dol wii-starter/wii-starter.elf dist/wii-starter/boot.dol
 
       # `make` exiting 0 is not proof a usable game was produced -- it exits 0
       # just as happily having written nothing. Parse the DOL header instead.
@@ -103,8 +102,34 @@ jobs:
           print(f"DOL check OK: {path} - {len(d)} bytes, entry point 0x{entry:08X}")
           PY
 
-  javascript:
-    name: node --check
+      # The whole packaging chain, end to end, exactly as a human runs it.
+      - name: Generate the icon
+        env:
+          RETROFORGE_IMAGE: retroforge/wii-toolchain:ci
+        run: ./scripts/make-icon.sh wii-starter "Wii Starter"
+
+      - name: Package the SD zip
+        run: ./scripts/package-sd.sh wii-starter
+
+      - name: Verify the SD zip layout
+        run: |
+          unzip -l dist/wii-starter-sd.zip
+          # package-sd.sh self-checks, but CI asserts independently: a guard
+          # that only the thing being guarded runs is not a guard.
+          actual="$(unzip -Z1 dist/wii-starter-sd.zip | grep -v '/$' | sort)"
+          expected="$(printf '%s\n' \
+            apps/wii-starter/boot.dol \
+            apps/wii-starter/icon.png \
+            apps/wii-starter/meta.xml | sort)"
+          if [ "$actual" != "$expected" ]; then
+            echo "SD zip layout is wrong." >&2
+            diff <(echo "$expected") <(echo "$actual") >&2 || true
+            exit 1
+          fi
+          echo "SD zip layout verified: apps/wii-starter/{boot.dol,icon.png,meta.xml}"
+
+  static-checks:
+    name: Syntax checks
     # Pinned rather than ubuntu-latest: that label starts migrating to Ubuntu
     # 26 on 2026-10-19, and an OS change landing mid-project is noise we do
     # not need. Everything that matters compiles inside the pinned toolchain
@@ -140,6 +165,24 @@ jobs:
             node --check "$f" || failed=1
           done < <(git ls-files '*.js' '*.mjs' '*.cjs')
           echo "JavaScript files tracked in the repo: $count"
+          if [ "$count" -eq 0 ]; then
+            echo "Nothing to check yet."
+          fi
+          exit "$failed"
+
+      # Same shape for the bash side: build and packaging scripts are the
+      # other half of this repo's executable surface.
+      - name: Syntax-check every shell script
+        run: |
+          count=0
+          failed=0
+          while IFS= read -r f; do
+            count=$((count + 1))
+            echo "  bash -n $f"
+            bash -n "$f" || failed=1
+            [ -x "$f" ] || { echo "    not executable: $f" >&2; failed=1; }
+          done < <(git ls-files '*.sh')
+          echo "Shell scripts tracked in the repo: $count"
           if [ "$count" -eq 0 ]; then
             echo "Nothing to check yet."
           fi

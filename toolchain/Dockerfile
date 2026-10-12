@@ -24,6 +24,29 @@ FROM devkitpro/devkitppc@sha256:44cb1a920e1ec3ec7c06767493c3b85f8d643d6137cc4661
 ENV PATH="${DEVKITPPC}/bin:${PATH}"
 
 # ---------------------------------------------------------------------------
+# ImageMagick, for scripts/make-icon.sh. It lives in the build box rather than
+# on the developer's machine so that generating an icon needs nothing but
+# Docker -- the same promise the compiler makes.
+#
+# Debian 12 ships ImageMagick 6, whose CLI entry point is `convert`; `magick`
+# only exists in ImageMagick 7. The guard below accepts either so a future
+# base-image bump to IM7 does not break the build.
+#
+# fonts-dejavu-core is a separate package and genuinely required: with no font
+# installed, ImageMagick still installs happily and only fails later, at the
+# moment a script first tries to draw text.
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        imagemagick fonts-dejavu-core; \
+    rm -rf /var/lib/apt/lists/*; \
+    im="$(command -v magick || command -v convert)"; \
+    "$im" -version | head -1; \
+    "$im" -list font | grep -qi 'DejaVu-Sans' \
+      || { echo "FATAL: ImageMagick cannot see the DejaVu-Sans font." >&2; exit 1; }
+
+# ---------------------------------------------------------------------------
 # GRRLIB -- the friendly wrapper over the Wii's GX core (sprites, PNG/JPEG,
 # TrueType). Pinned to a release tag AND verified by commit, because a tag can
 # be moved and a commit cannot.

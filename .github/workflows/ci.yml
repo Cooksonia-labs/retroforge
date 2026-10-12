@@ -63,7 +63,9 @@ jobs:
           RETROFORGE_IMAGE: retroforge/wii-toolchain:ci
         run: |
           set -eu
-          for entry in "wii-starter|Wii Starter" "templates/pointer-shooter|Star Sweeper"; do
+          for entry in "wii-starter|Wii Starter" \
+                       "templates/pointer-shooter|Star Sweeper" \
+                       "templates/platformer|Cavern Run"; do
             dir="${entry%%|*}"
             title="${entry##*|}"
             name="$(basename "$dir")"

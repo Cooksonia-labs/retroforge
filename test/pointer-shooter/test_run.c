@@ -236,5 +236,5 @@ int main(void)
     test_seconds_left_never_goes_negative();
     test_counting_targets_and_finding_the_boss();
 
-    return test_report("run");
+    return test_report("pointer-shooter/run");
 }

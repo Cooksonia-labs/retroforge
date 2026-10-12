@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<app version="1">
+  <name>Cavern Run</name>
+  <coder>Your Name</coder>
+  <version>0.1</version>
+  <release_date>20261012000000</release_date>
+  <short_description>Platformer, 6 levels + boss</short_description>
+  <long_description>Hold the Wiimote sideways: the D-pad runs and 2 jumps. Six levels of coins, spikes and pits on a rising difficulty curve, then a boss you beat by stomping it. Lives, looping music and a high score saved to SD. Built with devkitPPC + libogc + GRRLIB.</long_description>
+</app>

@@ -2,6 +2,12 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 13 — templates/platformer
+
+- Added `templates/platformer` ("Cavern Run"): sideways Wiimote (D-pad runs, 2 jumps), gravity and a jump arc tuned in `config.h`, seven levels of `const char` art in `levels.h` — six on a rising curve plus a boss arena you clear by stomping — lives, coins, looping music, a high score on SD and both endings. Same file split as pointer-shooter (`config.h`/`levels`/`physics`/`boss`/`run`/`hud`/`main`), every file under 500 lines. `.dol` 1,569,648 bytes, +3.7 KB over pointer-shooter for a whole second game.
+- Two structural fixes first, because they only bite once a *second* template exists: `hiscore` moved to `templates/common/` and made generic (stage not wave, game name at mount, `hiscore_set_stage_limit()` so a shared format still refuses level 400 of a seven-level game), and `test/` split per template — two templates each with a private `config.h` on one include path resolve to whichever `-I` comes first, silently, which would have let platformer tests pass against pointer-shooter's constants.
+- 18,306 host checks. The levels are held to the jump arc `config.h` actually produces (apex `v²/2g`, derived not guessed) and a flood fill from `P` must reach the goal — a *generous* over-approximation, stated as such. Writing that gate found a bug in the gate: it checked only the destination cell, so it walked through walls and would have called an exit bricked up on all sides reachable. Mutation-tested with the new `scripts/mutate.py`: levels 17/17, physics 25/25, boss 17/17, hiscore 23/23. Three of those tallies took two or three rounds, and the survivors were all tests being masked rather than code being right — plus a genuine off-by-one where the boss's stun was ticked before its patrol, making it one frame short.
+
 ## Prompt 12 — templates/pointer-shooter
 
 - Added `templates/pointer-shooter`: IR crosshair, A shoots hit-scan, 20 waves with a boss every fifth, six movement patterns, lives, combo scoring, looping music, and a high score written to SD. Split `config.h` (every feel constant) / `wave.c` (the curve) / `target.c` (the patterns) / `run.c` (the run's state) / `hud.c` (every pixel) / `main.c` (the rules), each file under 500 lines. `.dol` 1.57 MB — +11.7 KB over wii-starter, since libfat, GRRLIB and the audio were already linked there.

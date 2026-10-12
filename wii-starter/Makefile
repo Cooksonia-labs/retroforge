@@ -31,9 +31,18 @@ LDFLAGS     = -g $(MACHDEP) -Wl,-Map,$(notdir $@).map
 #---------------------------------------------------------------------------------
 # libraries to link with: wiiuse (Wiimote), bte (bluetooth), ogc (core), m (math)
 #---------------------------------------------------------------------------------
-LIBS        := -lwiiuse -lbte -logc -lm
+# GRRLIB first, then its own dependencies, then libogc's. The linker resolves
+# left to right, so a library must come after whatever references it. This
+# line is copied from GRRLIB's upstream examples/*/Makefile.
+LIBS        := -lgrrlib -lpngu \
+               `$(PREFIX)pkg-config freetype2 libpng libjpeg --libs` \
+               -lfat -lwiiuse -lbte -logc -lm
 
-LIBDIRS     :=
+# Without this, #include <grrlib.h> does not resolve: devkitPro finds the
+# portlibs trees through the project Makefile, not via a default search path.
+# wii_rules expands PORTLIBS to portlibs/wii and portlibs/ppc, which the
+# rules below turn into -I<dir>/include and -L<dir>/lib.
+LIBDIRS     := $(PORTLIBS)
 
 #---------------------------------------------------------------------------------
 ifneq ($(BUILD),$(notdir $(CURDIR)))

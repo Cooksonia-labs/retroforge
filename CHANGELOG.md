@@ -2,6 +2,12 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 10 — sprite, collide, and the first host-side tests
+
+- Added `templates/common/collide.{h,c}` (AABB, circle, point-in-rect; no console dependency at all) and `sprite.{h,c}` (pos/vel/size, clamp, wrap, draw behind `#ifdef GEKKO` so the motion math is host-testable).
+- Added a root `Makefile` with `make test`: 75 checks in `test/test_collide.c` and `test/test_sprite.c`, plain `cc`, sub-second, no Docker or emulator. Wired into CI.
+- The suite was mutation-tested, not assumed: nine deliberate breakages introduced one at a time, all nine caught. Half-open boundary rules are documented in `collide.h` and pinned by tests.
+
 ## Prompt 9 — templates/common: state machine and text
 
 - Added `templates/common/`: `game_state.{h,c}` (TITLE/PLAYING/PAUSED/GAME_OVER as enter/update/draw function pointers, transitions deferred to the end of a tick) and `text.{h,c}` with a hand-drawn 8×8 font built into a GRRLIB texture at runtime — no PNG, no `data/`, no generated file committed.

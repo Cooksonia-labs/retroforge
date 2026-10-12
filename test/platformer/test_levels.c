@@ -62,13 +62,23 @@ static void test_the_jump_arc_is_worth_building_levels_on(void)
     CHECK_MSG(MAX_CLIMB_TILES >= 1, "the jump must clear at least one tile");
     CHECK_MSG(MAX_GAP_TILES >= 1, "a jump must cross at least one tile");
 
-    /* And the numbers config.h advertises in its comment are the numbers it
-     * produces. A comment that drifts from the code is how a level gets
-     * authored against a jump that does not exist. */
-    CHECK_NEAR(JUMP_APEX_PX, 82.0, 1.0);
-    CHECK_NEAR(JUMP_REACH_PX, 112.0, 2.0);
-    CHECK(MAX_CLIMB_TILES == 2);
-    CHECK(MAX_GAP_TILES == 3);
+    /*
+     * The contract with levels.h, in the only units that matter: the art
+     * was hand-authored for a two-tile climb and three-tile gaps, so these
+     * two numbers are what may not drift. Retune GRAVITY, JUMP_VELOCITY or
+     * RUN_SPEED however you like -- if the derived limits still come out
+     * 2 and 3, every level is still clearable.
+     *
+     * An earlier version also pinned the apex and reach to the literal
+     * pixel values in config.h's comment (82 and 112). That was a mistake:
+     * it made the three constants un-tunable, because ANY change to them
+     * fails a check about a comment rather than about the game. A config
+     * sweep found it -- every non-default value of all three broke, and
+     * none of them broke anything that mattered.
+     */
+    CHECK_MSG(MAX_CLIMB_TILES == 2,
+              "levels.h is authored for a two-tile climb");
+    CHECK_MSG(MAX_GAP_TILES == 3, "and three-tile gaps");
 }
 
 static void test_every_row_is_exactly_level_w(void)

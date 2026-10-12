@@ -63,7 +63,9 @@ jobs:
           RETROFORGE_IMAGE: retroforge/wii-toolchain:ci
         run: |
           set -eu
-          for entry in "wii-starter|Wii Starter" "templates/pointer-shooter|Star Sweeper"; do
+          for entry in "wii-starter|Wii Starter" \
+                       "templates/pointer-shooter|Star Sweeper" \
+                       "templates/platformer|Cavern Run"; do
             dir="${entry%%|*}"
             title="${entry##*|}"
             name="$(basename "$dir")"
@@ -130,6 +132,13 @@ jobs:
       # debugger.
       - name: Host unit tests
         run: make test
+
+      # The templates promise config.h is the one place you change how a game
+      # feels, and that every constant's comment says what moving it does. A
+      # constant nothing reads breaks that promise in the worst way: someone
+      # tunes it, nothing happens, and they stop trusting the file.
+      - name: Every config.h constant must be referenced
+        run: ./scripts/check-config-constants.sh
 
       - name: Syntax-check every JavaScript file
         run: |

@@ -16,6 +16,7 @@
 #define POINTER_SHOOTER_RUN_H
 
 #include "config.h"
+#include "hiscore.h"
 #include "target.h"
 #include "wave.h"
 
@@ -57,7 +58,7 @@ typedef struct {
 int run_combo_multiplier(const Run *r);
 
 /*
- * Adds points, clamped to HISCORE_MAX. The clamp is not cosmetic: a score
+ * Adds points, clamped to HISCORE_SCORE_MAX. The clamp is not cosmetic: a score
  * the save format refuses would fail to save at the exact moment it was
  * worth saving.
  */

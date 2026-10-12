@@ -22,14 +22,14 @@ void run_add_score(Run *r, int points)
      * obvious version -- add into a `long` and clamp the total -- is wrong
      * on this target: powerpc-eabi's long is 32 bits, the same as int, so
      * it is not a wider type at all and a big enough award still overflows.
-     * It overflows to a NEGATIVE number, sails past a `> HISCORE_MAX` test,
-     * and the player's score goes backwards.
+     * It overflows to a NEGATIVE number, sails past a `> HISCORE_SCORE_MAX`
+     * test, and the player's score goes backwards.
      *
      * This form cannot overflow for any score already within the range and
      * any positive award, whatever the width of int.
      */
-    if (points > HISCORE_MAX - r->score) {
-        r->score = HISCORE_MAX;
+    if (points > HISCORE_SCORE_MAX - r->score) {
+        r->score = HISCORE_SCORE_MAX;
         return;
     }
     r->score += points;

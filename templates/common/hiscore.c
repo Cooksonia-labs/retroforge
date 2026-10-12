@@ -3,8 +3,6 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "config.h"
-
 #ifdef GEKKO
 #include <sys/stat.h>
 
@@ -12,28 +10,54 @@
 #endif
 
 /*
+ * Where a save goes. A platform fact rather than a per-game setting: the
+ * first root that accepts a write wins, and the module remembers it.
+ * "sd:/retroforge" is the front SD slot; the bare relative path works when
+ * libfat has already put us in the launching device's app directory, so a
+ * game started from USB, or sent over wiiload, still saves.
+ */
+#define SAVE_ROOTS {"sd:/retroforge", "retroforge"}
+
+static int stage_limit = HISCORE_STAGE_MAX;
+
+void hiscore_set_stage_limit(int limit)
+{
+    /* A limit of zero would make every save invalid, including ones this
+     * module had just written, so a nonsense value is ignored rather than
+     * obeyed. */
+    if (limit >= 1 && limit <= HISCORE_STAGE_MAX) {
+        stage_limit = limit;
+    }
+}
+
+int hiscore_stage_limit(void)
+{
+    return stage_limit;
+}
+
+/*
  * A checksum, not a signature: it is here so that a file truncated by a
  * console switched off mid-write reads as "no high score" instead of as a
  * plausible one. Anybody who wants to edit their save with a text editor is
  * welcome to work it out.
  */
-unsigned hiscore_checksum(int score, int wave)
+unsigned hiscore_checksum(int score, int stage)
 {
     unsigned sum = (unsigned) HISCORE_VERSION * 7919u;
 
     sum += (unsigned) score * 31u;
-    sum += (unsigned) wave * 131u;
+    sum += (unsigned) stage * 131u;
 
     return sum % 100000u;
 }
 
-static bool in_range(int score, int wave)
+static bool in_range(int score, int stage)
 {
-    return score >= 0 && score <= HISCORE_MAX && wave >= 1 &&
-           wave <= WAVE_COUNT;
+    return score >= 0 && score <= HISCORE_SCORE_MAX && stage >= 1 &&
+           stage <= stage_limit;
 }
 
-int hiscore_format(char *buf, int size, int score, int wave)
+int hiscore_format(char *buf, int size, int score, int stage)
 {
     if (buf == NULL || size <= 0) {
         return -1;
@@ -41,13 +65,13 @@ int hiscore_format(char *buf, int size, int score, int wave)
 
     buf[0] = '\0';
 
-    if (!in_range(score, wave)) {
+    if (!in_range(score, stage)) {
         return -1;
     }
 
     const int written =
         snprintf(buf, (size_t) size, "%s %d %d %d %u\n", HISCORE_MAGIC,
-                 HISCORE_VERSION, score, wave, hiscore_checksum(score, wave));
+                 HISCORE_VERSION, score, stage, hiscore_checksum(score, stage));
 
     /* snprintf reports what it *would* have written, so a return at or past
      * the buffer size means the line was cut short. A truncated save is
@@ -100,9 +124,9 @@ static bool take_space(const char **p)
     return true;
 }
 
-bool hiscore_parse(const char *text, int *score, int *wave)
+bool hiscore_parse(const char *text, int *score, int *stage)
 {
-    if (text == NULL || score == NULL || wave == NULL) {
+    if (text == NULL || score == NULL || stage == NULL) {
         return false;
     }
 
@@ -113,7 +137,7 @@ bool hiscore_parse(const char *text, int *score, int *wave)
     }
 
     const char *p = text + magic_len;
-    long version = 0, saved_score = 0, saved_wave = 0, saved_sum = 0;
+    long version = 0, saved_score = 0, saved_stage = 0, saved_sum = 0;
 
     if (!take_space(&p) || !take_uint(&p, &version)) {
         return false;
@@ -124,7 +148,7 @@ bool hiscore_parse(const char *text, int *score, int *wave)
     if (!take_space(&p) || !take_uint(&p, &saved_score)) {
         return false;
     }
-    if (!take_space(&p) || !take_uint(&p, &saved_wave)) {
+    if (!take_space(&p) || !take_uint(&p, &saved_stage)) {
         return false;
     }
     if (!take_space(&p) || !take_uint(&p, &saved_sum)) {
@@ -140,16 +164,16 @@ bool hiscore_parse(const char *text, int *score, int *wave)
         return false;
     }
 
-    if (!in_range((int) saved_score, (int) saved_wave)) {
+    if (!in_range((int) saved_score, (int) saved_stage)) {
         return false;
     }
     if ((unsigned) saved_sum !=
-        hiscore_checksum((int) saved_score, (int) saved_wave)) {
+        hiscore_checksum((int) saved_score, (int) saved_stage)) {
         return false;
     }
 
     *score = (int) saved_score;
-    *wave = (int) saved_wave;
+    *stage = (int) saved_stage;
     return true;
 }
 
@@ -160,17 +184,20 @@ bool hiscore_parse(const char *text, int *score, int *wave)
 static char path_buffer[128];
 static bool mounted;
 static int loaded_score;
-static int loaded_wave;
+static int loaded_stage;
 
 const char *hiscore_path(void)
 {
     return mounted ? path_buffer : NULL;
 }
 
-bool hiscore_mount(void)
+bool hiscore_mount(const char *game_name)
 {
     if (mounted) {
         return true;
+    }
+    if (game_name == NULL || game_name[0] == '\0') {
+        return false;
     }
 
     /* Mounts whatever devices are present as sd:/ and usb:/ and, when the
@@ -187,8 +214,8 @@ bool hiscore_mount(void)
         /* Already there on the second run, which is not an error. */
         mkdir(roots[i], 0777);
 
-        if (snprintf(path_buffer, sizeof(path_buffer), "%s/%s", roots[i],
-                     SAVE_FILE) >= (int) sizeof(path_buffer)) {
+        if (snprintf(path_buffer, sizeof(path_buffer), "%s/%s.hi", roots[i],
+                     game_name) >= (int) sizeof(path_buffer)) {
             continue;
         }
 
@@ -216,7 +243,7 @@ bool hiscore_mount(void)
 int hiscore_load(void)
 {
     loaded_score = 0;
-    loaded_wave = 0;
+    loaded_stage = 0;
 
     if (!mounted) {
         return 0;
@@ -233,28 +260,28 @@ int hiscore_load(void)
     fclose(f);
     text[read] = '\0';
 
-    int score = 0, wave = 0;
-    if (hiscore_parse(text, &score, &wave)) {
+    int score = 0, stage = 0;
+    if (hiscore_parse(text, &score, &stage)) {
         loaded_score = score;
-        loaded_wave = wave;
+        loaded_stage = stage;
     }
 
     return loaded_score;
 }
 
-int hiscore_load_wave(void)
+int hiscore_load_stage(void)
 {
-    return loaded_wave;
+    return loaded_stage;
 }
 
-bool hiscore_save(int score, int wave)
+bool hiscore_save(int score, int stage)
 {
     if (!mounted) {
         return false;
     }
 
     char text[HISCORE_TEXT_MAX];
-    const int length = hiscore_format(text, (int) sizeof(text), score, wave);
+    const int length = hiscore_format(text, (int) sizeof(text), score, stage);
 
     if (length < 0) {
         return false;
@@ -276,7 +303,7 @@ bool hiscore_save(int score, int wave)
     }
 
     loaded_score = score;
-    loaded_wave = wave;
+    loaded_stage = stage;
     return true;
 }
 

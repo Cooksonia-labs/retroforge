@@ -2,6 +2,12 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 7 — GRRLIB graphics in wii-starter
+
+- Rewrote `source/main.c` (217 lines) on GRRLIB: coloured field, D-pad-driven rounded rectangle, IR crosshair, FPS counter; HOME still quits. `.dol` grows 317 KB → 1.50 MB as GRRLIB/png/jpeg/freetype link in.
+- Deleted the `VIDEO_WaitVSync()` call: `GRRLIB_Render()` already vsyncs, so keeping both would have halved the frame rate and made the new FPS counter read 30.
+- `wii-starter/Makefile` gains `LIBDIRS := $(PORTLIBS)` and the GRRLIB link line — the prerequisite `toolchain/NOTES.md` flagged after Prompt 4.
+
 ## Prompt 5 — Toolchain wrapper scripts
 
 - Added `toolchain/build.sh` (compile → `dist/<game>/boot.dol`, last 80 compiler lines and make's exit code on failure), `scripts/make-icon.sh` (128×48 icon, deterministic colour from the title) and `scripts/package-sd.sh` (`apps/<game>/{boot.dol,meta.xml,icon.png}` zip).

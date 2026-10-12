@@ -2,6 +2,12 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 3 — Containerised toolchain and CI
+
+- Added `toolchain/Dockerfile` (devkitPPC pinned by multi-arch digest, `devkitPPC/bin` on `PATH`) and compiled `wii-starter` in it: a real 317,388-byte `.dol`, entry point `0x80003F00`.
+- Added `.github/workflows/ci.yml`: builds the image with a GHA cache, repeats the compile, validates the DOL header, and runs `node --check` over tracked JS. Red CI blocks merges from here.
+- The DOL gate was proven to bite (empty, truncated, chopped-body and zeroed-entry files all fail); CI on amd64 produced a `.dol` identical in size and entry point to the local arm64 build.
+
 ## Prompt 2 — Architecture documentation
 
 - Added `docs/ARCHITECTURE.md`: the `.c → .o → .elf → .dol` pipeline with the real `wii_rules`/`base_rules` recipes, libogc/WPAD/GRRLIB, the VI frame loop, the Homebrew Channel SD layout, and a 10-term glossary.

@@ -39,17 +39,99 @@ Output: `wii-starter.dol` — this IS the game.
 **Fastest (no console needed):** open `wii-starter.dol` in the
 [Dolphin emulator](https://dolphin-emu.org). File → Open. Done.
 
-**On a real Wii:**
-1. Softmod the Wii (LetterBomb → Homebrew Channel) if you haven't.
-2. On the SD card make `apps/wii-starter/` and copy in:
-   - `wii-starter.dol` renamed to **`boot.dol`**
-   - `meta.xml` (name/description shown in HBC)
-   - `icon.png` (128×48 image — any PNG that size)
-3. SD card into the Wii → Homebrew Channel → launch.
+## On real hardware
 
-**Over WiFi while developing:** with the Homebrew Channel open,
-`make run` uses `wiiload` to push the .dol to the console instantly —
-this is the dev loop you'll live in.
+Dolphin is convenient; the console is the point. You need a Wii that has
+been softmodded (LetterBomb → Homebrew Channel) — that part is a one-off and
+well documented at [wiibrew.org](https://wiibrew.org).
+
+### Find the Wii's IP
+
+Open the **Homebrew Channel** and press **HOME** on its main screen. The IP
+is shown there. The small network icon in the **bottom right** of the HBC
+main screen should be lit — that means it is listening and ready to receive.
+
+If that screen is not cooperating, the console settings have it too:
+**Wii Settings → Internet → Connection Settings →** your connection **→
+Change Settings → IP Address**.
+
+### Push over the network (the dev loop)
+
+With the Homebrew Channel sitting on its main screen:
+
+```sh
+./toolchain/build.sh wii-starter
+./scripts/deploy-wii.sh wii-starter 192.168.1.50
+```
+
+Or set it once and forget it:
+
+```sh
+export WIILOAD=tcp:192.168.1.50
+./scripts/deploy-wii.sh wii-starter
+```
+
+The game launches on the console a second or two later. Build, deploy, watch
+— that is the loop to live in. Under the hood this is devkitPro's `wiiload`
+talking to the Homebrew Channel on **TCP port 4299**; it runs inside the
+toolchain container, so nothing extra is installed on your machine.
+
+The script checks the console is actually reachable before transferring, so
+a mistyped address fails in about five seconds with a checklist instead of
+hanging.
+
+**Both machines must be on the same network.** Phone hotspots and guest WiFi
+usually isolate clients from each other and will block this — if the
+preflight cannot reach the Wii but the IP is definitely right, that is
+usually why. Use the SD card instead.
+
+### Or copy to an SD card
+
+No network, or deploying to someone else's console:
+
+```sh
+./toolchain/build.sh wii-starter
+./scripts/make-icon.sh wii-starter "Wii Starter"
+./scripts/package-sd.sh wii-starter
+```
+
+Unzip `dist/wii-starter-sd.zip` to the **root** of a FAT32 SD card. It
+contains exactly the layout the Homebrew Channel expects:
+
+```
+apps/wii-starter/boot.dol
+apps/wii-starter/meta.xml
+apps/wii-starter/icon.png
+```
+
+Card into the Wii → Homebrew Channel → the app appears in the list → launch.
+
+Doing it by hand instead: make `apps/<your-game>/` on the card, copy the
+`.dol` in **renamed to `boot.dol`**, and add `meta.xml` (name and description
+shown in HBC) and a 128×48 `icon.png` (without one you get a blank tile).
+
+### On-console checklist
+
+Running in Dolphin is not evidence it runs on hardware — timing, memory and
+the Wiimote all behave differently. Before calling a build good, check all
+five on the console itself:
+
+1. **It boots.** You reach the game's own screen from the Homebrew Channel,
+   with no black screen, no code dump, no hang on a blank framebuffer.
+2. **Input feels right.** Every direction moves the way the label says, with
+   no stuck direction and no lag between pressing and moving.
+3. **The IR cursor is sane.** It tracks where you are actually pointing,
+   reaches all four edges, and disappears cleanly when you aim off-screen
+   rather than freezing at the last position.
+4. **HOME exits.** You land back in the Homebrew Channel, not a hang or a
+   crash dump. A game you cannot leave is a game nobody will install twice.
+5. **No crash in two minutes.** Leave it running and keep using it. Rendering
+   and audio bugs that an emulator forgives — cache handling, alignment,
+   memory you never freed — tend to show up on hardware within that window.
+
+A failure at step 1 after a clean Dolphin run usually means an SD card the
+console will not read (it must be FAT32) or a `.dol` that was copied but not
+renamed to `boot.dol`.
 
 ## 4. Where to go next
 

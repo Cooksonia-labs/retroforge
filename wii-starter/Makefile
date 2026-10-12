@@ -38,9 +38,11 @@ LDFLAGS     = -g $(MACHDEP) -Wl,-Map,$(notdir $@).map
 # GRRLIB first, then its own dependencies, then libogc's. The linker resolves
 # left to right, so a library must come after whatever references it. This
 # line is copied from GRRLIB's upstream examples/*/Makefile.
+# -lasnd ahead of -logc: libasnd pulls 12 symbols out of libogc, and the
+# linker resolves left to right.
 LIBS        := -lgrrlib -lpngu \
                `$(PREFIX)pkg-config freetype2 libpng libjpeg --libs` \
-               -lfat -lwiiuse -lbte -logc -lm
+               -lfat -lasnd -lwiiuse -lbte -logc -lm
 
 # Without this, #include <grrlib.h> does not resolve: devkitPro finds the
 # portlibs trees through the project Makefile, not via a default search path.

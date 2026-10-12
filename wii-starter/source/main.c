@@ -20,6 +20,7 @@
 #include <wiiuse/wpad.h>
 
 #include "game_state.h"
+#include "sound.h"
 #include "text.h"
 
 /* Colours are 0xRRGGBBAA; the RGBA() macro comes from grrlib.h. */
@@ -50,6 +51,9 @@ static u64 fps_window_start;
 /* Stands in for a real score so GAME OVER has something to report. */
 static int score;
 
+/* Whether the player was already against a wall last frame. */
+static bool was_bumping;
+
 static f32 clampf(f32 v, f32 lo, f32 hi)
 {
     return v < lo ? lo : (v > hi ? hi : v);
@@ -70,12 +74,18 @@ static void draw_rounded_rect(f32 x, f32 y, f32 w, f32 h, f32 r, u32 colour)
 
 static void quit_to_loader(void)
 {
+    sound_shutdown();
     text_exit();
     GRRLIB_Exit();
     exit(0);
 }
 
 /* ---------------------------------------------------------------- TITLE */
+
+static void title_enter(void)
+{
+    music_play(MUSIC_TITLE);
+}
 
 static void title_update(void)
 {
@@ -102,6 +112,8 @@ static void playing_enter(void)
     px = (screen_w - PLAYER_W) / 2.0f;
     py = (screen_h - PLAYER_H) / 2.0f;
     score = 0;
+    was_bumping = false;
+    music_play(MUSIC_ACTION);
 }
 
 static void playing_update(void)
@@ -126,9 +138,26 @@ static void playing_update(void)
         px += PLAYER_SPEED;
     }
 
-    /* Keep the whole block on screen. */
+    if (pressed & WPAD_BUTTON_A) {
+        sound_play(SFX_SHOOT);
+    }
+
+    /* Keep the whole block on screen, and notice when that actually had to
+     * happen: clamping only changes the position if the player ran into an
+     * edge, which is exactly the moment a bump should be audible. Comparing
+     * before and after is cheaper and more honest than re-deriving the
+     * same four edge tests here. */
+    const f32 before_x = px, before_y = py;
     px = clampf(px, 0.0f, screen_w - PLAYER_W);
     py = clampf(py, 0.0f, screen_h - PLAYER_H);
+
+    const bool bumped = (px != before_x) || (py != before_y);
+    if (bumped && !was_bumping) {
+        sound_play(SFX_HIT);
+    }
+    /* Edge-triggered: holding against a wall is one thud, not sixty a
+     * second. */
+    was_bumping = bumped;
 
     /* Something for the score to be, so GAME OVER is not always zero. */
     if (held & (WPAD_BUTTON_UP | WPAD_BUTTON_DOWN | WPAD_BUTTON_LEFT |
@@ -189,6 +218,12 @@ static void paused_draw(void)
 
 /* ------------------------------------------------------------ GAME OVER */
 
+static void game_over_enter(void)
+{
+    music_stop();
+    sound_play(SFX_GAME_OVER);
+}
+
 static void game_over_update(void)
 {
     if (pressed & WPAD_BUTTON_A) {
@@ -211,10 +246,11 @@ static void game_over_draw(void)
 /* ----------------------------------------------------------------- main */
 
 static const GameStateDef STATES[GS_COUNT] = {
-    [GS_TITLE] = {NULL, title_update, title_draw, "TITLE"},
+    [GS_TITLE] = {title_enter, title_update, title_draw, "TITLE"},
     [GS_PLAYING] = {playing_enter, playing_update, playing_draw, "PLAYING"},
     [GS_PAUSED] = {NULL, paused_update, paused_draw, "PAUSED"},
-    [GS_GAME_OVER] = {NULL, game_over_update, game_over_draw, "GAME OVER"},
+    [GS_GAME_OVER] = {game_over_enter, game_over_update, game_over_draw,
+                      "GAME OVER"},
 };
 
 int main(int argc, char **argv)
@@ -239,6 +275,9 @@ int main(int argc, char **argv)
         GRRLIB_Exit();
         exit(1);
     }
+
+    /* Audio is not worth aborting over: a silent game still plays. */
+    sound_init();
 
     fps_window_start = gettime();
     gs_init(STATES, GS_TITLE);

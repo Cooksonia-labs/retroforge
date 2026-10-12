@@ -2,6 +2,12 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 11 — sound
+
+- Added `scripts/gen-sfx.py` (deterministic, all waveforms synthesised — no third-party audio) and `templates/common/sound.{h,c}` on asndlib: `sound_play(SfxId)`, `music_play(MusicMood)`/`music_stop()`.
+- Effects are baked PCM (24.7 KB); music is note tables synthesised at runtime, because baking three moods came to 458 KB of audio and a 2.86 MB source file that `--gc-sections` could not drop. `.dol` grew 40 KB total.
+- `test/test_sfx_data.c` enforces asndlib's "aligned and padded to 32 bytes" rule. Mutation-testing it exposed a real defect in the test Makefile — header edits triggered no rebuild, so corrupted data passed; each unit now compiles separately with its own `.d`.
+
 ## Prompt 10 — sprite, collide, and the first host-side tests
 
 - Added `templates/common/collide.{h,c}` (AABB, circle, point-in-rect; no console dependency at all) and `sprite.{h,c}` (pos/vel/size, clamp, wrap, draw behind `#ifdef GEKKO` so the motion math is host-testable).

@@ -28,11 +28,19 @@ BIN_DIR   := $(BUILD_DIR)/bin
 COMMON_SRC := $(COMMON)/collide.c $(COMMON)/sprite.c
 COMMON_OBJ := $(patsubst $(COMMON)/%.c,$(OBJ_DIR)/common_%.o,$(COMMON_SRC))
 
+# The parts of a game template that are arithmetic rather than rendering:
+# the difficulty curve, the movement patterns, the save-file format. Same
+# #ifdef GEKKO split as sprite.c, so these compile here. main.c is the only
+# file in a template that genuinely needs the console.
+GAME     := templates/pointer-shooter/source
+GAME_SRC := $(GAME)/wave.c
+GAME_OBJ := $(patsubst $(GAME)/%.c,$(OBJ_DIR)/game_%.o,$(GAME_SRC))
+
 TEST_SRC := $(wildcard $(TEST_DIR)/test_*.c)
 TEST_OBJ := $(patsubst $(TEST_DIR)/%.c,$(OBJ_DIR)/%.o,$(TEST_SRC))
 TEST_BIN := $(patsubst $(TEST_DIR)/%.c,$(BIN_DIR)/%,$(TEST_SRC))
 
-INCLUDES := -I$(COMMON) -I$(TEST_DIR)
+INCLUDES := -I$(COMMON) -I$(GAME) -I$(TEST_DIR)
 
 # "test" is also a directory name, so without .PHONY make would decide the
 # target is already up to date and do nothing.
@@ -55,10 +63,13 @@ $(OBJ_DIR)/%.o: $(TEST_DIR)/%.c | $(OBJ_DIR)
 $(OBJ_DIR)/common_%.o: $(COMMON)/%.c | $(OBJ_DIR)
 	$(CC) $(CFLAGS) $(INCLUDES) -MMD -MP -c -o $@ $<
 
-$(BIN_DIR)/%: $(OBJ_DIR)/%.o $(COMMON_OBJ) | $(BIN_DIR)
+$(OBJ_DIR)/game_%.o: $(GAME)/%.c | $(OBJ_DIR)
+	$(CC) $(CFLAGS) $(INCLUDES) -MMD -MP -c -o $@ $<
+
+$(BIN_DIR)/%: $(OBJ_DIR)/%.o $(COMMON_OBJ) $(GAME_OBJ) | $(BIN_DIR)
 	$(CC) $(CFLAGS) -o $@ $^
 
--include $(TEST_OBJ:.o=.d) $(COMMON_OBJ:.o=.d)
+-include $(TEST_OBJ:.o=.d) $(COMMON_OBJ:.o=.d) $(GAME_OBJ:.o=.d)
 
 test: $(TEST_BIN)
 	@if [ -z "$(TEST_BIN)" ]; then \

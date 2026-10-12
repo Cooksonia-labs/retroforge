@@ -150,3 +150,28 @@ break a shared source on purpose and confirm the build fails.
 tree built that way cannot then be re-made from a container mounting the game
 at `/game`: make reports `No rule to make target '/work/.../main.c'`. Delete
 `build/` when switching how you invoke the compiler.
+
+## Dolphin warns about DOL section alignment, for every game
+
+Loading any `.dol` this toolchain produces makes Dolphin log, at boot:
+
+```
+DolReader: Text section 0 size is not aligned to 32 bytes and can cause
+           issues when loaded
+DolReader: Data section 0 size is not aligned to 32 bytes ...
+```
+
+**It is not a defect in the game, and it is not worth chasing.** `elf2dol`
+aligns section *offsets* to 32 bytes but not section *sizes*, and it does so
+identically for everything built here — checked by parsing both headers:
+
+| game | text size | data size |
+|---|---|---|
+| wii-starter | 1,061,764 (%32 = 4) | 491,952 (%32 = 16) |
+| pointer-shooter | 1,071,248 (%32 = 16) | 494,224 (%32 = 16) |
+
+Offsets are aligned in both; only the sizes are not. `wii-starter` boots and
+runs on this exact warning, so the warning is cosmetic for our purposes.
+
+Worth knowing because it is the *first* thing in Dolphin's log and reads like
+a cause when you are investigating something else entirely.

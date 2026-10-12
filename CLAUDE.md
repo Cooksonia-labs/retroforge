@@ -130,7 +130,7 @@ on **code in this repo**, not on dependencies.
 | Python | 3.13.13 | |
 | GNU Make | 3.81 (Apple's) | ancient, but console builds run in Docker |
 | clang-format | 21.0.0 | **not on `PATH`** — invoke as `xcrun clang-format` |
-| Dolphin | not installed | `brew install --cask dolphin` |
+| Dolphin | 2609a, `/Applications/Dolphin.app` | installed 2026-10-11; **GUI only** — see below |
 | devkitPro | not installed on the host | correct: it lives in the container |
 
 - **`devkitpro/devkitppc` publishes a native `arm64` image**, so the build box
@@ -140,6 +140,18 @@ on **code in this repo**, not on dependencies.
   silently emulated build is slow enough to look broken.
 - Apply the C style with `xcrun clang-format -i <files>`; check it with
   `xcrun clang-format --dry-run -Werror <files>`.
+- **Dolphin cannot be driven from a shell session here — the playtest is
+  Linden's, every time.** Verified 2026-10-12: `Dolphin -b -e <dol>` loads the
+  DOL and logs no panic, but the emulation core does not sustain (CPU falls to
+  ~3% and RSS *drops* within seconds), no `[VIDEO]` line is ever logged, and
+  `DumpFramesAsImages` produces nothing. The two OS permissions that would
+  work around it are both denied to a shell process: Screen Recording
+  (`screencapture` → "could not create image from display") and Accessibility
+  (`osascript` → "not allowed assistive access"), so neither screenshots nor
+  input injection are available. **Do not spend another session re-deriving
+  this.** What a session CAN check without the GUI: that the DOL loads, and
+  anything `scripts/check-dol.py` covers. Everything about how a game looks,
+  feels or saves needs a human at the keyboard.
 
 ## Reference
 

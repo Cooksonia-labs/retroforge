@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<app version="1">
+  <name>Scrap Runner</name>
+  <coder>Your Name</coder>
+  <version>0.1</version>
+  <release_date>20261012000000</release_date>
+  <short_description>Top-down arena, 12 stages</short_description>
+  <long_description>Move with the D-pad or a nunchuk stick, collect the scrap and dodge five kinds of homing enemy across twelve stages, with a boss every third one that you damage by collecting. Lives, streak scoring, looping music and a high score saved to SD. Built with devkitPPC + libogc + GRRLIB.</long_description>
+</app>

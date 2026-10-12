@@ -2,6 +2,12 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 8 — Real-hardware deploy path
+
+- Added `scripts/deploy-wii.sh <game-dir> [wii-ip]`: pushes `dist/<game>/boot.dol` to a Wii over `wiiload` (TCP 4299), run from the toolchain container so nothing extra is installed locally.
+- A bounded preflight means a mistyped address fails in ~5s with an ordered checklist instead of hanging; verified it discriminates (unreachable fails, a real listener passes through to wiiload).
+- README gains a complete hardware section: finding the Wii's IP, the SD-card alternative, and a five-point on-console checklist. Real-hardware transfer itself is untested — no Wii and no LAN on this machine.
+
 ## Prompt 7 — GRRLIB graphics in wii-starter
 
 - Rewrote `source/main.c` (217 lines) on GRRLIB: coloured field, D-pad-driven rounded rectangle, IR crosshair, FPS counter; HOME still quits. `.dol` grows 317 KB → 1.50 MB as GRRLIB/png/jpeg/freetype link in.

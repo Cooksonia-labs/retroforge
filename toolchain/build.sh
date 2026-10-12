@@ -53,6 +53,27 @@ fi
 log="$(mktemp -t retroforge-build.XXXXXX)"
 trap 'rm -f "$log"' EXIT
 
+# A game that shares code from templates/common needs to reach outside its
+# own directory, so mounting only the game dir is not enough. When the game
+# lives inside the repo, mount the repo root and work from the game's path
+# within it: then "../templates/common" resolves in the container exactly as
+# it does for someone building with a local devkitPro install.
+#
+# A game outside the repo keeps the old single-directory mount -- it cannot
+# be sharing repo templates anyway.
+case "$game_dir" in
+    "$REPO_ROOT"/*)
+        mount_src="$REPO_ROOT"
+        mount_dst=/work
+        workdir="/work/${game_dir#"$REPO_ROOT"/}"
+        ;;
+    *)
+        mount_src="$game_dir"
+        mount_dst=/game
+        workdir=/game
+        ;;
+esac
+
 echo "build.sh: compiling $game_name in $IMAGE"
 
 # The compiler output goes to a file, NOT through a pipe. Piping here would
@@ -60,8 +81,8 @@ echo "build.sh: compiling $game_name in $IMAGE"
 # how a broken build gets reported as a success.
 set +e
 docker run --rm \
-    -v "$game_dir":/game \
-    -w /game \
+    -v "$mount_src":"$mount_dst" \
+    -w "$workdir" \
     --user "$(id -u):$(id -g)" \
     "$IMAGE" make >"$log" 2>&1
 make_status=$?

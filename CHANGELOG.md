@@ -2,6 +2,12 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 9 — templates/common: state machine and text
+
+- Added `templates/common/`: `game_state.{h,c}` (TITLE/PLAYING/PAUSED/GAME_OVER as enter/update/draw function pointers, transitions deferred to the end of a tick) and `text.{h,c}` with a hand-drawn 8×8 font built into a GRRLIB texture at runtime — no PNG, no `data/`, no generated file committed.
+- Ported `wii-starter` onto both; it now flows title → play → pause → game over. `.dol` 1.50 MB → 1.51 MB.
+- `toolchain/build.sh` now mounts the repo root for in-repo games so `../templates/common` resolves; out-of-repo games keep the old single-directory mount.
+
 ## Prompt 8 — Real-hardware deploy path
 
 - Added `scripts/deploy-wii.sh <game-dir> [wii-ip]`: pushes `dist/<game>/boot.dol` to a Wii over `wiiload` (TCP 4299), run from the toolchain container so nothing extra is installed locally.

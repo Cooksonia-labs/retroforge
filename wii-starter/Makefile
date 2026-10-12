@@ -17,9 +17,13 @@ include $(DEVKITPPC)/wii_rules
 #---------------------------------------------------------------------------------
 TARGET      := wii-starter
 BUILD       := build
-SOURCES     := source
+# ../templates/common holds the shared state machine, text layer and font.
+# toolchain/build.sh mounts the repository root for games that live inside
+# it, so this relative path resolves in the container as well as for a local
+# devkitPro install.
+SOURCES     := source ../templates/common
 DATA        := data
-INCLUDES    :=
+INCLUDES    := ../templates/common
 
 #---------------------------------------------------------------------------------
 # options for code generation

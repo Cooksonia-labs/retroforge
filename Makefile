@@ -33,7 +33,7 @@ COMMON_OBJ := $(patsubst $(COMMON)/%.c,$(OBJ_DIR)/common_%.o,$(COMMON_SRC))
 # #ifdef GEKKO split as sprite.c, so these compile here. main.c is the only
 # file in a template that genuinely needs the console.
 GAME     := templates/pointer-shooter/source
-GAME_SRC := $(GAME)/wave.c
+GAME_SRC := $(GAME)/wave.c $(GAME)/target.c
 GAME_OBJ := $(patsubst $(GAME)/%.c,$(OBJ_DIR)/game_%.o,$(GAME_SRC))
 
 TEST_SRC := $(wildcard $(TEST_DIR)/test_*.c)

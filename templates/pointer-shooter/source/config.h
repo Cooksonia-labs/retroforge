@@ -89,6 +89,48 @@
  * plus the boss; test_wave.c checks that it does. */
 #define MAX_TARGETS 16
 
+/* ------------------------------------------------------- movement patterns */
+
+/* All five patterns are driven by the wave's `speed`, so raising
+ * TARGET_SPEED_* speeds up everything at once. The numbers here are the
+ * *shape* of each movement -- what makes a weave a weave. */
+
+/* DRIFT: how much of its speed goes downward while it slides sideways. 0 is
+ * a target that never falls and so can never escape. */
+#define DRIFT_DESCENT 0.45f
+
+/* WEAVE: how far it swings either side of its lane, in pixels, and how many
+ * frames one full swing takes. */
+#define WEAVE_AMPLITUDE 56.0f
+#define WEAVE_PERIOD_FRAMES 110.0f
+
+/* DIVE: pixels per frame added to its fall every frame, and the terminal
+ * speed. Raise the acceleration and the late waves get genuinely alarming. */
+#define DIVE_ACCEL 0.035f
+#define DIVE_SPEED_MAX 9.0f
+
+/* ORBIT: radius of the circle it walks, frames per lap, and how fast the
+ * centre of that circle sinks. */
+#define ORBIT_RADIUS 44.0f
+#define ORBIT_PERIOD_FRAMES 95.0f
+#define ORBIT_DESCENT 0.30f
+
+/* STRAFE: how much faster than the wave speed it crosses the screen, and how
+ * slowly it sinks while doing it. */
+#define STRAFE_SPEED_MULT 2.4f
+#define STRAFE_DESCENT 0.18f
+
+/* BOSS: size relative to an ordinary target, how much faster it tracks
+ * across, the height of the band it patrols, how far it bobs within that
+ * band and how long a bob takes, and how often it jumps to a new position.
+ * The boss never descends -- the clock is the pressure, not an escape. */
+#define BOSS_SIZE_MULT 2.6f
+#define BOSS_SPEED_MULT 1.35f
+#define BOSS_BAND_HEIGHT 150.0f
+#define BOSS_BOB_AMPLITUDE 26.0f
+#define BOSS_BOB_PERIOD_FRAMES 140.0f
+#define BOSS_TELEPORT_FRAMES 220
+
 /* ------------------------------------------------------------------ player */
 
 /* Frames between shots. Raising it makes every shot count; lowering it turns

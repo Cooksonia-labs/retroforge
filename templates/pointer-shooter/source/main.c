@@ -375,10 +375,14 @@ int main(int argc, char **argv)
     /* Neither of these is worth refusing to run over: a silent game still
      * plays, and a game that cannot save still plays -- it just says so. */
     sound_init();
-    run.save_available = hiscore_mount();
+    /* Narrow the save file's stage range from the format's generic 1..999
+     * to this game's actual wave count, so a save claiming wave 400 is
+     * refused rather than loaded. */
+    hiscore_set_stage_limit(WAVE_COUNT);
+    run.save_available = hiscore_mount("pointer-shooter");
     if (run.save_available) {
         run.best_score = hiscore_load();
-        run.best_wave = hiscore_load_wave();
+        run.best_wave = hiscore_load_stage();
     }
 
     /* So the ending screen has a wave to report even if the player leaves

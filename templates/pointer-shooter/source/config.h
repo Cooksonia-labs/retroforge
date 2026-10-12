@@ -175,8 +175,8 @@
 #define COMBO_STEP 5
 #define COMBO_MAX 5
 
-/* Largest score the save file will accept, which also bounds the HUD width. */
-#define HISCORE_MAX 9999999
+/* The largest score the save file will accept is HISCORE_SCORE_MAX, in
+ * ../common/hiscore.h -- it belongs to the file format, not to this game. */
 
 /* -------------------------------------------------------------- the arena */
 
@@ -186,19 +186,6 @@
 /* Left and right inset of the playfield, so a target is never half off the
  * side of a TV that overscans. */
 #define ARENA_MARGIN_X 8.0f
-
-/* ------------------------------------------------------------------- saving */
-
-/*
- * Where the high score goes. The first root that accepts a write wins, and
- * the game remembers it: "sd:/retroforge" is the front SD slot, and the bare
- * relative path works when libfat has already put us in the launching
- * device's app directory (so a game started from USB, or sent over wiiload,
- * still saves). If neither accepts a write the HUD says so -- a high score
- * that silently never persists is the feature failing invisibly.
- */
-#define SAVE_ROOTS {"sd:/retroforge", "retroforge"}
-#define SAVE_FILE "pointer-shooter.hi"
 
 /* ------------------------------------------------------------------ colours */
 

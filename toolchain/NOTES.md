@@ -151,6 +151,20 @@ tree built that way cannot then be re-made from a container mounting the game
 at `/game`: make reports `No rule to make target '/work/.../main.c'`. Delete
 `build/` when switching how you invoke the compiler.
 
+**The same stale-`.d` failure happens when a shared source MOVES.** Promoting
+`hiscore.c` from `templates/pointer-shooter/source/` to `templates/common/`
+left the old path in `build/hiscore.d`, and the next build stopped with:
+
+```
+No rule to make target '/work/templates/pointer-shooter/source/hiscore.c',
+needed by 'hiscore.o'
+```
+
+The file was fine, the Makefile was fine, and the error names a path that no
+longer exists. `rm -rf <game>/build` and rebuild. Worth knowing because the
+message points at the game you did not change rather than at the move you
+did.
+
 ## Dolphin warns about DOL section alignment, for every game
 
 Loading any `.dol` this toolchain produces makes Dolphin log, at boot:

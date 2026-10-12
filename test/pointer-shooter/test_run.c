@@ -6,7 +6,7 @@
  * Small sums, but two of them can lose a player's high score without
  * anything looking wrong: the combo multiplier (uncapped, it makes a late
  * wave worth a meaningless number) and the score clamp. A score above
- * HISCORE_MAX is refused by the save format, so an unclamped score would
+ * HISCORE_SCORE_MAX is refused by the save format, so an unclamped score would
  * fail to save at exactly the moment it was worth saving -- a game that
  * silently stops recording your best runs once you get good at it.
  *
@@ -104,45 +104,46 @@ static void test_score_is_clamped_to_what_can_be_saved(void)
     /* The clamp, approached and then overshot by a lot. The overshoot is
      * the realistic case: SCORE_BOSS_BONUS times a late wave is a big
      * number to add to an already-high score. */
-    r.score = HISCORE_MAX - 10;
+    r.score = HISCORE_SCORE_MAX - 10;
     run_add_score(&r, 5);
-    CHECK(r.score == HISCORE_MAX - 5);
+    CHECK(r.score == HISCORE_SCORE_MAX - 5);
 
     run_add_score(&r, 1000000);
-    CHECK_MSG(r.score == HISCORE_MAX, "the score stops at HISCORE_MAX");
+    CHECK_MSG(r.score == HISCORE_SCORE_MAX,
+              "the score stops at HISCORE_SCORE_MAX");
 
     /*
      * Big enough to actually overflow a 32-bit int once the score is added
-     * to it -- which is the whole point. HISCORE_MAX + 2,000,000,000 still
-     * fits in an int, so that award proves nothing; INT_MAX does not, and
+     * to it -- which is the whole point. HISCORE_SCORE_MAX + 2,000,000,000
+     * still fits in an int, so that award proves nothing; INT_MAX does not, and
      * an implementation that adds first and clamps afterwards wraps to a
      * negative number, sails past the clamp, and the score goes backwards.
      *
      * powerpc-eabi's long is 32 bits too, so widening to long is not a fix
      * on this target. Checking the headroom before adding is.
      */
-    r.score = HISCORE_MAX;
+    r.score = HISCORE_SCORE_MAX;
     run_add_score(&r, INT_MAX);
-    CHECK_MSG(r.score == HISCORE_MAX,
+    CHECK_MSG(r.score == HISCORE_SCORE_MAX,
               "a huge award must not overflow past the clamp into a "
               "negative score");
     CHECK(r.score > 0);
 
-    r.score = HISCORE_MAX - 1;
+    r.score = HISCORE_SCORE_MAX - 1;
     run_add_score(&r, INT_MAX);
-    CHECK(r.score == HISCORE_MAX);
+    CHECK(r.score == HISCORE_SCORE_MAX);
 
     r.score = 0;
     run_add_score(&r, INT_MAX);
-    CHECK(r.score == HISCORE_MAX);
+    CHECK(r.score == HISCORE_SCORE_MAX);
 
     /* And the clamped value is one the save format will actually accept --
      * which is the entire reason the clamp exists. */
-    r.score = HISCORE_MAX;
+    r.score = HISCORE_SCORE_MAX;
     for (int i = 0; i < 50; i++) {
         run_add_score(&r, SCORE_BOSS_BONUS * WAVE_COUNT);
     }
-    CHECK(r.score == HISCORE_MAX);
+    CHECK(r.score == HISCORE_SCORE_MAX);
 }
 
 static void test_targets_left_never_goes_negative(void)

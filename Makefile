@@ -1,14 +1,29 @@
 # Retro Forge -- host-side tests.
 #
 # These run on your machine with nothing but a C compiler: no Docker, no
-# devkitPro, no Wii, no emulator. They cover the parts of templates/common
-# that are plain arithmetic or generated data, which is where the fiddly
-# bugs live.
+# devkitPro, no Wii, no emulator. They cover the parts of the shared engine
+# and of each game template that are plain arithmetic or generated data,
+# which is where the fiddly bugs live.
 #
 #     make test
 #
 # Console code is built with toolchain/build.sh; this Makefile deliberately
 # does not touch it.
+#
+# ---------------------------------------------------------------------------
+# WHY THE TESTS ARE GROUPED BY TEMPLATE
+#
+# Every template owns a private config.h. If two of them were on one include
+# path, `#include "config.h"` would resolve to whichever -I came first and
+# compile silently against the wrong game's feel constants:
+#
+#     cc -Ipointer-shooter/source -Iplatformer/source   -> pointer-shooter
+#     cc -Iplatformer/source -Ipointer-shooter/source   -> platformer
+#
+# No warning, no error. So each group below is compiled with ONLY its own
+# template on the include path, and shared tests see no template at all.
+# Adding a template means adding a group, never widening an existing one.
+# ---------------------------------------------------------------------------
 
 CC      ?= cc
 # -Werror on purpose: a warning in shared code should fail the suite rather
@@ -22,25 +37,41 @@ BUILD_DIR := build/test
 OBJ_DIR   := $(BUILD_DIR)/obj
 BIN_DIR   := $(BUILD_DIR)/bin
 
-# Only the console-independent sources. game_state.c, text.c and sound.c
-# need libogc or GRRLIB and are not host-buildable; sprite.c is, because its
-# drawing sits behind #ifdef GEKKO.
-COMMON_SRC := $(COMMON)/collide.c $(COMMON)/sprite.c
+# Only the console-independent shared sources. game_state.c, text.c and
+# sound.c need libogc or GRRLIB and are not host-buildable; sprite.c and
+# hiscore.c are, because what they need from the console sits behind
+# #ifdef GEKKO.
+COMMON_SRC := $(COMMON)/collide.c $(COMMON)/sprite.c $(COMMON)/hiscore.c
+
+# One group per template: where its sources are, and which of them are
+# host-buildable. main.c and hud.c are the only files in a template that
+# genuinely need the console.
+PS_DIR    := templates/pointer-shooter/source
+PS_SRC    := $(PS_DIR)/wave.c $(PS_DIR)/target.c $(PS_DIR)/run.c
+
+PLAT_DIR  := templates/platformer/source
+PLAT_SRC  := $(PLAT_DIR)/levels.c $(PLAT_DIR)/physics.c $(PLAT_DIR)/boss.c \
+             $(PLAT_DIR)/run.c
+
 COMMON_OBJ := $(patsubst $(COMMON)/%.c,$(OBJ_DIR)/common_%.o,$(COMMON_SRC))
+PS_OBJ     := $(patsubst $(PS_DIR)/%.c,$(OBJ_DIR)/ps_%.o,$(PS_SRC))
+PLAT_OBJ   := $(patsubst $(PLAT_DIR)/%.c,$(OBJ_DIR)/plat_%.o,$(PLAT_SRC))
 
-# The parts of a game template that are arithmetic rather than rendering:
-# the difficulty curve, the movement patterns, the save-file format. Same
-# #ifdef GEKKO split as sprite.c, so these compile here. main.c is the only
-# file in a template that genuinely needs the console.
-GAME     := templates/pointer-shooter/source
-GAME_SRC := $(GAME)/wave.c $(GAME)/target.c $(GAME)/hiscore.c $(GAME)/run.c
-GAME_OBJ := $(patsubst $(GAME)/%.c,$(OBJ_DIR)/game_%.o,$(GAME_SRC))
+COMMON_TESTS := $(wildcard $(TEST_DIR)/common/test_*.c)
+PS_TESTS     := $(wildcard $(TEST_DIR)/pointer-shooter/test_*.c)
+PLAT_TESTS   := $(wildcard $(TEST_DIR)/platformer/test_*.c)
 
-TEST_SRC := $(wildcard $(TEST_DIR)/test_*.c)
-TEST_OBJ := $(patsubst $(TEST_DIR)/%.c,$(OBJ_DIR)/%.o,$(TEST_SRC))
-TEST_BIN := $(patsubst $(TEST_DIR)/%.c,$(BIN_DIR)/%,$(TEST_SRC))
+# Binaries are prefixed by group, so two templates can both have a
+# test_run.c without one silently overwriting the other's binary.
+COMMON_BIN := $(patsubst $(TEST_DIR)/common/test_%.c,$(BIN_DIR)/common_%,$(COMMON_TESTS))
+PS_BIN     := $(patsubst $(TEST_DIR)/pointer-shooter/test_%.c,$(BIN_DIR)/ps_%,$(PS_TESTS))
+PLAT_BIN   := $(patsubst $(TEST_DIR)/platformer/test_%.c,$(BIN_DIR)/plat_%,$(PLAT_TESTS))
 
-INCLUDES := -I$(COMMON) -I$(GAME) -I$(TEST_DIR)
+TEST_BIN := $(COMMON_BIN) $(PS_BIN) $(PLAT_BIN)
+
+INC_COMMON := -I$(COMMON) -I$(TEST_DIR)
+INC_PS     := $(INC_COMMON) -I$(PS_DIR)
+INC_PLAT   := $(INC_COMMON) -I$(PLAT_DIR)
 
 # "test" is also a directory name, so without .PHONY make would decide the
 # target is already up to date and do nothing.
@@ -57,19 +88,41 @@ $(OBJ_DIR) $(BIN_DIR):
 # headers get recorded. That left edits to the generated audio headers
 # triggering no rebuild at all, and the suite re-running a stale binary --
 # two deliberate corruptions of sfx_data.h passed before this was fixed.
-$(OBJ_DIR)/%.o: $(TEST_DIR)/%.c | $(OBJ_DIR)
-	$(CC) $(CFLAGS) $(INCLUDES) -MMD -MP -c -o $@ $<
-
 $(OBJ_DIR)/common_%.o: $(COMMON)/%.c | $(OBJ_DIR)
-	$(CC) $(CFLAGS) $(INCLUDES) -MMD -MP -c -o $@ $<
+	$(CC) $(CFLAGS) $(INC_COMMON) -MMD -MP -c -o $@ $<
 
-$(OBJ_DIR)/game_%.o: $(GAME)/%.c | $(OBJ_DIR)
-	$(CC) $(CFLAGS) $(INCLUDES) -MMD -MP -c -o $@ $<
+$(OBJ_DIR)/ps_%.o: $(PS_DIR)/%.c | $(OBJ_DIR)
+	$(CC) $(CFLAGS) $(INC_PS) -MMD -MP -c -o $@ $<
 
-$(BIN_DIR)/%: $(OBJ_DIR)/%.o $(COMMON_OBJ) $(GAME_OBJ) | $(BIN_DIR)
+$(OBJ_DIR)/plat_%.o: $(PLAT_DIR)/%.c | $(OBJ_DIR)
+	$(CC) $(CFLAGS) $(INC_PLAT) -MMD -MP -c -o $@ $<
+
+$(OBJ_DIR)/test_common_%.o: $(TEST_DIR)/common/test_%.c | $(OBJ_DIR)
+	$(CC) $(CFLAGS) $(INC_COMMON) -MMD -MP -c -o $@ $<
+
+$(OBJ_DIR)/test_ps_%.o: $(TEST_DIR)/pointer-shooter/test_%.c | $(OBJ_DIR)
+	$(CC) $(CFLAGS) $(INC_PS) -MMD -MP -c -o $@ $<
+
+$(OBJ_DIR)/test_plat_%.o: $(TEST_DIR)/platformer/test_%.c | $(OBJ_DIR)
+	$(CC) $(CFLAGS) $(INC_PLAT) -MMD -MP -c -o $@ $<
+
+# A shared test links only the shared objects: if a test in test/common/
+# needed a template's code, it would not be a shared test.
+$(BIN_DIR)/common_%: $(OBJ_DIR)/test_common_%.o $(COMMON_OBJ) | $(BIN_DIR)
 	$(CC) $(CFLAGS) -o $@ $^
 
--include $(TEST_OBJ:.o=.d) $(COMMON_OBJ:.o=.d) $(GAME_OBJ:.o=.d)
+$(BIN_DIR)/ps_%: $(OBJ_DIR)/test_ps_%.o $(COMMON_OBJ) $(PS_OBJ) | $(BIN_DIR)
+	$(CC) $(CFLAGS) -o $@ $^
+
+$(BIN_DIR)/plat_%: $(OBJ_DIR)/test_plat_%.o $(COMMON_OBJ) $(PLAT_OBJ) | $(BIN_DIR)
+	$(CC) $(CFLAGS) -o $@ $^
+
+ALL_OBJ := $(COMMON_OBJ) $(PS_OBJ) $(PLAT_OBJ) \
+  $(patsubst $(TEST_DIR)/common/test_%.c,$(OBJ_DIR)/test_common_%.o,$(COMMON_TESTS)) \
+  $(patsubst $(TEST_DIR)/pointer-shooter/test_%.c,$(OBJ_DIR)/test_ps_%.o,$(PS_TESTS)) \
+  $(patsubst $(TEST_DIR)/platformer/test_%.c,$(OBJ_DIR)/test_plat_%.o,$(PLAT_TESTS))
+
+-include $(ALL_OBJ:.o=.d)
 
 test: $(TEST_BIN)
 	@if [ -z "$(TEST_BIN)" ]; then \

@@ -24,9 +24,16 @@
 
 /* ------------------------------------------------------------- run length */
 
-/* Waves in a full run. The last one is a boss and beating it is the win.
+/*
+ * Waves in a full run. The last one is a boss and beating it is the win.
+ *
  * Set this to 5 and rebuild to reach the victory screen in about a minute
- * instead of twenty -- the honest way to test the ending. */
+ * instead of twenty -- the honest way to test the ending, with no debug
+ * shortcut to delete afterwards. `make test` will then fail one check, the
+ * REAL-GAME BAR's fifteen minutes of play, because a five-wave game really
+ * does not meet it: that is the gate working, not something to silence.
+ * Put it back to 20 before committing.
+ */
 #define WAVE_COUNT 20
 
 /* A boss arrives on every Nth wave. WAVE_COUNT must stay a multiple of this

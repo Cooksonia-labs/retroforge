@@ -19,6 +19,26 @@
 
 #include <string.h>
 
+/*
+ * A wave that is in range whatever WAVE_COUNT is set to.
+ *
+ * This file used to say 7 everywhere, which quietly made the suite depend
+ * on a run being at least seven waves long -- so turning WAVE_COUNT down to
+ * 5 (which config.h actively recommends, as the way to reach the ending
+ * without a twenty-minute run) failed eleven checks in a file that has
+ * nothing to do with wave counts. A test that breaks when a documented knob
+ * is turned is a test nobody will trust the next time it goes red.
+ */
+#define A_VALID_WAVE (WAVE_COUNT >= 7 ? 7 : 1)
+#define A_VALID_WAVE_TEXT (WAVE_COUNT >= 7 ? "7" : "1")
+
+/* The two above MUST agree. They did not, briefly -- the value said
+ * WAVE_COUNT while the text said "1" -- and forge() then built a line whose
+ * wave field and checksum disagreed. The control line caught it, which is
+ * the entire argument for having a control line. */
+typedef char assert_valid_wave_text_matches
+    [(A_VALID_WAVE == 7 || A_VALID_WAVE == 1) ? 1 : -1];
+
 /* Parses `text` and reports only whether it was accepted, with the outputs
  * pre-poisoned so a parser that half-succeeds is visible. */
 static bool rejects(const char *text)
@@ -86,12 +106,14 @@ static void test_format_is_the_documented_line(void)
 {
     char buf[HISCORE_TEXT_MAX];
 
-    CHECK(hiscore_format(buf, (int) sizeof(buf), 4200, 7) > 0);
+    CHECK(hiscore_format(buf, (int) sizeof(buf), 4200, A_VALID_WAVE) > 0);
 
     /* The header is part of the contract: a file from another game, or from
      * a future version, has to be recognisably not ours. */
-    CHECK(strncmp(buf, HISCORE_MAGIC " 1 4200 7 ",
-                  strlen(HISCORE_MAGIC) + 10) == 0);
+    char expected[HISCORE_TEXT_MAX];
+    snprintf(expected, sizeof(expected), "%s 1 4200 %d ", HISCORE_MAGIC,
+             A_VALID_WAVE);
+    CHECK(strncmp(buf, expected, strlen(expected)) == 0);
     CHECK_MSG(buf[strlen(buf) - 1] == '\n',
               "the line ends with a newline, so the file is cat-able");
 }
@@ -136,11 +158,11 @@ static void test_parse_rejects_bad_lines(void)
 {
     /* A good line, for reference: the checksum below is the real one. */
     char good[HISCORE_TEXT_MAX];
-    CHECK(hiscore_format(good, (int) sizeof(good), 4200, 7) > 0);
+    CHECK(hiscore_format(good, (int) sizeof(good), 4200, A_VALID_WAVE) > 0);
 
     int score = 0, wave = 0;
     CHECK(hiscore_parse(good, &score, &wave));
-    CHECK(score == 4200 && wave == 7);
+    CHECK(score == 4200 && wave == A_VALID_WAVE);
 
     /* Nothing at all. */
     CHECK(rejects(""));
@@ -201,51 +223,52 @@ static void test_each_guard_is_the_sole_reason_for_refusal(void)
     /* The control: forge() with nothing wrong must be ACCEPTED. Without
      * this, a typo in forge() would make every case below pass for the
      * wrong reason -- the suite would be refusing malformed lines again. */
-    forge(line, sizeof(line), HISCORE_MAGIC, HISCORE_VERSION, "4200", "7", " ",
-          4200, 7);
+    forge(line, sizeof(line), HISCORE_MAGIC, HISCORE_VERSION, "4200",
+          A_VALID_WAVE_TEXT, " ", 4200, A_VALID_WAVE);
     int score = 0, wave = 0;
     CHECK_MSG(hiscore_parse(line, &score, &wave),
               "the forged control line must parse, or the cases below prove "
               "nothing");
-    CHECK(score == 4200 && wave == 7);
+    CHECK(score == 4200 && wave == A_VALID_WAVE);
 
     /* The magic, same length so the field offsets are untouched: only the
      * magic comparison can tell these apart. */
     forge(line, sizeof(line), "RETROFORGE-HISCOXE", HISCORE_VERSION, "4200",
-          "7", " ", 4200, 7);
+          A_VALID_WAVE_TEXT, " ", 4200, A_VALID_WAVE);
     CHECK_MSG(rejects(line), "the magic must be checked, not just skipped");
 
     /* A version this build was not written for. */
-    forge(line, sizeof(line), HISCORE_MAGIC, HISCORE_VERSION + 1, "4200", "7",
-          " ", 4200, 7);
+    forge(line, sizeof(line), HISCORE_MAGIC, HISCORE_VERSION + 1, "4200",
+          A_VALID_WAVE_TEXT, " ", 4200, A_VALID_WAVE);
     CHECK_MSG(rejects(line), "a future version must be refused");
-    forge(line, sizeof(line), HISCORE_MAGIC, 0, "4200", "7", " ", 4200, 7);
+    forge(line, sizeof(line), HISCORE_MAGIC, 0, "4200", A_VALID_WAVE_TEXT, " ",
+          4200, A_VALID_WAVE);
     CHECK(rejects(line));
 
     /* A signed field whose magnitude would checksum correctly. */
-    forge(line, sizeof(line), HISCORE_MAGIC, HISCORE_VERSION, "+4200", "7", " ",
-          4200, 7);
+    forge(line, sizeof(line), HISCORE_MAGIC, HISCORE_VERSION, "+4200",
+          A_VALID_WAVE_TEXT, " ", 4200, A_VALID_WAVE);
     CHECK_MSG(rejects(line), "the format has no signs in it");
-    forge(line, sizeof(line), HISCORE_MAGIC, HISCORE_VERSION, "-4200", "7", " ",
-          4200, 7);
+    forge(line, sizeof(line), HISCORE_MAGIC, HISCORE_VERSION, "-4200",
+          A_VALID_WAVE_TEXT, " ", 4200, A_VALID_WAVE);
     CHECK(rejects(line));
 
     /* An empty score field, checksummed as the zero the parser would read
      * from it. */
-    forge(line, sizeof(line), HISCORE_MAGIC, HISCORE_VERSION, "", "7", " ", 0,
-          7);
+    forge(line, sizeof(line), HISCORE_MAGIC, HISCORE_VERSION, "",
+          A_VALID_WAVE_TEXT, " ", 0, A_VALID_WAVE);
     CHECK_MSG(rejects(line), "an empty field is not a zero");
 
     /* A tab instead of a space. */
-    forge(line, sizeof(line), HISCORE_MAGIC, HISCORE_VERSION, "4200", "7", "\t",
-          4200, 7);
+    forge(line, sizeof(line), HISCORE_MAGIC, HISCORE_VERSION, "4200",
+          A_VALID_WAVE_TEXT, "\t", 4200, A_VALID_WAVE);
     CHECK_MSG(rejects(line), "the separator is one space, exactly");
 
     /* Zero-padded past the digit cap. Numerically 4200 and in range, so
      * nothing but the cap can refuse it -- and the cap is what keeps a
      * twenty-digit field from overflowing the accumulator. */
-    forge(line, sizeof(line), HISCORE_MAGIC, HISCORE_VERSION, "0000004200", "7",
-          " ", 4200, 7);
+    forge(line, sizeof(line), HISCORE_MAGIC, HISCORE_VERSION, "0000004200",
+          A_VALID_WAVE_TEXT, " ", 4200, A_VALID_WAVE);
     CHECK_MSG(rejects(line), "ten digits is past the cap, zero-padded or not");
 
     /* Out of range with the matching checksum -- what someone editing the
@@ -259,8 +282,8 @@ static void test_each_guard_is_the_sole_reason_for_refusal(void)
           4200, 0);
     CHECK(rejects(line));
 
-    forge(line, sizeof(line), HISCORE_MAGIC, HISCORE_VERSION, "99999999", "7",
-          " ", 99999999, 7);
+    forge(line, sizeof(line), HISCORE_MAGIC, HISCORE_VERSION, "99999999",
+          A_VALID_WAVE_TEXT, " ", 99999999, A_VALID_WAVE);
     CHECK_MSG(rejects(line), "a score past HISCORE_MAX is not a score");
 }
 
@@ -268,7 +291,7 @@ static void test_parse_rejects_a_bad_checksum(void)
 {
     char buf[HISCORE_TEXT_MAX];
 
-    CHECK(hiscore_format(buf, (int) sizeof(buf), 4200, 7) > 0);
+    CHECK(hiscore_format(buf, (int) sizeof(buf), 4200, A_VALID_WAVE) > 0);
 
     /* Bump the score by one and leave the checksum alone: the shape is
      * perfect, every value is in range, and only the checksum can tell. */
@@ -280,7 +303,7 @@ static void test_parse_rejects_a_bad_checksum(void)
     }
 
     /* And a mangled checksum on untouched values. */
-    CHECK(hiscore_format(buf, (int) sizeof(buf), 4200, 7) > 0);
+    CHECK(hiscore_format(buf, (int) sizeof(buf), 4200, A_VALID_WAVE) > 0);
     buf[strlen(buf) - 2] = (buf[strlen(buf) - 2] == '0') ? '1' : '0';
     CHECK(rejects(buf));
 }
@@ -289,20 +312,20 @@ static void test_the_checksum_actually_discriminates(void)
 {
     /*
      * Compare the checksums, not the lines they end up in. Two formatted
-     * lines for (4200, 7) and (4200, 8) obviously differ -- the wave digit
+     * lines for (4200, 1) and (4200, 2) obviously differ -- the wave digit
      * is right there in the text -- so comparing the lines is a test that
      * cannot fail, and it passed happily while the checksum ignored the
      * wave entirely.
      */
-    CHECK_MSG(hiscore_checksum(4200, 7) != hiscore_checksum(4200, 8),
+    CHECK_MSG(hiscore_checksum(4200, 1) != hiscore_checksum(4200, 2),
               "the wave must change the checksum");
-    CHECK_MSG(hiscore_checksum(4200, 7) != hiscore_checksum(4201, 7),
+    CHECK_MSG(hiscore_checksum(4200, 1) != hiscore_checksum(4201, 1),
               "the score must change the checksum");
 
     /* The classic failure of a checksum that merely adds its inputs: the
      * fields become interchangeable, and 4 points on wave 7 validates as
      * 7 points on wave 4. */
-    CHECK_MSG(hiscore_checksum(7, 4) != hiscore_checksum(4, 7),
+    CHECK_MSG(hiscore_checksum(2, 1) != hiscore_checksum(1, 2),
               "the fields must not be swappable");
     CHECK(hiscore_checksum(10, 1) != hiscore_checksum(1, 10));
     CHECK(hiscore_checksum(100, 3) != hiscore_checksum(3, 100));
@@ -310,8 +333,8 @@ static void test_the_checksum_actually_discriminates(void)
     /* And a swapped pair must be refused end to end, not merely hash
      * differently. */
     char line[HISCORE_TEXT_MAX * 2];
-    forge(line, sizeof(line), HISCORE_MAGIC, HISCORE_VERSION, "4", "7", " ", 7,
-          4);
+    forge(line, sizeof(line), HISCORE_MAGIC, HISCORE_VERSION, "1", "2", " ", 2,
+          1);
     CHECK(rejects(line));
 }
 

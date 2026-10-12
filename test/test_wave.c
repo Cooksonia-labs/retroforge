@@ -42,11 +42,17 @@ static int popcount_u(unsigned v)
 
 static void test_schedule_matches_wave_count(void)
 {
-    /* The guard that makes every other test in this file meaningful: raise
-     * WAVE_COUNT without extending WAVE_PATTERNS in wave.c and the pattern
-     * tests below would quietly re-check the last row over and over. */
-    CHECK_MSG(wave_schedule_length() == WAVE_COUNT,
-              "wave.c's WAVE_PATTERNS needs one row per wave");
+    /*
+     * The guard that makes every pattern test in this file meaningful. A
+     * schedule shorter than the run is the bug: wave_patterns() would
+     * re-serve its last row, and the later waves would quietly stop
+     * introducing anything new while every assertion still passed.
+     *
+     * At LEAST one row per wave, not exactly one -- turning WAVE_COUNT down
+     * to run a shorter game is legitimate, and config.h recommends it.
+     */
+    CHECK_MSG(wave_schedule_length() >= WAVE_COUNT,
+              "wave.c's WAVE_PATTERNS needs at least one row per wave");
 
     CHECK_MSG(WAVE_COUNT % BOSS_EVERY == 0,
               "the last wave must be a boss, so WAVE_COUNT must divide by "
@@ -155,19 +161,58 @@ static void test_limits_are_reached_and_respected(void)
         }
     }
 
-    /* Each of these would otherwise be an assertion that can never fail:
-     * if no wave reaches a clamp, the clamp is untested code. */
-    CHECK_MSG(size_floor_hit, "some wave must reach TARGET_SIZE_MIN");
-    CHECK_MSG(spawn_floor_hit, "some wave must reach SPAWN_FRAMES_MIN");
-    CHECK_MSG(alive_cap_hit, "some wave must reach MAX_ALIVE_CAP");
-
-    /* The clamps bite rather than merely coincide: the raw formula at the
-     * last wave is past every floor. */
+    /*
+     * Whether a clamp is reachable at all is a property of the run LENGTH,
+     * not of the curve: config.h recommends turning WAVE_COUNT down to 5 to
+     * reach the ending without a twenty-minute run, and a five-wave curve
+     * legitimately never shrinks a target as far as the floor.
+     *
+     * So each clamp is asserted reachable only when the raw formula
+     * actually crosses it within WAVE_COUNT waves -- which is a real gate
+     * at the shipped length and honestly vacuous at a short one. What is
+     * NOT acceptable is going quiet about it: a skipped check that prints
+     * nothing is indistinguishable from a passing one, so the skip says so.
+     */
     const int steps = WAVE_COUNT - 1;
-    CHECK(TARGET_SIZE_BASE - TARGET_SIZE_SHRINK * (float) steps <
-          TARGET_SIZE_MIN);
-    CHECK(SPAWN_FRAMES_BASE - SPAWN_FRAMES_QUICKEN * steps < SPAWN_FRAMES_MIN);
-    CHECK(MAX_ALIVE_BASE + steps / MAX_ALIVE_EVERY > MAX_ALIVE_CAP);
+    const bool size_floor_reachable =
+        TARGET_SIZE_BASE - TARGET_SIZE_SHRINK * (float) steps < TARGET_SIZE_MIN;
+    const bool spawn_floor_reachable =
+        SPAWN_FRAMES_BASE - SPAWN_FRAMES_QUICKEN * steps < SPAWN_FRAMES_MIN;
+    const bool alive_cap_reachable =
+        MAX_ALIVE_BASE + steps / MAX_ALIVE_EVERY > MAX_ALIVE_CAP;
+
+    if (size_floor_reachable) {
+        CHECK_MSG(size_floor_hit, "some wave must reach TARGET_SIZE_MIN");
+    } else {
+        printf("  note: TARGET_SIZE_MIN is out of reach in %d waves; "
+               "floor not covered\n",
+               WAVE_COUNT);
+    }
+
+    if (spawn_floor_reachable) {
+        CHECK_MSG(spawn_floor_hit, "some wave must reach SPAWN_FRAMES_MIN");
+    } else {
+        printf("  note: SPAWN_FRAMES_MIN is out of reach in %d waves; "
+               "floor not covered\n",
+               WAVE_COUNT);
+    }
+
+    if (alive_cap_reachable) {
+        CHECK_MSG(alive_cap_hit, "some wave must reach MAX_ALIVE_CAP");
+    } else {
+        printf("  note: MAX_ALIVE_CAP is out of reach in %d waves; "
+               "cap not covered\n",
+               WAVE_COUNT);
+    }
+
+    /* At the shipped length all three must be live, or the clamps above are
+     * decoration. This is the check that stops the conditionals turning the
+     * whole function into a no-op by accident. */
+    if (WAVE_COUNT >= 20) {
+        CHECK_MSG(size_floor_reachable && spawn_floor_reachable &&
+                      alive_cap_reachable,
+                  "a full-length run must exercise every clamp in config.h");
+    }
 }
 
 static void test_every_wave_is_clearable(void)
@@ -223,8 +268,18 @@ static void test_each_wave_introduces_something_new(void)
                   "each wave must use a pattern the one before it did not");
     }
 
-    /* The last wave is the one that should feel like everything at once. */
-    CHECK(popcount_u(wave_patterns(WAVE_COUNT)) == PATTERN_BOSS);
+    /* The last wave of the SHIPPED curve is the one that should feel like
+     * everything at once. Like the clamp checks above, this is a statement
+     * about the full-length schedule: a shortened run stops at whichever
+     * row it reaches, and that is the knob working, not a defect. */
+    if (WAVE_COUNT >= 20) {
+        CHECK_MSG(popcount_u(wave_patterns(WAVE_COUNT)) == PATTERN_BOSS,
+                  "the climax wave uses every ordinary pattern");
+    } else {
+        printf("  note: the climax-uses-everything check needs the full "
+               "schedule; WAVE_COUNT is %d\n",
+               WAVE_COUNT);
+    }
 }
 
 static void test_pick_pattern_only_returns_allowed(void)

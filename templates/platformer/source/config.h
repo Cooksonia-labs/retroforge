@@ -160,9 +160,6 @@
  * of anything the player must see in levels.h. */
 #define HUD_HEIGHT 40.0f
 
-/* How close to the screen edge the player gets before the camera scrolls. */
-#define CAMERA_MARGIN 220.0f
-
 /* ---------------------------------------------------------------- colours */
 
 #define COL_BACKGROUND 0x101828FFu

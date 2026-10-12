@@ -1,0 +1,136 @@
+name: CI
+
+# Red CI blocks every merge, from this workflow onward. See CLAUDE.md.
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  wii-build:
+    name: Compile wii-starter in the toolchain container
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build the toolchain image
+        uses: docker/build-push-action@v6
+        with:
+          context: toolchain
+          load: true
+          tags: retroforge/wii-toolchain:ci
+          # mode=min, not max: the base image is 607 MB and a max-mode export
+          # would churn through the repo's 10 GB Actions cache and start
+          # evicting everything else. ignore-error keeps a cache hiccup from
+          # turning CI red -- caching is an optimisation, not a gate.
+          cache-from: type=gha
+          cache-to: type=gha,mode=min,ignore-error=true
+          # Attestation manifests and `load: true` do not get along.
+          provenance: false
+
+      - name: Show the toolchain the image actually provides
+        run: |
+          docker run --rm retroforge/wii-toolchain:ci \
+            powerpc-eabi-gcc --version | head -1
+          docker run --rm retroforge/wii-toolchain:ci \
+            sh -c 'echo "DEVKITPRO=$DEVKITPRO DEVKITPPC=$DEVKITPPC"; elf2dol -h 2>&1 | head -1'
+
+      # This is the same command documented in the merge commit for this
+      # change. If the two ever drift, CI stops being evidence for the thing
+      # a human is told to type.
+      - name: Compile wii-starter
+        run: |
+          docker run --rm \
+            -v "$PWD/wii-starter":/game \
+            -w /game \
+            --user "$(id -u):$(id -g)" \
+            retroforge/wii-toolchain:ci make
+
+      - name: Show the built artifacts
+        run: ls -l wii-starter/wii-starter.dol wii-starter/wii-starter.elf
+
+      # `make` exiting 0 is not proof a usable game was produced -- it exits 0
+      # just as happily having written nothing. Parse the DOL header instead.
+      # Layout documented in docs/ARCHITECTURE.md.
+      - name: Validate the .dol header
+        run: |
+          python3 - wii-starter/wii-starter.dol <<'PY'
+          import struct, sys
+
+          path = sys.argv[1]
+          try:
+              d = open(path, "rb").read()
+          except OSError as e:
+              sys.exit(f"DOL check FAILED: cannot read {path}: {e}")
+
+          errs = []
+          if len(d) < 256:
+              errs.append(f"file is {len(d)} bytes; the DOL header alone is 256")
+          else:
+              u32 = lambda o: struct.unpack_from(">I", d, o)[0]
+              entry = u32(0xE0)
+              if entry == 0:
+                  errs.append("entry point (0xE0) is zero")
+              elif not 0x80000000 <= entry <= 0x8FFFFFFF:
+                  errs.append(f"entry point 0x{entry:08X} is outside the 0x8xxxxxxx range")
+              if not any(u32(0x90 + 4 * i) for i in range(7)):
+                  errs.append("no text section has a non-zero size")
+              for i in range(18):
+                  off, size = u32(0x00 + 4 * i), u32(0x90 + 4 * i)
+                  if size and off + size > len(d):
+                      errs.append(f"section {i} (off 0x{off:X} size 0x{size:X}) runs past EOF")
+
+          if errs:
+              print(f"DOL check FAILED for {path}:")
+              for e in errs:
+                  print(f"  - {e}")
+              sys.exit(1)
+
+          entry = struct.unpack_from(">I", d, 0xE0)[0]
+          print(f"DOL check OK: {path} - {len(d)} bytes, entry point 0x{entry:08X}")
+          PY
+
+  javascript:
+    name: node --check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      # git ls-files rather than find: it respects .gitignore, so node_modules
+      # and build output never reach the checker.
+      #
+      # There is no JavaScript in this repo yet, so this step passes trivially
+      # today. It prints the count so that "0 files checked" stays visible
+      # rather than looking identical to a real pass -- a silent zero is how a
+      # guard keeps reporting green long after it stopped covering anything.
+      # No mapfile here: it is bash 4+, and macOS still ships bash 3.2, so a
+      # developer running this by hand would hit `mapfile: command not found`
+      # rather than a real result. The loop is fed by process substitution
+      # rather than a pipe so that `count` and `failed` survive it -- a piped
+      # while-loop runs in a subshell and silently discards both.
+      - name: Syntax-check every JavaScript file
+        run: |
+          count=0
+          failed=0
+          while IFS= read -r f; do
+            count=$((count + 1))
+            echo "  node --check $f"
+            node --check "$f" || failed=1
+          done < <(git ls-files '*.js' '*.mjs' '*.cjs')
+          echo "JavaScript files tracked in the repo: $count"
+          if [ "$count" -eq 0 ]; then
+            echo "Nothing to check yet."
+          fi
+          exit "$failed"

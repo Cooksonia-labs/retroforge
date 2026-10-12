@@ -2,6 +2,12 @@
 
 Three lines per prompt, newest first.
 
+## Maintenance (after Prompt 3)
+
+- Bumped CI actions to their node24 majors (checkout v4→v7, setup-node v4→v7, setup-buildx v3→v4, build-push v6→v7), clearing the Node 20 deprecation annotation; verified 0 annotations remain on the run.
+- Pinned `runs-on: ubuntu-24.04` ahead of the `ubuntu-latest` → Ubuntu 26 migration on 2026-10-19.
+- Protected `main` against force-pushes and deletion (`enforce_admins: true`); required status checks deliberately left off so the local merge-commit workflow keeps working.
+
 ## Prompt 3 — Containerised toolchain and CI
 
 - Added `toolchain/Dockerfile` (devkitPPC pinned by multi-arch digest, `devkitPPC/bin` on `PATH`) and compiled `wii-starter` in it: a real 317,388-byte `.dol`, entry point `0x80003F00`.

@@ -54,7 +54,8 @@ PLAT_SRC  := $(PLAT_DIR)/levels.c $(PLAT_DIR)/physics.c $(PLAT_DIR)/boss.c \
              $(PLAT_DIR)/run.c
 
 TD_DIR    := templates/top-down/source
-TD_SRC    := $(TD_DIR)/arena.c $(TD_DIR)/stages.c $(TD_DIR)/enemy.c
+TD_SRC    := $(TD_DIR)/arena.c $(TD_DIR)/stages.c $(TD_DIR)/enemy.c \
+             $(TD_DIR)/input.c
 
 COMMON_OBJ := $(patsubst $(COMMON)/%.c,$(OBJ_DIR)/common_%.o,$(COMMON_SRC))
 PS_OBJ     := $(patsubst $(PS_DIR)/%.c,$(OBJ_DIR)/ps_%.o,$(PS_SRC))

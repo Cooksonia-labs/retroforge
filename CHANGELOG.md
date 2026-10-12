@@ -2,6 +2,12 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 4 — GRRLIB in the toolchain image
+
+- `toolchain/Dockerfile` now installs GRRLIB v4.6.1 (pinned by tag *and* verified commit) via the README's own `make -C GRRLIB clean all install`; image size unchanged at ~607 MB.
+- Proved it by compiling **and linking** a ten-line `GRRLIB_Init` test to a 1.38 MB `.dol` inside the container, through a Makefile using `LIBDIRS := $(PORTLIBS)` — the path a real game takes. Zero of the three allowed fixes were needed.
+- Added `toolchain/NOTES.md`: the dependency install is skipped (all four already in the base image, now asserted), and a game still needs `LIBDIRS := $(PORTLIBS)` to see the header.
+
 ## Maintenance (after Prompt 3)
 
 - Bumped CI actions to their node24 majors (checkout v4→v7, setup-node v4→v7, setup-buildx v3→v4, build-push v6→v7), clearing the Node 20 deprecation annotation; verified 0 annotations remain on the run.

@@ -53,25 +53,32 @@ PLAT_DIR  := templates/platformer/source
 PLAT_SRC  := $(PLAT_DIR)/levels.c $(PLAT_DIR)/physics.c $(PLAT_DIR)/boss.c \
              $(PLAT_DIR)/run.c
 
+TD_DIR    := templates/top-down/source
+TD_SRC    := $(TD_DIR)/arena.c $(TD_DIR)/stages.c
+
 COMMON_OBJ := $(patsubst $(COMMON)/%.c,$(OBJ_DIR)/common_%.o,$(COMMON_SRC))
 PS_OBJ     := $(patsubst $(PS_DIR)/%.c,$(OBJ_DIR)/ps_%.o,$(PS_SRC))
 PLAT_OBJ   := $(patsubst $(PLAT_DIR)/%.c,$(OBJ_DIR)/plat_%.o,$(PLAT_SRC))
+TD_OBJ     := $(patsubst $(TD_DIR)/%.c,$(OBJ_DIR)/td_%.o,$(TD_SRC))
 
 COMMON_TESTS := $(wildcard $(TEST_DIR)/common/test_*.c)
 PS_TESTS     := $(wildcard $(TEST_DIR)/pointer-shooter/test_*.c)
 PLAT_TESTS   := $(wildcard $(TEST_DIR)/platformer/test_*.c)
+TD_TESTS     := $(wildcard $(TEST_DIR)/top-down/test_*.c)
 
 # Binaries are prefixed by group, so two templates can both have a
 # test_run.c without one silently overwriting the other's binary.
 COMMON_BIN := $(patsubst $(TEST_DIR)/common/test_%.c,$(BIN_DIR)/common_%,$(COMMON_TESTS))
 PS_BIN     := $(patsubst $(TEST_DIR)/pointer-shooter/test_%.c,$(BIN_DIR)/ps_%,$(PS_TESTS))
 PLAT_BIN   := $(patsubst $(TEST_DIR)/platformer/test_%.c,$(BIN_DIR)/plat_%,$(PLAT_TESTS))
+TD_BIN     := $(patsubst $(TEST_DIR)/top-down/test_%.c,$(BIN_DIR)/td_%,$(TD_TESTS))
 
-TEST_BIN := $(COMMON_BIN) $(PS_BIN) $(PLAT_BIN)
+TEST_BIN := $(COMMON_BIN) $(PS_BIN) $(PLAT_BIN) $(TD_BIN)
 
 INC_COMMON := -I$(COMMON) -I$(TEST_DIR)
 INC_PS     := $(INC_COMMON) -I$(PS_DIR)
 INC_PLAT   := $(INC_COMMON) -I$(PLAT_DIR)
+INC_TD     := $(INC_COMMON) -I$(TD_DIR)
 
 # "test" is also a directory name, so without .PHONY make would decide the
 # target is already up to date and do nothing.
@@ -97,6 +104,9 @@ $(OBJ_DIR)/ps_%.o: $(PS_DIR)/%.c | $(OBJ_DIR)
 $(OBJ_DIR)/plat_%.o: $(PLAT_DIR)/%.c | $(OBJ_DIR)
 	$(CC) $(CFLAGS) $(INC_PLAT) -MMD -MP -c -o $@ $<
 
+$(OBJ_DIR)/td_%.o: $(TD_DIR)/%.c | $(OBJ_DIR)
+	$(CC) $(CFLAGS) $(INC_TD) -MMD -MP -c -o $@ $<
+
 $(OBJ_DIR)/test_common_%.o: $(TEST_DIR)/common/test_%.c | $(OBJ_DIR)
 	$(CC) $(CFLAGS) $(INC_COMMON) -MMD -MP -c -o $@ $<
 
@@ -105,6 +115,9 @@ $(OBJ_DIR)/test_ps_%.o: $(TEST_DIR)/pointer-shooter/test_%.c | $(OBJ_DIR)
 
 $(OBJ_DIR)/test_plat_%.o: $(TEST_DIR)/platformer/test_%.c | $(OBJ_DIR)
 	$(CC) $(CFLAGS) $(INC_PLAT) -MMD -MP -c -o $@ $<
+
+$(OBJ_DIR)/test_td_%.o: $(TEST_DIR)/top-down/test_%.c | $(OBJ_DIR)
+	$(CC) $(CFLAGS) $(INC_TD) -MMD -MP -c -o $@ $<
 
 # A shared test links only the shared objects: if a test in test/common/
 # needed a template's code, it would not be a shared test.
@@ -117,10 +130,14 @@ $(BIN_DIR)/ps_%: $(OBJ_DIR)/test_ps_%.o $(COMMON_OBJ) $(PS_OBJ) | $(BIN_DIR)
 $(BIN_DIR)/plat_%: $(OBJ_DIR)/test_plat_%.o $(COMMON_OBJ) $(PLAT_OBJ) | $(BIN_DIR)
 	$(CC) $(CFLAGS) -o $@ $^
 
-ALL_OBJ := $(COMMON_OBJ) $(PS_OBJ) $(PLAT_OBJ) \
+$(BIN_DIR)/td_%: $(OBJ_DIR)/test_td_%.o $(COMMON_OBJ) $(TD_OBJ) | $(BIN_DIR)
+	$(CC) $(CFLAGS) -o $@ $^
+
+ALL_OBJ := $(COMMON_OBJ) $(PS_OBJ) $(PLAT_OBJ) $(TD_OBJ) \
   $(patsubst $(TEST_DIR)/common/test_%.c,$(OBJ_DIR)/test_common_%.o,$(COMMON_TESTS)) \
   $(patsubst $(TEST_DIR)/pointer-shooter/test_%.c,$(OBJ_DIR)/test_ps_%.o,$(PS_TESTS)) \
-  $(patsubst $(TEST_DIR)/platformer/test_%.c,$(OBJ_DIR)/test_plat_%.o,$(PLAT_TESTS))
+  $(patsubst $(TEST_DIR)/platformer/test_%.c,$(OBJ_DIR)/test_plat_%.o,$(PLAT_TESTS)) \
+  $(patsubst $(TEST_DIR)/top-down/test_%.c,$(OBJ_DIR)/test_td_%.o,$(TD_TESTS))
 
 -include $(ALL_OBJ:.o=.d)
 

@@ -65,7 +65,8 @@ jobs:
           set -eu
           for entry in "wii-starter|Wii Starter" \
                        "templates/pointer-shooter|Star Sweeper" \
-                       "templates/platformer|Cavern Run"; do
+                       "templates/platformer|Cavern Run" \
+                       "templates/top-down|Scrap Runner"; do
             dir="${entry%%|*}"
             title="${entry##*|}"
             name="$(basename "$dir")"

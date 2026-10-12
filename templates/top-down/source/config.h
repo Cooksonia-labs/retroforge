@@ -120,9 +120,18 @@
 #define DRIFTER_ACCEL 0.09f
 #define DRIFTER_MAX_FACTOR 1.9f
 
-/* WEAVER: how far it swings either side of its approach, in pixels, and how
- * many frames one full swing takes. */
-#define WEAVER_AMPLITUDE 2.2f
+/*
+ * WEAVER: how far off its approach it swings, as a fraction of a full turn,
+ * and how many frames one full swing takes. 0.16 is about 58 degrees.
+ *
+ * An ANGLE rather than an added sideways velocity, deliberately. Adding a
+ * perpendicular component makes the weaver's total speed exceed the
+ * ENEMY_SPEED the stage curve handed it -- at the amplitude needed to be
+ * visible it came out faster than RUN_SPEED, so the player could not
+ * outrun it and the whole "nothing beats you in a straight line"
+ * invariant quietly died. Rotating the heading keeps the speed exact.
+ */
+#define WEAVER_SWING_TURNS 0.16f
 #define WEAVER_PERIOD_FRAMES 46.0f
 
 /* SPRINTER: frames spent waiting, frames spent dashing, and how much faster

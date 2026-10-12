@@ -144,6 +144,10 @@
 /* How long the muzzle flash and a target's death flash stay on screen. */
 #define FLASH_FRAMES 6
 
+/* How long "WAVE 7" stays up at the start of a wave. The wave is already
+ * running underneath it, so this is a caption, not a pause. */
+#define WAVE_BANNER_FRAMES 90
+
 /* ------------------------------------------------------------------ scoring */
 
 /* Points for a kill, multiplied by the wave number and the combo multiplier. */

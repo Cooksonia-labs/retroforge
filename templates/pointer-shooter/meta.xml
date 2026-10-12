@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<app version="1">
+  <name>Star Sweeper</name>
+  <coder>Your Name</coder>
+  <version>0.1</version>
+  <release_date>20261012000000</release_date>
+  <short_description>Pointer shooter, 20 waves</short_description>
+  <long_description>Aim with the Wiimote and clear twenty escalating waves of drifting, weaving, diving, orbiting and strafing targets, with a boss every fifth wave. Lives, combo scoring, looping music and a high score saved to SD. Built with devkitPPC + libogc + GRRLIB.</long_description>
+</app>

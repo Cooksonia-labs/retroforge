@@ -22,3 +22,6 @@ node_modules/
 # Editor / OS noise
 .DS_Store
 .claude-flow/
+
+# Python bytecode
+__pycache__/

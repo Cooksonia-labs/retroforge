@@ -2,6 +2,12 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 5 — Toolchain wrapper scripts
+
+- Added `toolchain/build.sh` (compile → `dist/<game>/boot.dol`, last 80 compiler lines and make's exit code on failure), `scripts/make-icon.sh` (128×48 icon, deterministic colour from the title) and `scripts/package-sd.sh` (`apps/<game>/{boot.dol,meta.xml,icon.png}` zip).
+- ImageMagick now lives in the toolchain image (+14 MB) rather than on the developer's machine; CI runs all three scripts on `wii-starter` and asserts the zip layout with `unzip -Z1`.
+- Fixed two defects found by testing: ImageMagick stamped timestamps into the PNG (icons are now byte-reproducible), and `zip` appends to an existing archive (now removed first, verified by packaging twice).
+
 ## Prompt 4 — GRRLIB in the toolchain image
 
 - `toolchain/Dockerfile` now installs GRRLIB v4.6.1 (pinned by tag *and* verified commit) via the README's own `make -C GRRLIB clean all install`; image size unchanged at ~607 MB.

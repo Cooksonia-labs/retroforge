@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   wii-build:
-    name: Compile wii-starter in the toolchain container
+    name: Compile and package the games in the toolchain container
     # Pinned rather than ubuntu-latest: that label starts migrating to Ubuntu
     # 26 on 2026-10-19, and an OS change landing mid-project is noise we do
     # not need. Everything that matters compiles inside the pinned toolchain
@@ -48,85 +48,54 @@ jobs:
           docker run --rm retroforge/wii-toolchain:ci \
             sh -c 'echo "DEVKITPRO=$DEVKITPRO DEVKITPPC=$DEVKITPPC"; elf2dol -h 2>&1 | head -1'
 
-      # CI runs the same script a human runs, rather than its own private
-      # docker invocation. If CI used a different command, it would stop
-      # being evidence for the thing anyone is told to type. RETROFORGE_IMAGE
+      # CI runs the same scripts a human runs, rather than its own private
+      # docker invocations. If CI used different commands it would stop being
+      # evidence for the things anyone is told to type. RETROFORGE_IMAGE
       # points build.sh at the image already built above, so it reuses the
       # layer cache instead of rebuilding.
-      - name: Compile wii-starter via toolchain/build.sh
+      #
+      # Both games go through the identical chain, in one job: the toolchain
+      # image is 607 MB and a matrix would build or pull it once per game for
+      # no benefit. A template that is gated more weakly than wii-starter is
+      # a template nobody is checking.
+      - name: Build, validate and package every game
         env:
           RETROFORGE_IMAGE: retroforge/wii-toolchain:ci
-        run: ./toolchain/build.sh wii-starter
-
-      - name: Show the built artifacts
-        run: ls -l wii-starter/wii-starter.dol wii-starter/wii-starter.elf dist/wii-starter/boot.dol
-
-      # `make` exiting 0 is not proof a usable game was produced -- it exits 0
-      # just as happily having written nothing. Parse the DOL header instead.
-      # Layout documented in docs/ARCHITECTURE.md.
-      - name: Validate the .dol header
         run: |
-          python3 - wii-starter/wii-starter.dol <<'PY'
-          import struct, sys
+          set -eu
+          for entry in "wii-starter|Wii Starter" "templates/pointer-shooter|Star Sweeper"; do
+            dir="${entry%%|*}"
+            title="${entry##*|}"
+            name="$(basename "$dir")"
 
-          path = sys.argv[1]
-          try:
-              d = open(path, "rb").read()
-          except OSError as e:
-              sys.exit(f"DOL check FAILED: cannot read {path}: {e}")
+            echo "::group::$name"
+            ./toolchain/build.sh "$dir"
+            ls -l "$dir/$name.dol" "$dir/$name.elf" "dist/$name/boot.dol"
 
-          errs = []
-          if len(d) < 256:
-              errs.append(f"file is {len(d)} bytes; the DOL header alone is 256")
-          else:
-              u32 = lambda o: struct.unpack_from(">I", d, o)[0]
-              entry = u32(0xE0)
-              if entry == 0:
-                  errs.append("entry point (0xE0) is zero")
-              elif not 0x80000000 <= entry <= 0x8FFFFFFF:
-                  errs.append(f"entry point 0x{entry:08X} is outside the 0x8xxxxxxx range")
-              if not any(u32(0x90 + 4 * i) for i in range(7)):
-                  errs.append("no text section has a non-zero size")
-              for i in range(18):
-                  off, size = u32(0x00 + 4 * i), u32(0x90 + 4 * i)
-                  if size and off + size > len(d):
-                      errs.append(f"section {i} (off 0x{off:X} size 0x{size:X}) runs past EOF")
+            # `make` exiting 0 is not proof a usable game was produced -- it
+            # exits 0 just as happily having written nothing. Parse the DOL
+            # header instead. Layout is in docs/ARCHITECTURE.md.
+            python3 scripts/check-dol.py "$dir/$name.dol" "dist/$name/boot.dol"
 
-          if errs:
-              print(f"DOL check FAILED for {path}:")
-              for e in errs:
-                  print(f"  - {e}")
-              sys.exit(1)
+            ./scripts/make-icon.sh "$dir" "$title"
+            ./scripts/package-sd.sh "$dir"
+            unzip -l "dist/$name-sd.zip"
 
-          entry = struct.unpack_from(">I", d, 0xE0)[0]
-          print(f"DOL check OK: {path} - {len(d)} bytes, entry point 0x{entry:08X}")
-          PY
-
-      # The whole packaging chain, end to end, exactly as a human runs it.
-      - name: Generate the icon
-        env:
-          RETROFORGE_IMAGE: retroforge/wii-toolchain:ci
-        run: ./scripts/make-icon.sh wii-starter "Wii Starter"
-
-      - name: Package the SD zip
-        run: ./scripts/package-sd.sh wii-starter
-
-      - name: Verify the SD zip layout
-        run: |
-          unzip -l dist/wii-starter-sd.zip
-          # package-sd.sh self-checks, but CI asserts independently: a guard
-          # that only the thing being guarded runs is not a guard.
-          actual="$(unzip -Z1 dist/wii-starter-sd.zip | grep -v '/$' | sort)"
-          expected="$(printf '%s\n' \
-            apps/wii-starter/boot.dol \
-            apps/wii-starter/icon.png \
-            apps/wii-starter/meta.xml | sort)"
-          if [ "$actual" != "$expected" ]; then
-            echo "SD zip layout is wrong." >&2
-            diff <(echo "$expected") <(echo "$actual") >&2 || true
-            exit 1
-          fi
-          echo "SD zip layout verified: apps/wii-starter/{boot.dol,icon.png,meta.xml}"
+            # package-sd.sh self-checks, but CI asserts independently: a
+            # guard that only the thing being guarded runs is not a guard.
+            actual="$(unzip -Z1 "dist/$name-sd.zip" | grep -v '/$' | sort)"
+            expected="$(printf '%s\n' \
+              "apps/$name/boot.dol" \
+              "apps/$name/icon.png" \
+              "apps/$name/meta.xml" | sort)"
+            if [ "$actual" != "$expected" ]; then
+              echo "SD zip layout is wrong for $name." >&2
+              diff <(echo "$expected") <(echo "$actual") >&2 || true
+              exit 1
+            fi
+            echo "SD zip layout verified: apps/$name/{boot.dol,icon.png,meta.xml}"
+            echo "::endgroup::"
+          done
 
   static-checks:
     name: Syntax checks

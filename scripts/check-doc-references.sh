@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+#
+# check-doc-references.sh
+#
+# Every file, line and function the template docs name must actually exist.
+#
+# templates/README.md and templates/CUSTOMIZING.md are read by Prompt 17's
+# forge agent to pick a template and reskin it, so a stale path or a renamed
+# function there becomes a wrong generated game later. Documentation rots
+# silently -- nothing else in this repo would notice.
+#
+# Checks three kinds of claim:
+#
+#   templates/foo/source/bar.c      the path exists
+#   test/foo/test_bar.c:123         the file exists AND has at least 123 lines
+#   some_function()                 appears as a definition in templates/ or test/
+#
+#   ./scripts/check-doc-references.sh
+#
+set -euo pipefail
+
+readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
+
+cd "$REPO_ROOT"
+
+readonly DOCS="templates/README.md templates/CUSTOMIZING.md"
+
+status=0
+paths=0
+lines=0
+funcs=0
+
+for doc in $DOCS; do
+    if [ ! -f "$doc" ]; then
+        echo "missing document: $doc" >&2
+        exit 1
+    fi
+done
+
+# --- 1. file:line references -------------------------------------------------
+#
+# Both forms are accepted. The docs mostly cite a bare "test_target.c:330",
+# which is unambiguous inside a per-template section and far easier to read in
+# a table than the full path -- so a bare name is resolved by searching, and
+# an AMBIGUOUS one is an error, because three templates now have test
+# directories and "test_run.c" alone would no longer identify a file.
+while read -r ref; do
+    [ -n "$ref" ] || continue
+    name="${ref%%:*}"
+    line="${ref##*:}"
+    lines=$((lines + 1))
+
+    if [ -f "$name" ]; then
+        file="$name"
+    else
+        matches=$(find templates test scripts -name "$(basename "$name")" \
+                  -type f 2>/dev/null)
+        count=$(printf '%s\n' "$matches" | grep -c . || true)
+
+        if [ "$count" -eq 0 ]; then
+            echo "DEAD REFERENCE: $ref names no file in the repo" >&2
+            status=1
+            continue
+        fi
+        if [ "$count" -gt 1 ]; then
+            # Same line number in two files cannot both be meant.
+            distinct=$(printf '%s\n' "$matches" | while read -r m; do
+                           wc -l < "$m" | tr -d ' '
+                       done | sort -u | grep -c . || true)
+            if [ "$distinct" -gt 1 ]; then
+                echo "AMBIGUOUS REFERENCE: $ref matches $count files:" >&2
+                printf '%s\n' "$matches" | sed 's/^/    /' >&2
+                status=1
+                continue
+            fi
+        fi
+        file=$(printf '%s\n' "$matches" | head -1)
+    fi
+
+    total=$(wc -l < "$file" | tr -d ' ')
+    if [ "$line" -gt "$total" ]; then
+        echo "LINE PAST EOF: $ref -- $file has $total lines" >&2
+        status=1
+    fi
+done < <(grep -ohE '[A-Za-z0-9._/-]+\.[ch]:[0-9]+' $DOCS | sort -u)
+
+# --- 2. bare file and directory paths ---------------------------------------
+while read -r path; do
+    [ -n "$path" ] || continue
+    paths=$((paths + 1))
+    if [ ! -e "$path" ]; then
+        echo "DEAD PATH: $path" >&2
+        status=1
+    fi
+done < <(grep -ohE '(templates|test|scripts|docs)/[A-Za-z0-9._/-]+' $DOCS \
+         | sed 's/:[0-9]*$//' | sed 's/[.,)]*$//' | sort -u)
+
+# --- 3. function names ------------------------------------------------------
+# A definition, not merely a mention: the name must appear at the start of a
+# line followed by '(' somewhere under templates/ or test/.
+while read -r fn; do
+    [ -n "$fn" ] || continue
+    funcs=$((funcs + 1))
+    if ! grep -rqE "^[A-Za-z_][A-Za-z0-9_ *]*\\b${fn}\\(" templates test; then
+        echo "NO SUCH FUNCTION: ${fn}()" >&2
+        status=1
+    fi
+done < <(grep -ohE '`[a-z_][a-z0-9_]*\(\)`' $DOCS | tr -d '`()' | sort -u)
+
+# A zero in any bucket means the extraction stopped matching and the guard was
+# checking air -- which looks exactly like a pass.
+if [ "$paths" -eq 0 ] || [ "$lines" -eq 0 ] || [ "$funcs" -eq 0 ]; then
+    echo "extracted $paths paths, $lines line refs, $funcs functions -- a zero means the patterns stopped matching, so this run proves nothing" >&2
+    exit 1
+fi
+
+if [ "$status" -ne 0 ]; then
+    echo "check-doc-references.sh: the docs name things that do not exist" >&2
+    exit 1
+fi
+
+echo "check-doc-references.sh: $paths paths, $lines line refs, $funcs functions -- all resolve"

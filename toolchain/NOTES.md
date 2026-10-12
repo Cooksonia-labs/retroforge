@@ -125,3 +125,28 @@ of `toolchain/Dockerfile` for why and how to bump it.
 Adding GRRLIB did not measurably change the image size — still ~607 MB, since
 the clone is removed in the same layer and the installed libraries are under
 half a megabyte.
+
+## Unused shared code costs nothing
+
+devkitPPC's gcc specs compile with `-ffunction-sections -fdata-sections` and
+link with `--gc-sections`. Unreferenced functions are dropped from the final
+`.elf`, so a game that includes `templates/common` but calls only part of it
+pays only for what it uses.
+
+This surprises you the first time: after adding `collide.c` and `sprite.c` to
+the shared sources, the build log shows them compiling and `build/collide.o`
+contains `rect_overlap`, yet `powerpc-eabi-nm wii-starter.elf` finds nothing.
+That is correct, not a broken build. Reference one function from the game and
+the symbol reappears.
+
+So **`nm` on the linked ELF is the wrong way to check that shared code is
+being compiled.** Use the build log, or the object files in `build/`, or
+break a shared source on purpose and confirm the build fails.
+
+## The build directory is tied to one mount layout
+
+`toolchain/build.sh` mounts the repo root at `/work` for in-repo games. The
+`.d` dependency files generated under `build/` record absolute paths, so a
+tree built that way cannot then be re-made from a container mounting the game
+at `/game`: make reports `No rule to make target '/work/.../main.c'`. Delete
+`build/` when switching how you invoke the compiler.

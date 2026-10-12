@@ -50,8 +50,7 @@ PS_DIR    := templates/pointer-shooter/source
 PS_SRC    := $(PS_DIR)/wave.c $(PS_DIR)/target.c $(PS_DIR)/run.c
 
 PLAT_DIR  := templates/platformer/source
-PLAT_SRC  := $(PLAT_DIR)/levels.c $(PLAT_DIR)/physics.c $(PLAT_DIR)/boss.c \
-             $(PLAT_DIR)/run.c
+PLAT_SRC  := $(PLAT_DIR)/levels.c
 
 COMMON_OBJ := $(patsubst $(COMMON)/%.c,$(OBJ_DIR)/common_%.o,$(COMMON_SRC))
 PS_OBJ     := $(patsubst $(PS_DIR)/%.c,$(OBJ_DIR)/ps_%.o,$(PS_SRC))

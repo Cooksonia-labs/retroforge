@@ -78,6 +78,16 @@ on **code in this repo**, not on dependencies.
   installed headers (`$DEVKITPRO/libogc/include`, the container's copy) or the
   official docs first. An invented function signature that happens to compile
   is worse than one that does not.
+- **Never assume a C type's width: the host is not the target.** `long` is 32
+  bits on `powerpc-eabi` and 64 bits on the dev machine, so arithmetic that
+  leans on a "wider" type is broken *only on the console* — where `make test`
+  cannot reach it and `-Wall -Wextra -Werror` says nothing, because the code is
+  legal at every width. Prefer forms that are correct at any width (compare
+  against the headroom rather than adding into a bigger type); when a width
+  genuinely matters, prove it through the cross compiler rather than recalling
+  it — `typedef char a[(sizeof(long) == 4) ? 1 : -1];` needs no emulator. This
+  cost a real bug in Prompt 12: a score clamp overflowed negative and the
+  player's score went backwards.
 
 ---
 

@@ -23,6 +23,50 @@ FROM devkitpro/devkitppc@sha256:44cb1a920e1ec3ec7c06767493c3b85f8d643d6137cc4661
 # someone debugging it expects.
 ENV PATH="${DEVKITPPC}/bin:${PATH}"
 
+# ---------------------------------------------------------------------------
+# GRRLIB -- the friendly wrapper over the Wii's GX core (sprites, PNG/JPEG,
+# TrueType). Pinned to a release tag AND verified by commit, because a tag can
+# be moved and a commit cannot.
+# ---------------------------------------------------------------------------
+ARG GRRLIB_TAG=v4.6.1
+ARG GRRLIB_COMMIT=8feae891610ccd08ea2d2cb5d987fc74c47ad57c
+
+# GRRLIB's README says to install libfat-ogc, ppc-libpng, ppc-freetype and
+# ppc-libjpeg-turbo first. The base image's ppc-portlibs/wii-portlibs groups
+# already ship all four, so installing them would mean a network package sync
+# for no gain. Assert instead: if a future base-image bump drops one, this
+# fails here with a clear message rather than halfway through GRRLIB's build.
+RUN set -eux; \
+    for pkg in libfat-ogc ppc-libpng ppc-freetype ppc-libjpeg-turbo; do \
+        dkp-pacman -Q "$pkg" \
+          || { echo "FATAL: GRRLIB dependency '$pkg' is missing from the base image." >&2; exit 1; }; \
+    done
+
+RUN set -eux; \
+    git clone --depth 1 --branch "${GRRLIB_TAG}" \
+        https://github.com/GRRLIB/GRRLIB.git /tmp/grrlib; \
+    cd /tmp/grrlib; \
+    actual="$(git rev-parse HEAD)"; \
+    [ "$actual" = "${GRRLIB_COMMIT}" ] \
+      || { echo "FATAL: ${GRRLIB_TAG} resolved to $actual, expected ${GRRLIB_COMMIT}." >&2; exit 1; }; \
+    # Exactly the command GRRLIB's README prescribes. The outer Makefile is an
+    # aggregator over depth-2 Makefiles, so this builds libpngu and libgrrlib
+    # in one pass.
+    make -C GRRLIB clean all install; \
+    rm -rf /tmp/grrlib
+
+# GRRLIB's install target is a loop of `@cp` with silenced output; a partial
+# install would otherwise produce a perfectly green image that cannot compile
+# anything. Fail the build here instead.
+RUN set -eux; \
+    test -f "${DEVKITPRO}/portlibs/wii/include/grrlib.h"; \
+    test -d "${DEVKITPRO}/portlibs/wii/include/grrlib"; \
+    test -f "${DEVKITPRO}/portlibs/wii/lib/libgrrlib.a"; \
+    test -f "${DEVKITPRO}/portlibs/ppc/include/pngu.h"; \
+    test -f "${DEVKITPRO}/portlibs/ppc/lib/libpngu.a"; \
+    echo "GRRLIB ${GRRLIB_TAG} installed:"; \
+    ls -l "${DEVKITPRO}/portlibs/wii/lib/libgrrlib.a" "${DEVKITPRO}/portlibs/ppc/lib/libpngu.a"
+
 # Games are bind-mounted here.
 WORKDIR /game
 

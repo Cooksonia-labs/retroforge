@@ -155,6 +155,13 @@ jobs:
       # rather than a real result. The loop is fed by process substitution
       # rather than a pipe so that `count` and `failed` survive it -- a piped
       # while-loop runs in a subshell and silently discards both.
+      # Host-side unit tests: plain cc, no Docker, no devkitPro. These cover
+      # the console-independent arithmetic in templates/common, which is
+      # where the off-by-one bugs live and where an emulator is a miserable
+      # debugger.
+      - name: Host unit tests
+        run: make test
+
       - name: Syntax-check every JavaScript file
         run: |
           count=0

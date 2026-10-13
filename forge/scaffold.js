@@ -1,0 +1,390 @@
+/*
+ * scaffold.js -- putting a copy of a template in games/<slug>/ and renaming it.
+ *
+ * Two jobs, both unglamorous, both places where a plausible-looking shortcut
+ * produces a game that is wrong in a way nothing downstream notices.
+ *
+ * 1. THE COPY MUST LEAVE THE ARTIFACTS BEHIND. A template directory holds its
+ *    own build output -- build/, <name>.dol, <name>.elf, icon.png -- gitignored
+ *    but sitting right there on disk. Copy them along and toolchain/build.sh
+ *    will find that stale .dol: it looks for <game-name>.dol, does not find one
+ *    (the copy is called platformer.dol, the game is called something else) and
+ *    then ACCEPTS A LONE *.dol as the answer (build.sh:108-117). So a run where
+ *    the agent broke the code badly enough to produce no binary at all would
+ *    still package and ship -- an unmodified Cavern Run, under the new game's
+ *    name. The copy excludes them, and assertNoArtifacts() checks afterwards
+ *    rather than trusting that it did.
+ *
+ * 2. THE RENAME IS MECHANICAL, SO FORGE DOES IT, NOT THE AGENT.
+ *    templates/CUSTOMIZING.md section 2 lists exactly where a game's name
+ *    lives, and the list is not uniform: SAVE_NAME exists in platformer and
+ *    top-down but pointer-shooter hard-codes the name at its hiscore_mount()
+ *    call instead. An agent that misses one ships a game whose title screen
+ *    says CAVERN RUN, or which silently loads another game's high score. Every
+ *    site below is rewritten by pattern and then asserted.
+ */
+
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, copyFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
+
+/*
+ * What never gets copied. Mirrors .gitignore's build output rules, which is the
+ * same list for the same reason -- nothing generated belongs in a new game.
+ * icon.png is excluded as well even though it is not build output: it is
+ * derived from the game's TITLE by make-icon.sh, so the template's icon is
+ * actively wrong for the new game, and forge regenerates it.
+ */
+export const DENY_DIRS = ['build'];
+export const DENY_EXTENSIONS = ['.dol', '.elf', '.map', '.o', '.d'];
+export const DENY_NAMES = ['icon.png', '.DS_Store'];
+
+export class ScaffoldError extends Error {}
+
+function isDenied(name, isDirectory) {
+    if (isDirectory) {
+        return DENY_DIRS.includes(name);
+    }
+    return (
+        DENY_NAMES.includes(name) ||
+        DENY_EXTENSIONS.some((ext) => name.endsWith(ext))
+    );
+}
+
+function walk(root, current = root, found = []) {
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+        const full = join(current, entry.name);
+        if (isDenied(entry.name, entry.isDirectory())) {
+            continue;
+        }
+        if (entry.isDirectory()) {
+            walk(root, full, found);
+        } else if (entry.isFile()) {
+            found.push(relative(root, full));
+        }
+    }
+    return found;
+}
+
+/**
+ * Copies a template directory, leaving its build output behind.
+ *
+ * @param {{from: string, to: string, force?: boolean}} options
+ * @returns {string[]} the files copied, relative to `to`, sorted
+ */
+export function copyTemplate({ from, to, force = false }) {
+    if (!existsSync(from) || !statSync(from).isDirectory()) {
+        throw new ScaffoldError(`no such template directory: ${from}`);
+    }
+
+    if (existsSync(to)) {
+        /*
+         * Refused rather than merged or overwritten. A second forge run on the
+         * same prompt would otherwise half-overwrite a game somebody had since
+         * edited by hand -- and the files it did not happen to overwrite would
+         * stay, leaving a mixture neither version would build from.
+         */
+        if (!force) {
+            throw new ScaffoldError(
+                `${to} already exists. Re-run with --force to replace it, or ` +
+                'change the prompt so it gets a different name.',
+            );
+        }
+        rmSync(to, { recursive: true, force: true });
+    }
+
+    const files = walk(from).sort();
+    if (files.length === 0) {
+        throw new ScaffoldError(`${from} has no files to copy`);
+    }
+
+    for (const rel of files) {
+        const target = join(to, rel);
+        mkdirSync(dirname(target), { recursive: true });
+        copyFileSync(join(from, rel), target);
+    }
+
+    assertNoArtifacts(to);
+    return files;
+}
+
+/*
+ * Checked after the copy, not assumed from it. The deny list above is the only
+ * thing standing between a run and finding 2, and a guard that is only ever
+ * exercised by the code it guards is not evidence of anything.
+ */
+export function assertNoArtifacts(dir) {
+    const offenders = [];
+    const scan = (current) => {
+        for (const entry of readdirSync(current, { withFileTypes: true })) {
+            const full = join(current, entry.name);
+            if (isDenied(entry.name, entry.isDirectory())) {
+                offenders.push(relative(dir, full));
+                continue;
+            }
+            if (entry.isDirectory()) {
+                scan(full);
+            }
+        }
+    };
+    scan(dir);
+    if (offenders.length > 0) {
+        throw new ScaffoldError(
+            `${dir} contains build artifacts copied from the template: ` +
+            `${offenders.join(', ')}. A stale .dol here can be packaged and ` +
+            'shipped in place of the game that was supposed to be built.',
+        );
+    }
+}
+
+function escapeXml(text) {
+    return String(text)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
+}
+
+/* A C string literal, for GAME_TITLE and SAVE_NAME. */
+function escapeC(text) {
+    return String(text).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+}
+
+/*
+ * One substitution, with the match count asserted. `required` separates "this
+ * template does not have a SAVE_NAME" -- true of pointer-shooter, and fine --
+ * from "the pattern no longer matches anything", which means the templates have
+ * moved and this file is silently doing nothing.
+ */
+function substitute(path, { pattern, replacement, what, required = true }) {
+    const before = readFileSync(path, 'utf8');
+    const flags = pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`;
+    const matches = before.match(new RegExp(pattern.source, flags));
+    const count = matches ? matches.length : 0;
+
+    if (count === 0) {
+        if (required) {
+            throw new ScaffoldError(
+                `${path}: found no ${what} to rewrite (looked for ${pattern}). ` +
+                'The template has changed shape and this rename is a no-op.',
+            );
+        }
+        return null;
+    }
+    if (count > 1) {
+        throw new ScaffoldError(
+            `${path}: found ${count} candidates for ${what} (${pattern}); ` +
+            'refusing to guess which one names the game.',
+        );
+    }
+
+    const after = before.replace(pattern, replacement);
+    if (after !== before) {
+        writeFileSync(path, after);
+    }
+    return { file: path, what };
+}
+
+/* meta.xml wants YYYYMMDDHHMMSS. */
+function stampDate(date) {
+    const pad = (n, w = 2) => String(n).padStart(w, '0');
+    return (
+        `${pad(date.getUTCFullYear(), 4)}${pad(date.getUTCMonth() + 1)}` +
+        `${pad(date.getUTCDate())}${pad(date.getUTCHours())}` +
+        `${pad(date.getUTCMinutes())}${pad(date.getUTCSeconds())}`
+    );
+}
+
+/**
+ * Renames a copied template in place, per templates/CUSTOMIZING.md section 2.
+ *
+ * @param {{
+ *   dir: string, slug: string, title: string,
+ *   shortDescription: string, longDescription: string,
+ *   coder?: string, now?: Date,
+ * }} options
+ * @returns {Array<{file: string, what: string}>} the sites actually rewritten
+ */
+export function applyRename({
+    dir,
+    slug,
+    title,
+    shortDescription,
+    longDescription,
+    coder = 'Retro Forge',
+    now = new Date(),
+}) {
+    const makefile = join(dir, 'Makefile');
+    const metaXml = join(dir, 'meta.xml');
+    const configH = join(dir, 'source', 'config.h');
+    const mainC = join(dir, 'source', 'main.c');
+
+    for (const required of [makefile, metaXml, configH]) {
+        if (!existsSync(required)) {
+            throw new ScaffoldError(`${dir} is not a game directory: ${required} is missing`);
+        }
+    }
+
+    const changed = [];
+    const record = (result) => {
+        if (result) {
+            changed.push(result);
+        }
+    };
+
+    /* The Makefile's output name. build.sh looks for <game-name>.dol first, so
+     * getting this right is what keeps it off the lone-*.dol fallback path. */
+    record(substitute(makefile, {
+        pattern: /^(TARGET\s*:=\s*)\S+$/m,
+        replacement: `$1${slug}`,
+        what: 'Makefile TARGET',
+    }));
+
+    record(substitute(metaXml, {
+        pattern: /<name>[\s\S]*?<\/name>/,
+        replacement: `<name>${escapeXml(title)}</name>`,
+        what: 'meta.xml <name>',
+    }));
+    record(substitute(metaXml, {
+        pattern: /<coder>[\s\S]*?<\/coder>/,
+        replacement: `<coder>${escapeXml(coder)}</coder>`,
+        what: 'meta.xml <coder>',
+        required: false,
+    }));
+    record(substitute(metaXml, {
+        pattern: /<release_date>[\s\S]*?<\/release_date>/,
+        replacement: `<release_date>${stampDate(now)}</release_date>`,
+        what: 'meta.xml <release_date>',
+        required: false,
+    }));
+    /*
+     * Both descriptions, not just the short one. The template's
+     * long_description is a paragraph about Cavern Run's six levels of coins
+     * and spikes; left in place it is a lying string shipped to the Homebrew
+     * Channel, and no build, test or lint in this repo can see it.
+     */
+    record(substitute(metaXml, {
+        pattern: /<short_description>[\s\S]*?<\/short_description>/,
+        replacement: `<short_description>${escapeXml(shortDescription)}</short_description>`,
+        what: 'meta.xml <short_description>',
+    }));
+    record(substitute(metaXml, {
+        pattern: /<long_description>[\s\S]*?<\/long_description>/,
+        replacement: `<long_description>${escapeXml(longDescription)}</long_description>`,
+        what: 'meta.xml <long_description>',
+    }));
+
+    /* The title screen. hud_draw_title() reads GAME_TITLE and nothing else does
+     * (CUSTOMIZING.md:49). */
+    record(substitute(configH, {
+        pattern: /^(#define\s+GAME_TITLE\s+)"(?:[^"\\]|\\.)*"/m,
+        replacement: `$1"${escapeC(title)}"`,
+        what: 'config.h GAME_TITLE',
+    }));
+
+    /*
+     * The save file. Present in platformer and top-down; pointer-shooter has no
+     * SAVE_NAME and passes the name straight to hiscore_mount() in main.c, so
+     * exactly one of these two fires per template. Without it a new game would
+     * read and overwrite the high score of whichever template it came from.
+     */
+    const savedViaConfig = substitute(configH, {
+        pattern: /^(#define\s+SAVE_NAME\s+)"(?:[^"\\]|\\.)*"/m,
+        replacement: `$1"${escapeC(slug)}"`,
+        what: 'config.h SAVE_NAME',
+        required: false,
+    });
+    record(savedViaConfig);
+
+    let savedViaMain = null;
+    if (!savedViaConfig && existsSync(mainC)) {
+        savedViaMain = substitute(mainC, {
+            /* Only a literal. `hiscore_mount(SAVE_NAME)` is already covered by
+             * the config.h branch and must not be turned into a string. */
+            pattern: /(hiscore_mount\()"(?:[^"\\]|\\.)*"/,
+            replacement: `$1"${escapeC(slug)}"`,
+            what: 'main.c hiscore_mount() name',
+            required: false,
+        });
+        record(savedViaMain);
+    }
+
+    if (!savedViaConfig && !savedViaMain) {
+        throw new ScaffoldError(
+            `${dir}: found neither a SAVE_NAME in source/config.h nor a literal ` +
+            'game name at hiscore_mount() in source/main.c, so this game would ' +
+            "share another game's high score file.",
+        );
+    }
+
+    return changed;
+}
+
+/**
+ * Reads the renamed fields back off disk and checks each one says what it is
+ * supposed to say.
+ *
+ * Deliberately a POSITIVE check rather than a hunt for the old template name.
+ * Hunting has two failure modes this does not: it cannot tell a forgotten
+ * rename from a legitimate overlap (the prompt "top down shooter" slugifies to
+ * "top-down-shooter", which contains "top-down"), and it passes when a
+ * substitution writes something wrong but merely different. Asserting the
+ * expected value catches both.
+ *
+ * Independent of applyRename() on purpose: it re-reads the files rather than
+ * trusting the return value of the thing it is checking.
+ *
+ * @param {string} dir the game directory
+ * @param {{slug: string, title: string}} expected
+ * @returns {string[]} one description per field that is wrong; empty when right
+ */
+export function verifyRename(dir, { slug, title }) {
+    const problems = [];
+
+    const field = (file, pattern, what, want) => {
+        const path = join(dir, file);
+        if (!existsSync(path)) {
+            return null;
+        }
+        const match = readFileSync(path, 'utf8').match(pattern);
+        if (!match) {
+            return null;
+        }
+        const got = match[1].trim();
+        if (want !== null && got !== want) {
+            problems.push(`${file}: ${what} is "${got}", expected "${want}"`);
+        }
+        return got;
+    };
+
+    if (field('Makefile', /^TARGET\s*:=\s*(\S+)\s*$/m, 'TARGET', slug) === null) {
+        problems.push('Makefile: no TARGET line at all');
+    }
+    if (field('meta.xml', /<name>([\s\S]*?)<\/name>/, '<name>', title) === null) {
+        problems.push('meta.xml: no <name> element at all');
+    }
+    if (field('source/config.h', /^#define\s+GAME_TITLE\s+"((?:[^"\\]|\\.)*)"/m,
+        'GAME_TITLE', title) === null) {
+        problems.push('source/config.h: no GAME_TITLE define at all');
+    }
+
+    /*
+     * Exactly one of these two carries the save name, and which one depends on
+     * the template -- so each is only checked when present, and then the pair is
+     * checked for having produced an answer at all. Skipping that last step
+     * would let a template with neither pass silently, which means sharing
+     * another game's high score file.
+     */
+    const viaConfig = field('source/config.h',
+        /^#define\s+SAVE_NAME\s+"((?:[^"\\]|\\.)*)"/m, 'SAVE_NAME', slug);
+    const viaMain = field('source/main.c',
+        /hiscore_mount\("((?:[^"\\]|\\.)*)"/, 'the hiscore_mount() name', slug);
+    if (viaConfig === null && viaMain === null) {
+        problems.push(
+            'neither source/config.h SAVE_NAME nor a literal name at ' +
+            'hiscore_mount() in source/main.c -- the save file is not this game\'s',
+        );
+    }
+
+    return problems;
+}

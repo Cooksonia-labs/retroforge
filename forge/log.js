@@ -1,0 +1,160 @@
+/*
+ * log.js -- games/<slug>/forge-log.md.
+ *
+ * Prompt 16 asks for every claude invocation and its output to be saved. The
+ * reason to want that is reproducibility: when a forged game comes out wrong,
+ * the only way to tell a bad prompt from a bad template from a bad agent run is
+ * to read exactly what was asked and exactly what came back. So the full
+ * instruction text goes in, not a summary of it -- about 23 KB for the first
+ * invocation and 5 KB for each repair.
+ *
+ * Every method appends and flushes immediately. Buffering would be faster and
+ * would lose the whole log in the one case it matters most: a run killed by a
+ * timeout, which is when there is nothing else to go on.
+ */
+
+import { appendFileSync, writeFileSync } from 'node:fs';
+
+/* Fenced blocks that CONTAIN fenced blocks need a longer fence, and the
+ * instructions are full of ``` from CUSTOMIZING.md. */
+const FENCE = '`'.repeat(6);
+
+function fenced(text, language = '') {
+    return `${FENCE}${language}\n${String(text).replace(/\s+$/, '')}\n${FENCE}`;
+}
+
+function iso(date) {
+    return date.toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
+function seconds(ms) {
+    return `${(ms / 1000).toFixed(1)}s`;
+}
+
+/**
+ * @param {{path: string, now?: () => Date}} options
+ */
+export function createLog({ path, now = () => new Date() }) {
+    const append = (text) => appendFileSync(path, `${text}\n`);
+    let step = 0;
+
+    return {
+        path,
+
+        /* Truncates: a --force re-run gets a fresh log rather than two runs
+         * interleaved under one heading. */
+        start({ prompt, slug, templateName, pick, templateFiles }) {
+            writeFileSync(path, '');
+            append(`# Forge log: ${slug}\n`);
+            append(`- **Started:** ${iso(now())}`);
+            append(`- **Prompt:** \`${prompt.replace(/`/g, "'")}\``);
+            append(`- **Template:** \`${templateName}\` (${templateFiles} files copied)`);
+            append(`- **Why that template:** ${pick.reason}`);
+            if (!pick.earned) {
+                append(
+                    '- **Note:** the template was NOT matched to the prompt. It is a ' +
+                    'default. Re-run with `--template <name>` to choose deliberately.',
+                );
+            }
+            if (pick.scores.length > 0) {
+                append('');
+                append('| Template | Keyword score | Matched |');
+                append('|---|---|---|');
+                for (const s of pick.scores) {
+                    append(`| \`${s.name}\` | ${s.score} | ${s.matched.join(', ') || '--'} |`);
+                }
+            }
+        },
+
+        note(text) {
+            append(`\n${text}`);
+        },
+
+        /**
+         * One `claude -p` call: what it was asked, and what it said back.
+         */
+        claude({ label, argv, cwd, instructions, result, durationMs, error }) {
+            step += 1;
+            append(`\n---\n`);
+            append(`## ${step}. claude -p -- ${label}\n`);
+            append(`- **At:** ${iso(now())}`);
+            append(`- **Working directory:** \`${cwd}\``);
+            append(`- **Command:** ${fenced(argv.join(' '), 'text')}`);
+
+            append(`\n<details>`);
+            append(`<summary>Instructions as sent (${Buffer.byteLength(instructions, 'utf8')} bytes)</summary>\n`);
+            append(fenced(instructions, 'markdown'));
+            append(`</details>\n`);
+
+            if (error) {
+                append(`**Failed** after ${seconds(durationMs)}: ${error}`);
+                return;
+            }
+
+            const facts = [`exit ${result.exitCode}`, seconds(durationMs)];
+            if (typeof result.costUsd === 'number') {
+                facts.push(`$${result.costUsd.toFixed(4)}`);
+            }
+            if (typeof result.turns === 'number') {
+                facts.push(`${result.turns} turns`);
+            }
+            if (result.sessionId) {
+                facts.push(`session ${result.sessionId}`);
+            }
+            append(`**Returned** -- ${facts.join(' - ')}\n`);
+            append(`**What it said:**\n`);
+            append(fenced(result.text || '(no text returned)', 'text'));
+            if (result.stderr && result.stderr.trim() !== '') {
+                append(`\n**stderr:**\n`);
+                append(fenced(result.stderr, 'text'));
+            }
+        },
+
+        /**
+         * One `toolchain/build.sh` run. The log is the compiler's, tail and all,
+         * because that tail is also what the next repair invocation is handed --
+         * so this records the actual input to the next step, not a paraphrase.
+         */
+        build({ attempt, ok, durationMs, output, dolPath }) {
+            step += 1;
+            append(`\n---\n`);
+            append(`## ${step}. toolchain/build.sh -- attempt ${attempt}\n`);
+            append(`- **At:** ${iso(now())}`);
+            append(`- **Result:** ${ok ? 'BUILT' : 'FAILED'} in ${seconds(durationMs)}`);
+            if (ok && dolPath) {
+                append(`- **Output:** \`${dolPath}\``);
+            }
+            append('');
+            append(fenced(output, 'text'));
+        },
+
+        /** make-icon.sh / package-sd.sh, which either work or stop the run. */
+        script({ name, argv, ok, durationMs, output }) {
+            step += 1;
+            append(`\n---\n`);
+            append(`## ${step}. ${name}\n`);
+            append(`- **At:** ${iso(now())}`);
+            append(`- **Command:** \`${argv.join(' ')}\``);
+            append(`- **Result:** ${ok ? 'ok' : 'FAILED'} in ${seconds(durationMs)}`);
+            append('');
+            append(fenced(output, 'text'));
+        },
+
+        finish({ ok, zipPath, claudeCalls, builds, totalCostUsd, durationMs, reason }) {
+            append(`\n---\n`);
+            append(`## Result: ${ok ? 'FORGED' : 'FAILED'}\n`);
+            append(`- **At:** ${iso(now())}`);
+            append(`- **Took:** ${seconds(durationMs)}`);
+            append(`- **claude invocations:** ${claudeCalls}`);
+            append(`- **build attempts:** ${builds}`);
+            if (typeof totalCostUsd === 'number' && totalCostUsd > 0) {
+                append(`- **Cost:** $${totalCostUsd.toFixed(4)}`);
+            }
+            if (ok) {
+                append(`- **Package:** \`${zipPath}\``);
+            } else {
+                append(`- **Why it failed:** ${reason}`);
+            }
+        },
+    };
+}

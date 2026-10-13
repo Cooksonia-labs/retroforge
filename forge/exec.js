@@ -1,0 +1,237 @@
+/*
+ * exec.js -- the three things forge actually shells out to.
+ *
+ * Everything here touches the outside world, which is why it is one small file
+ * separate from run.js: the orchestration is tested against fakes of these
+ * functions, with no Docker, no `claude` and no API spend.
+ *
+ * The claude flags are the interesting part. They were read off
+ * `claude --help` (2.1.220) rather than recalled, and the JSON field names
+ * below off a real `--output-format json` run, because a field that does not
+ * exist reads as `undefined` and would silently log every run as costing
+ * nothing.
+ */
+
+import { spawnSync } from 'node:child_process';
+
+/* 15 minutes. Long enough for a real reskin of a 1,500-line game, short enough
+ * that a wedged invocation does not hold the whole run open indefinitely. */
+export const DEFAULT_CLAUDE_TIMEOUT_MS = 15 * 60 * 1000;
+/* A compile of a template is ~20s on this machine; the first one in a session
+ * may also build the 607 MB toolchain image. */
+export const DEFAULT_BUILD_TIMEOUT_MS = 30 * 60 * 1000;
+export const DEFAULT_SCRIPT_TIMEOUT_MS = 10 * 60 * 1000;
+/* A ceiling on the whole run's spend, not per invocation. */
+export const DEFAULT_MAX_USD = 5;
+
+export class ExecError extends Error {}
+
+/*
+ * The tools the forge agent gets. Bash is MISSING ON PURPOSE: forge owns the
+ * build loop, so there is exactly one path to a compiler and exactly one place
+ * the compiler's output is recorded. An agent that could run make would also be
+ * able to iterate without forge noticing, and forge-log.md would stop being a
+ * record of what happened.
+ */
+export const AGENT_TOOLS = ['Read', 'Write', 'Edit', 'Glob', 'Grep'];
+
+function numberOr(value, fallback) {
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 ? n : fallback;
+}
+
+/**
+ * Builds the argv for one `claude -p` call. Separate from running it so the
+ * command can be logged and asserted without a subprocess.
+ */
+export function claudeArgv({ instructions, templatesDir, maxUsd, model = null, extra = [] }) {
+    const argv = [
+        '-p', instructions,
+        /* A single JSON object on stdout: the reply text plus cost, turns and
+         * permission denials. Prompt 28 wants the cost in game.json later. */
+        '--output-format', 'json',
+        /* -p cannot show a permission prompt, so without this every Edit is
+         * denied and the agent returns having changed nothing. */
+        '--permission-mode', 'acceptEdits',
+        '--tools', AGENT_TOOLS.join(','),
+        /*
+         * Read access to the shared engine's headers. CLAUDE.md forbids coding
+         * against a libogc/GRRLIB signature from memory, and these headers are
+         * the only cure -- the agent cannot do the job without them.
+         *
+         * This also grants WRITE access to templates/, which the instructions
+         * forbid and which run.js enforces afterwards by diffing git status
+         * against a baseline taken before the run. The guard is the check, not
+         * the instruction.
+         */
+        '--add-dir', templatesDir,
+        '--max-budget-usd', String(maxUsd),
+    ];
+    if (model) {
+        argv.push('--model', model);
+    }
+    return argv.concat(extra);
+}
+
+/**
+ * Runs one `claude -p` to completion.
+ *
+ * @returns {{
+ *   argv: string[], exitCode: number, text: string, stderr: string,
+ *   costUsd: number|null, turns: number|null, sessionId: string|null,
+ *   permissionDenials: object[], isError: boolean, raw: string,
+ * }}
+ */
+export function runClaude({
+    cwd,
+    instructions,
+    templatesDir,
+    env = process.env,
+    timeoutMs = numberOr(env.FORGE_CLAUDE_TIMEOUT_MS, DEFAULT_CLAUDE_TIMEOUT_MS),
+    maxUsd = numberOr(env.FORGE_MAX_USD, DEFAULT_MAX_USD),
+    model = env.FORGE_MODEL || null,
+}) {
+    /* Overridable so the repair loop can be exercised end to end against a
+     * stub that fails once and then fixes itself -- a repair path that has
+     * never repaired anything is untested code. */
+    const command = env.FORGE_CLAUDE_CMD || 'claude';
+    const argv = claudeArgv({ instructions, templatesDir, maxUsd, model });
+
+    const proc = spawnSync(command, argv, {
+        cwd,
+        encoding: 'utf8',
+        timeout: timeoutMs,
+        killSignal: 'SIGTERM',
+        /* The instructions can be ~25 KB and the reply unbounded; the default
+         * 1 MB cap would truncate a long reply into invalid JSON. */
+        maxBuffer: 64 * 1024 * 1024,
+        env,
+    });
+
+    if (proc.error) {
+        const why = proc.error.code === 'ETIMEDOUT'
+            ? `timed out after ${timeoutMs}ms`
+            : proc.error.message;
+        throw new ExecError(`${command}: ${why}`);
+    }
+
+    const stdout = proc.stdout ?? '';
+    const parsed = parseClaudeJson(stdout);
+
+    return {
+        argv: [command, ...redactInstructions(argv)],
+        exitCode: proc.status ?? -1,
+        text: parsed?.result ?? stdout.trim(),
+        stderr: proc.stderr ?? '',
+        costUsd: typeof parsed?.total_cost_usd === 'number' ? parsed.total_cost_usd : null,
+        turns: typeof parsed?.num_turns === 'number' ? parsed.num_turns : null,
+        sessionId: parsed?.session_id ?? null,
+        permissionDenials: Array.isArray(parsed?.permission_denials)
+            ? parsed.permission_denials
+            : [],
+        isError: parsed ? parsed.is_error === true : (proc.status ?? -1) !== 0,
+        raw: stdout,
+    };
+}
+
+/*
+ * A crashed or killed claude prints something that is not JSON, and that is
+ * information rather than an error -- the caller still wants the exit code and
+ * whatever came out. Returns null instead of throwing.
+ */
+function parseClaudeJson(stdout) {
+    const text = stdout.trim();
+    if (!text.startsWith('{')) {
+        return null;
+    }
+    try {
+        return JSON.parse(text);
+    } catch {
+        return null;
+    }
+}
+
+/* The instructions are ~25 KB and go in forge-log.md under their own heading;
+ * repeating them inside the logged command line would make it unreadable. */
+function redactInstructions(argv) {
+    return argv.map((arg, i) =>
+        argv[i - 1] === '-p' ? `<${Buffer.byteLength(arg, 'utf8')} bytes of instructions>` : arg);
+}
+
+/**
+ * Runs a repo script and returns its combined output.
+ *
+ * Combined on purpose: toolchain/build.sh prints the compiler log to stdout on
+ * success and the failing tail to STDERR on failure (build.sh:91-101), and the
+ * failing tail is exactly what the next repair invocation needs. Reading only
+ * stdout would hand the agent an empty log.
+ *
+ * @returns {{argv: string[], ok: boolean, exitCode: number, output: string}}
+ */
+export function runScript({ command, args, cwd, timeoutMs = DEFAULT_SCRIPT_TIMEOUT_MS, env = process.env }) {
+    const proc = spawnSync(command, args, {
+        cwd,
+        encoding: 'utf8',
+        timeout: timeoutMs,
+        killSignal: 'SIGTERM',
+        maxBuffer: 64 * 1024 * 1024,
+        env,
+    });
+
+    const output = `${proc.stdout ?? ''}${proc.stderr ?? ''}`;
+
+    if (proc.error) {
+        const why = proc.error.code === 'ETIMEDOUT'
+            ? `timed out after ${timeoutMs}ms`
+            : proc.error.message;
+        return {
+            argv: [command, ...args],
+            ok: false,
+            exitCode: -1,
+            output: `${output}\n${command}: ${why}`.trim(),
+        };
+    }
+
+    return {
+        argv: [command, ...args],
+        ok: proc.status === 0,
+        exitCode: proc.status ?? -1,
+        output,
+    };
+}
+
+/**
+ * `git status --porcelain`, as a list of paths.
+ *
+ * Used to take a BASELINE before the agent runs and compare after, so that a
+ * tree already dirty from another session -- which is normal on this machine --
+ * does not read as the agent having edited the shared engine.
+ *
+ * @returns {string[]} repo-relative paths with any pending change
+ */
+export function gitStatusPaths({ cwd }) {
+    const proc = spawnSync('git', ['status', '--porcelain', '--untracked-files=all'], {
+        cwd,
+        encoding: 'utf8',
+        maxBuffer: 16 * 1024 * 1024,
+    });
+
+    /* Not a git checkout, or git is missing. Reported as null rather than as an
+     * empty list: "nothing changed" and "cannot tell what changed" must not
+     * look the same to the caller. */
+    if (proc.error || proc.status !== 0) {
+        return null;
+    }
+
+    return (proc.stdout ?? '')
+        .split('\n')
+        .filter((line) => line.trim() !== '')
+        .map((line) => {
+            /* XY<space>path, and a rename is "R  old -> new". */
+            const path = line.slice(3);
+            const arrow = path.indexOf(' -> ');
+            return arrow === -1 ? path : path.slice(arrow + 4);
+        })
+        .map((path) => path.replace(/^"(.*)"$/, '$1'))
+        .sort();
+}

@@ -15,7 +15,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -50,7 +50,14 @@ function fakeRepo() {
  * A scripted run. `builds` is the sequence of build outcomes to serve; each
  * call takes the next, and the last one repeats once the list runs out.
  */
-function harness({ repoRoot, builds = [true], claudeBehaviour = null, gitAfter = null, dirtyBefore = [] }) {
+function harness({
+    repoRoot,
+    builds = [true],
+    claudeBehaviour = null,
+    gitAfter = null,
+    dirtyBefore = [],
+    writesCode = true,
+}) {
     const calls = {
         claude: [],
         builds: [],
@@ -80,6 +87,16 @@ function harness({ repoRoot, builds = [true], claudeBehaviour = null, gitAfter =
             calls.claude.push({ cwd, instructions });
             if (claudeBehaviour) {
                 claudeBehaviour(calls.claude.length, cwd);
+            }
+            /*
+             * The fake agent EDITS A FILE, because a real one does and because
+             * forge refuses to package a game that is still byte-identical to
+             * the template. A fake that only returned text would be a fake of
+             * the failure case.
+             */
+            if (writesCode) {
+                const mainC = join(cwd, 'source', 'main.c');
+                appendFileSync(mainC, `\n/* fake agent edit ${calls.claude.length} */\n`);
             }
             return {
                 argv: ['claude', '-p', '<instructions>'],
@@ -452,6 +469,81 @@ test('a failed icon or package step fails the run instead of claiming success', 
         assert.match(readFileSync(join(repoRoot, 'games', SLUG, 'forge-log.md'), 'utf8'),
             /## Result: FAILED/);
     }
+});
+
+test('an agent that writes nothing fails the run instead of shipping the template', () => {
+    /*
+     * The dangerous success. A copied template compiles perfectly, so an
+     * invocation that errored, exhausted --max-budget-usd or simply did nothing
+     * leaves a game that BUILDS and PACKAGES -- and the zip would be
+     * indistinguishable afterwards from a real forge, something somebody could
+     * hand to a player as the game they asked for. The build passing is not
+     * evidence that any work was done.
+     */
+    const repoRoot = fakeRepo();
+    const { deps, calls } = harness({ repoRoot, builds: [true], writesCode: false });
+
+    assert.throws(
+        () => forge({ prompt: DONE_WHEN, repoRoot, options: {}, deps }),
+        (error) => {
+            assert.ok(error instanceof ForgeError);
+            assert.match(error.message, /byte for byte/);
+            assert.match(error.message, /the agent wrote nothing/);
+            assert.match(error.message, /max-budget-usd/, 'the likely cause should be named');
+            return true;
+        },
+    );
+
+    /* It must get as far as building -- the point is that building succeeded
+     * and was still not enough -- but must not package. */
+    assert.equal(calls.builds.length, 1);
+    assert.equal(calls.builds[0].ok, true, 'the premise: the untouched template builds');
+    assert.equal(calls.package.length, 0, 'it packaged an untouched template');
+    assert.equal(calls.icon.length, 0);
+    assert.match(readFileSync(join(repoRoot, 'games', SLUG, 'forge-log.md'), 'utf8'),
+        /byte-identical to the scaffolded template/);
+});
+
+test('a single edit anywhere in the game is enough to count as work', () => {
+    /*
+     * The other side of the guard. Without this, the check above would also
+     * pass against an implementation that refused every run -- and the
+     * fingerprint has to ignore forge-log.md, which is written during the run
+     * and would otherwise make every game look modified.
+     */
+    const repoRoot = fakeRepo();
+    const { deps } = harness({
+        repoRoot,
+        builds: [true],
+        writesCode: false,
+        claudeBehaviour: (n, cwd) => {
+            if (n === 1) {
+                appendFileSync(join(cwd, 'source', 'config.h'), '\n/* one edit */\n');
+            }
+        },
+    });
+
+    const result = forge({ prompt: DONE_WHEN, repoRoot, options: {}, deps });
+    assert.equal(result.ok, true);
+});
+
+test('an agent error is recorded but does not fail the run on its own', () => {
+    /* The build is the real oracle, so is_error alone is a note rather than a
+     * verdict -- but it must not pass unremarked, because its most likely
+     * consequence is an invocation that changed nothing. */
+    const repoRoot = fakeRepo();
+    const { deps } = harness({ repoRoot, builds: [true] });
+    const original = deps.runClaude;
+    deps.runClaude = (args) => ({ ...original(args), isError: true });
+
+    const said = [];
+    deps.stdout = (line) => said.push(line);
+
+    const result = forge({ prompt: DONE_WHEN, repoRoot, options: {}, deps });
+    assert.equal(result.ok, true);
+    assert.ok(said.some((l) => /reported an error/.test(l)), JSON.stringify(said));
+    assert.match(readFileSync(join(repoRoot, 'games', SLUG, 'forge-log.md'), 'utf8'),
+        /is_error.*true/);
 });
 
 test('the icon is made from the title, not the slug', () => {

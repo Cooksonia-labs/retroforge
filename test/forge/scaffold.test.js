@@ -25,6 +25,7 @@ import {
     applyRename,
     assertNoArtifacts,
     copyTemplate,
+    fingerprint,
     verifyRename,
 } from '../../forge/scaffold.js';
 import { deriveLongDescription, deriveShortDescription, deriveTitle, slugify } from '../../forge/slug.js';
@@ -338,6 +339,49 @@ test('--force replaces a game rather than merging into it', () => {
     assert.ok(!existsSync(join(second.dir, 'source', 'leftover.c')),
         'a file from the replaced game survived');
     assert.ok(existsSync(join(second.dir, 'source', 'arena.c')), 'top-down was not copied');
+});
+
+test('fingerprint changes on a source edit and not on log or build noise', () => {
+    /*
+     * This is what tells forge whether the agent did any work at all, so it has
+     * to be sensitive to a one-character source edit and blind to everything
+     * that moves on its own during a run. If it were blind to the edit, forge
+     * would refuse every real forge; if it were sensitive to the log -- which is
+     * written DURING the run, inside the same directory -- it would accept an
+     * agent that did nothing, which is the case it exists to catch.
+     */
+    const { dir } = forge('platformer');
+    const scaffolded = fingerprint(dir);
+
+    assert.equal(fingerprint(dir), scaffolded, 'not deterministic');
+
+    writeFileSync(join(dir, 'forge-log.md'), '# a log being written during the run\n');
+    assert.equal(fingerprint(dir), scaffolded, 'the forge log moved the fingerprint');
+
+    mkdirSync(join(dir, 'build'), { recursive: true });
+    writeFileSync(join(dir, 'build', 'main.o'), 'object code');
+    writeFileSync(join(dir, 'platformer.dol'), 'a binary');
+    assert.equal(fingerprint(dir), scaffolded, 'build output moved the fingerprint');
+
+    const configH = join(dir, 'source', 'config.h');
+    writeFileSync(configH, `${readFileSync(configH, 'utf8')}\n/* one edit */\n`);
+    assert.notEqual(fingerprint(dir), scaffolded, 'a source edit did not move it');
+});
+
+test('fingerprint notices a new file and a deleted one', () => {
+    const { dir } = forge('top-down');
+    const scaffolded = fingerprint(dir);
+
+    const added = join(dir, 'source', 'shark.c');
+    writeFileSync(added, '/* a new behaviour file */\n');
+    const withAdded = fingerprint(dir);
+    assert.notEqual(withAdded, scaffolded, 'an added file did not move it');
+
+    rmSync(added);
+    assert.equal(fingerprint(dir), scaffolded, 'removing the file did not restore it');
+
+    rmSync(join(dir, 'source', 'enemy.c'));
+    assert.notEqual(fingerprint(dir), scaffolded, 'a deleted file did not move it');
 });
 
 test('copyTemplate refuses a directory that is not a template', () => {

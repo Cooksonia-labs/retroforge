@@ -24,6 +24,7 @@
  *    site below is rewritten by pattern and then asserted.
  */
 
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, copyFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 
@@ -134,6 +135,32 @@ export function assertNoArtifacts(dir) {
             'shipped in place of the game that was supposed to be built.',
         );
     }
+}
+
+/*
+ * A content hash of a game's source, ignoring build output and the forge log.
+ *
+ * Exists to answer one question: did the agent actually change anything? A
+ * copied template compiles perfectly, so an invocation that errored out, hit
+ * its budget cap or simply decided to do nothing leaves a game that BUILDS and
+ * PACKAGES -- and forge would report success having shipped the template with
+ * a new title on it. The build succeeding is not evidence that any work was
+ * done, so that has to be checked separately.
+ */
+export function fingerprint(dir) {
+    const hash = createHash('sha256');
+    for (const rel of walk(dir).sort()) {
+        /* The log is written DURING the run, so including it would make every
+         * fingerprint differ and the check vacuous. */
+        if (rel === 'forge-log.md') {
+            continue;
+        }
+        hash.update(rel);
+        hash.update('\0');
+        hash.update(readFileSync(join(dir, rel)));
+        hash.update('\0');
+    }
+    return hash.digest('hex');
 }
 
 function escapeXml(text) {

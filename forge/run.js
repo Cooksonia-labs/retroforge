@@ -17,7 +17,7 @@ import { join, relative } from 'node:path';
 import { catalogColumnMarkdown, parseCatalog, templateByName } from './catalog.js';
 import { buildInstructions, buildRepairInstructions, extractSections } from './instructions.js';
 import { pickTemplate } from './match.js';
-import { applyRename, copyTemplate, verifyRename } from './scaffold.js';
+import { applyRename, copyTemplate, fingerprint, verifyRename } from './scaffold.js';
 import {
     deriveLongDescription,
     deriveShortDescription,
@@ -184,6 +184,16 @@ export function forge({ prompt, repoRoot, options = {}, deps }) {
     let lastBuildOutput = '';
     let failure = null;
 
+    /*
+     * The state of the game as scaffolded, before any agent has touched it.
+     * Compared after each invocation, because a copied template compiles
+     * perfectly: an invocation that errored, hit its budget cap or did nothing
+     * leaves a game that builds and packages, and forge would otherwise report
+     * success having shipped the template under a new title.
+     */
+    const scaffolded = fingerprint(gameDir);
+    let agentChangedSomething = false;
+
     for (let repair = 0; repair <= MAX_REPAIR_ATTEMPTS; repair += 1) {
         const label = repair === 0 ? 'initial' : `repair ${repair} of ${MAX_REPAIR_ATTEMPTS}`;
         say(`forge: claude -p (${label})`);
@@ -229,6 +239,25 @@ export function forge({ prompt, repoRoot, options = {}, deps }) {
             /* It tried something it was not given -- almost always Bash, i.e.
              * it tried to build. Worth seeing, not worth failing over. */
             say(`forge: note -- the agent was denied ${result.permissionDenials.length} tool call(s); see the log`);
+        }
+
+        if (result.isError) {
+            /* An API error or an exhausted --max-budget-usd. Not fatal on its
+             * own -- the build is the real oracle -- but it must not pass
+             * unremarked, because the most likely consequence is an invocation
+             * that changed nothing. */
+            say('forge: note -- the agent reported an error; see the log');
+            log.note('> **Note:** that invocation reported `is_error: true`.');
+        }
+
+        if (!agentChangedSomething && fingerprint(gameDir) !== scaffolded) {
+            agentChangedSomething = true;
+        } else if (!agentChangedSomething) {
+            say(`forge: note -- that invocation changed nothing in ${gameDirRelative}`);
+            log.note(
+                '> **Note:** that invocation left the game byte-identical to the ' +
+                'scaffolded template.',
+            );
         }
 
         /*
@@ -312,6 +341,32 @@ export function forge({ prompt, repoRoot, options = {}, deps }) {
             reason: failure,
         });
         throw new ForgeError(failure);
+    }
+
+    /*
+     * It built, but nothing was ever written. That is the dangerous success:
+     * the game is the template with a new title, it compiles, it packages, and
+     * nothing downstream can tell the difference. Refused here rather than
+     * shipped with a warning, because the artefact would be indistinguishable
+     * from a real forge afterwards -- a zip somebody could hand to a player as
+     * the game they asked for.
+     */
+    if (!agentChangedSomething) {
+        const reason =
+            `the game still matches the scaffolded ${pick.name} template byte for ` +
+            `byte after ${claudeCalls} invocation(s) -- the agent wrote nothing. It ` +
+            'compiles, but it is not the game that was asked for, so forge will not ' +
+            `package it. The agent's replies are in ${repoRelative(repoRoot, log.path)}; ` +
+            'an exhausted --max-budget-usd or an API error is the usual cause.';
+        log.finish({
+            ok: false,
+            claudeCalls,
+            builds,
+            totalCostUsd,
+            durationMs: deps.now() - startedAt,
+            reason,
+        });
+        throw new ForgeError(reason);
     }
 
     /* The icon is generated from the TITLE, which is why the template's own

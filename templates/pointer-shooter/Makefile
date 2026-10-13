@@ -17,13 +17,23 @@ include $(DEVKITPPC)/wii_rules
 #---------------------------------------------------------------------------------
 TARGET      := pointer-shooter
 BUILD       := build
-# ../templates/common holds the shared state machine, text layer and font.
-# toolchain/build.sh mounts the repository root for games that live inside
-# it, so this relative path resolves in the container as well as for a local
-# devkitPro install.
-SOURCES     := source ../common
+
+# The shared state machine, text layer and font live in templates/common, and
+# where that is RELATIVE TO HERE depends on where this game sits:
+#
+#     templates/pointer-shooter/  -> ../common
+#     games/<slug>/               -> ../../templates/common
+#
+# Both are listed so one Makefile works from either, which is what lets a
+# template be copied -- by forge/cli.js or by hand -- and still build. The
+# first that exists wins. toolchain/build.sh mounts the repository root for
+# games inside it, so these relative paths resolve in the container exactly
+# as they do for a local devkitPro install.
+COMMON      := $(firstword $(wildcard ../common ../../templates/common))
+
+SOURCES     := source $(COMMON)
 DATA        := data
-INCLUDES    := ../common source
+INCLUDES    := $(COMMON) source
 
 #---------------------------------------------------------------------------------
 # options for code generation
@@ -53,6 +63,16 @@ LIBDIRS     := $(PORTLIBS)
 #---------------------------------------------------------------------------------
 ifneq ($(BUILD),$(notdir $(CURDIR)))
 #---------------------------------------------------------------------------------
+
+# Checked here and not beside the COMMON assignment above: this Makefile
+# re-invokes itself with -C $(BUILD), and on that second pass the relative
+# wildcard is measured from build/ and finds nothing. Only the first pass
+# consumes SOURCES and INCLUDES, so only the first pass can judge them.
+ifeq ($(strip $(COMMON)),)
+$(error Cannot find templates/common from $(CURDIR) -- looked for ../common \
+and ../../templates/common. A game has to sit in templates/<name>/ or \
+games/<name>/ for the shared layer to resolve.)
+endif
 
 export OUTPUT   := $(CURDIR)/$(TARGET)
 export VPATH    := $(foreach dir,$(SOURCES),$(CURDIR)/$(dir)) \

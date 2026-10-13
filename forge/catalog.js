@@ -129,8 +129,14 @@ function findConstantsSection(markdown, name) {
         return null;
     }
     const rest = markdown.slice(start);
-    const end = rest.slice(1).search(/^(?:## |---\s*$)/m);
-    const section = end === -1 ? rest : rest.slice(0, end + 1);
+    /* Searched from after the heading's own LINE. Skipping only one character
+     * happens to work while the pattern needs two hashes and the slice leaves
+     * one, but it is an accident waiting to be broken by a looser pattern. */
+    const afterHeading = rest.indexOf('\n') + 1;
+    const end = afterHeading === 0
+        ? -1
+        : rest.slice(afterHeading).search(/^(?:## |---\s*$)/m);
+    const section = end === -1 ? rest : rest.slice(0, afterHeading + end);
     return section.trimEnd();
 }
 

@@ -121,6 +121,16 @@ const deps = {
             args: [gameDir],
             cwd: REPO_ROOT,
             timeoutMs: DEFAULT_BUILD_TIMEOUT_MS,
+            /*
+             * Wider than build.sh's 80-line default for a human at a terminal.
+             * That tail is the only compiler output anyone gets -- the full log
+             * is a tempfile deleted on exit -- and `tail` keeps the LAST n
+             * lines, so one bad #include producing a cascade of knock-on errors
+             * would push the real cause off the top. The repair instructions
+             * tell the agent to read the first error; this is what makes the
+             * first error present to read.
+             */
+            env: { ...process.env, LOG_TAIL_LINES: process.env.LOG_TAIL_LINES ?? '400' },
         });
         const dol = result.output.match(/-> (dist\/\S+\/boot\.dol)/);
         return { ...result, dolPath: dol ? dol[1] : null };

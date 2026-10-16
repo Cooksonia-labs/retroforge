@@ -15,6 +15,9 @@
 import { join, relative } from 'node:path';
 
 import { catalogColumnMarkdown, parseCatalog, templateByName } from './catalog.js';
+/* notRepairable only READS a result object -- importing exec.js spawns nothing.
+ * It lives there because it encodes the shape of what `claude -p` returns. */
+import { notRepairable } from './exec.js';
 import { buildInstructions, buildRepairInstructions, extractSections } from './instructions.js';
 import { pickTemplate } from './match.js';
 import { applyRename, copyTemplate, fingerprint, verifyRename } from './scaffold.js';
@@ -241,15 +244,6 @@ export function forge({ prompt, repoRoot, options = {}, deps }) {
             say(`forge: note -- the agent was denied ${result.permissionDenials.length} tool call(s); see the log`);
         }
 
-        if (result.isError) {
-            /* An API error or an exhausted --max-budget-usd. Not fatal on its
-             * own -- the build is the real oracle -- but it must not pass
-             * unremarked, because the most likely consequence is an invocation
-             * that changed nothing. */
-            say('forge: note -- the agent reported an error; see the log');
-            log.note('> **Note:** that invocation reported `is_error: true`.');
-        }
-
         if (!agentChangedSomething && fingerprint(gameDir) !== scaffolded) {
             agentChangedSomething = true;
         } else if (!agentChangedSomething) {
@@ -258,6 +252,45 @@ export function forge({ prompt, repoRoot, options = {}, deps }) {
                 '> **Note:** that invocation left the game byte-identical to the ' +
                 'scaffolded template.',
             );
+        }
+
+        /*
+         * Stop on a condition that re-invoking cannot fix -- a usage limit, a
+         * bad credential, an exhausted budget. Checked BEFORE the build,
+         * because the repair attempts are the scarce resource: a live run spent
+         * all three of them on invocations that returned "you've hit your
+         * weekly limit" in under eight seconds at $0.00 each, while the actual
+         * compile error sitting in the game was an ordinary half-finished
+         * rename that one real repair would very likely have cleared.
+         */
+        const blocked = notRepairable(result);
+        if (blocked) {
+            const reason =
+                `${blocked}\nforge stopped after ${claudeCalls} invocation(s) rather ` +
+                `than spending its remaining ${MAX_REPAIR_ATTEMPTS - Math.max(repair, 0)} ` +
+                'repair attempt(s) on a condition no retry can fix. The scaffolded ' +
+                `game is left in ${gameDirRelative} exactly as the agent left it` +
+                `${agentChangedSomething ? ' -- it may be half-edited' : ''}. Fix the ` +
+                'cause and re-run with --force.';
+            log.note(`\n> **Run stopped:** ${reason}`);
+            log.finish({
+                ok: false,
+                claudeCalls,
+                builds,
+                totalCostUsd,
+                durationMs: deps.now() - startedAt,
+                reason,
+            });
+            throw new ForgeError(reason);
+        }
+
+        if (result.isError) {
+            /* An API error or an exhausted --max-budget-usd. Not fatal on its
+             * own -- the build is the real oracle -- but it must not pass
+             * unremarked, because the most likely consequence is an invocation
+             * that changed nothing. */
+            say('forge: note -- the agent reported an error; see the log');
+            log.note('> **Note:** that invocation reported `is_error: true`.');
         }
 
         /*

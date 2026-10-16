@@ -527,6 +527,86 @@ test('a single edit anywhere in the game is enough to count as work', () => {
     assert.equal(result.ok, true);
 });
 
+test('a usage limit stops the run instead of burning the repair budget', () => {
+    /*
+     * Transcribed from a real failure. The account hit its weekly limit partway
+     * through the first invocation -- which had already run 28 turns and $3.65
+     * and was cut off mid-rename -- and forge then spent all three repair
+     * attempts on invocations that returned the limit message in under eight
+     * seconds at $0.00 and one turn each. The compile error waiting in the game
+     * was an ordinary half-finished rename (config.h renamed, enemy.c still
+     * naming BOSS_SIZE) that one real repair would very likely have cleared.
+     * The budget that would have fixed the game was burned against a wall.
+     */
+    const repoRoot = fakeRepo();
+    const { deps, calls } = harness({ repoRoot, builds: [false] });
+    const original = deps.runClaude;
+    deps.runClaude = (args) => ({
+        ...original(args),
+        exitCode: 1,
+        text: "You've hit your weekly limit · resets Oct 16 at 9am (America/Moncton)",
+        costUsd: 0,
+        turns: 1,
+        isError: true,
+    });
+
+    assert.throws(
+        () => forge({ prompt: DONE_WHEN, repoRoot, options: {}, deps }),
+        (error) => {
+            assert.ok(error instanceof ForgeError);
+            assert.match(error.message, /weekly limit/, 'the cause should be quoted back');
+            assert.match(error.message, /no retry can fix/);
+            assert.match(error.message, /--force/, 'it should say how to resume');
+            return true;
+        },
+    );
+
+    assert.equal(calls.claude.length, 1, 'it must not spend a second invocation');
+    assert.equal(calls.builds.length, 0, 'it must not even build');
+    assert.match(readFileSync(join(repoRoot, 'games', SLUG, 'forge-log.md'), 'utf8'),
+        /Run stopped/);
+});
+
+test('an invocation that spent nothing and took one turn is not retried', () => {
+    /*
+     * The structural half, which keeps working when the wording changes -- a
+     * phrase list cannot catch the next phrasing. No cost and no turns means no
+     * model work happened, whatever the stated reason.
+     */
+    const repoRoot = fakeRepo();
+    const { deps, calls } = harness({ repoRoot, builds: [false] });
+    const original = deps.runClaude;
+    deps.runClaude = (args) => ({
+        ...original(args),
+        exitCode: 1,
+        text: 'some entirely new refusal nobody has seen before',
+        costUsd: 0,
+        turns: 1,
+    });
+
+    assert.throws(
+        () => forge({ prompt: DONE_WHEN, repoRoot, options: {}, deps }),
+        (error) => {
+            assert.match(error.message, /spent nothing and taken 1 turn/);
+            return true;
+        },
+    );
+    assert.equal(calls.claude.length, 1);
+});
+
+test('a normal failed build is still repaired, so the abort is not over-eager', () => {
+    /*
+     * The control. Without it, both cases above would also pass against an
+     * implementation that treated every imperfect invocation as unrepairable --
+     * which would disable the repair loop entirely, the one feature this prompt
+     * is about.
+     */
+    const repoRoot = fakeRepo();
+    const { result, calls } = run(repoRoot, {}, { builds: [false, true] });
+    assert.equal(result.ok, true);
+    assert.equal(calls.claude.length, 2, 'the repair invocation must still happen');
+});
+
 test('an agent error is recorded but does not fail the run on its own', () => {
     /* The build is the real oracle, so is_error alone is a note rather than a
      * verdict -- but it must not pass unremarked, because its most likely

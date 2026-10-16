@@ -14,9 +14,17 @@
 
 import { spawnSync } from 'node:child_process';
 
-/* 15 minutes. Long enough for a real reskin of a 1,500-line game, short enough
- * that a wedged invocation does not hold the whole run open indefinitely. */
-export const DEFAULT_CLAUDE_TIMEOUT_MS = 15 * 60 * 1000;
+/*
+ * 30 minutes, from measurement rather than taste: the first live forge run's
+ * creative invocation took 685 seconds -- 11.4 minutes -- over 28 turns, and
+ * was still not finished (it was stopped by an account limit, not by this
+ * timeout). A 15-minute ceiling would leave a genuine reskin of a 1,500-line
+ * game racing the clock, and losing that race wastes the whole invocation.
+ *
+ * It is still a ceiling, because a wedged invocation must not hold the run open
+ * for ever. Spend is bounded separately and more usefully by --max-budget-usd.
+ */
+export const DEFAULT_CLAUDE_TIMEOUT_MS = 30 * 60 * 1000;
 /* A compile of a template is ~20s on this machine; the first one in a session
  * may also build the 607 MB toolchain image. */
 export const DEFAULT_BUILD_TIMEOUT_MS = 30 * 60 * 1000;
@@ -132,6 +140,65 @@ export function runClaude({
         isError: parsed ? parsed.is_error === true : (proc.status ?? -1) !== 0,
         raw: stdout,
     };
+}
+
+/*
+ * Phrases that mean "the agent was refused before it could work". Kept as a
+ * SECONDARY signal only, because a denylist of wordings cannot catch the next
+ * wording -- the structural test in notRepairable() is the primary one. These
+ * exist to turn a correct abort into a message that names the actual problem.
+ */
+const REFUSAL_PHRASES = [
+    'hit your weekly limit',
+    'hit your usage limit',
+    'usage limit reached',
+    'rate limit',
+    'credit balance is too low',
+    'invalid api key',
+    'authentication_error',
+    'please run /login',
+    'exceeded your budget',
+    'max budget',
+];
+
+/**
+ * Whether a claude result is a condition that re-invoking cannot fix.
+ *
+ * Learned from a live run: the account hit its weekly limit mid-task, and forge
+ * then spent all three repair attempts on invocations that returned the limit
+ * message in under eight seconds at $0.00 and one turn each. The compile error
+ * waiting to be fixed was an ordinary half-finished rename that a single real
+ * repair would almost certainly have cleared -- so the budget that would have
+ * fixed the game was burned against a wall.
+ *
+ * Two signals, deliberately in this order:
+ *
+ *  - STRUCTURAL: a non-zero exit having spent nothing and taken no more than
+ *    one turn. No model work happened, whatever the reason, so the next
+ *    invocation will do the same. This keeps working when the wording changes.
+ *  - TEXTUAL: a known refusal phrase, which also catches the case the
+ *    structural test cannot -- an invocation cut off AFTER doing real work,
+ *    like the one above that ran 28 turns and $3.65 before being stopped.
+ *
+ * @returns {string|null} why it cannot be repaired, or null if it can
+ */
+export function notRepairable(result) {
+    const text = `${result.text ?? ''}\n${result.stderr ?? ''}`.toLowerCase();
+    const phrase = REFUSAL_PHRASES.find((p) => text.includes(p));
+
+    if (phrase) {
+        return `the agent was refused: "${(result.text ?? '').trim().split('\n')[0]}"`;
+    }
+
+    if (result.exitCode !== 0 && (result.costUsd ?? 0) === 0 && (result.turns ?? 0) <= 1) {
+        return (
+            `the agent exited ${result.exitCode} having spent nothing and taken ` +
+            `${result.turns ?? 0} turn(s), so no model work happened. Re-invoking ` +
+            'would do the same.'
+        );
+    }
+
+    return null;
 }
 
 /*

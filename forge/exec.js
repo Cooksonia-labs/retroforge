@@ -230,6 +230,17 @@ const REFUSAL_PATTERNS = [
  * @returns {string|null} why it cannot be repaired, or null if it can
  */
 export function notRepairable(result) {
+    /*
+     * A runner that KNOWS, said so. The Agent SDK path reads this condition off
+     * a typed enum -- subtype `error_max_budget_usd`, terminal_reason
+     * `blocking_limit` -- so it needs none of the guesswork below. Checked
+     * first because it is the only signal here that cannot be wrong about a
+     * wording it has never seen.
+     */
+    if (typeof result.notRepairable === 'string' && result.notRepairable !== '') {
+        return result.notRepairable;
+    }
+
     const text = `${result.text ?? ''}\n${result.stderr ?? ''}`.toLowerCase();
 
     if (REFUSAL_PATTERNS.some((p) => p.test(text))) {
@@ -311,6 +322,44 @@ export function runScript({ command, args, cwd, timeoutMs = DEFAULT_SCRIPT_TIMEO
         exitCode: proc.status ?? -1,
         output,
     };
+}
+
+/**
+ * One build of one game, always through toolchain/build.sh.
+ *
+ * Lives here rather than in cli.js because TWO callers need it and they must
+ * not drift: forge's own repair loop, and the `run_build` tool on the Agent SDK
+ * path, where the agent compiles its own work mid-session. Two copies of this
+ * would mean the agent and forge could be compiling with different flags, and
+ * the one place that would show up is a game that builds for the agent and
+ * fails for forge.
+ *
+ * @returns {{argv: string[], ok: boolean, exitCode: number, output: string, dolPath: string|null}}
+ */
+export function buildGame({ gameDir, repoRoot, env = process.env, timeoutMs = DEFAULT_BUILD_TIMEOUT_MS }) {
+    const result = runScript({
+        /* CLAUDE.md's first convention is one build entry point, so that a
+         * build is identical on a laptop and in CI. The game is passed as a
+         * path relative to the repo root because build.sh derives the game's
+         * name from the directory's basename. */
+        command: './toolchain/build.sh',
+        args: [gameDir],
+        cwd: repoRoot,
+        timeoutMs,
+        /*
+         * Wider than build.sh's 80-line default for a human at a terminal.
+         * That tail is the only compiler output anyone gets -- the full log is
+         * a tempfile deleted on exit -- and `tail` keeps the LAST n lines, so
+         * one bad #include producing a cascade of knock-on errors would push
+         * the real cause off the top. The repair instructions tell the agent to
+         * read the first error; this is what makes the first error present to
+         * read.
+         */
+        env: { ...env, LOG_TAIL_LINES: env.LOG_TAIL_LINES ?? '400' },
+    });
+
+    const dol = result.output.match(/-> (dist\/\S+\/boot\.dol)/);
+    return { ...result, dolPath: dol ? dol[1] : null };
 }
 
 /**

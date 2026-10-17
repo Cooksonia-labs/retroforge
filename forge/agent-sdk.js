@@ -120,7 +120,7 @@ export function toolSchemas(z) {
  * the package, a credential or a cent of spend -- which matters because three
  * of these fields fail SILENTLY when wrong.
  *
- * @param {{server: object, systemPrompt: string, gameDir: string, maxUsd: number, model?: string|null, toolTimeoutMs?: number}} input
+ * @param {{server: object, systemPrompt: string, gameDir: string, maxUsd: number, model?: string|null}} input
  */
 export function sdkOptions({ server, systemPrompt, gameDir, maxUsd, model = null }) {
     return {

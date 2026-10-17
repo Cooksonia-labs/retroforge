@@ -131,7 +131,7 @@ export function createLog({ path, now = () => new Date() }) {
              */
             if (Array.isArray(result.toolCalls) && result.toolCalls.length > 0) {
                 append(`**Tool calls (${result.toolCalls.length}):**\n`);
-                append('| # | Tool | Detail | |');
+                append('| # | Tool | Detail | Result |');
                 append('|---|---|---|---|');
                 result.toolCalls.forEach((call, i) => {
                     const detail = String(call.detail ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ');

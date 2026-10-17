@@ -18,27 +18,33 @@
  *     --headless         drive the agent with `claude -p` instead of the
  *                        Agent SDK (see below)
  *
- * TWO WAYS TO DRIVE THE AGENT, and they bill differently.
+ * TWO WAYS TO DRIVE THE AGENT.
  *
  * The default is the Agent SDK: the agent gets five tools forge wrote, writes
- * cannot leave the game directory, and the shared engine is read-only. It
- * authenticates with ANTHROPIC_API_KEY -- pay-per-token against an API key.
+ * cannot leave the game directory, and the shared engine is read-only.
  *
- * `--headless` is `claude -p`, which uses the CLI's own logged-in credential --
- * a subscription, not an API key. It is the fallback when the SDK is not
- * installed or there is no key, and it is the path that has actually forged
- * games so far.
+ * `--headless` is `claude -p` with Claude Code's own Read/Write/Edit. It is the
+ * fallback when the SDK is not installed, and it is the path that has actually
+ * forged games so far.
+ *
+ * ON THE CREDENTIAL, measured rather than assumed. I expected the SDK to need
+ * ANTHROPIC_API_KEY and therefore to be a separate, pay-per-token billing path.
+ * It is not: `query()` spawns the Claude Code executable, so with no key set at
+ * all it authenticated with the CLI's own login and reported its cost the same
+ * way `claude -p` does. ANTHROPIC_API_KEY is honoured when present -- that is
+ * how you would point this at an API account -- but it is not required, and
+ * neither path is cheaper than the other by virtue of which one it is.
  *
  * Environment:
  *     FORGE_MODEL                --model for the agent (default: your own)
  *     FORGE_MAX_USD              spend ceiling per invocation (default 5)
  *     FORGE_CLAUDE_TIMEOUT_MS    per invocation (default 30 min)
  *     FORGE_CLAUDE_CMD           the claude binary, for testing with a stub
- *     ANTHROPIC_API_KEY          the SDK path's credential
+ *     ANTHROPIC_API_KEY          optional; the SDK uses your CLI login without it
  *     RETROFORGE_IMAGE           passed through to toolchain/build.sh
  *
- * Needs: node 20+, docker, zip, and either the SDK (`npm install`) with a key,
- * or `claude` on PATH for --headless.
+ * Needs: node 20+, docker, zip, and `claude` on PATH -- both paths go through
+ * it in the end. The SDK path also needs `npm install`.
  */
 
 import { readFileSync } from 'node:fs';
@@ -71,9 +77,9 @@ const USAGE = `usage:
                      (ignored by remix, which inherits the parent's)
   --force            replace games/<slug>/ if it already exists
   --dry-run          scaffold and assemble instructions, then stop
-  --headless         drive the agent with \`claude -p\` (your logged-in
-                     credential) instead of the Agent SDK (ANTHROPIC_API_KEY).
-                     Use it when the SDK is not installed or there is no key.
+  --headless         drive the agent with \`claude -p\` and Claude Code's own
+                     Read/Write/Edit instead of the Agent SDK and forge's five
+                     jailed tools. Use it when the SDK is not installed.
   -h, --help         this
 
   "list" and "remix" are subcommands, so a game cannot be forged from those

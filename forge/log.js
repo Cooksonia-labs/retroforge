@@ -84,12 +84,17 @@ export function createLog({ path, now = () => new Date() }) {
         },
 
         /**
-         * One `claude -p` call: what it was asked, and what it said back.
+         * One agent invocation: what it was asked, and what it said back.
+         *
+         * `via` names which path drove it (`claude -p` or `agent-sdk`). It is
+         * recorded rather than assumed because the two bill differently and
+         * grant the agent different access, so "which one made this game" is a
+         * fact somebody will want months from now.
          */
-        claude({ label, argv, cwd, instructions, result, durationMs, error }) {
+        claude({ label, via = 'claude -p', argv, cwd, instructions, result, durationMs, error }) {
             step += 1;
             append(`\n---\n`);
-            append(`## ${step}. claude -p -- ${label}\n`);
+            append(`## ${step}. ${via} -- ${label}\n`);
             append(`- **At:** ${iso(now())}`);
             append(`- **Working directory:** \`${cwd}\``);
             append(`- **Command:** ${fenced(argv.join(' '), 'text')}`);
@@ -115,6 +120,34 @@ export function createLog({ path, now = () => new Date() }) {
                 facts.push(`session ${result.sessionId}`);
             }
             append(`**Returned** -- ${facts.join(' - ')}\n`);
+
+            /*
+             * EVIDENCE THE HEADLESS PATH CANNOT PRODUCE. There, the agent's
+             * edits happen inside Claude Code and all forge ever sees is the
+             * closing summary -- so "it says it rewrote the paddles" and "it
+             * rewrote the paddles" look identical in the log. On the SDK path
+             * every tool call comes through forge's own handlers, so this is
+             * the actual list, refusals included.
+             */
+            if (Array.isArray(result.toolCalls) && result.toolCalls.length > 0) {
+                append(`**Tool calls (${result.toolCalls.length}):**\n`);
+                append('| # | Tool | Detail | |');
+                append('|---|---|---|---|');
+                result.toolCalls.forEach((call, i) => {
+                    const detail = String(call.detail ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
+                    append(`| ${i + 1} | \`${call.tool}\` | ${detail} | ${call.ok ? 'ok' : '**refused**'} |`);
+                });
+                append('');
+            }
+            if (result.agentState) {
+                const s = result.agentState;
+                append(
+                    `**Agent session:** ${s.writes} write(s), ${s.builds} build(s) ` +
+                    `(last ${s.lastBuildOk ? 'BUILT' : 'failed'}), ` +
+                    `${s.done ? 'called `done`' : '**never called `done`**'}\n`,
+                );
+            }
+
             append(`**What it said:**\n`);
             append(fenced(result.text || '(no text returned)', 'text'));
             if (result.stderr && result.stderr.trim() !== '') {

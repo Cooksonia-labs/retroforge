@@ -230,9 +230,13 @@ function runLoop({ prepared, prompt, repoRoot, options, deps, say, startedAt }) 
      * being cut off as the likely cause instead of blaming the agent. */
     let lastResultWasError = false;
 
+    /* Which agent path is wired in -- named, not assumed: a log claiming
+     * `claude -p` for an SDK run is a lie no test would catch. */
+    const runner = deps.runnerLabel ?? 'claude -p';
+
     for (let repair = 0; repair <= MAX_REPAIR_ATTEMPTS; repair += 1) {
         const label = repair === 0 ? 'initial' : `repair ${repair} of ${MAX_REPAIR_ATTEMPTS}`;
-        say(`forge: claude -p (${label})`);
+        say(`forge: ${runner} (${label})`);
 
         claudeCalls += 1;
         const claudeStarted = deps.now();
@@ -244,7 +248,8 @@ function runLoop({ prepared, prompt, repoRoot, options, deps, say, startedAt }) 
              * where forge-log.md is the only evidence there is. */
             log.claude({
                 label,
-                argv: ['claude', '-p', '<not captured>'],
+                via: runner,
+                argv: [runner, '<not captured>'],
                 cwd: gameDirRelative,
                 instructions,
                 durationMs: deps.now() - claudeStarted,
@@ -264,6 +269,7 @@ function runLoop({ prepared, prompt, repoRoot, options, deps, say, startedAt }) 
         totalCostUsd += result.costUsd ?? 0;
         log.claude({
             label,
+            via: runner,
             argv: result.argv,
             cwd: gameDirRelative,
             instructions,

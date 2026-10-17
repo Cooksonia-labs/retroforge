@@ -128,7 +128,19 @@ export function createTools({ gameDir, readRoots = [], runBuild, buildBudget, re
             };
             walk(resolved);
             note('list_files', `${path} -> ${found.length} files`, true);
-            return ok(found.sort().join('\n') || '(no files)');
+            if (found.length === 0) {
+                return ok('(no files)');
+            }
+            /*
+             * A truncated listing SAYS it was truncated. A silent cap reads as
+             * "that is the whole game", and the agent would then confidently
+             * conclude a file does not exist because it fell off the end.
+             */
+            const truncated = found.length >= MAX_LISTED
+                ? `\n\n(listing stopped at ${MAX_LISTED} files -- there are more. ` +
+                  'Call list_files with a subdirectory to see them.)'
+                : '';
+            return ok(found.sort().join('\n') + truncated);
         }),
 
         run_build: guarded('run_build', () => {

@@ -160,6 +160,27 @@ test('list_files shows the game and omits build output', async () => {
     assert.ok(!listing.includes('.dol'), 'a .dol was listed');
 });
 
+test('a truncated listing says so, rather than reading as the whole game', async () => {
+    /*
+     * A silent cap is worse than a small one: the agent would conclude a file
+     * does not exist because it fell off the end of a listing that looked
+     * complete. 200 is the cap, so 260 files must produce a notice.
+     */
+    const { handlers, gameDir } = fixture();
+    for (let i = 0; i < 260; i += 1) {
+        writeFileSync(join(gameDir, 'source', `gen${i}.c`), '/* x */\n');
+    }
+
+    const listing = text(await handlers.list_files({}));
+    assert.match(listing, /listing stopped at 200 files/);
+    assert.match(listing, /subdirectory/, 'it must say what to do about it');
+
+    /* And the notice is NOT printed when everything fitted -- otherwise every
+     * listing would carry a warning and the warning would mean nothing. */
+    const small = fixture();
+    assert.ok(!text(await small.handlers.list_files({})).includes('listing stopped'));
+});
+
 test('list_files is jailed like write_file, not like read_file', async () => {
     /* A listing of templates/ would be a directory read outside the jail. */
     const { handlers } = fixture();

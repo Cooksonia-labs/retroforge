@@ -223,6 +223,9 @@ export function forge({ prompt, repoRoot, options = {}, deps }) {
      */
     const scaffolded = fingerprint(gameDir);
     let agentChangedSomething = false;
+    /* Whether the LAST invocation reported is_error, so a later failure can name
+     * being cut off as the likely cause instead of blaming the agent. */
+    let lastResultWasError = false;
 
     for (let repair = 0; repair <= MAX_REPAIR_ATTEMPTS; repair += 1) {
         const label = repair === 0 ? 'initial' : `repair ${repair} of ${MAX_REPAIR_ATTEMPTS}`;
@@ -311,6 +314,7 @@ export function forge({ prompt, repoRoot, options = {}, deps }) {
             throw new ForgeError(reason);
         }
 
+        lastResultWasError = result.isError === true;
         if (result.isError) {
             /* An API error or an exhausted --max-budget-usd. Not fatal on its
              * own -- the build is the real oracle -- but it must not pass
@@ -444,12 +448,24 @@ export function forge({ prompt, repoRoot, options = {}, deps }) {
         ? readFileSync(descriptionPath, 'utf8')
         : null;
     if (description === null || description.trim() === '') {
+        /*
+         * Name the likely cause rather than implying the agent simply forgot.
+         * A live run hit a session limit after 13 turns -- enough edits that the
+         * build passed, but it never reached the description -- and a message
+         * that only said "no description" would send somebody looking at the
+         * wrong thing entirely.
+         */
+        const cutOff = lastResultWasError
+            ? ' The last invocation reported an error, so it was probably cut off ' +
+              'before it got there rather than skipping it -- check the log for a ' +
+              'usage or session limit, then re-run with --force.'
+            : '';
         const reason =
             `the game built, but ${gameDirRelative}/description.md is ` +
             `${description === null ? 'missing' : 'empty'}. Every forged game carries ` +
             'one paragraph of player-facing prose, and the agent is asked for it in ' +
             `both its system prompt and its instructions. Nothing is packaged without ` +
-            `it. The agent's replies are in ${repoRelative(repoRoot, log.path)}.`;
+            `it.${cutOff} The agent's replies are in ${repoRelative(repoRoot, log.path)}.`;
         log.note(`\n> **Run stopped:** ${reason}`);
         log.finish({
             ok: false,

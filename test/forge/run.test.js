@@ -581,6 +581,92 @@ test('a usage limit stops the run instead of burning the repair budget', () => {
         /Run stopped/);
 });
 
+test('the refusal match generalises across limit wordings', () => {
+    /*
+     * Transcribed from the SECOND live failure, which is the point. The first
+     * version of notRepairable() listed the literal phrase "hit your weekly
+     * limit" -- the one wording a live run had produced. The very next run
+     * returned "You've hit your session limit", with real cost and 13 turns, so
+     * neither the phrase list nor the structural test fired: forge built the
+     * game and then blamed the agent for not writing a description it had been
+     * cut off before reaching.
+     *
+     * So the pattern now matches the SHAPE, "hit your <anything> limit". These
+     * cases exist to stop it regressing to an enumeration -- `monthly` and
+     * `daily` have never been observed and must still be caught.
+     */
+    const stoppers = [
+        "You've hit your session limit · resets 1:50am (America/Halifax)",
+        "You've hit your weekly limit · resets Oct 16 at 9am",
+        "You've hit your monthly limit",
+        'Your daily limit reached',
+        'Your credit balance is too low to continue',
+        'Invalid API key',
+    ];
+    for (const text of stoppers) {
+        const repoRoot = fakeRepo();
+        const { deps, calls } = harness({ repoRoot, builds: [true] });
+        const original = deps.runClaude;
+        /* Real cost and many turns, so ONLY the text can catch it -- exactly
+         * the case the structural test cannot see. */
+        deps.runClaude = (args) => ({
+            ...original(args), exitCode: 1, text, costUsd: 1.66, turns: 13, isError: true,
+        });
+
+        assert.throws(
+            () => forge({ prompt: DONE_WHEN, repoRoot, options: {}, deps }),
+            (error) => {
+                assert.match(error.message, /no retry can fix/, `not caught: ${text}`);
+                return true;
+            },
+            `"${text}" should stop the run`,
+        );
+        assert.equal(calls.builds.length, 0, `built anyway for: ${text}`);
+    }
+});
+
+test('an ordinary reply with "limit" in it is not mistaken for a refusal', () => {
+    /*
+     * The control for the generalised pattern. A reskin that legitimately
+     * mentions a limit -- these games are full of clamps and caps -- must not
+     * be read as the agent being refused, or the pattern has become a liability
+     * and the repair loop silently stops working.
+     */
+    for (const text of [
+        'I raised the enemy speed limit and clamped the score to its limit.',
+        'The stage limit is now 12 and the rate of spawning rises each stage.',
+    ]) {
+        const repoRoot = fakeRepo();
+        const { deps } = harness({ repoRoot, builds: [true] });
+        const original = deps.runClaude;
+        deps.runClaude = (args) => ({ ...original(args), text });
+
+        const result = forge({ prompt: DONE_WHEN, repoRoot, options: {}, deps });
+        assert.equal(result.ok, true, `wrongly refused: ${text}`);
+    }
+});
+
+test('a missing description after an agent error names being cut off', () => {
+    /* The diagnosis half. "No description" alone sends somebody looking at the
+     * agent's prose habits rather than at a usage limit. */
+    const repoRoot = fakeRepo();
+    const { deps } = harness({ repoRoot, builds: [true], writesDescription: false });
+    const original = deps.runClaude;
+    /* is_error, but no recognisable refusal text -- so the run proceeds, builds,
+     * and then trips the description gate. */
+    deps.runClaude = (args) => ({ ...original(args), isError: true, text: 'stopped early' });
+
+    assert.throws(
+        () => forge({ prompt: DONE_WHEN, repoRoot, options: {}, deps }),
+        (error) => {
+            assert.match(error.message, /description\.md is missing/);
+            assert.match(error.message, /probably cut off/);
+            assert.match(error.message, /usage or session limit/);
+            return true;
+        },
+    );
+});
+
 test('an invocation that spent nothing and took one turn is not retried', () => {
     /*
      * The structural half, which keeps working when the wording changes -- a

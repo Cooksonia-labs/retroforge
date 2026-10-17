@@ -187,17 +187,25 @@ export function runClaude({
  * wording -- the structural test in notRepairable() is the primary one. These
  * exist to turn a correct abort into a message that names the actual problem.
  */
-const REFUSAL_PHRASES = [
-    'hit your weekly limit',
-    'hit your usage limit',
-    'usage limit reached',
-    'rate limit',
-    'credit balance is too low',
-    'invalid api key',
-    'authentication_error',
-    'please run /login',
-    'exceeded your budget',
-    'max budget',
+const REFUSAL_PATTERNS = [
+    /*
+     * The SHAPE, not the instance. The first version of this listed
+     * "hit your weekly limit" because that is the wording one live run
+     * produced -- and the very next run produced "You've hit your session
+     * limit", which the list missed, so forge built the game and then blamed
+     * the agent for not writing a description it had been cut off before
+     * reaching. Enumerating which word goes in the middle was the bug; the
+     * middle is the part that varies.
+     */
+    /hit your \w+ limit/,
+    /\b\w+ limit (?:reached|exceeded)/,
+    /rate limit/,
+    /credit balance is too low/,
+    /invalid api key/,
+    /authentication_error/,
+    /please run \/login/,
+    /exceeded your budget/,
+    /max budget/,
 ];
 
 /**
@@ -223,9 +231,8 @@ const REFUSAL_PHRASES = [
  */
 export function notRepairable(result) {
     const text = `${result.text ?? ''}\n${result.stderr ?? ''}`.toLowerCase();
-    const phrase = REFUSAL_PHRASES.find((p) => text.includes(p));
 
-    if (phrase) {
+    if (REFUSAL_PATTERNS.some((p) => p.test(text))) {
         return `the agent was refused: "${(result.text ?? '').trim().split('\n')[0]}"`;
     }
 

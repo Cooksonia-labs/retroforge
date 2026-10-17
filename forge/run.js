@@ -267,7 +267,7 @@ export function forge({ prompt, repoRoot, options = {}, deps }) {
         if (blocked) {
             const reason =
                 `${blocked}\nforge stopped after ${claudeCalls} invocation(s) rather ` +
-                `than spending its remaining ${MAX_REPAIR_ATTEMPTS - Math.max(repair, 0)} ` +
+                `than spending its remaining ${MAX_REPAIR_ATTEMPTS - repair} ` +
                 'repair attempt(s) on a condition no retry can fix. The scaffolded ' +
                 `game is left in ${gameDirRelative} exactly as the agent left it` +
                 `${agentChangedSomething ? ' -- it may be half-edited' : ''}. Fix the ` +

@@ -15,7 +15,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -57,6 +57,7 @@ function harness({
     gitAfter = null,
     dirtyBefore = [],
     writesCode = true,
+    writesDescription = true,
 }) {
     const calls = {
         claude: [],
@@ -97,6 +98,19 @@ function harness({
             if (writesCode) {
                 const mainC = join(cwd, 'source', 'main.c');
                 appendFileSync(mainC, `\n/* fake agent edit ${calls.claude.length} */\n`);
+            }
+            /*
+             * And it writes description.md, because forge now requires one and
+             * a real agent is told to. A fake that skipped it would be a fake
+             * of the failure case, not of a working run.
+             */
+            if (writesDescription) {
+                writeFileSync(
+                    join(cwd, 'description.md'),
+                    'Two sharks guard a pool and the ball never stops. Keep the rally '
+                    + 'alive, score past the far shark, and survive twelve stages of '
+                    + 'faster water.\n',
+                );
             }
             return {
                 argv: ['claude', '-p', '<instructions>'],
@@ -605,6 +619,109 @@ test('a normal failed build is still repaired, so the abort is not over-eager', 
     const { result, calls } = run(repoRoot, {}, { builds: [false, true] });
     assert.equal(result.ok, true);
     assert.equal(calls.claude.length, 2, 'the repair invocation must still happen');
+});
+
+test('a run with no description.md fails after building, and packages nothing', () => {
+    /*
+     * Half of this prompt's done-when. The game compiles, so every earlier gate
+     * is satisfied -- this is the one that notices the agent skipped the last
+     * thing it was asked for, which is exactly what an invocation that ran out
+     * of budget does, since description.md is written last.
+     */
+    const repoRoot = fakeRepo();
+    const { deps, calls } = harness({ repoRoot, builds: [true], writesDescription: false });
+
+    assert.throws(
+        () => forge({ prompt: DONE_WHEN, repoRoot, options: {}, deps }),
+        (error) => {
+            assert.ok(error instanceof ForgeError);
+            assert.match(error.message, /description\.md is missing/);
+            assert.match(error.message, /Nothing is packaged without it/);
+            return true;
+        },
+    );
+
+    assert.equal(calls.builds.length, 1, 'it should get as far as building');
+    assert.equal(calls.builds[0].ok, true, 'the premise: the build succeeded');
+    assert.equal(calls.package.length, 0, 'it packaged a game with no description');
+    assert.equal(calls.icon.length, 0);
+    assert.match(readFileSync(join(repoRoot, 'games', SLUG, 'forge-log.md'), 'utf8'),
+        /Run stopped/);
+});
+
+test('an empty or whitespace-only description.md fails too', () => {
+    /* Or the check is satisfied by `touch description.md`, which is not a
+     * description. */
+    for (const content of ['', '   \n\t\n']) {
+        const repoRoot = fakeRepo();
+        const { deps } = harness({ repoRoot, builds: [true], writesDescription: false });
+        const original = deps.runClaude;
+        deps.runClaude = (args) => {
+            const result = original(args);
+            writeFileSync(join(args.cwd, 'description.md'), content);
+            return result;
+        };
+        assert.throws(
+            () => forge({ prompt: DONE_WHEN, repoRoot, options: {}, deps }),
+            (error) => {
+                assert.match(error.message, /description\.md is empty/);
+                return true;
+            },
+            `content ${JSON.stringify(content)} should have failed`,
+        );
+    }
+});
+
+test('a description written by the repair invocation still counts', () => {
+    /*
+     * The realistic recovery path, and the reason the check is after the build
+     * rather than after each invocation: the creative call runs out of room
+     * before writing the description, the build fails for an unrelated reason,
+     * and the repair call -- which is told to check for it -- writes it.
+     */
+    const repoRoot = fakeRepo();
+    const { deps, calls } = harness({ repoRoot, builds: [false, true], writesDescription: false });
+    const original = deps.runClaude;
+    deps.runClaude = (args) => {
+        const result = original(args);
+        if (calls.claude.length === 2) {
+            writeFileSync(join(args.cwd, 'description.md'), 'A late but real paragraph.\n');
+        }
+        return result;
+    };
+
+    const result = forge({ prompt: DONE_WHEN, repoRoot, options: {}, deps });
+    assert.equal(result.ok, true);
+    assert.equal(calls.claude.length, 2);
+    assert.equal(calls.package.length, 1);
+});
+
+test('the log records that the system prompt went in', () => {
+    /*
+     * The other half of the done-when, and recorded as a FACT rather than left
+     * to be inferred from the command line: which version of the brain forged
+     * this game is answerable later only if the hash is written down.
+     */
+    const repoRoot = fakeRepo();
+    run(repoRoot, {}, { builds: [true] });
+    const log = readFileSync(join(repoRoot, 'games', SLUG, 'forge-log.md'), 'utf8');
+
+    assert.match(log, /\*\*System prompt:\*\*/);
+    assert.match(log, /forge\/system-prompt\.md/);
+    assert.match(log, /\d{4,} bytes/, 'the size should be recorded');
+    assert.match(log, /sha256 [0-9a-f]{16}/, 'the hash should be recorded');
+});
+
+test('an empty system prompt fails the run before any invocation', () => {
+    /* Forging with no brain would produce a game built with none of the
+     * hardware or content rules -- and it would still compile. */
+    const repoRoot = fakeRepo();
+    const { deps, calls } = harness({ repoRoot, builds: [true] });
+    const realRead = deps.readFile;
+    deps.readFile = (path) => (path.endsWith('system-prompt.md') ? '   \n' : realRead(path));
+
+    assert.throws(() => forge({ prompt: DONE_WHEN, repoRoot, options: {}, deps }), ForgeError);
+    assert.equal(calls.claude.length, 0, 'it must not spend an invocation');
 });
 
 test('an agent error is recorded but does not fail the run on its own', () => {

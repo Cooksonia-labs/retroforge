@@ -209,35 +209,28 @@ ${conductBlock(conduct)}
 
 ## Constraints for this run
 
-1. **Edit only files in this directory.** Not \`../../templates/\`, not
-   \`../../test/\`, nothing above you. A change to the shared engine would land
-   in every game in the repo, and the run is aborted if you make one.
-2. **Do not run a build.** You have no shell on purpose. When you finish, forge
-   compiles this game in the toolchain container; if it fails you will be called
-   again with the compiler output and asked to fix it.
-3. **Never invent a libogc, GRRLIB or asndlib signature.** Read the header. An
-   invented call that happens to compile is worse than one that does not.
-4. **Keep every file under 500 lines** and keep the file split the template has:
-   \`config.h\` holds the feel constants, \`hud.c\` holds every pixel, \`main.c\`
-   holds the rules.
-5. **Do not assume a C type's width.** \`long\` is 32 bits on \`powerpc-eabi\`
-   and 64 on the machine this will be tested on, so arithmetic that leans on a
-   wider type is broken only on the console, where no test here can reach it.
-   Compare against the headroom instead of adding into a bigger type.
-6. **Original content only.** No existing game's characters, names or assets --
-   not in the code, not in strings, not in comments. The person's prompt may
-   name something copyrighted; make the thing they are describing without using
-   the name. This is a legal boundary, not a style preference.
-7. **The game must still be a whole game**: title screen, rising difficulty, a
-   boss, a win ending and a lose ending, lives, looping music, a high score that
-   survives power-off, and more than fifteen minutes of play before it repeats.
-   The template has all of that. Do not remove any of it to make room.
+Your standing rules are in your system prompt and they all still apply here --
+the scope you may edit, the API cheatsheet, the hardware rules and the content
+rules, including the REAL-GAME BAR. They are deliberately **not** repeated in
+this message: one statement of a rule cannot disagree with itself.
+
+The two that cost a run if you forget them:
+
+1. **Edit only files in this directory.** The run is aborted if anything outside
+   it changes, so this is enforced rather than requested.
+2. **Do not run a build.** You have no shell on purpose. When you return, forge
+   compiles this game in the toolchain container, and if it fails you will be
+   called again with the compiler output.
 
 ## When you are done
 
-Say in one or two sentences what you changed and which files you touched.
-Nothing else reads your reply -- it goes into \`forge-log.md\` for the person who
-typed the prompt.
+Two things, in this order.
+
+1. **Write \`./description.md\`** -- one paragraph, player-facing, three to six
+   sentences, as your system prompt describes. The run **fails** without it.
+2. Say in one or two sentences what you changed and which files you touched.
+   Nothing else reads that reply; it goes into \`forge-log.md\` for the person
+   who typed the prompt.
 `;
 
     return assertSize(text, 'forge instructions');
@@ -310,8 +303,16 @@ return.
 
 ${conductBlock(conduct)}
 
-When you are done, say in one or two sentences what was broken and what you
-changed. It goes into \`${slug}/forge-log.md\`.
+## Before you return
+
+**Check that \`./description.md\` exists and is a real paragraph.** If it is
+missing or empty, write it now -- one paragraph, player-facing, as your system
+prompt describes. The run fails without it, and it is the last thing the
+previous invocation would have done, so it is the first thing an invocation that
+ran out of room never got to.
+
+Then say in one or two sentences what was broken and what you changed. It goes
+into \`${slug}/forge-log.md\`.
 `;
 
     return assertSize(text, 'repair instructions');

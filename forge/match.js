@@ -3,9 +3,13 @@
  *
  * Prompt 16 says "pick by keyword match against templates/README.md for now",
  * and the "for now" is doing real work: this is a word-overlap count, not an
- * understanding of the prompt. Prompt 17 replaces it with the forge agent's own
- * judgement. What matters here is that it is HONEST about when it has not
- * actually matched anything.
+ * understanding of the prompt. What matters here is that it is HONEST about
+ * when it has not actually matched anything.
+ *
+ * Its crudeness is real and measurable: the stemmer only strips a trailing
+ * "s", so "running and jumping" does not match the catalog's "Run and jump"
+ * and scores zero. That is a known weakness, not a hidden one -- an unmatched
+ * prompt says so loudly rather than pretending.
  *
  * It usually has not. The done-when prompt for this very prompt --
  * "pong but the paddles are sharks" -- shares no word with the catalog:
@@ -51,9 +55,10 @@ const STOPWORDS = new Set([
 
 /*
  * Crude, and deliberately so: "paddles" and "paddle" should be the same word,
- * and nothing more clever than that is worth carrying in a matcher Prompt 17
- * deletes. Words of three letters or fewer keep their 's' so that "its" does
- * not become "it".
+ * and nothing more clever than that is worth carrying in a matcher that exists
+ * to be replaced. Note what it does NOT do: "-ing" and "-ed" are untouched, so
+ * "jumping" never matches "jump". Words of three letters or fewer keep their
+ * 's' so that "its" does not become "it".
  */
 function stem(word) {
     if (word.length > 3 && word.endsWith('ies')) {

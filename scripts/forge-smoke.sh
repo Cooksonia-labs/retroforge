@@ -78,6 +78,16 @@ else
     result="removed the deliberate error (call $count)"
 fi
 
+# The player-facing paragraph forge now requires. Skipped when the caller is
+# testing that a missing one fails the run.
+if [ -z "${FORGE_SMOKE_NO_DESCRIPTION:-}" ]; then
+    cat >description.md <<'DESC'
+Two hungry sharks patrol a narrow pool and the ball between them never slows
+down. Move your shark to keep the rally alive, slip the ball past the one on
+the far side, and hold your nerve as the water speeds up stage after stage.
+DESC
+fi
+
 # The same shape the real claude emits with --output-format json. Only the
 # fields forge reads are here; it tolerates the rest being absent.
 printf '{"type":"result","subtype":"success","is_error":false,'
@@ -161,5 +171,53 @@ say "SD zip verified: apps/$SLUG/{boot.dol,icon.png,meta.xml}"
 grep -q 'broke this on purpose' "$REPO_ROOT/games/$SLUG/source/main.c" \
     && die "the deliberate error is still in the source"
 
+# --- Prompt 17: the system prompt went in, and the description came out -------
+
+grep -q '^- \*\*System prompt:\*\* `forge/system-prompt.md`' "$log" \
+    || die "the log does not record that the system prompt went in"
+logged_hash="$(grep -oE 'sha256 [0-9a-f]+' "$log" | head -1 | cut -d' ' -f2)"
+actual_hash="$(shasum -a 256 "$REPO_ROOT/forge/system-prompt.md" | cut -c1-16)"
+[[ "$logged_hash" = "$actual_hash" ]] \
+    || die "logged system-prompt hash $logged_hash != actual $actual_hash"
+say "log records the system prompt, hash $logged_hash matches the file"
+
+# And it was really passed to the agent, not merely written in the log.
+grep -q -- '--append-system-prompt-file' "$work/count.instructions.1" 2>/dev/null \
+    && die "instructions should not contain the flag; that is argv, not the prompt"
+grep -q -- '--append-system-prompt-file' "$log" \
+    || die "the logged command line does not show --append-system-prompt-file"
+
+[[ -s "$REPO_ROOT/games/$SLUG/description.md" ]] \
+    || die "no description.md was produced"
+say "description.md: $(wc -w <"$REPO_ROOT/games/$SLUG/description.md" | tr -d ' ') words"
+
 say "PASS -- forge recovered from a failed build and packaged the game"
+
+# --- and the negative half: no description.md must FAIL the run ---------------
+#
+# A required output nobody has watched fail is not required. This reuses the
+# same stub with the description suppressed, so the ONLY difference from the
+# passing run above is the missing paragraph.
+
+say "now checking that a missing description.md fails the run"
+rm -rf "$REPO_ROOT/games/$SLUG" "$REPO_ROOT/dist/$SLUG" "$REPO_ROOT/dist/$SLUG-sd.zip"
+rm -f "$work/count"
+
+set +e
+FORGE_CLAUDE_CMD="$work/claude" \
+FORGE_SMOKE_STATE="$work/count" \
+FORGE_SMOKE_NO_DESCRIPTION=1 \
+    node "$REPO_ROOT/forge/cli.js" "$PROMPT" --force >"$work/stdout2" 2>"$work/stderr2"
+nodesc_status=$?
+set -e
+
+[[ $nodesc_status -ne 0 ]] \
+    || die "forge SUCCEEDED with no description.md; the requirement is not enforced"
+grep -q 'description.md is missing' "$work/stderr2" \
+    || { cat "$work/stderr2" >&2; die "forge failed, but not because of description.md"; }
+[[ ! -f "$REPO_ROOT/dist/$SLUG-sd.zip" ]] \
+    || die "forge packaged a zip despite having no description"
+say "correctly refused: exit $nodesc_status, and nothing was packaged"
+
+say "PASS -- description.md is required in both directions"
 say "the game is at games/$SLUG/ -- delete it when you are done with it"

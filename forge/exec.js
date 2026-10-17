@@ -13,6 +13,16 @@
  */
 
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+/*
+ * forge/system-prompt.md -- the agent's standing knowledge: its role, what it
+ * may touch, the libogc/GRRLIB/common cheatsheet, the hardware rules and the
+ * content rules. Resolved relative to this file rather than to the working
+ * directory, because forge runs with cwd set to the GAME, not the repo.
+ */
+export const SYSTEM_PROMPT_PATH = fileURLToPath(new URL('./system-prompt.md', import.meta.url));
 
 /*
  * 30 minutes, from measurement rather than taste: the first live forge run's
@@ -52,9 +62,25 @@ function numberOr(value, fallback) {
  * Builds the argv for one `claude -p` call. Separate from running it so the
  * command can be logged and asserted without a subprocess.
  */
-export function claudeArgv({ instructions, templatesDir, maxUsd, model = null, extra = [] }) {
+export function claudeArgv({
+    instructions,
+    templatesDir,
+    maxUsd,
+    model = null,
+    systemPromptPath = SYSTEM_PROMPT_PATH,
+    extra = [],
+}) {
     const argv = [
         '-p', instructions,
+        /*
+         * APPEND, not replace. --system-prompt would discard Claude Code's own
+         * system prompt along with everything it knows about using its tools --
+         * the agent would still have Read/Write/Edit and no idea how to use
+         * them well. The -file form keeps the prompt on disk (so it is a
+         * reviewable artefact, and a gated one) and keeps the logged command
+         * line short enough to read.
+         */
+        '--append-system-prompt-file', systemPromptPath,
         /* A single JSON object on stdout: the reply text plus cost, turns and
          * permission denials. Prompt 28 wants the cost in game.json later. */
         '--output-format', 'json',
@@ -103,6 +129,19 @@ export function runClaude({
      * stub that fails once and then fixes itself -- a repair path that has
      * never repaired anything is untested code. */
     const command = env.FORGE_CLAUDE_CMD || 'claude';
+
+    /*
+     * Checked here rather than left to claude, which would refuse the whole
+     * invocation. The failure is the same either way; this one names forge's
+     * own file so it is obvious the repo is broken rather than the request.
+     */
+    if (!existsSync(SYSTEM_PROMPT_PATH)) {
+        throw new ExecError(
+            `the forge agent's system prompt is missing: ${SYSTEM_PROMPT_PATH}. ` +
+            'Every run prepends it, so there is nothing sensible to do without it.',
+        );
+    }
+
     const argv = claudeArgv({ instructions, templatesDir, maxUsd, model });
 
     const proc = spawnSync(command, argv, {

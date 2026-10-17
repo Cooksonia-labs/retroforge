@@ -168,7 +168,7 @@ export function runClaude({
     return {
         argv: [command, ...redactInstructions(argv)],
         exitCode: proc.status ?? -1,
-        text: parsed?.result ?? stdout.trim(),
+        text: claudeText(parsed, stdout),
         stderr: proc.stderr ?? '',
         costUsd: typeof parsed?.total_cost_usd === 'number' ? parsed.total_cost_usd : null,
         turns: typeof parsed?.num_turns === 'number' ? parsed.num_turns : null,
@@ -256,6 +256,36 @@ export function notRepairable(result) {
     }
 
     return null;
+}
+
+/**
+ * The readable half of a `claude -p --output-format json` reply.
+ *
+ * `result` is on the SUCCESS subtype only; the error subtypes
+ * (error_during_execution, error_max_turns, error_max_budget_usd) carry
+ * `errors[]` instead and no `result` at all. Reading `.result ?? stdout` -- what
+ * this did until Prompt 19 -- therefore fell through to the whole JSON object
+ * on exactly the failures somebody needs to read, and forge-log.md recorded a
+ * blob where the explanation should be. Confirmed against the SDK's type
+ * definitions, which describe the same message shape both paths produce.
+ */
+function claudeText(parsed, stdout) {
+    if (!parsed) {
+        /* Not JSON at all: crashed, killed, or a different --output-format.
+         * Whatever came out is the best there is. */
+        return stdout.trim();
+    }
+    if (typeof parsed.result === 'string') {
+        return parsed.result;
+    }
+    if (Array.isArray(parsed.errors) && parsed.errors.length > 0) {
+        return parsed.errors.join('\n');
+    }
+    /* JSON, but neither field. Name the subtype rather than printing the
+     * object, so the log says what happened in one line. */
+    return parsed.subtype
+        ? `the agent stopped: ${parsed.subtype}`
+        : stdout.trim();
 }
 
 /*

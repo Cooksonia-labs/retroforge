@@ -144,14 +144,26 @@ on **code in this repo**, not on dependencies.
   Linden's, every time.** Verified 2026-10-12: `Dolphin -b -e <dol>` loads the
   DOL and logs no panic, but the emulation core does not sustain (CPU falls to
   ~3% and RSS *drops* within seconds), no `[VIDEO]` line is ever logged, and
-  `DumpFramesAsImages` produces nothing. The two OS permissions that would
-  work around it are both denied to a shell process: Screen Recording
-  (`screencapture` → "could not create image from display") and Accessibility
-  (`osascript` → "not allowed assistive access"), so neither screenshots nor
-  input injection are available. **Do not spend another session re-deriving
-  this.** What a session CAN check without the GUI: that the DOL loads, and
-  anything `scripts/check-dol.py` covers. Everything about how a game looks,
-  feels or saves needs a human at the keyboard.
+  `DumpFramesAsImages` produces nothing. **Do not spend another session
+  re-deriving this.** What a session CAN check without the GUI: that the DOL
+  loads, and anything `scripts/check-dol.py` covers. Everything about how a
+  game looks, feels or saves needs a human at the keyboard.
+
+  The two OS permissions, re-probed **2026-10-16** (one line each, not a
+  re-derivation — the answer changed once and may change again):
+
+  | Permission | Probe | State |
+  |---|---|---|
+  | Accessibility | `osascript -e 'tell application "System Events" to return name of first process'` | **GRANTED** — returns `loginwindow`. Input injection is available. |
+  | Screen Recording | `screencapture -x out.png` | **DENIED** — "could not create image from display". No screenshots. |
+
+  So the picture is no longer "both denied". Input injection now works, which
+  matters for Prompt 41's third check. Screenshots still do not, and
+  `DumpFramesAsImages` is **not** a way around that: it is Dolphin's own frame
+  dump and needs no Screen Recording at all — it produced nothing because the
+  **core did not sustain**, which is the real blocker and is independent of
+  both permissions. Granting Screen Recording would restore only the windowed
+  fallback, not headless capture.
 
 ## Reference
 

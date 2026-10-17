@@ -81,9 +81,15 @@ INC_PS     := $(INC_COMMON) -I$(PS_DIR)
 INC_PLAT   := $(INC_COMMON) -I$(PLAT_DIR)
 INC_TD     := $(INC_COMMON) -I$(TD_DIR)
 
+# The JavaScript half: forge/ is plain ESM with no dependencies, so this is
+# node's own test runner and nothing else. Files are listed explicitly rather
+# than discovered by `node --test test/forge/` so that the empty-glob guard in
+# the test-js target below can actually see a zero.
+JS_TESTS := $(wildcard $(TEST_DIR)/forge/*.test.js)
+
 # "test" is also a directory name, so without .PHONY make would decide the
 # target is already up to date and do nothing.
-.PHONY: all test clean
+.PHONY: all test test-c test-js clean
 
 all: test
 
@@ -142,7 +148,9 @@ ALL_OBJ := $(COMMON_OBJ) $(PS_OBJ) $(PLAT_OBJ) $(TD_OBJ) \
 
 -include $(ALL_OBJ:.o=.d)
 
-test: $(TEST_BIN)
+test: test-c test-js
+
+test-c: $(TEST_BIN)
 	@if [ -z "$(TEST_BIN)" ]; then \
 	    echo "no test binaries were built -- is test/ empty?"; exit 1; \
 	fi
@@ -153,7 +161,17 @@ test: $(TEST_BIN)
 	if [ "$$failed" -ne 0 ]; then \
 	    echo "HOST TESTS FAILED"; exit 1; \
 	fi; \
-	echo "all host tests passed"
+	echo "all host C tests passed"
+
+# The same empty guard as test-c, for the same reason: a glob that matches
+# nothing runs nothing and exits 0, and a suite that silently covers zero files
+# reports green for as long as nobody looks at it.
+test-js:
+	@if [ -z "$(JS_TESTS)" ]; then \
+	    echo "no JavaScript tests were found -- is $(TEST_DIR)/forge/ empty?"; exit 1; \
+	fi
+	@echo "JavaScript test files: $(words $(JS_TESTS))"
+	node --test $(JS_TESTS)
 
 clean:
 	rm -rf $(BUILD_DIR)

@@ -1,0 +1,13 @@
+{
+  "name": "retroforge",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Retro Forge. This file exists for exactly two reasons: to declare that every .js in the repo is an ES module, and to name the host-side JavaScript test command. There are no dependencies and there is no build step -- see CLAUDE.md.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "make test-js"
+  }
+}

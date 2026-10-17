@@ -1,0 +1,318 @@
+/*
+ * instructions.js -- what the forge agent is told.
+ *
+ * Prompt 16 names the four sources: the user's prompt, the template's catalog
+ * row, CUSTOMIZING.md, and the conduct rules from CLAUDE.md. Three of those are
+ * files that people edit, so they are read at run time and never paraphrased
+ * here. A copy of the rules inside this file would drift from CLAUDE.md within
+ * a week and nothing would notice -- the generated game would just quietly stop
+ * obeying whichever rule had moved.
+ *
+ * extractSections() therefore throws when a heading it wants has gone. A
+ * missing section would otherwise produce instructions with a THE RULES heading
+ * and nothing under it, which reads as "there are no rules".
+ */
+
+export class InstructionsError extends Error {}
+
+/*
+ * A ceiling on the assembled prompt, well under the 1 MiB ARG_MAX this machine
+ * reports, since the instructions go across as a single argv entry. It exists
+ * to turn "the prompt grew without anyone noticing" into an error here rather
+ * than an E2BIG from spawn, which says nothing about which input got big.
+ */
+export const INSTRUCTIONS_MAX_BYTES = 200_000;
+
+/*
+ * The CLAUDE.md sections that bind what the agent WRITES. Deliberately not the
+ * repo-discipline or environment sections: branch naming and the clang-format
+ * invocation are instructions for a session that commits, and this agent has no
+ * Bash tool and makes no commits. Padding the prompt with rules that cannot
+ * apply makes the ones that do easier to miss.
+ */
+export const CONDUCT_SECTIONS = ['Language rules', 'Hard rules'];
+
+/**
+ * Pulls named `## ` sections, plus the lead paragraphs above the first `---`,
+ * out of a CLAUDE.md.
+ *
+ * @param {string} markdown contents of CLAUDE.md
+ * @param {string[]} [wanted] section headings, without the `## `
+ * @returns {{lead: string, sections: Array<{heading: string, body: string}>}}
+ */
+export function extractSections(markdown, wanted = CONDUCT_SECTIONS) {
+    if (typeof markdown !== 'string' || markdown.trim() === '') {
+        throw new InstructionsError('CLAUDE.md is empty');
+    }
+
+    /* The mission: what the product is, and that it is console-neutral. It sits
+     * above the first horizontal rule rather than under a heading. */
+    const firstRule = markdown.search(/^---\s*$/m);
+    const lead = (firstRule === -1 ? markdown : markdown.slice(0, firstRule)).trim();
+    if (lead === '') {
+        throw new InstructionsError(
+            'CLAUDE.md has no lead paragraphs above its first --- rule',
+        );
+    }
+
+    const sections = wanted.map((heading) => {
+        /* Matched on the heading text so that a changed level (## -> ###) or a
+         * trailing note on the heading line still resolves. */
+        const start = markdown.search(
+            new RegExp(`^#{2,3}\\s+${heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b.*$`, 'm'),
+        );
+        if (start === -1) {
+            throw new InstructionsError(
+                `CLAUDE.md has no "${heading}" section. The forge agent would be ` +
+                'sent a THE RULES heading with nothing under it, which reads as ' +
+                'there being no rules.',
+            );
+        }
+        const rest = markdown.slice(start);
+        /*
+         * Runs to the next same-or-higher heading, or the next rule. A `### `
+         * under the section is part of it -- "TypeScript is STRICTLY BANNED"
+         * lives under "Language rules" and is the half that matters most.
+         *
+         * The search starts after the heading's own LINE, not after its first
+         * character: `rest.slice(1)` would leave "# Language rules" at offset
+         * zero, which matches the next-heading pattern immediately and makes
+         * every section come out one character long.
+         */
+        const afterHeading = rest.indexOf('\n') + 1;
+        const end = afterHeading === 0
+            ? -1
+            : rest.slice(afterHeading).search(/^(?:#{1,2} |---\s*$)/m);
+        const body = (end === -1 ? rest : rest.slice(0, afterHeading + end)).trim();
+
+        if (body.split('\n').length < 2) {
+            throw new InstructionsError(
+                `CLAUDE.md's "${heading}" section is a heading with no body`,
+            );
+        }
+        return { heading, body };
+    });
+
+    return { lead, sections };
+}
+
+function conductBlock(conduct) {
+    return [conduct.lead, ...conduct.sections.map((s) => s.body)].join('\n\n');
+}
+
+function assertSize(text, what) {
+    const bytes = Buffer.byteLength(text, 'utf8');
+    if (bytes > INSTRUCTIONS_MAX_BYTES) {
+        throw new InstructionsError(
+            `the ${what} came to ${bytes} bytes, over the ${INSTRUCTIONS_MAX_BYTES} ` +
+            'byte ceiling. It is passed as one argv entry, so this would eventually ' +
+            'fail as E2BIG instead of naming the input that grew.',
+        );
+    }
+    return text;
+}
+
+/**
+ * The first invocation: make the game the user asked for.
+ *
+ * @param {{
+ *   prompt: string,
+ *   slug: string,
+ *   title: string,
+ *   templateName: string,
+ *   catalogColumn: string,
+ *   customizing: string,
+ *   conduct: {lead: string, sections: Array<{heading: string, body: string}>},
+ *   pick: {earned: boolean, reason: string},
+ * }} input
+ * @returns {string}
+ */
+export function buildInstructions({
+    prompt,
+    slug,
+    title,
+    templateName,
+    catalogColumn,
+    customizing,
+    conduct,
+    pick,
+}) {
+    const text = `# Forge this game
+
+## What the person asked for
+
+They typed exactly this, and it is the only description of the game you have:
+
+> ${String(prompt).replace(/\n/g, '\n> ')}
+
+Your job is to turn the working game already in this directory into THAT game.
+Not a sketch of it, not a renamed copy of what is here: the game they described,
+still meeting every bar the template meets.
+
+## Where you are
+
+The current directory IS the game. It is a complete, compiling Wii game copied
+from the \`${templateName}\` template and already renamed:
+
+- \`source/\` -- the game's C. Edit these.
+- \`Makefile\` -- already points at this game. **Do not edit it.** Its \`TARGET\`
+  and its \`COMMON\` line are what let the build find the shared engine.
+- \`meta.xml\` -- the Homebrew Channel entry. Name and descriptions are done;
+  improve the descriptions if you can say something truer about the new game.
+- \`../../templates/common/\` -- the shared engine: sprite, collide, sound,
+  hiscore, text, font. **Read these headers for every signature you use.**
+  Never edit anything in there; it is shared by every game in the repo.
+
+The template was chosen like this: ${pick.reason}
+${pick.earned
+        ? ''
+        : `
+**That means no keyword matched and this template is a starting point, not a
+fit.** Expect to change more than a reskin: the verbs of \`${templateName}\` may
+be wrong for what they asked for, and reshaping them is the job.
+`}
+Already done for you, so leave them alone:
+
+- \`Makefile\` \`TARGET\` is \`${slug}\`
+- \`GAME_TITLE\` is \`"${title}"\` -- it fits the title screen at scale 3.0;
+  a longer one spills off both edges of a 640px framebuffer
+- the save name is this game's, so it will not read the template's high score
+- \`meta.xml\` \`<name>\`, \`<coder>\`, \`<release_date>\` and both descriptions
+
+## The template you are starting from
+
+${catalogColumn}
+
+## How to change it
+
+What follows is \`templates/CUSTOMIZING.md\` verbatim. **Translate its paths:**
+it is written from the repository root, so where it says
+\`templates/<t>/source/config.h\` it means \`source/config.h\` -- here, in this
+directory. Where it says \`templates/common/...\` it means
+\`../../templates/common/...\`.
+
+Its "Caught by" rows name host tests that live in \`../../test/\`. You cannot run
+them, and you must not edit them: they cover the templates, not this game.
+Treat them as a statement of which invariants matter.
+
+---
+
+${customizing}
+
+---
+
+## The rules
+
+These are from the repository's CLAUDE.md and they bind what you write.
+
+${conductBlock(conduct)}
+
+## Constraints for this run
+
+1. **Edit only files in this directory.** Not \`../../templates/\`, not
+   \`../../test/\`, nothing above you. A change to the shared engine would land
+   in every game in the repo, and the run is aborted if you make one.
+2. **Do not run a build.** You have no shell on purpose. When you finish, forge
+   compiles this game in the toolchain container; if it fails you will be called
+   again with the compiler output and asked to fix it.
+3. **Never invent a libogc, GRRLIB or asndlib signature.** Read the header. An
+   invented call that happens to compile is worse than one that does not.
+4. **Keep every file under 500 lines** and keep the file split the template has:
+   \`config.h\` holds the feel constants, \`hud.c\` holds every pixel, \`main.c\`
+   holds the rules.
+5. **Do not assume a C type's width.** \`long\` is 32 bits on \`powerpc-eabi\`
+   and 64 on the machine this will be tested on, so arithmetic that leans on a
+   wider type is broken only on the console, where no test here can reach it.
+   Compare against the headroom instead of adding into a bigger type.
+6. **Original content only.** No existing game's characters, names or assets --
+   not in the code, not in strings, not in comments. The person's prompt may
+   name something copyrighted; make the thing they are describing without using
+   the name. This is a legal boundary, not a style preference.
+7. **The game must still be a whole game**: title screen, rising difficulty, a
+   boss, a win ending and a lose ending, lives, looping music, a high score that
+   survives power-off, and more than fifteen minutes of play before it repeats.
+   The template has all of that. Do not remove any of it to make room.
+
+## When you are done
+
+Say in one or two sentences what you changed and which files you touched.
+Nothing else reads your reply -- it goes into \`forge-log.md\` for the person who
+typed the prompt.
+`;
+
+    return assertSize(text, 'forge instructions');
+}
+
+/**
+ * A repair invocation: the build failed, here is what the compiler said.
+ *
+ * @param {{
+ *   prompt: string,
+ *   slug: string,
+ *   buildLog: string,
+ *   attempt: number,
+ *   maxAttempts: number,
+ *   conduct: {lead: string, sections: Array<{heading: string, body: string}>},
+ * }} input
+ * @returns {string}
+ */
+export function buildRepairInstructions({
+    prompt,
+    slug,
+    buildLog,
+    attempt,
+    maxAttempts,
+    conduct,
+}) {
+    const last = attempt >= maxAttempts;
+
+    const text = `# This game does not compile
+
+You just edited the Wii game in this directory, to make it into:
+
+> ${String(prompt).replace(/\n/g, '\n> ')}
+
+forge then compiled it with \`toolchain/build.sh\` in the devkitPPC container,
+and the build failed. This is repair attempt ${attempt} of ${maxAttempts}.${last
+        ? ' **This is the last one** -- if it still does not build, the run fails and the person gets no game.'
+        : ''}
+
+## What the compiler said
+
+\`\`\`
+${buildLog.trim() || '(the build produced no output, which usually means it was killed by a timeout)'}
+\`\`\`
+
+## What to do
+
+Fix the build. Nothing else.
+
+1. **Read the first error, not the last.** The later ones are usually knock-ons
+   of the first, and a cascade of messages about missing types is one bad
+   \`#include\` or one missing semicolon at the top.
+2. **Make the smallest change that compiles.** Do not take the opportunity to
+   restructure, rename or improve anything. A second redesign on top of a broken
+   one is how a repair loop runs out of attempts.
+3. **If a call does not exist, read the header** in
+   \`../../templates/common/\` or in the container's libogc includes. Do not
+   guess at a signature a second time -- a guess is probably what broke this.
+4. **If your own new feature cannot be made to compile, remove it** and leave
+   the game working without it. A game that builds and is less than it could be
+   beats no game at all.
+5. **Keep the game whole.** Do not delete the title screen, the boss, the
+   endings, the lives, the music or the high score to get past an error.
+
+Do not edit anything outside this directory, do not edit the \`Makefile\`, and
+do not try to run a build yourself -- forge will build it again as soon as you
+return.
+
+## The rules still apply
+
+${conductBlock(conduct)}
+
+When you are done, say in one or two sentences what was broken and what you
+changed. It goes into \`${slug}/forge-log.md\`.
+`;
+
+    return assertSize(text, 'repair instructions');
+}

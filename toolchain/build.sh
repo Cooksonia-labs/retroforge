@@ -12,8 +12,15 @@
 #
 set -euo pipefail
 
-# How much of the compiler log to show when a build fails.
-readonly LOG_TAIL_LINES=80
+# How much of the compiler log to show when a build fails. 80 lines is right
+# for a person reading a terminal.
+#
+# Overridable because the tail is also the ONLY thing a caller gets: the full
+# log lives in a tempfile that is deleted on exit. That matters for
+# forge/cli.js, which feeds this output straight back to the agent that has to
+# fix the build -- and `tail` keeps the LAST n lines, so a long error cascade
+# pushes the FIRST error, the one that actually caused it, off the top.
+readonly LOG_TAIL_LINES="${LOG_TAIL_LINES:-80}"
 readonly DEFAULT_IMAGE="retroforge/wii-toolchain:dev"
 
 readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"

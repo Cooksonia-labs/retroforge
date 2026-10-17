@@ -193,6 +193,71 @@ say "description.md: $(wc -w <"$REPO_ROOT/games/$SLUG/description.md" | tr -d ' 
 
 say "PASS -- forge recovered from a failed build and packaged the game"
 
+# --- Prompt 18: game.json, forge remix, forge list ---------------------------
+
+game_json="$REPO_ROOT/games/$SLUG/game.json"
+[[ -f "$game_json" ]] || die "no game.json after a successful run"
+
+read_field() { python3 -c "import json,sys;print(json.load(open(sys.argv[1]))[sys.argv[2]])" "$1" "$2"; }
+
+[[ "$(read_field "$game_json" status)" = "ok" ]] \
+    || die "status is $(read_field "$game_json" status), expected ok"
+[[ "$(read_field "$game_json" slug)" = "$SLUG" ]] || die "slug is wrong"
+[[ "$(read_field "$game_json" prompt)" = "$PROMPT" ]] || die "prompt is wrong"
+[[ "$(read_field "$game_json" parent)" = "None" ]] || die "parent should be null for a forge"
+# Exactly the seven specified keys, in order.
+python3 - "$game_json" <<'PY'
+import json, sys
+want = ["slug", "title", "prompt", "template", "parent", "createdAt", "status"]
+got = list(json.load(open(sys.argv[1])).keys())
+if got != want:
+    sys.exit(f"game.json keys are {got}, expected {want}")
+print(f"game.json: {len(got)} keys in order, status ok")
+PY
+
+# A remix of it, through the same stub.
+readonly REMIX_PROMPT="give the smoke test two extra lanes"
+readonly REMIX_SLUG="give-the-smoke-test-two-extra-lanes"
+say "remixing $SLUG"
+rm -f "$work/count"
+set +e
+FORGE_CLAUDE_CMD="$work/claude" FORGE_SMOKE_STATE="$work/count" \
+    node "$REPO_ROOT/forge/cli.js" remix "$SLUG" "$REMIX_PROMPT" --force \
+    >"$work/remix.out" 2>"$work/remix.err"
+remix_status=$?
+set -e
+[[ $remix_status -eq 0 ]] || { cat "$work/remix.err" >&2; die "remix exited $remix_status"; }
+
+remix_json="$REPO_ROOT/games/$REMIX_SLUG/game.json"
+[[ -f "$remix_json" ]] || die "the remix wrote no game.json"
+[[ "$(read_field "$remix_json" parent)" = "$SLUG" ]] \
+    || die "remix parent is $(read_field "$remix_json" parent), expected $SLUG"
+[[ "$(read_field "$remix_json" template)" = "$(read_field "$game_json" template)" ]] \
+    || die "the remix did not inherit the parent's template"
+[[ "$(read_field "$remix_json" prompt)" = "$REMIX_PROMPT" ]] \
+    || die "the remix recorded the wrong prompt"
+
+# The three run artefacts must be the child's own, not the parent's.
+grep -q "^# Forge log: $REMIX_SLUG\$" "$REPO_ROOT/games/$REMIX_SLUG/forge-log.md" \
+    || die "the remix's log is not about the remix"
+[[ "$(grep -c '^# Forge log:' "$REPO_ROOT/games/$REMIX_SLUG/forge-log.md")" -eq 1 ]] \
+    || die "the remix inherited the parent's log"
+say "remix: parent=$SLUG, template inherited, own log and record"
+
+# And it is a real game, built from the parent's code.
+[[ -f "$REPO_ROOT/dist/$REMIX_SLUG-sd.zip" ]] || die "the remix produced no zip"
+python3 "$REPO_ROOT/scripts/check-dol.py" "$REPO_ROOT/dist/$REMIX_SLUG/boot.dol"
+
+say "forge list:"
+node "$REPO_ROOT/forge/cli.js" list | sed 's/^/    /'
+listing="$(node "$REPO_ROOT/forge/cli.js" list)"
+grep -q "$SLUG" <<<"$listing"       || die "list does not mention the parent"
+grep -q "$REMIX_SLUG" <<<"$listing" || die "list does not mention the remix"
+grep -q "$SLUG" <<< "$(grep "$REMIX_SLUG" <<<"$listing")" \
+    || die "the remix's row does not show its parent"
+
+say "PASS -- game.json, remix and list all agree"
+
 # --- and the negative half: no description.md must FAIL the run ---------------
 #
 # A required output nobody has watched fail is not required. This reuses the
@@ -218,6 +283,23 @@ grep -q 'description.md is missing' "$work/stderr2" \
 [[ ! -f "$REPO_ROOT/dist/$SLUG-sd.zip" ]] \
     || die "forge packaged a zip despite having no description"
 say "correctly refused: exit $nodesc_status, and nothing was packaged"
+
+# "Failed runs keep their folder + log but are marked."
+failed_json="$REPO_ROOT/games/$SLUG/game.json"
+[[ -f "$failed_json" ]] || die "a failed run left no game.json"
+[[ "$(read_field "$failed_json" status)" = "failed" ]] \
+    || die "a failed run recorded status $(read_field "$failed_json" status)"
+[[ -d "$REPO_ROOT/games/$SLUG" ]] || die "a failed run removed its folder"
+[[ -s "$REPO_ROOT/games/$SLUG/forge-log.md" ]] || die "a failed run removed its log"
+# Still accurate, not merely marked.
+[[ "$(read_field "$failed_json" prompt)" = "$PROMPT" ]] \
+    || die "a failed run recorded the wrong prompt"
+say "failed run: status failed, folder and log kept, record still accurate"
+
+say "forge list, with one failed game:"
+node "$REPO_ROOT/forge/cli.js" list | sed 's/^/    /'
+node "$REPO_ROOT/forge/cli.js" list | grep -q 'failed' \
+    || die "list does not show the failed game as failed"
 
 say "PASS -- description.md is required in both directions"
 say "the game is at games/$SLUG/ -- delete it when you are done with it"

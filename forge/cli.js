@@ -37,18 +37,39 @@ import {
     runClaude,
     runScript,
 } from './exec.js';
-import { ForgeError, forge } from './run.js';
+import { listGames } from './game-json.js';
+import { renderList } from './list.js';
+import { ForgeError, forge, remix } from './run.js';
 
 const REPO_ROOT = fileURLToPath(new URL('../', import.meta.url));
 
-const USAGE = `usage: node forge/cli.js "<prompt>" [--template <name>] [--force] [--dry-run]
+const USAGE = `usage:
+  node forge/cli.js "<prompt>"                        forge a new game
+  node forge/cli.js remix <parent-slug> "<change>"    forge a variant of one
+  node forge/cli.js list                              what has been forged
 
-  Forges a Wii game from a sentence and prints the path to its SD zip.
+  Forging prints the path to the game's SD zip. Every run writes
+  games/<slug>/game.json, including the runs that fail.
 
   --template <name>  use this template instead of keyword-matching the prompt
+                     (ignored by remix, which inherits the parent's)
   --force            replace games/<slug>/ if it already exists
   --dry-run          scaffold and assemble instructions, then stop
-  -h, --help         this`;
+  -h, --help         this
+
+  "list" and "remix" are subcommands, so a game cannot be forged from those
+  two words alone as a prompt. Rephrase if you really want one.`;
+
+/*
+ * Dispatched on the first positional, disambiguated by how many follow: `list`
+ * takes none and `remix` takes two, while a prompt is one quoted argument. The
+ * cost is that a game cannot be forged from the single-word prompt "list" --
+ * stated in --help rather than left as a surprise.
+ *
+ * These are `node forge/cli.js <sub>` and not a real `forge` command because
+ * there is no bin yet; Prompt 36 is the installable CLI.
+ */
+const SUBCOMMANDS = ['remix', 'list'];
 
 function parseArgs(argv) {
     const options = { template: null, force: false, dryRun: false };
@@ -84,6 +105,30 @@ function parseArgs(argv) {
         }
     }
 
+    const [first, ...rest] = positional;
+
+    if (SUBCOMMANDS.includes(first)) {
+        options.command = first;
+
+        if (first === 'list') {
+            if (rest.length > 0) {
+                throw new ForgeError(`list takes no arguments, got ${rest.length}`);
+            }
+            return options;
+        }
+
+        /* remix */
+        if (rest.length !== 2) {
+            throw new ForgeError(
+                `remix needs a parent game and a prompt, got ${rest.length} argument(s):\n` +
+                '  node forge/cli.js remix <parent-slug> "<what to change>"',
+            );
+        }
+        [options.parentSlug, options.prompt] = rest;
+        return options;
+    }
+
+    options.command = 'forge';
     if (positional.length > 1) {
         throw new ForgeError(
             `expected one prompt, got ${positional.length}. Quote it:\n` +
@@ -160,12 +205,25 @@ function main() {
         process.stdout.write(`${USAGE}\n`);
         return 0;
     }
+    /* Before the prompt check: `list` legitimately has no prompt. */
+    if (options.command === 'list') {
+        process.stdout.write(`${renderList(listGames(REPO_ROOT))}\n`);
+        return 0;
+    }
     if (!options.prompt) {
         process.stderr.write(`${USAGE}\n`);
         return 2;
     }
 
-    const result = forge({ prompt: options.prompt, repoRoot: REPO_ROOT, options, deps });
+    const result = options.command === 'remix'
+        ? remix({
+            parentSlug: options.parentSlug,
+            prompt: options.prompt,
+            repoRoot: REPO_ROOT,
+            options,
+            deps,
+        })
+        : forge({ prompt: options.prompt, repoRoot: REPO_ROOT, options, deps });
 
     process.stdout.write('\n');
     if (result.dryRun) {

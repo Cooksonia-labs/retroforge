@@ -1,0 +1,348 @@
+/*
+ * `forge remix <parent> "<change>"` and `forge list`.
+ *
+ * The sharpest thing tested here is what a remix must NOT inherit. A template
+ * contains no description.md, game.json or forge-log.md; a forged game contains
+ * all three, and copying them is the Prompt 16 stale-.dol trap wearing a new
+ * costume -- an inherited description.md satisfies Prompt 17's description
+ * check INSTANTLY, with the parent's prose, and ships a game described as
+ * something it is not.
+ */
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+    appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync,
+    readFileSync, rmSync, writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { STATUS_FAILED, STATUS_OK, listGames, writeGameJson } from '../../forge/game-json.js';
+import { renderList } from '../../forge/list.js';
+import { createLog } from '../../forge/log.js';
+import { PrepareError } from '../../forge/prepare.js';
+import { ForgeError, forge, remix } from '../../forge/run.js';
+
+const REPO = fileURLToPath(new URL('../../', import.meta.url));
+const PARENT_PROMPT = 'pong but the paddles are sharks';
+const PARENT_SLUG = 'pong-but-the-paddles-are-sharks';
+const CHANGE = 'make the sharks electric and add a storm';
+const CHILD_SLUG = 'make-the-sharks-electric-and-add-a-storm';
+
+function fakeRepo() {
+    const root = mkdtempSync(join(tmpdir(), 'retroforge-remix-'));
+    test.after(() => rmSync(root, { recursive: true, force: true }));
+    mkdirSync(join(root, 'templates'), { recursive: true });
+    cpSync(join(REPO, 'templates'), join(root, 'templates'), {
+        recursive: true,
+        filter: (src) => !basename(src).startsWith('.'),
+    });
+    cpSync(join(REPO, 'CLAUDE.md'), join(root, 'CLAUDE.md'));
+    return root;
+}
+
+function harness({ repoRoot, builds = [true], writesDescription = true, gitAfter = null }) {
+    const calls = { claude: [], builds: [], icon: [], package: [] };
+    let tick = 0;
+    return {
+        calls,
+        deps: {
+            readFile: (path) => readFileSync(path, 'utf8'),
+            createLog,
+            now: () => new Date(Date.UTC(2026, 9, 17, 12, 0, tick++)),
+            gitStatusPaths: () => (gitAfter ? gitAfter() : []),
+            runClaude: ({ cwd }) => {
+                calls.claude.push({ cwd });
+                appendFileSync(join(cwd, 'source', 'main.c'),
+                    `\n/* fake edit ${calls.claude.length} */\n`);
+                if (writesDescription) {
+                    writeFileSync(join(cwd, 'description.md'),
+                        `A paragraph written by run ${calls.claude.length} of the fake agent.\n`);
+                }
+                return {
+                    argv: ['claude'], exitCode: 0, text: 'done', stderr: '',
+                    costUsd: 0.1, turns: 3, sessionId: 'fake',
+                    permissionDenials: [], isError: false, raw: '{}',
+                };
+            },
+            runBuild: ({ gameDir }) => {
+                const ok = builds[Math.min(calls.builds.length, builds.length - 1)];
+                calls.builds.push({ gameDir, ok });
+                return { ok, output: ok ? 'built' : 'error: nope', dolPath: ok ? 'x' : null };
+            },
+            runIcon: ({ title }) => {
+                calls.icon.push({ title });
+                return { argv: [], ok: true, output: '' };
+            },
+            runPackage: ({ gameDir }) => {
+                calls.package.push({ gameDir });
+                return { argv: [], ok: true, output: '', zipPath: `${gameDir}-sd.zip` };
+            },
+            stdout: () => {},
+        },
+    };
+}
+
+/* A real forged parent, produced by actually running forge -- not hand-built,
+ * so what remix copies is what forge genuinely leaves behind. */
+function forgeParent(repoRoot) {
+    const { deps } = harness({ repoRoot });
+    const result = forge({ prompt: PARENT_PROMPT, repoRoot, options: {}, deps });
+    assert.equal(result.ok, true, 'the parent should forge cleanly');
+    return result;
+}
+
+test('a remix inherits the template and points at its parent', () => {
+    const repoRoot = fakeRepo();
+    forgeParent(repoRoot);
+
+    const { deps } = harness({ repoRoot });
+    const result = remix({ parentSlug: PARENT_SLUG, prompt: CHANGE, repoRoot, options: {}, deps });
+
+    assert.equal(result.ok, true);
+    assert.equal(result.slug, CHILD_SLUG);
+    assert.equal(result.parent, PARENT_SLUG);
+
+    const record = JSON.parse(
+        readFileSync(join(repoRoot, 'games', CHILD_SLUG, 'game.json'), 'utf8'));
+    assert.equal(record.parent, PARENT_SLUG);
+    assert.equal(record.prompt, CHANGE, 'the record holds the CHANGE, not the parent prompt');
+    assert.equal(record.template, 'top-down', 'inherited from the parent, not re-matched');
+    assert.equal(record.status, STATUS_OK);
+    assert.equal(record.title, 'MAKE SHARKS ELECTRIC', 'titled from the new prompt');
+});
+
+test('a remix inherits none of the parent\'s run artefacts', () => {
+    /*
+     * description.md is the dangerous one: Prompt 17 fails a run without one,
+     * so an inherited copy would pass that check instantly with the PARENT's
+     * prose. Asserted individually so a partial regression names itself.
+     */
+    const repoRoot = fakeRepo();
+    forgeParent(repoRoot);
+
+    const parentDir = join(repoRoot, 'games', PARENT_SLUG);
+    for (const file of ['description.md', 'game.json', 'forge-log.md']) {
+        assert.ok(existsSync(join(parentDir, file)), `premise: the parent has ${file}`);
+    }
+    const parentDescription = readFileSync(join(parentDir, 'description.md'), 'utf8');
+
+    /* The remix's agent writes nothing, so anything present was inherited. */
+    const { deps } = harness({ repoRoot, writesDescription: false });
+    assert.throws(
+        () => remix({ parentSlug: PARENT_SLUG, prompt: CHANGE, repoRoot, options: {}, deps }),
+        (error) => {
+            assert.ok(error instanceof ForgeError);
+            assert.match(error.message, /description\.md is missing/,
+                'the parent description must NOT have satisfied the check');
+            return true;
+        },
+    );
+
+    const childDir = join(repoRoot, 'games', CHILD_SLUG);
+    assert.ok(!existsSync(join(childDir, 'description.md')));
+    /* The child DOES get its own game.json and log -- written by its own run,
+     * not copied -- so check the content rather than the presence. */
+    const childRecord = JSON.parse(readFileSync(join(childDir, 'game.json'), 'utf8'));
+    assert.equal(childRecord.slug, CHILD_SLUG, 'the child must not claim the parent slug');
+    assert.equal(childRecord.status, STATUS_FAILED);
+    const childLog = readFileSync(join(childDir, 'forge-log.md'), 'utf8');
+    assert.equal((childLog.match(/# Forge log:/g) ?? []).length, 1,
+        'two runs interleaved in one log');
+    assert.match(childLog, new RegExp(`^# Forge log: ${CHILD_SLUG}$`, 'm'),
+        "the child's log should be about the child");
+    /*
+     * NOT asserting the parent's description is absent from the log: the remix
+     * instructions quote it deliberately, as context for what the game
+     * currently is, and every instruction is logged verbatim. Its presence
+     * there is the feature. What would be wrong is the parent's LOG being
+     * copied, which the single heading above is what rules out.
+     */
+    assert.ok(parentDescription.length > 0, 'premise: the parent had a description to quote');
+});
+
+test('a remix carries the parent\'s code', () => {
+    const repoRoot = fakeRepo();
+    forgeParent(repoRoot);
+    /* A marker in the parent's source stands in for whatever the parent's own
+     * agent changed: the remix must start from THAT, not from the template. */
+    const parentMain = join(repoRoot, 'games', PARENT_SLUG, 'source', 'main.c');
+    appendFileSync(parentMain, '\n/* PARENT MARKER */\n');
+
+    const { deps } = harness({ repoRoot });
+    remix({ parentSlug: PARENT_SLUG, prompt: CHANGE, repoRoot, options: {}, deps });
+
+    const childMain = readFileSync(
+        join(repoRoot, 'games', CHILD_SLUG, 'source', 'main.c'), 'utf8');
+    assert.match(childMain, /PARENT MARKER/, 'the remix started from the template, not the parent');
+});
+
+test('a remix is renamed to itself, not left as the parent', () => {
+    const repoRoot = fakeRepo();
+    forgeParent(repoRoot);
+    const { deps } = harness({ repoRoot });
+    remix({ parentSlug: PARENT_SLUG, prompt: CHANGE, repoRoot, options: {}, deps });
+
+    const childDir = join(repoRoot, 'games', CHILD_SLUG);
+    assert.match(readFileSync(join(childDir, 'Makefile'), 'utf8'),
+        new RegExp(`^TARGET\\s*:=\\s*${CHILD_SLUG}$`, 'm'));
+    assert.match(readFileSync(join(childDir, 'source', 'config.h'), 'utf8'),
+        /#define GAME_TITLE "MAKE SHARKS ELECTRIC"/);
+    /* And its own save file, or it would load the parent's high score. */
+    assert.match(readFileSync(join(childDir, 'source', 'config.h'), 'utf8'),
+        new RegExp(`#define SAVE_NAME "${CHILD_SLUG}"`));
+});
+
+test('the remix instructions are a change request, carrying the parent\'s description', () => {
+    const repoRoot = fakeRepo();
+    forgeParent(repoRoot);
+    const parentDescription =
+        readFileSync(join(repoRoot, 'games', PARENT_SLUG, 'description.md'), 'utf8').trim();
+
+    const { deps, calls } = harness({ repoRoot });
+    const seen = [];
+    const realClaude = deps.runClaude;
+    deps.runClaude = (args) => { seen.push(args.instructions); return realClaude(args); };
+    remix({ parentSlug: PARENT_SLUG, prompt: CHANGE, repoRoot, options: {}, deps });
+
+    assert.equal(calls.claude.length, 1);
+    const text = seen[0];
+    assert.match(text, /# Remix this game/);
+    assert.match(text, /change request against the game that is here/);
+    assert.ok(text.includes(CHANGE), 'the change is stated verbatim');
+    assert.ok(text.includes(PARENT_PROMPT), "the parent's own prompt is context");
+    assert.ok(text.includes(parentDescription), "the parent's description is context");
+    assert.match(text, /If the request is small, the diff should be small/);
+    /* It must NOT read like a fresh forge, or the agent rewrites the game. */
+    assert.ok(!text.includes('# Forge this game'));
+});
+
+test('remix refuses a parent that does not exist', () => {
+    const repoRoot = fakeRepo();
+    const { deps } = harness({ repoRoot });
+    assert.throws(
+        () => remix({ parentSlug: 'no-such-game', prompt: CHANGE, repoRoot, options: {}, deps }),
+        (error) => {
+            assert.ok(error instanceof PrepareError);
+            assert.ok(error instanceof ForgeError, 'PrepareError must be catchable as ForgeError');
+            assert.match(error.message, /no game called "no-such-game"/);
+            assert.match(error.message, /list/, 'it should say how to find out what there is');
+            return true;
+        },
+    );
+});
+
+test('remix refuses a legacy parent, naming the fix', () => {
+    /* Games forged before Prompt 18 have no game.json, so there is nothing
+     * that says which template they descend from -- and guessing would put a
+     * wrong answer in the child's permanent record. */
+    const repoRoot = fakeRepo();
+    forgeParent(repoRoot);
+    rmSync(join(repoRoot, 'games', PARENT_SLUG, 'game.json'));
+
+    const { deps } = harness({ repoRoot });
+    assert.throws(
+        () => remix({ parentSlug: PARENT_SLUG, prompt: CHANGE, repoRoot, options: {}, deps }),
+        (error) => {
+            assert.match(error.message, /has no game\.json/);
+            assert.match(error.message, /--force/, 'the fix should be named');
+            return true;
+        },
+    );
+    assert.ok(!existsSync(join(repoRoot, 'games', CHILD_SLUG)),
+        'it must refuse before copying anything');
+});
+
+test('remix refuses an unreadable parent record', () => {
+    const repoRoot = fakeRepo();
+    forgeParent(repoRoot);
+    writeFileSync(join(repoRoot, 'games', PARENT_SLUG, 'game.json'), '{broken');
+    const { deps } = harness({ repoRoot });
+    assert.throws(
+        () => remix({ parentSlug: PARENT_SLUG, prompt: CHANGE, repoRoot, options: {}, deps }),
+        /unreadable/,
+    );
+});
+
+test('remix refuses a prompt that would overwrite its own parent', () => {
+    /* The child would replace the game its own `parent` field names. */
+    const repoRoot = fakeRepo();
+    forgeParent(repoRoot);
+    const { deps } = harness({ repoRoot });
+    assert.throws(
+        () => remix({ parentSlug: PARENT_SLUG, prompt: PARENT_PROMPT, repoRoot, options: {}, deps }),
+        /which is the parent itself/,
+    );
+});
+
+/* ---------------------------------------------------------------- forge list */
+
+test('list renders a row per game, newest first', () => {
+    const repoRoot = fakeRepo();
+    forgeParent(repoRoot);
+    const { deps } = harness({ repoRoot });
+    remix({ parentSlug: PARENT_SLUG, prompt: CHANGE, repoRoot, options: {}, deps });
+
+    const table = renderList(listGames(repoRoot));
+    const lines = table.split('\n');
+
+    assert.match(lines[0], /SLUG\s+TITLE\s+TEMPLATE\s+PARENT\s+STATUS\s+CREATED/);
+    /* The remix is newer, so it comes first. */
+    assert.ok(lines[2].startsWith(CHILD_SLUG), `row 1 was: ${lines[2]}`);
+    assert.ok(lines[3].startsWith(PARENT_SLUG), `row 2 was: ${lines[3]}`);
+    /* And the child's row shows its lineage. */
+    assert.match(lines[2], new RegExp(PARENT_SLUG));
+    assert.match(table, /2 games/);
+});
+
+test('list makes a failed game visibly failed', () => {
+    const repoRoot = fakeRepo();
+    const { deps } = harness({ repoRoot, builds: [false] });
+    assert.throws(() => forge({ prompt: PARENT_PROMPT, repoRoot, options: {}, deps }), ForgeError);
+
+    const table = renderList(listGames(repoRoot));
+    assert.match(table, /failed/);
+    assert.match(table, /1 game, 1 failed/);
+});
+
+test('list survives a legacy game, a broken record and an empty tree', () => {
+    /* The listing is how somebody finds out something is wrong, so it has to
+     * survive something being wrong. */
+    assert.match(renderList(listGames(fakeRepo())), /No games yet/);
+
+    const repoRoot = fakeRepo();
+    mkdirSync(join(repoRoot, 'games', 'legacy'), { recursive: true });
+    mkdirSync(join(repoRoot, 'games', 'broken'), { recursive: true });
+    writeFileSync(join(repoRoot, 'games', 'broken', 'game.json'), '{nope');
+    writeGameJson({
+        dir: join(repoRoot, 'games', 'legacy'),
+        slug: 'fine', title: 'FINE', prompt: 'p', template: 'top-down',
+        parent: null, createdAt: new Date(Date.UTC(2026, 0, 1)), status: STATUS_OK,
+    });
+
+    const table = renderList(listGames(repoRoot));
+    assert.match(table, /unreadable/);
+    assert.match(table, /3 games|2 games/);
+    /* A game with no record is neither ok nor failed; calling it either would
+     * be a guess about a run nobody observed. */
+    assert.ok(!/\bok\b.*broken|broken.*\bok\b/.test(table));
+});
+
+test('list columns stay aligned regardless of slug length', () => {
+    const repoRoot = fakeRepo();
+    const games = join(repoRoot, 'games');
+    for (const slug of ['a', 'a-very-much-longer-slug-than-the-others']) {
+        mkdirSync(join(games, slug), { recursive: true });
+        writeGameJson({
+            dir: join(games, slug),
+            slug, title: 'T', prompt: 'p', template: 'top-down',
+            parent: null, createdAt: new Date(Date.UTC(2026, 0, 1)), status: STATUS_OK,
+        });
+    }
+    const lines = renderList(listGames(repoRoot)).split('\n');
+    const statusColumn = (line) => line.indexOf('ok');
+    assert.equal(statusColumn(lines[2]), statusColumn(lines[3]),
+        'the status column should line up across rows');
+});

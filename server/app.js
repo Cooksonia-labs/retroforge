@@ -30,6 +30,7 @@ import {
     zipName,
 } from './games.js';
 import { QueueError } from './queue.js';
+import { createStreamHandler } from './stream.js';
 
 export class ServerError extends Error {}
 
@@ -63,10 +64,20 @@ function fail(res, status, error, extra = {}) {
 }
 
 /**
- * @param {{repoRoot: string, queue: object, expressSpecifier?: string}} input
+ * @param {{
+ *   repoRoot: string, queue: object, expressSpecifier?: string,
+ *   streamOptions?: object,
+ * }} input
  * @returns {Promise<object>} an Express app, not listening
  */
-export async function createApp({ repoRoot, queue, expressSpecifier = 'express' }) {
+export async function createApp({
+    repoRoot,
+    queue,
+    expressSpecifier = 'express',
+    /* Poll and heartbeat intervals, so a test does not have to wait out the
+     * real ones. See server/stream.js for the defaults. */
+    streamOptions = {},
+}) {
     const express = await loadExpress({ specifier: expressSpecifier });
     const app = express();
 
@@ -100,6 +111,9 @@ export async function createApp({ repoRoot, queue, expressSpecifier = 'express' 
             throw cause;
         }
     });
+
+    /* GET /api/forge/:slug/stream -- forge-log.md, live. */
+    app.get('/api/forge/:slug/stream', createStreamHandler({ repoRoot, queue, ...streamOptions }));
 
     /* GET /api/games -- straight off the game.json files, newest first. */
     app.get('/api/games', (req, res) => {

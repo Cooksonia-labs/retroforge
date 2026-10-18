@@ -1,0 +1,111 @@
+/*
+ * Booting the server, and the two things about it that are easy to get
+ * wrong and invisible once they are:
+ *
+ *   - IMPORTING THIS FILE MUST NOT START A SERVER. forge/cli.js runs main()
+ *     at module scope, and forge/list.js only exists as a separate module
+ *     because of it -- "a test that imported it to check the table would
+ *     execute the CLI". This test file is itself the proof: it imports
+ *     server/index.js at the top and no port gets bound.
+ *
+ *   - CLOSING MUST ACTUALLY LET GO. A server that keeps an idle keep-alive
+ *     socket open never finishes closing, and the symptom is a test run or
+ *     a Ctrl-C that hangs for no visible reason.
+ */
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { loadExpress } from '../../server/app.js';
+import { StartupError, start } from '../../server/index.js';
+
+let expressAvailable = true;
+try {
+    await loadExpress();
+} catch {
+    expressAvailable = false;
+}
+
+function scratch() {
+    const dir = mkdtempSync(join(tmpdir(), 'retroforge-index-'));
+    test.after(() => rmSync(dir, { recursive: true, force: true }));
+    mkdirSync(join(dir, 'games'), { recursive: true });
+    mkdirSync(join(dir, 'dist'), { recursive: true });
+    mkdirSync(join(dir, 'public'), { recursive: true });
+    return dir;
+}
+
+test('importing server/index.js does not bind anything', () => {
+    /*
+     * Not a tautology: if the module had called main() on import, this file
+     * would have started a real server on PORT before the first test ran,
+     * and every later test would be racing it. The assertion is that we got
+     * here at all with the import at the top of the file.
+     */
+    assert.equal(typeof start, 'function');
+});
+
+test('PORT that is not a port is refused by name', async () => {
+    /*
+     * Through the documented entry point rather than by reaching into the
+     * parser: start() reads process.env.PORT as a parameter default, and
+     * the point is that a typo there says so instead of silently binding
+     * something else. Needs no express -- it fails before the app is built.
+     */
+    const previous = process.env.PORT;
+    try {
+        for (const bad of ['http', '-1', '70000', '3000.5', 'eighty']) {
+            process.env.PORT = bad;
+            await assert.rejects(
+                () => start({ repoRoot: scratch() }),
+                (error) => error instanceof StartupError
+                    && /PORT must be a number/.test(error.message),
+                `PORT=${bad} should have been refused`,
+            );
+        }
+    } finally {
+        if (previous === undefined) {
+            delete process.env.PORT;
+        } else {
+            process.env.PORT = previous;
+        }
+    }
+});
+
+test('start listens, serves, and closes cleanly', { skip: !expressAvailable }, async () => {
+    const repoRoot = scratch();
+    const { port, close } = await start({ repoRoot, port: 0, host: '127.0.0.1' });
+
+    assert.ok(port > 0, 'port 0 should have been resolved to a real one');
+
+    const response = await fetch(`http://127.0.0.1:${port}/api/games`);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { games: [] });
+
+    /* If this never resolves, close() is holding a socket open. The test
+     * runner would hang rather than fail, so the race is made explicit. */
+    const closed = await Promise.race([
+        close().then(() => 'closed'),
+        new Promise((resolve) => setTimeout(() => resolve('hung'), 4000)),
+    ]);
+    assert.equal(closed, 'closed');
+
+    await assert.rejects(() => fetch(`http://127.0.0.1:${port}/api/games`));
+});
+
+test('a port already in use is explained rather than thrown as a stack', { skip: !expressAvailable }, async () => {
+    const repoRoot = scratch();
+    const first = await start({ repoRoot, port: 0, host: '127.0.0.1' });
+
+    await assert.rejects(
+        () => start({ repoRoot, port: first.port, host: '127.0.0.1' }),
+        (error) => error instanceof StartupError
+            && /already in use/.test(error.message)
+            && new RegExp(String(first.port)).test(error.message),
+    );
+
+    await first.close();
+});

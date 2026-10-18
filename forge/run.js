@@ -12,53 +12,23 @@
  * four claude calls and four builds. MAX_REPAIR_ATTEMPTS is the knob.
  */
 
-import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join } from 'node:path';
 
-import { catalogColumnMarkdown, parseCatalog, templateByName } from './catalog.js';
+import { GAME_JSON, STATUS_FAILED, STATUS_OK, writeGameJson } from './game-json.js';
+import { buildRepairInstructions } from './instructions.js';
+import { finishGame } from './finish.js';
+import { fingerprint } from './scaffold.js';
+import { prepareFromParent, prepareFromTemplate } from './prepare.js';
 /* notRepairable only READS a result object -- importing exec.js spawns nothing.
  * It lives there because it encodes the shape of what `claude -p` returns. */
-import { SYSTEM_PROMPT_PATH, notRepairable } from './exec.js';
-import { buildInstructions, buildRepairInstructions, extractSections } from './instructions.js';
-import { pickTemplate } from './match.js';
-import { applyRename, copyTemplate, fingerprint, verifyRename } from './scaffold.js';
-import {
-    deriveLongDescription,
-    deriveShortDescription,
-    deriveTitle,
-    slugify,
-} from './slug.js';
+import { ForgeError } from './errors.js';
+import { changesOutside, repoRelative } from './guards.js';
+import { notRepairable } from './exec.js';
 
 export const MAX_REPAIR_ATTEMPTS = 3;
 
-export class ForgeError extends Error {}
-
-/*
- * Normalises a path for comparison against git's output, which is always
- * repo-relative with forward slashes.
- */
-function repoRelative(repoRoot, path) {
-    return relative(repoRoot, path).split('\\').join('/');
-}
-
-/**
- * Anything the agent changed that is neither inside the game directory nor
- * already dirty before the run started.
- *
- * Baselined rather than compared against a clean tree because several sessions
- * routinely work in this checkout at once, so a tree that is already dirty is
- * normal and must not read as the agent having wandered.
- */
-function changesOutside({ before, after, gameDirRelative }) {
-    if (before === null || after === null) {
-        return null;
-    }
-    const baseline = new Set(before);
-    return after.filter(
-        (path) => !path.startsWith(`${gameDirRelative}/`) && !baseline.has(path),
-    );
-}
+/* Re-exported so `import { ForgeError } from './run.js'` keeps working. */
+export { ForgeError };
 
 /**
  * @param {{
@@ -78,79 +48,124 @@ function changesOutside({ before, after, gameDirRelative }) {
  *   },
  * }} input
  */
+/**
+ * A fresh game from a template.
+ *
+ * @param {{prompt: string, repoRoot: string, options?: object, deps: object}} input
+ */
 export function forge({ prompt, repoRoot, options = {}, deps }) {
     const say = deps.stdout ?? ((line) => process.stdout.write(`${line}\n`));
     const startedAt = deps.now();
+    return runPrepared({
+        prepared: prepareFromTemplate({ prompt, repoRoot, options, deps, say }),
+        prompt, repoRoot, options, deps, say, startedAt,
+    });
+}
 
-    /* Names first: a prompt that cannot become a directory name fails before
-     * anything has been written. */
-    const slug = slugify(prompt);
-    const title = deriveTitle(prompt);
+/**
+ * A remix: the same loop over a copy of an existing game, with the prompt
+ * framed as a change request.
+ *
+ * @param {{parentSlug: string, prompt: string, repoRoot: string, options?: object, deps: object}} input
+ */
+export function remix({ parentSlug, prompt, repoRoot, options = {}, deps }) {
+    const say = deps.stdout ?? ((line) => process.stdout.write(`${line}\n`));
+    const startedAt = deps.now();
+    return runPrepared({
+        prepared: prepareFromParent({ parentSlug, prompt, repoRoot, options, deps, say }),
+        prompt, repoRoot, options, deps, say, startedAt,
+    });
+}
 
-    const catalog = parseCatalog(deps.readFile(join(repoRoot, 'templates', 'README.md')));
-    const pick = pickTemplate(prompt, catalog, { override: options.template ?? null });
-    const template = templateByName(catalog, pick.name);
-
-    const gameDir = join(repoRoot, 'games', slug);
-    const gameDirRelative = repoRelative(repoRoot, gameDir);
-
-    say(`forge: "${prompt}"`);
-    say(`forge: template ${pick.name} -- ${pick.reason}`);
-    if (!pick.earned) {
-        /* Loud, and on stdout rather than only in the log. An unmatched pick is
-         * the common case and the person who typed the prompt should not have
-         * to open a file to discover that the choice was arbitrary. */
-        say('forge: WARNING -- that is a default, not a match. Use --template to choose.');
+/*
+ * Writes game.json without ever becoming the reason a run failed.
+ *
+ * Called from a `finally`, where a throw REPLACES whatever error was already
+ * propagating -- so a full disk would hide the compiler error that actually
+ * mattered, and the person reading the output would chase the wrong thing. Its
+ * own failure is reported and dropped.
+ */
+function recordGameJson({ say, deps, dir, record }) {
+    try {
+        return (deps.writeGameJson ?? writeGameJson)({ dir, ...record });
+    } catch (cause) {
+        say(`forge: WARNING -- could not write ${GAME_JSON}: ${cause.message}`);
+        return null;
     }
-    say(`forge: game ${gameDirRelative}`);
+}
+
+/*
+ * Everything after the game exists on disk: invoke, build, repair, describe,
+ * package. Identical for a forge and a remix, which is the point of the
+ * prepare/run split.
+ */
+function runPrepared({ prepared, prompt, repoRoot, options, deps, say, startedAt }) {
+    const {
+        slug, title, gameDir, gameDirRelative, template, parent,
+        copiedFiles, dirtyBefore, conduct, pick, systemPrompt,
+    } = prepared;
 
     /*
-     * Taken BEFORE the copy, so the copy's own new files are not in it and the
-     * comparison afterwards is against the state of the repo as the run found
-     * it.
+     * THE RECORD IS WRITTEN IN A `finally`, NOT AT EACH EXIT.
+     *
+     * There are ten throw sites below and more will be added. Writing
+     * game.json at each one means the next failure path anyone adds silently
+     * skips it -- and "every run leaves a record, including the failures" is
+     * the whole requirement. A `finally` cannot be forgotten and cannot be
+     * bypassed, including by the rethrow of a killed invocation.
+     *
+     * It starts HERE, after prepare, on purpose: a failure before the game
+     * directory exists (an unusable prompt, an unparseable catalog, a refused
+     * overwrite) has no game to mark, and creating a folder just to mark it
+     * failed would put a game in `forge list` that nobody asked for.
      */
-    const dirtyBefore = deps.gitStatusPaths({ cwd: repoRoot });
-
-    const templateFiles = copyTemplate({
-        from: join(repoRoot, 'templates', pick.name),
-        to: gameDir,
-        force: options.force === true,
-    });
-
-    applyRename({
-        dir: gameDir,
-        slug,
-        title,
-        shortDescription: deriveShortDescription(prompt),
-        longDescription: deriveLongDescription(prompt, pick.name),
-        now: deps.now(),
-    });
-
-    /* Re-read from disk rather than trusting applyRename's return value. */
-    const renameProblems = verifyRename(gameDir, { slug, title });
-    if (renameProblems.length > 0) {
-        throw new ForgeError(
-            `the copied game was not renamed correctly:\n  ${renameProblems.join('\n  ')}`,
-        );
+    let status = STATUS_FAILED;
+    let wasDryRun = false;
+    try {
+        const result = runLoop({ prepared, prompt, repoRoot, options, deps, say, startedAt });
+        /*
+         * A --dry-run deliberately stops before forging anything, so it is not
+         * a run that produced a game and must not leave a record claiming
+         * either outcome. `forge list` shows such a directory as having no
+         * record, which is the truth.
+         */
+        wasDryRun = result.dryRun === true;
+        /* The only place this is set. Every other exit -- ten throw sites and
+         * counting -- leaves it FAILED, which is what the finally records. */
+        status = STATUS_OK;
+        return result;
+    } finally {
+        if (!wasDryRun) recordGameJson({
+            say,
+            deps,
+            dir: gameDir,
+            record: {
+                slug,
+                title,
+                prompt,
+                template,
+                parent,
+                /* The run's start, not the moment of writing: this is when the
+                 * game was created, and the write happens whenever the run
+                 * happens to end. */
+                createdAt: startedAt,
+                status,
+            },
+        });
     }
+}
 
-    /*
-     * Read through deps.readFile so the tests can supply it, and read BEFORE
-     * the first invocation so a missing or empty brain fails the run here
-     * rather than after the agent has already been paid to work without it.
-     */
-    const systemPromptText = deps.readFile(SYSTEM_PROMPT_PATH);
-    if (systemPromptText.trim() === '') {
-        throw new ForgeError(
-            `${SYSTEM_PROMPT_PATH} is empty. Every run prepends it; forging without ` +
-            'it would produce a game built with none of the hardware or content rules.',
-        );
-    }
-    const systemPrompt = {
-        path: repoRelative(repoRoot, SYSTEM_PROMPT_PATH),
-        bytes: Buffer.byteLength(systemPromptText, 'utf8'),
-        sha256: createHash('sha256').update(systemPromptText).digest('hex'),
-    };
+/*
+ * Invoke, build, repair, then hand off to finishGame(). Module-level rather
+ * than nested in runPrepared() so that `status` has exactly one assignment,
+ * made by the caller when this returns normally -- a closure that set it from
+ * the inside could be made to lie by any early return added later.
+ */
+function runLoop({ prepared, prompt, repoRoot, options, deps, say, startedAt }) {
+    const {
+        slug, title, gameDir, gameDirRelative, template, parent,
+        copiedFiles, dirtyBefore, conduct, pick, systemPrompt,
+    } = prepared;
 
     const log = deps.createLog({ path: join(gameDir, 'forge-log.md'), now: deps.now });
     log.start({
@@ -158,7 +173,7 @@ export function forge({ prompt, repoRoot, options = {}, deps }) {
         slug,
         templateName: pick.name,
         pick,
-        templateFiles: templateFiles.length,
+        templateFiles: copiedFiles.length,
         systemPrompt,
     });
 
@@ -171,19 +186,7 @@ export function forge({ prompt, repoRoot, options = {}, deps }) {
         say('forge: WARNING -- not a git checkout, so the "stay in your directory" guard is off');
     }
 
-    const conduct = extractSections(deps.readFile(join(repoRoot, 'CLAUDE.md')));
-    const customizing = deps.readFile(join(repoRoot, 'templates', 'CUSTOMIZING.md'));
-
-    let instructions = buildInstructions({
-        prompt,
-        slug,
-        title,
-        templateName: pick.name,
-        catalogColumn: catalogColumnMarkdown(template),
-        customizing,
-        conduct,
-        pick,
-    });
+    let instructions = prepared.instructions;
 
     if (options.dryRun === true) {
         /*
@@ -199,7 +202,7 @@ export function forge({ prompt, repoRoot, options = {}, deps }) {
             dryRun: true,
             slug,
             gameDir,
-            template: pick.name,
+            template,
             instructions,
             logPath: log.path,
             claudeCalls: 0,
@@ -434,38 +437,11 @@ export function forge({ prompt, repoRoot, options = {}, deps }) {
     }
 
     /*
-     * The player-facing paragraph. Required rather than nice-to-have: a forged
-     * game with no description is a zip nobody can describe to anybody, and the
-     * agent is told twice to write one.
-     *
-     * Checked AFTER the build rather than before, because an invocation that
-     * ran out of budget mid-task skips it (it is the last thing it is asked to
-     * do), and in that case the repair invocation is given a chance to write it
-     * before forge gives up.
+     * Description, icon, package. `fail` does both halves of a failure -- the
+     * log summary with this run's counts and cost, then the throw -- so the
+     * bookkeeping stays here where those numbers are.
      */
-    const descriptionPath = join(gameDir, 'description.md');
-    const description = existsSync(descriptionPath)
-        ? readFileSync(descriptionPath, 'utf8')
-        : null;
-    if (description === null || description.trim() === '') {
-        /*
-         * Name the likely cause rather than implying the agent simply forgot.
-         * A live run hit a session limit after 13 turns -- enough edits that the
-         * build passed, but it never reached the description -- and a message
-         * that only said "no description" would send somebody looking at the
-         * wrong thing entirely.
-         */
-        const cutOff = lastResultWasError
-            ? ' The last invocation reported an error, so it was probably cut off ' +
-              'before it got there rather than skipping it -- check the log for a ' +
-              'usage or session limit, then re-run with --force.'
-            : '';
-        const reason =
-            `the game built, but ${gameDirRelative}/description.md is ` +
-            `${description === null ? 'missing' : 'empty'}. Every forged game carries ` +
-            'one paragraph of player-facing prose, and the agent is asked for it in ' +
-            `both its system prompt and its instructions. Nothing is packaged without ` +
-            `it.${cutOff} The agent's replies are in ${repoRelative(repoRoot, log.path)}.`;
+    const fail = (reason) => {
         log.note(`\n> **Run stopped:** ${reason}`);
         log.finish({
             ok: false,
@@ -476,44 +452,21 @@ export function forge({ prompt, repoRoot, options = {}, deps }) {
             reason,
         });
         throw new ForgeError(reason);
-    }
-    say(`forge: description.md -- ${description.trim().split(/\s+/).length} words`);
+    };
 
-    /* The icon is generated from the TITLE, which is why the template's own
-     * icon.png is never copied: it would be the wrong game's. */
-    say('forge: scripts/make-icon.sh');
-    const iconStarted = deps.now();
-    const icon = deps.runIcon({ gameDir, title, repoRoot });
-    log.script({
-        name: 'scripts/make-icon.sh',
-        argv: icon.argv,
-        ok: icon.ok,
-        durationMs: deps.now() - iconStarted,
-        output: icon.output,
+    const { zipPath } = finishGame({
+        repoRoot,
+        gameDir,
+        gameDirRelative,
+        slug,
+        title,
+        logPath: repoRelative(repoRoot, log.path),
+        lastResultWasError,
+        deps,
+        say,
+        log,
+        fail,
     });
-    if (!icon.ok) {
-        const reason = `make-icon.sh failed, so the game has no icon to package:\n${icon.output}`;
-        log.finish({ ok: false, claudeCalls, builds, totalCostUsd, durationMs: deps.now() - startedAt, reason });
-        throw new ForgeError(reason);
-    }
-
-    say('forge: scripts/package-sd.sh');
-    const packageStarted = deps.now();
-    const packaged = deps.runPackage({ gameDir, repoRoot });
-    log.script({
-        name: 'scripts/package-sd.sh',
-        argv: packaged.argv,
-        ok: packaged.ok,
-        durationMs: deps.now() - packageStarted,
-        output: packaged.output,
-    });
-    if (!packaged.ok) {
-        const reason = `package-sd.sh failed, so there is no zip:\n${packaged.output}`;
-        log.finish({ ok: false, claudeCalls, builds, totalCostUsd, durationMs: deps.now() - startedAt, reason });
-        throw new ForgeError(reason);
-    }
-
-    const zipPath = packaged.zipPath ?? join(repoRoot, 'dist', `${slug}-sd.zip`);
 
     log.finish({
         ok: true,
@@ -529,7 +482,8 @@ export function forge({ prompt, repoRoot, options = {}, deps }) {
         dryRun: false,
         slug,
         gameDir,
-        template: pick.name,
+        template,
+        parent,
         title,
         zipPath,
         logPath: log.path,

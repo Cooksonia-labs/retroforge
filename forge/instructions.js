@@ -237,6 +237,126 @@ Two things, in this order.
 }
 
 /**
+ * A remix: this directory already holds somebody's finished game, and the
+ * request is a change to it.
+ *
+ * Framed differently from a fresh forge on purpose. In a fresh forge the agent
+ * is told it has a TEMPLATE -- a neutral starting point whose content is meant
+ * to be replaced. Here it has a game somebody made and presumably liked, and
+ * the default should be to keep it: a remix that rewrites everything is not a
+ * remix, it is a new game that happens to start from the wrong place.
+ *
+ * @param {{
+ *   prompt: string, slug: string, title: string,
+ *   parentSlug: string, parentPrompt: string|null, parentTitle: string|null,
+ *   parentDescription: string|null,
+ *   templateName: string, catalogColumn: string, customizing: string,
+ *   conduct: object,
+ * }} input
+ */
+export function buildRemixInstructions({
+    prompt,
+    slug,
+    title,
+    parentSlug,
+    parentPrompt,
+    parentTitle,
+    parentDescription,
+    templateName,
+    catalogColumn,
+    customizing,
+    conduct,
+}) {
+    const text = `# Remix this game
+
+## What you have
+
+This directory is a **copy of a finished game** called \`${parentSlug}\`${parentTitle ? ` ("${parentTitle}")` : ''}.
+It compiles, it plays, and somebody already customised it${parentPrompt ? ` from this request:\n\n> ${String(parentPrompt).replace(/\n/g, '\n> ')}` : '.'}
+
+${parentDescription
+        ? `In its own words, that game is:\n\n> ${parentDescription.trim().replace(/\n/g, '\n> ')}`
+        : '(It has no description.md, so its prompt above is the best account of it there is.)'}
+
+It descends from the \`${templateName}\` template, but **do not assume it still
+resembles it** -- it has already been reshaped once, and the code in front of
+you is the truth. Read it before changing it.
+
+## What is being asked for
+
+> ${String(prompt).replace(/\n/g, '\n> ')}
+
+**Treat that as a change request against the game that is here, not as a new
+game.** Everything the request does not mention should still be true
+afterwards. This is the difference between a remix and a rewrite:
+
+- Change what was asked for, and the things that necessarily follow from it.
+- Leave everything else alone, including code you would have written
+  differently. It is not yours and it works.
+- If the request is small, the diff should be small. A one-line request that
+  produces a rewritten \`main.c\` is a wrong answer even if the result compiles.
+- If the request genuinely conflicts with how the game is built, change the
+  least that makes it work and say what you had to touch.
+
+## Already done for you
+
+- the Makefile \`TARGET\` is \`${slug}\`
+- \`GAME_TITLE\` is \`"${title}"\`, derived from the new request
+- the save name is this game's, so it will not read the parent's high score
+- \`meta.xml\` name, dates and descriptions
+
+Its \`description.md\` was deliberately **not** copied from the parent: this is a
+different game now and needs its own.
+
+## Where it came from
+
+For reference only -- the template's shape and its measured constant ranges,
+which may or may not still apply after the parent's own changes.
+
+${catalogColumn}
+
+## How to change it
+
+\`templates/CUSTOMIZING.md\` verbatim. **Translate its paths:** it is written
+from the repository root, so \`templates/<t>/source/config.h\` means
+\`source/config.h\` here, and \`templates/common/...\` means
+\`../../templates/common/...\`.
+
+---
+
+${customizing}
+
+---
+
+## The rules
+
+From the repository's CLAUDE.md, and they bind what you write.
+
+${conductBlock(conduct)}
+
+## Constraints for this run
+
+Your standing rules are in your system prompt and all apply -- scope, the API
+cheatsheet, the hardware rules, the content rules and the REAL-GAME BAR. The
+two that cost a run:
+
+1. **Edit only files in this directory.** The run is aborted if anything
+   outside it changes.
+2. **Do not run a build.** forge compiles this and comes back with the compiler
+   output if it fails.
+
+## When you are done
+
+1. **Write \`./description.md\`** -- one paragraph, player-facing, describing
+   the game as it is NOW, not as its parent was. The run fails without it.
+2. Say in one or two sentences what you changed. It goes into
+   \`forge-log.md\`.
+`;
+
+    return assertSize(text, 'remix instructions');
+}
+
+/**
  * A repair invocation: the build failed, here is what the compiler said.
  *
  * @param {{

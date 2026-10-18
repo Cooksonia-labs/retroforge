@@ -39,26 +39,45 @@ export const DENY_DIRS = ['build'];
 export const DENY_EXTENSIONS = ['.dol', '.elf', '.map', '.o', '.d'];
 export const DENY_NAMES = ['icon.png', '.DS_Store'];
 
+/*
+ * Additionally excluded when the SOURCE is a forged game rather than a
+ * template -- i.e. by `forge remix`. A template contains none of these; a
+ * forged game contains all three, and inheriting each is wrong in its own way:
+ *
+ *   description.md  the sharpest one. Prompt 17 fails a run that lacks a
+ *                   description, so a remix carrying the parent's would pass
+ *                   that check INSTANTLY and ship a game described as its
+ *                   parent. The check becomes vacuous in exactly the case it
+ *                   exists for.
+ *   game.json       the child would claim the parent's slug, title, prompt and
+ *                   parent. If it then failed before writing its own, two
+ *                   directories would answer to one slug in `forge list`.
+ *   forge-log.md    the child's log must be its own run, not two interleaved
+ *                   under one heading.
+ */
+export const DENY_FOR_REMIX = ['description.md', 'game.json', 'forge-log.md'];
+
 export class ScaffoldError extends Error {}
 
-function isDenied(name, isDirectory) {
+function isDenied(name, isDirectory, extraNames = []) {
     if (isDirectory) {
         return DENY_DIRS.includes(name);
     }
     return (
         DENY_NAMES.includes(name) ||
+        extraNames.includes(name) ||
         DENY_EXTENSIONS.some((ext) => name.endsWith(ext))
     );
 }
 
-function walk(root, current = root, found = []) {
+function walk(root, current = root, found = [], extraNames = []) {
     for (const entry of readdirSync(current, { withFileTypes: true })) {
         const full = join(current, entry.name);
-        if (isDenied(entry.name, entry.isDirectory())) {
+        if (isDenied(entry.name, entry.isDirectory(), extraNames)) {
             continue;
         }
         if (entry.isDirectory()) {
-            walk(root, full, found);
+            walk(root, full, found, extraNames);
         } else if (entry.isFile()) {
             found.push(relative(root, full));
         }
@@ -72,7 +91,7 @@ function walk(root, current = root, found = []) {
  * @param {{from: string, to: string, force?: boolean}} options
  * @returns {string[]} the files copied, relative to `to`, sorted
  */
-export function copyTemplate({ from, to, force = false }) {
+export function copyTemplate({ from, to, force = false, denyNames = [] }) {
     if (!existsSync(from) || !statSync(from).isDirectory()) {
         throw new ScaffoldError(`no such template directory: ${from}`);
     }
@@ -93,7 +112,7 @@ export function copyTemplate({ from, to, force = false }) {
         rmSync(to, { recursive: true, force: true });
     }
 
-    const files = walk(from).sort();
+    const files = walk(from, from, [], denyNames).sort();
     if (files.length === 0) {
         throw new ScaffoldError(`${from} has no files to copy`);
     }
@@ -104,7 +123,7 @@ export function copyTemplate({ from, to, force = false }) {
         copyFileSync(join(from, rel), target);
     }
 
-    assertNoArtifacts(to);
+    assertNoArtifacts(to, denyNames);
     return files;
 }
 
@@ -113,12 +132,12 @@ export function copyTemplate({ from, to, force = false }) {
  * thing standing between a run and finding 2, and a guard that is only ever
  * exercised by the code it guards is not evidence of anything.
  */
-export function assertNoArtifacts(dir) {
+export function assertNoArtifacts(dir, denyNames = []) {
     const offenders = [];
     const scan = (current) => {
         for (const entry of readdirSync(current, { withFileTypes: true })) {
             const full = join(current, entry.name);
-            if (isDenied(entry.name, entry.isDirectory())) {
+            if (isDenied(entry.name, entry.isDirectory(), denyNames)) {
                 offenders.push(relative(dir, full));
                 continue;
             }
@@ -159,7 +178,7 @@ export function fingerprint(dir) {
          * no code has not forged anything, and must not be able to satisfy the
          * did-any-work check by describing a game it did not make.
          */
-        if (rel === 'forge-log.md' || rel === 'description.md') {
+        if (rel === 'forge-log.md' || rel === 'description.md' || rel === 'game.json') {
             continue;
         }
         hash.update(rel);

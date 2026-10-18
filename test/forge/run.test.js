@@ -341,6 +341,57 @@ test('the agent editing anything outside the game directory aborts the run', () 
         /Run aborted/);
 });
 
+test('a change the agent could not have made does NOT abort the run', () => {
+    /*
+     * Transcribed from a real false positive. A live run was aborted after
+     * eighteen minutes and blamed the agent for eight changed files in forge/
+     * -- which I had edited, in another terminal, while the run was in flight.
+     *
+     * The agent's writable set is exactly its own directory plus whatever
+     * --add-dir grants, and forge grants only templates/. It has no Bash. So a
+     * change under forge/, test/ or docs/ is not evidence about the agent, and
+     * on a machine where parallel sessions are normal and a run takes twenty
+     * minutes, treating it as evidence makes the guard fire on almost every
+     * real run.
+     */
+    const repoRoot = fakeRepo();
+    const { deps, calls } = harness({
+        repoRoot,
+        builds: [true],
+        gitAfter: () => [
+            `games/${SLUG}/source/main.c`,
+            'forge/run.js',
+            'forge/guards.js',
+            'test/forge/run.test.js',
+            'CHANGELOG.md',
+        ],
+    });
+
+    const result = forge({ prompt: DONE_WHEN, repoRoot, options: {}, deps });
+    assert.equal(result.ok, true, 'another session editing forge/ must not abort a run');
+    assert.equal(calls.builds.length, 1);
+});
+
+test('a change under templates/ still aborts, because the agent CAN write there', () => {
+    /* The other half: narrowing the guard must not disable it. templates/ is
+     * the one directory --add-dir opens, and a change there lands in every
+     * game in the repo. */
+    const repoRoot = fakeRepo();
+    const { deps } = harness({
+        repoRoot,
+        builds: [true],
+        gitAfter: () => [`games/${SLUG}/source/main.c`, 'templates/common/sprite.c'],
+    });
+
+    assert.throws(
+        () => forge({ prompt: DONE_WHEN, repoRoot, options: {}, deps }),
+        (error) => {
+            assert.match(error.message, /templates\/common\/sprite\.c/);
+            return true;
+        },
+    );
+});
+
 test('a tree already dirty outside the game directory does NOT abort', () => {
     /*
      * The half that proves the baseline works rather than the guard firing on
@@ -827,6 +878,153 @@ test('an agent error is recorded but does not fail the run on its own', () => {
     assert.ok(said.some((l) => /reported an error/.test(l)), JSON.stringify(said));
     assert.match(readFileSync(join(repoRoot, 'games', SLUG, 'forge-log.md'), 'utf8'),
         /is_error.*true/);
+});
+
+test('a successful run records every field accurately', () => {
+    const repoRoot = fakeRepo();
+    const { result } = run(repoRoot, {}, { builds: [true] });
+
+    const record = JSON.parse(readFileSync(join(repoRoot, 'games', SLUG, 'game.json'), 'utf8'));
+    assert.deepEqual(record, {
+        slug: SLUG,
+        title: 'PONG PADDLES SHARKS',
+        prompt: DONE_WHEN,
+        template: 'top-down',
+        parent: null,
+        /* The harness clock starts at 12:00:00 and ticks a second per call, so
+         * createdAt is the RUN'S START rather than the moment of writing. */
+        createdAt: '2026-10-13T12:00:00Z'.replace('Z', '.000Z'),
+        status: 'ok',
+    });
+    assert.equal(result.ok, true);
+});
+
+test('every distinct failure path still leaves status "failed"', () => {
+    /*
+     * THE load-bearing test of this prompt. game.json is written from a
+     * `finally` precisely so that no failure path can skip it -- there are ten
+     * throw sites and more will be added. Driving one failure and finding a
+     * record proves nothing about the other nine, so this drives five
+     * genuinely different ones.
+     */
+    const scenarios = {
+        'build never succeeds': { builds: [false] },
+        'no description.md': { builds: [true], writesDescription: false },
+        'agent wrote nothing': { builds: [true], writesCode: false, writesDescription: false },
+        'agent edited templates/': {
+            builds: [true],
+            gitAfter: () => [`games/${SLUG}/source/main.c`, 'templates/common/sprite.c'],
+        },
+    };
+
+    for (const [name, harnessOptions] of Object.entries(scenarios)) {
+        const repoRoot = fakeRepo();
+        const { deps } = harness({ repoRoot, ...harnessOptions });
+        assert.throws(() => forge({ prompt: DONE_WHEN, repoRoot, options: {}, deps }),
+            ForgeError, `${name}: expected the run to fail`);
+
+        const gameDir = join(repoRoot, 'games', SLUG);
+        const jsonPath = join(gameDir, 'game.json');
+
+        assert.ok(existsSync(jsonPath), `${name}: no game.json was written`);
+        const record = JSON.parse(readFileSync(jsonPath, 'utf8'));
+        assert.equal(record.status, 'failed', `${name}: status`);
+        /* Still accurate, not just marked -- a failed run's record is the only
+         * machine-readable account of what was attempted. */
+        assert.equal(record.slug, SLUG, `${name}: slug`);
+        assert.equal(record.prompt, DONE_WHEN, `${name}: prompt`);
+        assert.equal(record.template, 'top-down', `${name}: template`);
+
+        /* "Failed runs keep their folder + log but are marked." */
+        assert.ok(existsSync(join(gameDir, 'Makefile')), `${name}: folder was removed`);
+        assert.ok(existsSync(join(gameDir, 'forge-log.md')), `${name}: log was removed`);
+    }
+});
+
+test('a usage-limit abort also leaves a record', () => {
+    /* A separate case because it aborts BEFORE the build, through a different
+     * branch than any of the above. */
+    const repoRoot = fakeRepo();
+    const { deps } = harness({ repoRoot, builds: [true] });
+    const original = deps.runClaude;
+    deps.runClaude = (args) => ({
+        ...original(args), exitCode: 1, text: "You've hit your weekly limit", costUsd: 0, turns: 1,
+    });
+
+    assert.throws(() => forge({ prompt: DONE_WHEN, repoRoot, options: {}, deps }), ForgeError);
+    const record = JSON.parse(readFileSync(join(repoRoot, 'games', SLUG, 'game.json'), 'utf8'));
+    assert.equal(record.status, 'failed');
+});
+
+test('a failure before the game exists leaves no record at all', () => {
+    /*
+     * The negative control. Without it, "every run writes a record" could be
+     * satisfied by writing one unconditionally -- including for prompts that
+     * never became a game, which would put phantom entries in `forge list`.
+     */
+    const repoRoot = fakeRepo();
+    const { deps } = harness({ repoRoot, builds: [true] });
+
+    /* A prompt with no letters or digits cannot become a directory name. */
+    assert.throws(() => forge({ prompt: '???', repoRoot, options: {}, deps }));
+    assert.ok(!existsSync(join(repoRoot, 'games', '???')));
+
+    /* And an existing game refused without --force must not be re-stamped. */
+    run(repoRoot, {}, { builds: [true] });
+    const before = readFileSync(join(repoRoot, 'games', SLUG, 'game.json'), 'utf8');
+    assert.throws(() => run(repoRoot, {}, { builds: [true] }), ScaffoldError);
+    assert.equal(readFileSync(join(repoRoot, 'games', SLUG, 'game.json'), 'utf8'), before,
+        "a refused overwrite must not touch the existing game's record");
+});
+
+test('a dry run leaves no record, because it is not a run', () => {
+    /* It deliberately stops before forging anything, so a record claiming
+     * either outcome would be a lie. `forge list` shows the directory as
+     * having none, which is the truth. */
+    const repoRoot = fakeRepo();
+    const { result } = run(repoRoot, { dryRun: true }, { builds: [true] });
+    assert.equal(result.dryRun, true);
+    assert.ok(!existsSync(join(repoRoot, 'games', SLUG, 'game.json')));
+});
+
+test('a failure to write the record does not mask the real error', () => {
+    /*
+     * The `finally` runs while an error is already propagating, and a throw
+     * from inside it REPLACES that error. A full disk would hide the compiler
+     * failure that actually mattered and send somebody chasing the wrong
+     * thing.
+     */
+    const repoRoot = fakeRepo();
+    const { deps } = harness({ repoRoot, builds: [false] });
+    const said = [];
+    deps.stdout = (line) => said.push(line);
+    deps.writeGameJson = () => { throw new Error('ENOSPC: no space left on device'); };
+
+    assert.throws(
+        () => forge({ prompt: DONE_WHEN, repoRoot, options: {}, deps }),
+        (error) => {
+            assert.match(error.message, /still does not compile/,
+                'the build failure must survive, not the disk error');
+            assert.ok(!/ENOSPC/.test(error.message));
+            return true;
+        },
+    );
+    /* But it must not be silent about it either. */
+    assert.ok(said.some((l) => /could not write game\.json/.test(l)), JSON.stringify(said));
+});
+
+test('a successful run that cannot write its record still reports the write failure', () => {
+    /* The other side: on success there is no in-flight error to protect, so
+     * the warning is the only signal that the record is missing. */
+    const repoRoot = fakeRepo();
+    const { deps } = harness({ repoRoot, builds: [true] });
+    const said = [];
+    deps.stdout = (line) => said.push(line);
+    deps.writeGameJson = () => { throw new Error('EACCES'); };
+
+    const result = forge({ prompt: DONE_WHEN, repoRoot, options: {}, deps });
+    assert.equal(result.ok, true, 'the game was still forged and packaged');
+    assert.ok(said.some((l) => /could not write game\.json/.test(l)));
 });
 
 test('the icon is made from the title, not the slug', () => {

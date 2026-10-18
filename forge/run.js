@@ -12,12 +12,14 @@
  * four claude calls and four builds. MAX_REPAIR_ATTEMPTS is the knob.
  */
 
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 import { catalogColumnMarkdown, parseCatalog, templateByName } from './catalog.js';
 /* notRepairable only READS a result object -- importing exec.js spawns nothing.
  * It lives there because it encodes the shape of what `claude -p` returns. */
-import { notRepairable } from './exec.js';
+import { SYSTEM_PROMPT_PATH, notRepairable } from './exec.js';
 import { buildInstructions, buildRepairInstructions, extractSections } from './instructions.js';
 import { pickTemplate } from './match.js';
 import { applyRename, copyTemplate, fingerprint, verifyRename } from './scaffold.js';
@@ -132,8 +134,33 @@ export function forge({ prompt, repoRoot, options = {}, deps }) {
         );
     }
 
+    /*
+     * Read through deps.readFile so the tests can supply it, and read BEFORE
+     * the first invocation so a missing or empty brain fails the run here
+     * rather than after the agent has already been paid to work without it.
+     */
+    const systemPromptText = deps.readFile(SYSTEM_PROMPT_PATH);
+    if (systemPromptText.trim() === '') {
+        throw new ForgeError(
+            `${SYSTEM_PROMPT_PATH} is empty. Every run prepends it; forging without ` +
+            'it would produce a game built with none of the hardware or content rules.',
+        );
+    }
+    const systemPrompt = {
+        path: repoRelative(repoRoot, SYSTEM_PROMPT_PATH),
+        bytes: Buffer.byteLength(systemPromptText, 'utf8'),
+        sha256: createHash('sha256').update(systemPromptText).digest('hex'),
+    };
+
     const log = deps.createLog({ path: join(gameDir, 'forge-log.md'), now: deps.now });
-    log.start({ prompt, slug, templateName: pick.name, pick, templateFiles: templateFiles.length });
+    log.start({
+        prompt,
+        slug,
+        templateName: pick.name,
+        pick,
+        templateFiles: templateFiles.length,
+        systemPrompt,
+    });
 
     if (dirtyBefore === null) {
         log.note(
@@ -196,6 +223,9 @@ export function forge({ prompt, repoRoot, options = {}, deps }) {
      */
     const scaffolded = fingerprint(gameDir);
     let agentChangedSomething = false;
+    /* Whether the LAST invocation reported is_error, so a later failure can name
+     * being cut off as the likely cause instead of blaming the agent. */
+    let lastResultWasError = false;
 
     for (let repair = 0; repair <= MAX_REPAIR_ATTEMPTS; repair += 1) {
         const label = repair === 0 ? 'initial' : `repair ${repair} of ${MAX_REPAIR_ATTEMPTS}`;
@@ -284,6 +314,7 @@ export function forge({ prompt, repoRoot, options = {}, deps }) {
             throw new ForgeError(reason);
         }
 
+        lastResultWasError = result.isError === true;
         if (result.isError) {
             /* An API error or an exhausted --max-budget-usd. Not fatal on its
              * own -- the build is the real oracle -- but it must not pass
@@ -401,6 +432,52 @@ export function forge({ prompt, repoRoot, options = {}, deps }) {
         });
         throw new ForgeError(reason);
     }
+
+    /*
+     * The player-facing paragraph. Required rather than nice-to-have: a forged
+     * game with no description is a zip nobody can describe to anybody, and the
+     * agent is told twice to write one.
+     *
+     * Checked AFTER the build rather than before, because an invocation that
+     * ran out of budget mid-task skips it (it is the last thing it is asked to
+     * do), and in that case the repair invocation is given a chance to write it
+     * before forge gives up.
+     */
+    const descriptionPath = join(gameDir, 'description.md');
+    const description = existsSync(descriptionPath)
+        ? readFileSync(descriptionPath, 'utf8')
+        : null;
+    if (description === null || description.trim() === '') {
+        /*
+         * Name the likely cause rather than implying the agent simply forgot.
+         * A live run hit a session limit after 13 turns -- enough edits that the
+         * build passed, but it never reached the description -- and a message
+         * that only said "no description" would send somebody looking at the
+         * wrong thing entirely.
+         */
+        const cutOff = lastResultWasError
+            ? ' The last invocation reported an error, so it was probably cut off ' +
+              'before it got there rather than skipping it -- check the log for a ' +
+              'usage or session limit, then re-run with --force.'
+            : '';
+        const reason =
+            `the game built, but ${gameDirRelative}/description.md is ` +
+            `${description === null ? 'missing' : 'empty'}. Every forged game carries ` +
+            'one paragraph of player-facing prose, and the agent is asked for it in ' +
+            `both its system prompt and its instructions. Nothing is packaged without ` +
+            `it.${cutOff} The agent's replies are in ${repoRelative(repoRoot, log.path)}.`;
+        log.note(`\n> **Run stopped:** ${reason}`);
+        log.finish({
+            ok: false,
+            claudeCalls,
+            builds,
+            totalCostUsd,
+            durationMs: deps.now() - startedAt,
+            reason,
+        });
+        throw new ForgeError(reason);
+    }
+    say(`forge: description.md -- ${description.trim().split(/\s+/).length} words`);
 
     /* The icon is generated from the TITLE, which is why the template's own
      * icon.png is never copied: it would be the wrong game's. */

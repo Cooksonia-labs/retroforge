@@ -43,13 +43,26 @@ export function createLog({ path, now = () => new Date() }) {
 
         /* Truncates: a --force re-run gets a fresh log rather than two runs
          * interleaved under one heading. */
-        start({ prompt, slug, templateName, pick, templateFiles }) {
+        start({ prompt, slug, templateName, pick, templateFiles, systemPrompt }) {
             writeFileSync(path, '');
             append(`# Forge log: ${slug}\n`);
             append(`- **Started:** ${iso(now())}`);
             append(`- **Prompt:** \`${prompt.replace(/`/g, "'")}\``);
             append(`- **Template:** \`${templateName}\` (${templateFiles} files copied)`);
             append(`- **Why that template:** ${pick.reason}`);
+            /*
+             * Recorded as a fact rather than left to be inferred from the
+             * command line. "The log shows the system prompt went in" is half
+             * of this prompt's done-when, and the sha256 is what makes it
+             * checkable afterwards: it says WHICH version of the brain this
+             * game was forged by, which matters once the file starts changing.
+             */
+            if (systemPrompt) {
+                append(
+                    `- **System prompt:** \`${systemPrompt.path}\` ` +
+                    `(${systemPrompt.bytes} bytes, sha256 ${systemPrompt.sha256.slice(0, 16)})`,
+                );
+            }
             if (!pick.earned) {
                 append(
                     '- **Note:** the template was NOT matched to the prompt. It is a ' +

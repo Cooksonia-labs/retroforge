@@ -192,15 +192,51 @@ test('an earned pick does not carry that warning', () => {
         'the unmatched warning appeared on a real match');
 });
 
-test('the instructions name the constraints that keep a run inside its lane', () => {
+test('the per-run message keeps the two enforced constraints and defers the rest', () => {
+    /*
+     * The standing rules moved to forge/system-prompt.md in Prompt 17. What
+     * stays here is the pair that is actually ENFORCED by forge rather than
+     * merely asked for -- the scope guard aborts the run, and the no-build rule
+     * is enforced by the agent having no Bash.
+     */
     const { text } = instructionsFor();
     assert.match(text, /Edit only files in this directory/);
     assert.match(text, /Do not run a build/);
-    assert.match(text, /Never invent a libogc/);
-    assert.match(text, /under 500 lines/);
-    assert.match(text, /Original content only/);
-    assert.match(text, /powerpc-eabi/, 'the integer-width trap');
     assert.match(text, /Do not edit it/, 'the Makefile is off limits');
+
+    /*
+     * The moved rules must not be restated in the hand-authored constraints
+     * section. Scoped to that section rather than the whole message, because
+     * the message also inlines CLAUDE.md's "Hard rules" verbatim -- Prompt 16
+     * requires that, and it is extracted live from CLAUDE.md on every run, so
+     * it cannot drift from its source the way a second hand-written copy
+     * would. The overlap it creates on the integer-width rule is deliberate:
+     * that one cost a real bug in Prompt 12 and is worth saying twice.
+     */
+    const constraints = text.slice(text.indexOf('## Constraints for this run'));
+    for (const moved of [
+        /Never invent a libogc/,
+        /under 500 lines/,
+        /assume a C type's width/,
+        /Original content only/,
+    ]) {
+        assert.ok(!moved.test(constraints),
+            `${moved} is duplicated from the system prompt`);
+    }
+
+    /* But it must say they exist, or the message reads as the whole of the
+     * agent's instructions when it is half of them. */
+    assert.match(text, /system prompt/i);
+    assert.match(text, /REAL-GAME BAR/);
+});
+
+test('the per-run message requires description.md', () => {
+    /* Asked for in both places on purpose: it is the last thing the agent does,
+     * so it is the first thing a truncated invocation skips. */
+    const { text } = instructionsFor();
+    assert.match(text, /description\.md/);
+    assert.match(text, /player-facing/i);
+    assert.match(text, /fails\*\* without it/);
 });
 
 test('the repair instructions carry the compiler output', () => {

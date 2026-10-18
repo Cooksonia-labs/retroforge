@@ -150,9 +150,16 @@ export function assertNoArtifacts(dir) {
 export function fingerprint(dir) {
     const hash = createHash('sha256');
     for (const rel of walk(dir).sort()) {
-        /* The log is written DURING the run, so including it would make every
-         * fingerprint differ and the check vacuous. */
-        if (rel === 'forge-log.md') {
+        /*
+         * forge-log.md is written DURING the run, so counting it would make
+         * every fingerprint differ and the check vacuous.
+         *
+         * description.md is excluded for a different reason: it is prose ABOUT
+         * the game, not the game. An agent that wrote a paragraph and touched
+         * no code has not forged anything, and must not be able to satisfy the
+         * did-any-work check by describing a game it did not make.
+         */
+        if (rel === 'forge-log.md' || rel === 'description.md') {
             continue;
         }
         hash.update(rel);

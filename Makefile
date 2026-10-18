@@ -38,10 +38,13 @@ OBJ_DIR   := $(BUILD_DIR)/obj
 BIN_DIR   := $(BUILD_DIR)/bin
 
 # Only the console-independent shared sources. game_state.c, text.c and
-# sound.c need libogc or GRRLIB and are not host-buildable; sprite.c and
-# hiscore.c are, because what they need from the console sits behind
-# #ifdef GEKKO.
-COMMON_SRC := $(COMMON)/collide.c $(COMMON)/sprite.c $(COMMON)/hiscore.c
+# sound.c need libogc or GRRLIB and are not host-buildable; sprite.c,
+# hiscore.c and art.c are, because what they need from the console sits
+# behind #ifdef GEKKO. art.c compiles to just its power-of-two predicate on
+# the host, which is the only part of it a laptop can reach -- and the part
+# whose failure is silent on hardware.
+COMMON_SRC := $(COMMON)/collide.c $(COMMON)/sprite.c $(COMMON)/hiscore.c \
+              $(COMMON)/art.c
 
 # One group per template: where its sources are, and which of them are
 # host-buildable. main.c and hud.c are the only files in a template that

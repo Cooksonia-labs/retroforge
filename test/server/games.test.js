@@ -1,0 +1,329 @@
+/*
+ * games/ read as a database, which is the only database Prompt 21 gets.
+ *
+ * Two things are tested here and neither needs an HTTP server, which is why
+ * they live in their own module rather than inside a route handler.
+ *
+ * THE STATUS, because the server is the thing that gets killed. forge only
+ * ever writes `ok` or `failed`, and it writes that record LAST -- so every
+ * interesting state is one where there is no record yet, and they are not all
+ * the same state. A folder can be building right now, queued behind another
+ * build, the wreckage of a run that was killed, or a game that simply predates
+ * game.json (Prompt 18). Collapsing those into "unknown" would tell somebody
+ * their game is broken when it is merely old.
+ *
+ * THE SLUG, because it arrives in a URL and gets turned into a path. The
+ * fixtures below include the traversal attempts rather than trusting that
+ * `[a-z0-9-]` was typed correctly.
+ */
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import {
+    STATUS_BUILDING,
+    STATUS_FAILED,
+    STATUS_INTERRUPTED,
+    STATUS_NO_RECORD,
+    STATUS_OK,
+    STATUS_QUEUED,
+    STATUS_UNREADABLE,
+    isValidSlug,
+    listGameSummaries,
+    readGameDetail,
+    slugFromDownloadName,
+} from '../../server/games.js';
+
+function scratch() {
+    const dir = mkdtempSync(join(tmpdir(), 'retroforge-games-'));
+    test.after(() => rmSync(dir, { recursive: true, force: true }));
+    mkdirSync(join(dir, 'games'), { recursive: true });
+    mkdirSync(join(dir, 'dist'), { recursive: true });
+    return dir;
+}
+
+/*
+ * One game folder, described by what it is MISSING as much as by what it has
+ * -- the shapes are taken from the six real directories in games/ rather than
+ * invented, because a fixture richer than production hides exactly the
+ * absent-file cases this module exists to tell apart.
+ */
+function makeGame(root, slug, {
+    record = null,
+    rawRecord = null,
+    log = null,
+    zip = false,
+    dol = false,
+    description = null,
+    meta = null,
+} = {}) {
+    const dir = join(root, 'games', slug);
+    mkdirSync(dir, { recursive: true });
+
+    if (rawRecord !== null) {
+        writeFileSync(join(dir, 'game.json'), rawRecord);
+    } else if (record !== null) {
+        writeFileSync(join(dir, 'game.json'), `${JSON.stringify(record, null, 2)}\n`);
+    }
+    if (log !== null) {
+        writeFileSync(join(dir, 'forge-log.md'), log);
+    }
+    if (description !== null) {
+        writeFileSync(join(dir, 'description.md'), description);
+    }
+    if (meta !== null) {
+        writeFileSync(join(dir, 'meta.xml'), meta);
+    }
+    if (dol) {
+        /* A failed game still has one. It proves nothing. */
+        writeFileSync(join(dir, `${slug}.dol`), 'not really a dol');
+    }
+    if (zip) {
+        writeFileSync(join(root, 'dist', `${slug}-sd.zip`), 'PKnot really a zip');
+    }
+    return dir;
+}
+
+function ok(slug, extra = {}) {
+    return {
+        slug,
+        title: slug.toUpperCase(),
+        prompt: `make ${slug}`,
+        template: 'top-down',
+        parent: null,
+        createdAt: '2026-10-18T02:11:29.683Z',
+        status: 'ok',
+        ...extra,
+    };
+}
+
+const FINISHED_LOG = '# Forge log: x\n\n---\n\n## Result: FORGED\n\n- **Took:** 47.4s\n';
+const UNFINISHED_LOG = '# Forge log: x\n\n---\n\n## 1. agent-sdk -- initial\n\nstill going\n';
+
+function statusOf(root, slug, jobs = []) {
+    const found = listGameSummaries({ repoRoot: root, jobs })
+        .find((game) => game.slug === slug);
+    assert.ok(found, `${slug} is missing from the listing`);
+    return found.status;
+}
+
+test('a finished game reports ok, and offers its zip', () => {
+    const root = scratch();
+    makeGame(root, 'shark-pong', { record: ok('shark-pong'), log: FINISHED_LOG, zip: true, dol: true });
+
+    const [game] = listGameSummaries({ repoRoot: root });
+    assert.equal(game.status, STATUS_OK);
+    assert.equal(game.download, '/downloads/shark-pong-sd.zip');
+    assert.equal(game.title, 'SHARK-PONG');
+    assert.equal(game.template, 'top-down');
+});
+
+test('a failed game offers no download even though it has a .dol', () => {
+    /*
+     * THE TRAP. forge/finish.js fails at the description check, which happens
+     * AFTER the build -- so a failed game really does carry a compiled .dol
+     * and a dist/<slug>/boot.dol. Treating "has a binary" as "has something to
+     * download" would hand people a 404 or, worse, a half-made package. The
+     * zip is the last step of the pipeline and the only honest signal.
+     */
+    const root = scratch();
+    makeGame(root, 'broken-game', {
+        record: ok('broken-game', { status: 'failed' }),
+        log: FINISHED_LOG,
+        dol: true,
+        zip: false,
+    });
+
+    const [game] = listGameSummaries({ repoRoot: root });
+    assert.equal(game.status, STATUS_FAILED);
+    assert.equal(game.download, null, 'a failed game must not advertise a package');
+});
+
+test('no record but a finished log is a game older than the record format', () => {
+    /* games/pong-but-the-paddles-are-sharks is exactly this: forged before
+     * Prompt 18, log says FORGED, no game.json. It is not broken. */
+    const root = scratch();
+    makeGame(root, 'legacy-game', { log: FINISHED_LOG });
+    assert.equal(statusOf(root, 'legacy-game'), STATUS_NO_RECORD);
+});
+
+test('no record and a log that never reached the end is an interrupted run', () => {
+    /* This is what killing the server mid-build leaves behind, and the whole
+     * reason the two no-record cases are not one case. */
+    const root = scratch();
+    makeGame(root, 'killed-game', { log: UNFINISHED_LOG });
+    assert.equal(statusOf(root, 'killed-game'), STATUS_INTERRUPTED);
+});
+
+test('no record and no log at all is also interrupted', () => {
+    /* Killed between scaffolding the directory and opening the log. */
+    const root = scratch();
+    makeGame(root, 'barely-started', {});
+    assert.equal(statusOf(root, 'barely-started'), STATUS_INTERRUPTED);
+});
+
+test('a record that will not parse is unreadable, and does not take the listing down', () => {
+    const root = scratch();
+    makeGame(root, 'corrupt-game', { rawRecord: '{"slug": "corrupt-game", "status":' });
+    makeGame(root, 'fine-game', { record: ok('fine-game'), zip: true });
+
+    const listed = listGameSummaries({ repoRoot: root });
+    assert.equal(listed.length, 2, 'one bad record must not hide the other games');
+    assert.equal(statusOf(root, 'corrupt-game'), STATUS_UNREADABLE);
+    assert.equal(statusOf(root, 'fine-game'), STATUS_OK);
+});
+
+test('a record carrying a status forge never writes is unreadable, not passed through', () => {
+    /*
+     * `{"status": "shipped"}` parses perfectly well. Passing it to a client
+     * that switches on the field would be worse than admitting the record
+     * cannot be interpreted -- the UI would fall through every branch and
+     * render nothing, with no clue why.
+     */
+    const root = scratch();
+    makeGame(root, 'hand-edited', { record: ok('hand-edited', { status: 'shipped' }) });
+    assert.equal(statusOf(root, 'hand-edited'), STATUS_UNREADABLE);
+});
+
+test('a live job overrides the folder, and a finished one does not', () => {
+    const root = scratch();
+    makeGame(root, 'in-flight', { log: UNFINISHED_LOG });
+    makeGame(root, 'all-done', { record: ok('all-done'), log: FINISHED_LOG, zip: true });
+
+    assert.equal(statusOf(root, 'in-flight', [{ slug: 'in-flight', state: 'running' }]),
+        STATUS_BUILDING);
+    assert.equal(statusOf(root, 'in-flight', [{ slug: 'in-flight', state: 'queued' }]),
+        STATUS_QUEUED);
+
+    /*
+     * The negative control. Once the child has exited, game.json is the
+     * authority -- a job object lingering in memory must not be able to
+     * relabel a finished game, or a crashed run would keep claiming to be
+     * building for as long as the server stayed up.
+     */
+    assert.equal(statusOf(root, 'all-done', [{ slug: 'all-done', state: 'done' }]), STATUS_OK);
+    assert.equal(statusOf(root, 'all-done', [{ slug: 'all-done', state: 'failed' }]), STATUS_OK);
+});
+
+test('a job with no directory yet is listed first, not omitted', () => {
+    /*
+     * There is a window between accepting a POST and forge creating the
+     * folder. A gallery that showed nothing in that window would look broken
+     * to the person who just pressed the button, and it is also the newest
+     * thing in the list by definition.
+     */
+    const root = scratch();
+    makeGame(root, 'older-game', { record: ok('older-game'), zip: true });
+
+    const listed = listGameSummaries({
+        repoRoot: root,
+        jobs: [{
+            slug: 'brand-new', state: 'queued', prompt: 'make brand new',
+            template: null, enqueuedAt: '2026-10-18T09:00:00.000Z',
+        }],
+    });
+
+    assert.deepEqual(listed.map((g) => g.slug), ['brand-new', 'older-game']);
+    assert.equal(listed[0].status, STATUS_QUEUED);
+    assert.equal(listed[0].prompt, 'make brand new');
+    assert.equal(listed[0].download, null);
+    assert.equal(listed[0].title, null, 'nothing is known about it yet; it must not be invented');
+});
+
+test('a job whose directory now exists is not listed twice', () => {
+    const root = scratch();
+    makeGame(root, 'scaffolded', { log: UNFINISHED_LOG });
+
+    const listed = listGameSummaries({
+        repoRoot: root,
+        jobs: [{ slug: 'scaffolded', state: 'running', prompt: 'x', enqueuedAt: 'now' }],
+    });
+
+    assert.deepEqual(listed.map((g) => g.slug), ['scaffolded']);
+    assert.equal(listed[0].status, STATUS_BUILDING);
+});
+
+test('the detail view adds the prose, and decodes meta.xml entities', () => {
+    const root = scratch();
+    makeGame(root, 'diver-game', {
+        record: ok('diver-game'),
+        log: FINISHED_LOG,
+        zip: true,
+        description: 'One lamp, one trench.\n',
+        meta: '<?xml version="1.0"?>\n<app version="1">\n'
+            + '  <short_description>Tom &amp; Jerry&apos;s trench</short_description>\n'
+            + '  <long_description>A &lt;deep&gt; one.</long_description>\n</app>\n',
+    });
+
+    const detail = readGameDetail({ repoRoot: root, slug: 'diver-game' });
+    assert.equal(detail.description, 'One lamp, one trench.');
+    assert.equal(detail.shortDescription, "Tom & Jerry's trench");
+    assert.equal(detail.longDescription, 'A <deep> one.');
+    assert.equal(detail.hasLog, true);
+    assert.equal(detail.stream, '/api/forge/diver-game/stream');
+    assert.equal(detail.download, '/downloads/diver-game-sd.zip');
+});
+
+test('the detail view of a game with no prose reports null rather than empty strings', () => {
+    /* A failed game has no description.md at all. "" would read as "it has a
+     * description and it is blank", which is a different and wrong fact. */
+    const root = scratch();
+    makeGame(root, 'bare-game', { record: ok('bare-game', { status: 'failed' }) });
+
+    const detail = readGameDetail({ repoRoot: root, slug: 'bare-game' });
+    assert.equal(detail.description, null);
+    assert.equal(detail.shortDescription, null);
+    assert.equal(detail.longDescription, null);
+    assert.equal(detail.hasLog, false);
+});
+
+test('the detail view is null for a game that does not exist and has no job', () => {
+    const root = scratch();
+    assert.equal(readGameDetail({ repoRoot: root, slug: 'never-forged' }), null);
+});
+
+test('the detail view of a queued job works before its directory exists', () => {
+    const root = scratch();
+    const detail = readGameDetail({
+        repoRoot: root,
+        slug: 'about-to-start',
+        job: { slug: 'about-to-start', state: 'queued', prompt: 'go', enqueuedAt: 'now' },
+    });
+    assert.equal(detail.status, STATUS_QUEUED);
+    assert.equal(detail.hasLog, false);
+    assert.equal(detail.stream, '/api/forge/about-to-start/stream');
+});
+
+test('isValidSlug accepts what slugify emits and nothing else', () => {
+    for (const good of [
+        'a', 'pong', 'shark-pong', 'a-lone-diver-dodges-drifting-jellyfish',
+        'top-down-2', '0', 'a'.repeat(40),
+    ]) {
+        assert.equal(isValidSlug(good), true, `${good} should be valid`);
+    }
+
+    for (const bad of [
+        '', '..', '.', '../etc', 'games/../dist', 'a/b', 'a\\b',
+        'Shark-Pong', 'shark_pong', 'shark pong', '-leading', 'trailing-',
+        'double--hyphen', 'a'.repeat(41), 'sh%2fark', 'sh ark',
+        null, undefined, 42, {},
+    ]) {
+        assert.equal(isValidSlug(bad), false, `${JSON.stringify(bad)} should be rejected`);
+    }
+});
+
+test('slugFromDownloadName returns a slug only for a well-formed package name', () => {
+    assert.equal(slugFromDownloadName('shark-pong-sd.zip'), 'shark-pong');
+    assert.equal(slugFromDownloadName('a-sd.zip'), 'a');
+
+    for (const bad of [
+        'shark-pong.zip', 'shark-pong-sd.ZIP', 'shark-pong-sd.zip.bak', '-sd.zip',
+        '../secrets-sd.zip', '..%2fsecrets-sd.zip', '/etc/passwd-sd.zip',
+        'Shark-sd.zip', 'sd.zip', '', null, undefined,
+    ]) {
+        assert.equal(slugFromDownloadName(bad), null, `${JSON.stringify(bad)} should be rejected`);
+    }
+});

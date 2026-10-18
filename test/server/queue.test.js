@@ -1,0 +1,353 @@
+/*
+ * One forge at a time, and the refusals that keep it that way.
+ *
+ * The forge child is faked -- an EventEmitter the test decides the fate of --
+ * so none of this needs Docker, a model, or twenty minutes. What is NOT faked
+ * is the thing the queue actually reads to decide an outcome: game.json on
+ * disk. That is the whole contract. forge writes the record from a `finally`
+ * and the exit code is 1 for every ForgeError including ones that never
+ * started a build, so a queue that believed the exit code would call a failed
+ * game successful the first time an agent ran out of budget.
+ *
+ * The case worth stating plainly, because it is the one Prompt 21 names:
+ * a child that exits leaving NO record did not finish. That is what killing
+ * the server looks like from here, and it has to be reported as an
+ * interrupted run rather than as a build failure -- nothing was wrong with
+ * the game.
+ */
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { JOB_DONE, JOB_FAILED, JOB_QUEUED, JOB_RUNNING, QueueError, createQueue } from '../../server/queue.js';
+
+function scratch() {
+    const dir = mkdtempSync(join(tmpdir(), 'retroforge-queue-'));
+    test.after(() => rmSync(dir, { recursive: true, force: true }));
+    mkdirSync(join(dir, 'games'), { recursive: true });
+    return dir;
+}
+
+/*
+ * A stand-in for `node forge/cli.js`. It records the argv it was handed and
+ * does nothing until the test says the run is over -- which is how the
+ * single-flight assertions get to inspect the world mid-build.
+ */
+function fakeForge() {
+    const spawned = [];
+
+    function spawnForge({ repoRoot, prompt, template }) {
+        const child = new EventEmitter();
+        child.stdout = null;
+        child.stderr = null;
+        child.kill = (signal) => {
+            child.killedWith = signal;
+            return true;
+        };
+        const call = { repoRoot, prompt, template, child };
+        spawned.push(call);
+        return child;
+    }
+
+    return {
+        spawnForge,
+        spawned,
+        get count() {
+            return spawned.length;
+        },
+        /** End the Nth run, optionally leaving the record forge would leave. */
+        finish(index, { exitCode = 0, signal = null } = {}) {
+            spawned[index].child.emit('exit', exitCode, signal);
+        },
+    };
+}
+
+function writeRecord(repoRoot, slug, status) {
+    const dir = join(repoRoot, 'games', slug);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'game.json'), `${JSON.stringify({
+        slug, title: slug.toUpperCase(), prompt: slug, template: 'top-down',
+        parent: null, createdAt: '2026-10-18T00:00:00.000Z', status,
+    }, null, 2)}\n`);
+}
+
+test('a prompt is accepted, slugified, and started immediately', () => {
+    const repoRoot = scratch();
+    const forge = fakeForge();
+    const queue = createQueue({ repoRoot, spawnForge: forge.spawnForge });
+
+    const accepted = queue.enqueue({ prompt: 'pong but the paddles are sharks' });
+
+    assert.equal(accepted.slug, 'pong-but-the-paddles-are-sharks');
+    assert.equal(accepted.position, 0, 'nothing was ahead of it, so it is running');
+    assert.equal(forge.count, 1);
+    assert.equal(forge.spawned[0].prompt, 'pong but the paddles are sharks');
+    assert.equal(queue.job(accepted.slug).state, JOB_RUNNING);
+});
+
+test('only one forge runs at a time, and the queued ones report their place', () => {
+    /* The single-flight assertion. Every assumption in forge -- the fixed
+     * dist/<slug> paths, the git-status guard, one Docker build box -- is
+     * written for one run at a time. */
+    const repoRoot = scratch();
+    const forge = fakeForge();
+    const queue = createQueue({ repoRoot, spawnForge: forge.spawnForge });
+
+    const first = queue.enqueue({ prompt: 'first game' });
+    const second = queue.enqueue({ prompt: 'second game' });
+    const third = queue.enqueue({ prompt: 'third game' });
+
+    assert.equal(forge.count, 1, 'a second child was spawned while one was running');
+    assert.deepEqual([first.position, second.position, third.position], [0, 1, 2]);
+    assert.equal(queue.job(second.slug).state, JOB_QUEUED);
+
+    writeRecord(repoRoot, first.slug, 'ok');
+    forge.finish(0);
+
+    assert.equal(forge.count, 2, 'the next job did not start when the first ended');
+    assert.equal(queue.job(second.slug).state, JOB_RUNNING);
+    assert.equal(queue.position(second.slug), 0);
+    assert.equal(queue.position(third.slug), 1, 'the queue did not close up behind it');
+});
+
+test('the record decides the outcome, not the exit code', () => {
+    /*
+     * THE ONE THAT MATTERS. forge exits 1 for every ForgeError, including a
+     * usage mistake that never started a build, and exits 0 having written
+     * `failed` is possible too. game.json is written from a `finally` and is
+     * the documented contract, so it is the authority.
+     */
+    const repoRoot = scratch();
+    const forge = fakeForge();
+    const queue = createQueue({ repoRoot, spawnForge: forge.spawnForge });
+
+    const clean = queue.enqueue({ prompt: 'clean exit but failed record' });
+    writeRecord(repoRoot, clean.slug, 'failed');
+    forge.finish(0, { exitCode: 0 });
+    assert.equal(queue.job(clean.slug).state, JOB_FAILED,
+        'exit 0 was believed over a record that says failed');
+
+    const dirty = queue.enqueue({ prompt: 'nonzero exit but good record' });
+    writeRecord(repoRoot, dirty.slug, 'ok');
+    forge.finish(1, { exitCode: 1 });
+    assert.equal(queue.job(dirty.slug).state, JOB_DONE,
+        'a nonzero exit was believed over a record that says ok');
+});
+
+test('a child that leaves no record is an interrupted run, not a build failure', () => {
+    /*
+     * What killing the server looks like from in here. The distinction is
+     * the whole point: "your game failed to build" and "we stopped before
+     * finishing" are different things to tell somebody, and only one of them
+     * is about their game.
+     */
+    const repoRoot = scratch();
+    const forge = fakeForge();
+    const queue = createQueue({ repoRoot, spawnForge: forge.spawnForge });
+
+    const job = queue.enqueue({ prompt: 'killed halfway' });
+    /* No writeRecord: forge never reached its finally. */
+    forge.finish(0, { exitCode: null, signal: 'SIGTERM' });
+
+    const settled = queue.job(job.slug);
+    assert.equal(settled.state, JOB_FAILED);
+    assert.match(settled.error, /stopped \(SIGTERM\) before it recorded a result/);
+    assert.ok(!/failed to build/i.test(settled.error));
+});
+
+test('the same prompt twice is refused while the first is still live', () => {
+    /*
+     * slugify is deterministic on purpose, so two identical prompts are one
+     * directory. Letting both through means two processes writing the same
+     * files, and log.start() truncating the other run's log mid-flight.
+     */
+    const repoRoot = scratch();
+    const forge = fakeForge();
+    const queue = createQueue({ repoRoot, spawnForge: forge.spawnForge });
+
+    queue.enqueue({ prompt: 'a lighthouse keeper outruns the tide' });
+
+    assert.throws(
+        () => queue.enqueue({ prompt: 'a lighthouse keeper outruns the tide' }),
+        (error) => error instanceof QueueError && error.status === 409
+            && /being forged/.test(error.message),
+    );
+    assert.equal(forge.count, 1);
+
+    /* And queued-but-not-started collides too. */
+    queue.enqueue({ prompt: 'something else entirely' });
+    assert.throws(
+        () => queue.enqueue({ prompt: 'something else entirely' }),
+        (error) => error.status === 409 && /queued/.test(error.message),
+    );
+});
+
+test('a slug that already exists on disk is refused rather than forced', () => {
+    /* --force deletes the existing game. An anonymous POST must not be able
+     * to do that, so the refusal names the way out instead. */
+    const repoRoot = scratch();
+    const forge = fakeForge();
+    const queue = createQueue({ repoRoot, spawnForge: forge.spawnForge });
+    mkdirSync(join(repoRoot, 'games', 'already-forged-game'), { recursive: true });
+
+    assert.throws(
+        () => queue.enqueue({ prompt: 'already forged game' }),
+        (error) => error.status === 409
+            && /already exists/.test(error.message)
+            && /api\/games\/already-forged-game/.test(error.message),
+    );
+    assert.equal(forge.count, 0, 'it spawned forge anyway');
+});
+
+test('a prompt with nothing nameable in it is a 400 with forge own words', () => {
+    const repoRoot = scratch();
+    const queue = createQueue({ repoRoot, spawnForge: fakeForge().spawnForge });
+
+    for (const prompt of ['???', '   ', '', null, undefined, 42]) {
+        assert.throws(
+            () => queue.enqueue({ prompt }),
+            (error) => error instanceof QueueError && error.status === 400,
+            `${JSON.stringify(prompt)} should have been refused`,
+        );
+    }
+
+    /* slugify's own explanation survives, rather than being replaced by a
+     * generic one -- it is the better sentence. */
+    assert.throws(
+        () => queue.enqueue({ prompt: '???' }),
+        /at least one letter or digit/,
+    );
+});
+
+test('a template is passed through to forge, and a nonsense one is refused', () => {
+    const repoRoot = scratch();
+    const forge = fakeForge();
+    const queue = createQueue({ repoRoot, spawnForge: forge.spawnForge });
+
+    queue.enqueue({ prompt: 'a game with a chosen template', template: 'platformer' });
+    assert.equal(forge.spawned[0].template, 'platformer');
+
+    for (const template of ['../etc', 'Top-Down', 'top down', '--force', 7]) {
+        assert.throws(
+            () => queue.enqueue({ prompt: `try ${template}`, template }),
+            (error) => error.status === 400,
+            `${JSON.stringify(template)} should have been refused`,
+        );
+    }
+});
+
+test('a full queue is refused rather than silently buffered', () => {
+    const repoRoot = scratch();
+    const forge = fakeForge();
+    const queue = createQueue({ repoRoot, spawnForge: forge.spawnForge, maxQueued: 2 });
+
+    queue.enqueue({ prompt: 'running one' });
+    queue.enqueue({ prompt: 'waiting one' });
+    queue.enqueue({ prompt: 'waiting two' });
+
+    assert.throws(
+        () => queue.enqueue({ prompt: 'one too many' }),
+        (error) => error.status === 503 && /queue is full/.test(error.message),
+    );
+});
+
+test('a child that cannot be spawned at all fails the job instead of wedging the queue', () => {
+    /*
+     * If a spawn failure left `active` set, the queue would stop forever and
+     * every later POST would sit at position 1 behind a job that is not
+     * running.
+     */
+    const repoRoot = scratch();
+    const forge = fakeForge();
+    let failNext = true;
+    const queue = createQueue({
+        repoRoot,
+        spawnForge: (options) => {
+            if (failNext) {
+                failNext = false;
+                throw new Error('ENOENT: no node here');
+            }
+            return forge.spawnForge(options);
+        },
+    });
+
+    const broken = queue.enqueue({ prompt: 'cannot start this one' });
+    assert.equal(queue.job(broken.slug).state, JOB_FAILED);
+    assert.match(queue.job(broken.slug).error, /forge could not be started/);
+
+    const next = queue.enqueue({ prompt: 'this one is fine' });
+    assert.equal(queue.job(next.slug).state, JOB_RUNNING, 'the queue wedged');
+    assert.equal(next.position, 0);
+});
+
+test('an error event and an exit event together settle the job once', () => {
+    /*
+     * A child can emit both. Settling twice would run the next job twice --
+     * two forges on one machine, which is the thing this module exists to
+     * prevent -- so the second event has to be a no-op.
+     *
+     * No record is written here, and that is not an oversight: a spawn
+     * failure means forge never ran, so there is nothing for it to have
+     * left. (A stale record cannot be there either; enqueue refuses a slug
+     * whose directory already exists.)
+     */
+    const repoRoot = scratch();
+    const forge = fakeForge();
+    const queue = createQueue({ repoRoot, spawnForge: forge.spawnForge });
+
+    const job = queue.enqueue({ prompt: 'both events fire' });
+    const waiting = queue.enqueue({ prompt: 'the one behind it' });
+
+    forge.spawned[0].child.emit('error', new Error('spawn problem'));
+    forge.spawned[0].child.emit('exit', 1, null);
+
+    /* The first event won and the second changed nothing. */
+    assert.equal(queue.job(job.slug).state, JOB_FAILED);
+    assert.match(queue.job(job.slug).error, /spawn problem/);
+
+    assert.equal(forge.count, 2, 'the job behind it was started twice');
+    assert.equal(queue.job(waiting.slug).state, JOB_RUNNING);
+});
+
+test('activeJobs lists the running one first and finished ones not at all', () => {
+    const repoRoot = scratch();
+    const forge = fakeForge();
+    const queue = createQueue({ repoRoot, spawnForge: forge.spawnForge });
+
+    const first = queue.enqueue({ prompt: 'first up' });
+    queue.enqueue({ prompt: 'second up' });
+
+    assert.deepEqual(queue.activeJobs().map((j) => [j.slug, j.state, j.position]), [
+        ['first-up', JOB_RUNNING, 0],
+        ['second-up', JOB_QUEUED, 1],
+    ]);
+
+    writeRecord(repoRoot, first.slug, 'ok');
+    forge.finish(0);
+
+    assert.deepEqual(queue.activeJobs().map((j) => j.slug), ['second-up']);
+    assert.equal(queue.job('first-up').state, JOB_DONE, 'it is still answerable, just not active');
+});
+
+test('stop kills the running build and drops the queue', () => {
+    const repoRoot = scratch();
+    const forge = fakeForge();
+    const queue = createQueue({ repoRoot, spawnForge: forge.spawnForge });
+
+    queue.enqueue({ prompt: 'running when stopped' });
+    queue.enqueue({ prompt: 'never gets a turn' });
+
+    let exited = false;
+    queue.stop({ grace: 50, onExit: () => { exited = true; } });
+
+    assert.equal(forge.spawned[0].child.killedWith, 'SIGTERM');
+    forge.spawned[0].child.emit('exit', null, 'SIGTERM');
+
+    assert.equal(exited, true);
+    assert.equal(forge.count, 1, 'a queued job was started during shutdown');
+    assert.equal(queue.waitingCount, 0);
+});

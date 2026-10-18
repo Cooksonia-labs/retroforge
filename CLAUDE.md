@@ -21,14 +21,21 @@ starts from.
 |---|---|
 | `toolchain/` | The Docker build box and the scripts that drive it (`Dockerfile`, `build.sh`, `NOTES.md`). The only thing that compiles console code. |
 | `templates/` | Game templates — the shared engine and the genre templates, ported per console. |
-| `forge/` | The web front end. Plain HTML/CSS/JS, no build step. |
+| `forge/` | The forge CLI and the agent pipeline. Node.js. |
 | `server/` | The API and build queue. Node.js. |
+| `public/` | The web front end. Plain HTML/CSS/JS, no build step. |
 | `games/` | Game projects, generated or authored. |
 | `scripts/` | Repo-level bash scripts. |
 | `dist/` | Build output. Gitignored, never committed. |
 
 Directories appear when the prompt that needs them arrives. The map is fixed
 in advance so nothing lands somewhere improvised.
+
+**Two rows corrected in Prompt 21**, because the map had drifted from the
+repo and a map nobody can trust is worse than no map. `forge/` was written
+down as "the web front end"; Prompt 16 made it the CLI and agent pipeline
+and it has been that ever since. The front end is `public/`, which is where
+Prompt 21 serves it from and where Prompt 22 builds it.
 
 ## Conventions
 

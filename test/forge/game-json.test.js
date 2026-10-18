@@ -10,7 +10,10 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+    chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync,
+    readSync, readdirSync, rmSync, writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -168,4 +171,99 @@ test('a record survives a round trip through the reader', () => {
     assert.deepEqual(readGameJson(dir).record, written);
     assert.equal(written.parent, 'some-parent');
     assert.ok(existsSync(join(dir, 'game.json')));
+});
+
+/*
+ * ---------------------------------------------------------------------------
+ * The write is atomic -- Prompt 21.
+ *
+ * Prompt 21 runs forge from a long-lived server, so "killed in the middle of
+ * a run" stops being a freak event and becomes the normal way the process
+ * ends. This file is written LAST and is what says whether a game finished,
+ * so the one state it must never be observable in is half-written.
+ * ---------------------------------------------------------------------------
+ */
+
+test('a second write replaces the file rather than rewriting it in place', () => {
+    /*
+     * THE GUARANTEE, stated as something observable without racing a signal.
+     *
+     * writeFileSync truncates the target and then fills it. A kill between
+     * those two steps leaves game.json existing and holding half a record --
+     * which readGameJson reports as `unreadable`, i.e. "something corrupted
+     * this game", when the truth is "the write was interrupted".
+     *
+     * Hold an open descriptor on the old file across the second write. A
+     * rename repoints the NAME at a new inode, so the held descriptor still
+     * reads the first record. An in-place write truncates the very inode that
+     * descriptor is on, so it would read the second -- and that truncation is
+     * the same mechanism that makes a half-written record possible. Reverting
+     * writeAtomically() to a plain writeFileSync fails exactly this line.
+     */
+    const dir = scratch();
+    writeGameJson({ dir, ...SAMPLE, title: 'FIRST' });
+
+    const fd = openSync(join(dir, 'game.json'), 'r');
+    try {
+        writeGameJson({ dir, ...SAMPLE, title: 'SECOND' });
+
+        const buffer = Buffer.alloc(4096);
+        /* Position 0 explicitly, so this does not depend on where the
+         * descriptor's cursor happens to be. */
+        const bytes = readSync(fd, buffer, 0, buffer.length, 0);
+        const throughTheOldHandle = JSON.parse(buffer.subarray(0, bytes).toString('utf8'));
+
+        assert.equal(throughTheOldHandle.title, 'FIRST',
+            'the old descriptor saw the new bytes, so the target was written in place');
+    } finally {
+        closeSync(fd);
+    }
+
+    /* And the name now resolves to the new record, which is the point of
+     * doing it this way rather than refusing to overwrite at all. */
+    assert.equal(readGameJson(dir).record.title, 'SECOND');
+});
+
+test('a successful write leaves no staging file behind', () => {
+    /* A `.game.json.<pid>.tmp` that outlived its rename would be invisible to
+     * `ls` and would accumulate one per run, forever. */
+    const dir = scratch();
+    writeGameJson({ dir, ...SAMPLE });
+    assert.deepEqual(readdirSync(dir), ['game.json']);
+});
+
+test('a write that cannot complete leaves the previous record untouched', (t) => {
+    /*
+     * The failure path has to be as careful as the success path: a crash
+     * during the staging write must not take the LAST good record with it,
+     * and must not leave litter for the next run to trip over.
+     */
+    const dir = scratch();
+    writeGameJson({ dir, ...SAMPLE, title: 'KEPT' });
+
+    /* Deny the directory, so creating the staging file is impossible. */
+    chmodSync(dir, 0o555);
+    let threw = false;
+    try {
+        writeGameJson({ dir, ...SAMPLE, title: 'LOST' });
+    } catch {
+        threw = true;
+    } finally {
+        chmodSync(dir, 0o755);
+    }
+
+    if (!threw) {
+        /*
+         * root ignores the mode bits, so the write cannot be made to fail
+         * here. Skipped rather than passed: a green tick would claim this
+         * machine checked something it had no way to check.
+         */
+        t.skip('this user can write into a read-only directory (running as root?)');
+        return;
+    }
+
+    assert.equal(readGameJson(dir).record.title, 'KEPT',
+        'a failed write destroyed the record that was already there');
+    assert.deepEqual(readdirSync(dir), ['game.json'],
+        'a failed write left its staging file behind');
 });

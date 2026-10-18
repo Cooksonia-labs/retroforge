@@ -17,9 +17,17 @@
  * which is what "marked" asks for. Cost and token counts are Prompt 28's, and
  * adding them early would mean two prompts' worth of schema in one file with
  * nothing to say which fields anyone may rely on.
+ *
+ * SINCE PROMPT 21 THE WRITE IS ATOMIC -- see writeAtomically() below. The
+ * server can be killed in the middle of a twenty-minute run, and this file is
+ * the thing that says whether a game is finished, so it must never be
+ * observable half-written.
  */
 
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import {
+    closeSync, existsSync, fsyncSync, openSync, readFileSync, readdirSync,
+    renameSync, unlinkSync, writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 
 export const GAME_JSON = 'game.json';
@@ -33,6 +41,56 @@ export const STATUS_OK = 'ok';
 export const STATUS_FAILED = 'failed';
 
 export class GameJsonError extends Error {}
+
+/*
+ * Write, then rename over the target. Never write the target in place.
+ *
+ * A plain writeFileSync truncates the real file and then fills it, so there
+ * is a window -- small, but entirely real on a run that takes twenty minutes
+ * and can be killed at any moment -- in which games/<slug>/game.json exists
+ * and is half a record. That is the one shape nothing downstream can cope
+ * with honestly: readGameJson reports it as `unreadable`, which reads as
+ * "something corrupted this game" when the truth is "the write was
+ * interrupted". A rename cannot do that. A reader sees the old bytes or the
+ * new ones, and a run that dies mid-write leaves the game with NO record,
+ * which is exactly what an unfinished run should look like.
+ *
+ * The tmp file is in the same directory on purpose: rename is only atomic
+ * within one filesystem, so a tmpdir() staging file would silently degrade
+ * to a copy. It is dot-prefixed so a half-written record never shows up in a
+ * glob, and pid-stamped so two processes cannot collide on it.
+ *
+ * fsync before the rename, not after: that is what rules out the
+ * right-name-wrong-bytes outcome a crash can otherwise leave on APFS and
+ * ext4. The directory entry is deliberately NOT fsynced -- losing the rename
+ * itself just leaves the previous record in place, which is safe, so paying
+ * for a second fsync (and for its portability problems) would buy nothing.
+ */
+function writeAtomically(dir, name, body) {
+    const target = join(dir, name);
+    const tmp = join(dir, `.${name}.${process.pid}.tmp`);
+
+    try {
+        const fd = openSync(tmp, 'w');
+        try {
+            writeFileSync(fd, body);
+            fsyncSync(fd);
+        } finally {
+            closeSync(fd);
+        }
+        renameSync(tmp, target);
+    } catch (cause) {
+        /* Leave nothing behind. This unlink can itself fail -- the open may
+         * never have succeeded -- and that must not replace `cause`, which is
+         * the error anyone debugging this actually needs. */
+        try {
+            unlinkSync(tmp);
+        } catch {
+            /* There was no tmp file to remove. */
+        }
+        throw cause;
+    }
+}
 
 /**
  * Writes games/<slug>/game.json.
@@ -74,7 +132,7 @@ export function writeGameJson({
     };
 
     /* Trailing newline: this is a file people will `cat`. */
-    writeFileSync(join(dir, GAME_JSON), `${JSON.stringify(record, GAME_JSON_KEYS, 2)}\n`);
+    writeAtomically(dir, GAME_JSON, `${JSON.stringify(record, GAME_JSON_KEYS, 2)}\n`);
     return record;
 }
 

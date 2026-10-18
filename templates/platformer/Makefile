@@ -141,6 +141,23 @@ $(OFILES_SOURCES) : $(HFILES)
 	@echo $(notdir $<)
 	@$(bin2o)
 
+#---------------------------------------------------------------------------------
+# And this one does the same for .png, which is how generated sprite art gets
+# into the binary (scripts/gen-art.py writes data/<name>.png).
+#
+# devkitPro's base_rules has NO generic binary rule -- only .c/.cpp/.m/.s/.S --
+# so every asset extension needs its own line here. Without it, DATA := data
+# collects the file, OFILES_BIN asks for player.png.o, and make stops with
+# "No rule to make target 'player.png.o'". The official Wii template does
+# exactly this for .jpg.
+#
+# bin2o emits a 32-byte-aligned array plus a header, so data/player.png
+# becomes `player_png[]` and `#include "player_png.h"`. See templates/common/art.h.
+#---------------------------------------------------------------------------------
+%.png.o %_png.h : %.png
+	@echo $(notdir $<)
+	@$(bin2o)
+
 -include $(DEPENDS)
 
 #---------------------------------------------------------------------------------

@@ -81,11 +81,19 @@ INC_PS     := $(INC_COMMON) -I$(PS_DIR)
 INC_PLAT   := $(INC_COMMON) -I$(PLAT_DIR)
 INC_TD     := $(INC_COMMON) -I$(TD_DIR)
 
-# The JavaScript half: forge/ is plain ESM with no dependencies, so this is
-# node's own test runner and nothing else. Files are listed explicitly rather
-# than discovered by `node --test test/forge/` so that the empty-glob guard in
-# the test-js target below can actually see a zero.
-JS_TESTS := $(wildcard $(TEST_DIR)/forge/*.test.js)
+# The JavaScript half: node's own test runner and nothing else. Files are
+# listed explicitly rather than discovered by `node --test test/forge/` so
+# that the empty-glob guards in the test-js target below can actually see a
+# zero.
+#
+# ONE GLOB PER DIRECTORY, AND ONE GUARD PER GLOB. A single combined variable
+# would be non-empty as soon as either directory had a file in it, so adding
+# test/server/ and forgetting to collect it would leave the server suite
+# running over nothing while `make test-js` stayed green -- which is the exact
+# failure the guard was written to prevent, just moved one level up.
+FORGE_TESTS  := $(wildcard $(TEST_DIR)/forge/*.test.js)
+SERVER_TESTS := $(wildcard $(TEST_DIR)/server/*.test.js)
+JS_TESTS     := $(FORGE_TESTS) $(SERVER_TESTS)
 
 # "test" is also a directory name, so without .PHONY make would decide the
 # target is already up to date and do nothing.
@@ -167,8 +175,11 @@ test-c: $(TEST_BIN)
 # nothing runs nothing and exits 0, and a suite that silently covers zero files
 # reports green for as long as nobody looks at it.
 test-js:
-	@if [ -z "$(JS_TESTS)" ]; then \
-	    echo "no JavaScript tests were found -- is $(TEST_DIR)/forge/ empty?"; exit 1; \
+	@if [ -z "$(FORGE_TESTS)" ]; then \
+	    echo "no forge tests were found -- is $(TEST_DIR)/forge/ empty?"; exit 1; \
+	fi
+	@if [ -z "$(SERVER_TESTS)" ]; then \
+	    echo "no server tests were found -- is $(TEST_DIR)/server/ empty?"; exit 1; \
 	fi
 	@echo "JavaScript test files: $(words $(JS_TESTS))"
 	node --test $(JS_TESTS)

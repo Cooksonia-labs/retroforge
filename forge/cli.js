@@ -5,25 +5,46 @@
  *     node forge/cli.js "pong but the paddles are sharks"
  *
  * Slugifies the prompt, copies the best-matching template to games/<slug>/,
- * renames it, hands it to Claude Code headless to turn into the game that was
- * asked for, compiles it in the toolchain container, repairs it up to three
- * times with the compiler log, then makes an icon and packages an SD zip. Every
- * invocation and its output lands in games/<slug>/forge-log.md.
+ * renames it, hands it to an agent to turn into the game that was asked for,
+ * compiles it in the toolchain container, repairs it up to three times with the
+ * compiler log, then makes an icon and packages an SD zip. Every invocation and
+ * its output lands in games/<slug>/forge-log.md.
  *
  *     --template <name>  skip keyword matching and use this template
  *     --force            replace games/<slug>/ if it already exists
  *     --dry-run          scaffold and assemble the instructions, then stop
  *                        before the first claude call. Spends nothing and
  *                        needs no Docker.
+ *     --headless         drive the agent with `claude -p` instead of the
+ *                        Agent SDK (see below)
+ *
+ * TWO WAYS TO DRIVE THE AGENT.
+ *
+ * The default is the Agent SDK: the agent gets five tools forge wrote, writes
+ * cannot leave the game directory, and the shared engine is read-only.
+ *
+ * `--headless` is `claude -p` with Claude Code's own Read/Write/Edit. It is the
+ * fallback when the SDK is not installed, and it is the path that has actually
+ * forged games so far.
+ *
+ * ON THE CREDENTIAL, measured rather than assumed. I expected the SDK to need
+ * ANTHROPIC_API_KEY and therefore to be a separate, pay-per-token billing path.
+ * It is not: `query()` spawns the Claude Code executable, so with no key set at
+ * all it authenticated with the CLI's own login and reported its cost the same
+ * way `claude -p` does. ANTHROPIC_API_KEY is honoured when present -- that is
+ * how you would point this at an API account -- but it is not required, and
+ * neither path is cheaper than the other by virtue of which one it is.
  *
  * Environment:
  *     FORGE_MODEL                --model for the agent (default: your own)
  *     FORGE_MAX_USD              spend ceiling per invocation (default 5)
- *     FORGE_CLAUDE_TIMEOUT_MS    per invocation (default 15 min)
+ *     FORGE_CLAUDE_TIMEOUT_MS    per invocation (default 30 min)
  *     FORGE_CLAUDE_CMD           the claude binary, for testing with a stub
+ *     ANTHROPIC_API_KEY          optional; the SDK uses your CLI login without it
  *     RETROFORGE_IMAGE           passed through to toolchain/build.sh
  *
- * Needs: node 20+, docker, zip, and `claude` on PATH.
+ * Needs: node 20+, docker, zip, and `claude` on PATH -- both paths go through
+ * it in the end. The SDK path also needs `npm install`.
  */
 
 import { readFileSync } from 'node:fs';
@@ -32,14 +53,15 @@ import { fileURLToPath } from 'node:url';
 
 import { createLog } from './log.js';
 import {
-    DEFAULT_BUILD_TIMEOUT_MS,
+    buildGame,
     gitStatusPaths,
     runClaude,
     runScript,
 } from './exec.js';
+import { runClaudeViaSdk } from './agent-sdk.js';
 import { listGames } from './game-json.js';
 import { renderList } from './list.js';
-import { ForgeError, forge, remix } from './run.js';
+import { ForgeError, MAX_REPAIR_ATTEMPTS, forge, remix } from './run.js';
 
 const REPO_ROOT = fileURLToPath(new URL('../', import.meta.url));
 
@@ -55,6 +77,9 @@ const USAGE = `usage:
                      (ignored by remix, which inherits the parent's)
   --force            replace games/<slug>/ if it already exists
   --dry-run          scaffold and assemble instructions, then stop
+  --headless         drive the agent with \`claude -p\` and Claude Code's own
+                     Read/Write/Edit instead of the Agent SDK and forge's five
+                     jailed tools. Use it when the SDK is not installed.
   -h, --help         this
 
   "list" and "remix" are subcommands, so a game cannot be forged from those
@@ -72,7 +97,7 @@ const USAGE = `usage:
 const SUBCOMMANDS = ['remix', 'list'];
 
 function parseArgs(argv) {
-    const options = { template: null, force: false, dryRun: false };
+    const options = { template: null, force: false, dryRun: false, headless: false };
     const positional = [];
 
     for (let i = 0; i < argv.length; i += 1) {
@@ -90,6 +115,9 @@ function parseArgs(argv) {
                 break;
             case '--dry-run':
                 options.dryRun = true;
+                break;
+            case '--headless':
+                options.headless = true;
                 break;
             case '-h':
             case '--help':
@@ -140,63 +168,75 @@ function parseArgs(argv) {
     return options;
 }
 
-/* The real outside world. run.js takes all of these as dependencies so its
- * tests can supply fakes; this is the only place they are the real thing. */
-const deps = {
-    readFile: (path) => readFileSync(path, 'utf8'),
-    createLog,
-    now: () => new Date(),
-    gitStatusPaths,
+/*
+ * The real outside world. run.js takes all of these as dependencies so its
+ * tests can supply fakes; this is the only place they are the real thing.
+ *
+ * ONE of them differs between the two paths -- runClaude -- and nothing else
+ * does. That is deliberate and it is what makes "both paths produce the same
+ * game" a testable claim rather than a hope: everything after the agent
+ * returns is literally the same code reading the same contract.
+ */
+function makeDeps({ headless }) {
+    return {
+        readFile: (path) => readFileSync(path, 'utf8'),
+        createLog,
+        now: () => new Date(),
+        gitStatusPaths,
 
-    runClaude: ({ cwd, instructions }) => runClaude({
-        cwd,
-        instructions,
-        templatesDir: join(REPO_ROOT, 'templates'),
-    }),
+        /* Printed and logged, so the record says which path ran rather than
+         * saying `claude -p` whatever happened. */
+        runnerLabel: headless ? 'claude -p' : 'agent-sdk',
 
-    /*
-     * Always through toolchain/build.sh, never a bare make: CLAUDE.md's first
-     * convention is one build entry point, so that a build is identical on a
-     * laptop and in CI. It is given a path relative to the repo root because
-     * build.sh derives the game name from the directory's basename.
-     */
-    runBuild: ({ gameDir }) => {
-        const result = runScript({
-            command: './toolchain/build.sh',
-            args: [gameDir],
+        runClaude: headless
+            ? ({ cwd, instructions }) => runClaude({
+                cwd,
+                instructions,
+                templatesDir: join(REPO_ROOT, 'templates'),
+            })
+            : ({ cwd, instructions }) => runClaudeViaSdk({
+                cwd,
+                instructions,
+                repoRoot: REPO_ROOT,
+                /*
+                 * READ-ONLY, and only this one directory. The shared engine's
+                 * headers are the cure for CLAUDE.md's "never code against a
+                 * libogc signature from memory", so the agent must reach them
+                 * -- but a sibling template is somebody else's game and the
+                 * repo root is not its business. Compare --headless, where
+                 * --add-dir grants WRITE access to all of templates/.
+                 */
+                readRoots: [join(REPO_ROOT, 'templates', 'common')],
+                /* The same number of compiles the headless path gets, so
+                 * neither path can out-iterate the other. */
+                buildBudget: MAX_REPAIR_ATTEMPTS + 1,
+            }),
+
+        /*
+         * Always through toolchain/build.sh, never a bare make: CLAUDE.md's
+         * first convention is one build entry point, so that a build is
+         * identical on a laptop and in CI. The same function backs the agent's
+         * own `run_build` tool on the SDK path.
+         */
+        runBuild: ({ gameDir }) => buildGame({ gameDir, repoRoot: REPO_ROOT }),
+
+        runIcon: ({ gameDir, title }) => runScript({
+            command: './scripts/make-icon.sh',
+            args: [gameDir, title],
             cwd: REPO_ROOT,
-            timeoutMs: DEFAULT_BUILD_TIMEOUT_MS,
-            /*
-             * Wider than build.sh's 80-line default for a human at a terminal.
-             * That tail is the only compiler output anyone gets -- the full log
-             * is a tempfile deleted on exit -- and `tail` keeps the LAST n
-             * lines, so one bad #include producing a cascade of knock-on errors
-             * would push the real cause off the top. The repair instructions
-             * tell the agent to read the first error; this is what makes the
-             * first error present to read.
-             */
-            env: { ...process.env, LOG_TAIL_LINES: process.env.LOG_TAIL_LINES ?? '400' },
-        });
-        const dol = result.output.match(/-> (dist\/\S+\/boot\.dol)/);
-        return { ...result, dolPath: dol ? dol[1] : null };
-    },
+        }),
 
-    runIcon: ({ gameDir, title }) => runScript({
-        command: './scripts/make-icon.sh',
-        args: [gameDir, title],
-        cwd: REPO_ROOT,
-    }),
-
-    runPackage: ({ gameDir }) => {
-        const result = runScript({
-            command: './scripts/package-sd.sh',
-            args: [gameDir],
-            cwd: REPO_ROOT,
-        });
-        const zip = result.output.match(/(dist\/\S+-sd\.zip)/);
-        return { ...result, zipPath: zip ? join(REPO_ROOT, zip[1]) : null };
-    },
-};
+        runPackage: ({ gameDir }) => {
+            const result = runScript({
+                command: './scripts/package-sd.sh',
+                args: [gameDir],
+                cwd: REPO_ROOT,
+            });
+            const zip = result.output.match(/(dist\/\S+-sd\.zip)/);
+            return { ...result, zipPath: zip ? join(REPO_ROOT, zip[1]) : null };
+        },
+    };
+}
 
 function main() {
     const options = parseArgs(process.argv.slice(2));
@@ -214,6 +254,8 @@ function main() {
         process.stderr.write(`${USAGE}\n`);
         return 2;
     }
+
+    const deps = makeDeps({ headless: options.headless });
 
     const result = options.command === 'remix'
         ? remix({

@@ -168,7 +168,7 @@ export function runClaude({
     return {
         argv: [command, ...redactInstructions(argv)],
         exitCode: proc.status ?? -1,
-        text: parsed?.result ?? stdout.trim(),
+        text: claudeText(parsed, stdout),
         stderr: proc.stderr ?? '',
         costUsd: typeof parsed?.total_cost_usd === 'number' ? parsed.total_cost_usd : null,
         turns: typeof parsed?.num_turns === 'number' ? parsed.num_turns : null,
@@ -230,6 +230,17 @@ const REFUSAL_PATTERNS = [
  * @returns {string|null} why it cannot be repaired, or null if it can
  */
 export function notRepairable(result) {
+    /*
+     * A runner that KNOWS, said so. The Agent SDK path reads this condition off
+     * a typed enum -- subtype `error_max_budget_usd`, terminal_reason
+     * `blocking_limit` -- so it needs none of the guesswork below. Checked
+     * first because it is the only signal here that cannot be wrong about a
+     * wording it has never seen.
+     */
+    if (typeof result.notRepairable === 'string' && result.notRepairable !== '') {
+        return result.notRepairable;
+    }
+
     const text = `${result.text ?? ''}\n${result.stderr ?? ''}`.toLowerCase();
 
     if (REFUSAL_PATTERNS.some((p) => p.test(text))) {
@@ -245,6 +256,36 @@ export function notRepairable(result) {
     }
 
     return null;
+}
+
+/**
+ * The readable half of a `claude -p --output-format json` reply.
+ *
+ * `result` is on the SUCCESS subtype only; the error subtypes
+ * (error_during_execution, error_max_turns, error_max_budget_usd) carry
+ * `errors[]` instead and no `result` at all. Reading `.result ?? stdout` -- what
+ * this did until Prompt 19 -- therefore fell through to the whole JSON object
+ * on exactly the failures somebody needs to read, and forge-log.md recorded a
+ * blob where the explanation should be. Confirmed against the SDK's type
+ * definitions, which describe the same message shape both paths produce.
+ */
+function claudeText(parsed, stdout) {
+    if (!parsed) {
+        /* Not JSON at all: crashed, killed, or a different --output-format.
+         * Whatever came out is the best there is. */
+        return stdout.trim();
+    }
+    if (typeof parsed.result === 'string') {
+        return parsed.result;
+    }
+    if (Array.isArray(parsed.errors) && parsed.errors.length > 0) {
+        return parsed.errors.join('\n');
+    }
+    /* JSON, but neither field. Name the subtype rather than printing the
+     * object, so the log says what happened in one line. */
+    return parsed.subtype
+        ? `the agent stopped: ${parsed.subtype}`
+        : stdout.trim();
 }
 
 /*
@@ -311,6 +352,44 @@ export function runScript({ command, args, cwd, timeoutMs = DEFAULT_SCRIPT_TIMEO
         exitCode: proc.status ?? -1,
         output,
     };
+}
+
+/**
+ * One build of one game, always through toolchain/build.sh.
+ *
+ * Lives here rather than in cli.js because TWO callers need it and they must
+ * not drift: forge's own repair loop, and the `run_build` tool on the Agent SDK
+ * path, where the agent compiles its own work mid-session. Two copies of this
+ * would mean the agent and forge could be compiling with different flags, and
+ * the one place that would show up is a game that builds for the agent and
+ * fails for forge.
+ *
+ * @returns {{argv: string[], ok: boolean, exitCode: number, output: string, dolPath: string|null}}
+ */
+export function buildGame({ gameDir, repoRoot, env = process.env, timeoutMs = DEFAULT_BUILD_TIMEOUT_MS }) {
+    const result = runScript({
+        /* CLAUDE.md's first convention is one build entry point, so that a
+         * build is identical on a laptop and in CI. The game is passed as a
+         * path relative to the repo root because build.sh derives the game's
+         * name from the directory's basename. */
+        command: './toolchain/build.sh',
+        args: [gameDir],
+        cwd: repoRoot,
+        timeoutMs,
+        /*
+         * Wider than build.sh's 80-line default for a human at a terminal.
+         * That tail is the only compiler output anyone gets -- the full log is
+         * a tempfile deleted on exit -- and `tail` keeps the LAST n lines, so
+         * one bad #include producing a cascade of knock-on errors would push
+         * the real cause off the top. The repair instructions tell the agent to
+         * read the first error; this is what makes the first error present to
+         * read.
+         */
+        env: { ...env, LOG_TAIL_LINES: env.LOG_TAIL_LINES ?? '400' },
+    });
+
+    const dol = result.output.match(/-> (dist\/\S+\/boot\.dol)/);
+    return { ...result, dolPath: dol ? dol[1] : null };
 }
 
 /**

@@ -1,0 +1,225 @@
+/*
+ * tools.js -- the five tools the Agent SDK path gives the agent, and nothing
+ * else.
+ *
+ * read_file / write_file / list_files / run_build / done(description)
+ *
+ * Plain functions over an explicit context object, with no reference to the
+ * SDK at all: that is what lets the jail, the build cap and the done protocol
+ * be tested without installing a 105-package dependency or holding a
+ * credential. agent-sdk.js wraps these in zod schemas and hands them to the
+ * SDK; everything interesting happens here.
+ *
+ * TWO ASYMMETRIES, BOTH DELIBERATE:
+ *
+ * 1. read_file sees more than write_file writes. Writes and listings are
+ *    jailed to the game directory; reads also permit a read-only allowlist
+ *    holding templates/common. That is not a loosening -- it is what makes a
+ *    strict jail possible at all. The system prompt tells the agent to read
+ *    ../../templates/common/*.h rather than invent a libogc signature, and
+ *    CLAUDE.md:77-80 calls an invented signature worse than one that does not
+ *    compile. A literal game-folder read jail would force exactly that.
+ *    Compare the headless path, where --add-dir grants WRITE access to all of
+ *    templates/ and the guard is a post-hoc git diff.
+ *
+ * 2. run_build is capped. The headless path spends its repair budget as
+ *    separate invocations that forge counts; here the agent calls the build
+ *    itself, so nothing stops it looping forever unless the tool stops it.
+ *    The cap matches the headless budget so the two paths get the same number
+ *    of compiles.
+ */
+
+import { readFileSync, readdirSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
+
+import { JailError, resolveInside } from './jail.js';
+
+/* Not listed and not readable as source: build output is noise that would
+ * crowd out the game, and a 1.5 MB .dol read into context is pure waste. */
+const SKIP_IN_LISTING = new Set(['build', 'node_modules', '.git']);
+const SKIP_EXTENSIONS = ['.dol', '.elf', '.map', '.o', '.d', '.png'];
+
+/* A listing is for orienting, not for dumping a repository. */
+const MAX_LISTED = 200;
+/* Enough for any file in a template; a .dol would be refused by extension
+ * anyway, but a malformed read should not be able to blow out the context. */
+const MAX_READ_BYTES = 512 * 1024;
+
+const ok = (text) => ({ content: [{ type: 'text', text }] });
+const fail = (text) => ({ content: [{ type: 'text', text }], isError: true });
+
+/**
+ * Builds the five tool handlers over one run's context.
+ *
+ * @param {{
+ *   gameDir: string,
+ *   readRoots?: string[],
+ *   runBuild: () => {ok: boolean, output: string},
+ *   buildBudget: number,
+ *   record?: (call: {tool: string, detail: string, ok: boolean}) => void,
+ * }} context
+ */
+export function createTools({ gameDir, readRoots = [], runBuild, buildBudget, record = () => {} }) {
+    /* What the agent has actually done, so the runner can tell a session that
+     * finished from one that stopped talking. */
+    const state = { builds: 0, lastBuildOk: false, done: false, description: null, writes: 0 };
+
+    const note = (tool, detail, succeeded) => {
+        record({ tool, detail, ok: succeeded });
+        return succeeded;
+    };
+
+    /* Every handler funnels through here so a JailError becomes a tool error
+     * the agent can read and retry, never an exception that kills the run. */
+    const guarded = (tool, fn) => async (args) => {
+        try {
+            return await fn(args ?? {});
+        } catch (error) {
+            if (error instanceof JailError) {
+                note(tool, `refused: ${error.message}`, false);
+                return fail(error.message);
+            }
+            note(tool, `failed: ${error.message}`, false);
+            return fail(`${tool} failed: ${error.message}`);
+        }
+    };
+
+    const handlers = {
+        read_file: guarded('read_file', ({ path }) => {
+            const resolved = resolveInside([gameDir, ...readRoots], path, { what: 'read_file path' });
+            const info = statSync(resolved);
+            if (info.isDirectory()) {
+                return fail(`${path} is a directory -- use list_files for that`);
+            }
+            if (info.size > MAX_READ_BYTES) {
+                return fail(`${path} is ${info.size} bytes, over the ${MAX_READ_BYTES} limit`);
+            }
+            note('read_file', path, true);
+            return ok(readFileSync(resolved, 'utf8'));
+        }),
+
+        write_file: guarded('write_file', ({ path, content }) => {
+            /* gameDir ONLY -- readRoots are deliberately not passed here. */
+            const resolved = resolveInside(gameDir, path, { what: 'write_file path' });
+            if (typeof content !== 'string') {
+                return fail('write_file needs `content` as a string');
+            }
+            mkdirSync(dirname(resolved), { recursive: true });
+            writeFileSync(resolved, content);
+            state.writes += 1;
+            note('write_file', `${path} (${Buffer.byteLength(content, 'utf8')} bytes)`, true);
+            return ok(`wrote ${relative(gameDir, resolved)}`);
+        }),
+
+        list_files: guarded('list_files', ({ path = '.' }) => {
+            const resolved = resolveInside(gameDir, path, { what: 'list_files path' });
+            const found = [];
+            const walk = (dir) => {
+                for (const entry of readdirSync(dir, { withFileTypes: true })) {
+                    if (found.length >= MAX_LISTED) return;
+                    if (entry.name.startsWith('.') || SKIP_IN_LISTING.has(entry.name)) continue;
+                    const full = join(dir, entry.name);
+                    if (entry.isDirectory()) {
+                        walk(full);
+                    } else if (!SKIP_EXTENSIONS.some((ext) => entry.name.endsWith(ext))) {
+                        found.push(relative(gameDir, full));
+                    }
+                }
+            };
+            walk(resolved);
+            note('list_files', `${path} -> ${found.length} files`, true);
+            if (found.length === 0) {
+                return ok('(no files)');
+            }
+            /*
+             * A truncated listing SAYS it was truncated. A silent cap reads as
+             * "that is the whole game", and the agent would then confidently
+             * conclude a file does not exist because it fell off the end.
+             */
+            const truncated = found.length >= MAX_LISTED
+                ? `\n\n(listing stopped at ${MAX_LISTED} files -- there are more. ` +
+                  'Call list_files with a subdirectory to see them.)'
+                : '';
+            return ok(found.sort().join('\n') + truncated);
+        }),
+
+        run_build: guarded('run_build', () => {
+            if (state.builds >= buildBudget) {
+                /*
+                 * Refused rather than silently allowed. Without a cap the
+                 * agent can compile forever; with a silent one it would never
+                 * learn why the tool stopped working.
+                 */
+                note('run_build', `refused: budget of ${buildBudget} spent`, false);
+                return fail(
+                    `You have used all ${buildBudget} builds for this session. No more are ` +
+                    'available. Fix what you can from the output you already have, write ' +
+                    'description.md, and call done -- or remove the feature that will not ' +
+                    'compile and leave the game working without it.',
+                );
+            }
+            state.builds += 1;
+            const result = runBuild();
+            state.lastBuildOk = result.ok === true;
+            note('run_build', `attempt ${state.builds}: ${result.ok ? 'BUILT' : 'FAILED'}`, result.ok);
+            return ok(
+                `${result.ok ? 'BUILD SUCCEEDED' : 'BUILD FAILED'} ` +
+                `(build ${state.builds} of ${buildBudget})\n\n${result.output}`,
+            );
+        }),
+
+        done: guarded('done', ({ description }) => {
+            /*
+             * The terminator, and the reason description.md stops being a
+             * hope. On the headless path the agent is asked twice for it and a
+             * truncated invocation still skips it -- which is what happened on
+             * a live run. Here it is the argument of the call that ends the
+             * session, so there is no path to finishing without one.
+             */
+            if (typeof description !== 'string' || description.trim().split(/\s+/).length < 15) {
+                note('done', 'refused: description too short', false);
+                return fail(
+                    'done needs `description`: one paragraph of player-facing prose, three to ' +
+                    'six sentences, describing the game as it is now. Write it and call done ' +
+                    'again.',
+                );
+            }
+            writeFileSync(join(gameDir, 'description.md'), `${description.trim()}\n`);
+            state.description = description.trim();
+            state.done = true;
+            note('done', `${state.description.split(/\s+/).length} words`, true);
+            return ok('description.md written. The run is finished; stop here.');
+        }),
+    };
+
+    return { handlers, state };
+}
+
+/*
+ * The tool names, in one place, so the handler keys and the SDK allowlist
+ * cannot drift apart. Getting the allowlist wrong does not error -- the tool
+ * is simply never callable and nobody is told why.
+ */
+export const TOOL_NAMES = ['read_file', 'write_file', 'list_files', 'run_build', 'done'];
+
+export const TOOL_DESCRIPTIONS = {
+    read_file:
+        'Read a UTF-8 text file. Paths are relative to the game directory. You may also read '
+        + 'the shared engine headers under ../../templates/common/ -- do that rather than '
+        + 'guessing at a libogc, GRRLIB or asndlib signature.',
+    write_file:
+        'Write a UTF-8 text file, creating or replacing it whole. Paths are relative to the '
+        + 'game directory and nothing outside it can be written. There is no partial-edit '
+        + 'tool: read the file, change what you need, write the whole file back.',
+    list_files:
+        'List the text files in the game directory, or in one subdirectory of it. Build output '
+        + 'is omitted.',
+    run_build:
+        'Compile the game in the toolchain container and return the compiler output. Use this '
+        + 'to check your work before finishing. The number of builds per session is limited, so '
+        + 'do not call it after every small edit.',
+    done:
+        'Finish the run. Pass `description`: one paragraph of player-facing prose, three to six '
+        + 'sentences, describing the game as it is now. This writes description.md and ends the '
+        + 'session, so call it exactly once, last, after the game builds.',
+};

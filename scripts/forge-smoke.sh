@@ -102,7 +102,7 @@ say "(this compiles a Wii game twice; give it a few minutes)"
 set +e
 FORGE_CLAUDE_CMD="$work/claude" \
 FORGE_SMOKE_STATE="$work/count" \
-    node "$REPO_ROOT/forge/cli.js" "$PROMPT" --force >"$work/stdout" 2>"$work/stderr"
+    node "$REPO_ROOT/forge/cli.js" "$PROMPT" --force --headless >"$work/stdout" 2>"$work/stderr"
 forge_status=$?
 set -e
 
@@ -222,7 +222,7 @@ say "remixing $SLUG"
 rm -f "$work/count"
 set +e
 FORGE_CLAUDE_CMD="$work/claude" FORGE_SMOKE_STATE="$work/count" \
-    node "$REPO_ROOT/forge/cli.js" remix "$SLUG" "$REMIX_PROMPT" --force \
+    node "$REPO_ROOT/forge/cli.js" remix "$SLUG" "$REMIX_PROMPT" --force --headless \
     >"$work/remix.out" 2>"$work/remix.err"
 remix_status=$?
 set -e
@@ -272,7 +272,7 @@ set +e
 FORGE_CLAUDE_CMD="$work/claude" \
 FORGE_SMOKE_STATE="$work/count" \
 FORGE_SMOKE_NO_DESCRIPTION=1 \
-    node "$REPO_ROOT/forge/cli.js" "$PROMPT" --force >"$work/stdout2" 2>"$work/stderr2"
+    node "$REPO_ROOT/forge/cli.js" "$PROMPT" --force --headless >"$work/stdout2" 2>"$work/stderr2"
 nodesc_status=$?
 set -e
 
@@ -302,4 +302,174 @@ node "$REPO_ROOT/forge/cli.js" list | grep -q 'failed' \
     || die "list does not show the failed game as failed"
 
 say "PASS -- description.md is required in both directions"
-say "the game is at games/$SLUG/ -- delete it when you are done with it"
+
+# --- Prompt 19: both paths produce the same game -----------------------------
+#
+# Everything above drives the agent with `claude -p`. The default is now the
+# Agent SDK, so this forges the SAME prompt down BOTH paths against the real
+# toolchain and diffs the results.
+#
+# Identical generated C from two LIVE runs of a non-deterministic model is not
+# achievable, and with two different tool surfaces it is not the right target
+# either. So the model is taken out: each path gets a stub that makes the same
+# fixed edit, and then the two games must be byte-identical. That is a stronger
+# claim than the live one -- any difference in scaffolding, renaming,
+# describing, building, packaging or bookkeeping shows up as a diff.
+#
+# It is testable at all because exactly ONE dependency differs between the two
+# wirings. Everything after the agent returns is literally the same code.
+#
+# The SDK stub is test/forge/fake-sdk.mjs, loaded by path, so this needs neither
+# the installed package nor a credential -- but it does drive forge's REAL
+# tools, so the jail, the writes and description.md are the real ones.
+
+readonly PARITY_PROMPT="forge parity check one game two paths"
+readonly PARITY_SLUG="forge-parity-check-one-game-two-paths"
+readonly PARITY_FILE="source/parity.c"
+readonly PARITY_BODY='/* written by the parity stub */
+int parity_marker(void) { return 19; }
+'
+readonly PARITY_DESC='Two hungry sharks patrol a narrow pool and the ball between them never slows down. Slide your shark to keep the rally alive, and slip the ball past the far side to score.'
+
+# The headless half: the same stub shape as above, but one fixed edit and no
+# deliberate failure -- the loop's repair path is already covered.
+cat >"$work/claude-parity" <<STUB
+#!/usr/bin/env bash
+set -euo pipefail
+mkdir -p "\$(dirname "$PARITY_FILE")"
+printf '%s' '$PARITY_BODY' >"$PARITY_FILE"
+printf '%s\n' '$PARITY_DESC' >description.md
+printf '{"type":"result","subtype":"success","is_error":false,'
+printf '"result":"made the parity edit","total_cost_usd":0,"num_turns":1,'
+printf '"session_id":"forge-parity","permission_denials":[]}\n'
+STUB
+chmod +x "$work/claude-parity"
+
+# The SDK half: the same edit, expressed as calls to forge's own tools.
+parity_script="$(python3 - <<PY
+import json
+print(json.dumps([
+    {"tool": "list_files", "args": {}},
+    {"tool": "write_file", "args": {"path": "$PARITY_FILE", "content": """$PARITY_BODY"""}},
+    {"tool": "done", "args": {"description": "$PARITY_DESC"}},
+]))
+PY
+)"
+
+templates_before="$(git -C "$REPO_ROOT" status --porcelain --untracked-files=all -- templates/ 2>/dev/null || echo UNAVAILABLE)"
+
+say "forging \"$PARITY_PROMPT\" twice: once --headless, once via the Agent SDK"
+
+set +e
+FORGE_CLAUDE_CMD="$work/claude-parity" \
+    node "$REPO_ROOT/forge/cli.js" "$PARITY_PROMPT" --force --headless \
+    >"$work/parity-headless.out" 2>"$work/parity-headless.err"
+headless_status=$?
+set -e
+[[ $headless_status -eq 0 ]] \
+    || { cat "$work/parity-headless.err" >&2; die "the --headless parity run exited $headless_status"; }
+
+# Copied aside: both runs use the same prompt and therefore the same slug, so
+# the second --force would otherwise replace the first.
+cp -R "$REPO_ROOT/games/$PARITY_SLUG" "$work/game-headless"
+
+set +e
+FORGE_SDK_MODULE="$REPO_ROOT/test/forge/fake-sdk.mjs" \
+FORGE_ZOD_MODULE="$REPO_ROOT/test/forge/fake-zod.mjs" \
+FORGE_FAKE_SCRIPT="$parity_script" \
+    node "$REPO_ROOT/forge/cli.js" "$PARITY_PROMPT" --force \
+    >"$work/parity-sdk.out" 2>"$work/parity-sdk.err"
+sdk_status=$?
+set -e
+[[ $sdk_status -eq 0 ]] \
+    || { cat "$work/parity-sdk.err" >&2; die "the Agent SDK parity run exited $sdk_status"; }
+cp -R "$REPO_ROOT/games/$PARITY_SLUG" "$work/game-sdk"
+
+# THE DONE-WHEN. forge-log.md and game.json are excluded because they are
+# forge's own record of the run rather than the game: the log is SUPPOSED to
+# differ (it names the path and lists the tool calls) and game.json carries a
+# createdAt. Everything else -- every source file, the Makefile, the icon, the
+# description, the rest of meta.xml -- must match byte for byte.
+#
+# meta.xml's <release_date> is a build timestamp that scaffold.js stamps from
+# the clock, so it differs between ANY two runs and says nothing about the path.
+# It is normalised rather than the file excluded, because the rest of meta.xml
+# -- the name, the coder, both descriptions -- is exactly the kind of thing that
+# must match and the kind of thing an excluded file would hide. The first run of
+# this check found this and nothing else, which is the answer it was built to
+# give.
+normalise_stamp() {
+    sed -i.bak -E 's#<release_date>[0-9]+</release_date>#<release_date>STAMP</release_date>#' \
+        "$1/meta.xml"
+    rm -f "$1/meta.xml.bak"
+}
+normalise_stamp "$work/game-headless"
+normalise_stamp "$work/game-sdk"
+
+if ! diff -r -x forge-log.md -x game.json "$work/game-headless" "$work/game-sdk" >"$work/parity.diff" 2>&1; then
+    cat "$work/parity.diff" >&2
+    die "the two paths produced different games"
+fi
+say "the two game directories are identical, byte for byte"
+
+# The stamp really was the only thing normalised: both files must still carry a
+# real one, or the sed above could be hiding an empty meta.xml.
+for tree in "$work/game-headless" "$work/game-sdk"; do
+    grep -q '<release_date>STAMP</release_date>' "$tree/meta.xml" \
+        || die "$tree/meta.xml has no <release_date> to normalise"
+    grep -q '<coder>' "$tree/meta.xml" || die "$tree/meta.xml looks empty"
+done
+
+# And the diff can actually fail, or the comparison above proves nothing.
+printf '/* a difference */\n' >>"$work/game-sdk/$PARITY_FILE"
+if diff -r -x forge-log.md -x game.json "$work/game-headless" "$work/game-sdk" >/dev/null 2>&1; then
+    die "diff cannot tell two different games apart; the comparison above is vacuous"
+fi
+say "negative control: diff does notice a one-line difference"
+
+# game.json must agree on everything except when the run happened.
+python3 - "$work/game-headless/game.json" "$work/game-sdk/game.json" <<'PY'
+import json, sys
+a, b = (json.load(open(p)) for p in sys.argv[1:3])
+if list(a) != list(b):
+    sys.exit(f"game.json key order differs: {list(a)} vs {list(b)}")
+for key in a:
+    if key == "createdAt":
+        continue
+    if a[key] != b[key]:
+        sys.exit(f"game.json {key}: headless={a[key]!r} sdk={b[key]!r}")
+if a["status"] != "ok":
+    sys.exit(f"status is {a['status']}, expected ok")
+print(f"game.json agrees on all {len(a) - 1} fields but createdAt")
+PY
+
+# The logs are the one place the two are SUPPOSED to differ -- and the SDK log
+# carries evidence the headless path cannot produce: the individual tool calls.
+sdk_log="$work/game-sdk/forge-log.md"
+grep -q '^## 1\. agent-sdk -- initial' "$sdk_log" \
+    || die "the SDK run's log does not say which path drove it"
+grep -q '^## 1\. claude -p -- initial' "$work/game-headless/forge-log.md" \
+    || die "the headless run's log does not say which path drove it"
+grep -q '\*\*Tool calls (3):\*\*' "$sdk_log" \
+    || die "the SDK log records no tool calls"
+grep -q 'called `done`' "$sdk_log" \
+    || die "the SDK log does not show the agent calling done"
+say "each log names its own path; the SDK log lists 3 tool calls"
+
+# The jail held: the agent could READ templates/common, and nothing there moved.
+#
+# Compared against a BASELINE rather than against clean, because several
+# sessions work in this checkout at once and a tree already dirty in templates/
+# would otherwise read as the agent having edited the shared engine.
+templates_after="$(git -C "$REPO_ROOT" status --porcelain --untracked-files=all -- templates/ 2>/dev/null || echo UNAVAILABLE)"
+if [[ "$templates_before" = "UNAVAILABLE" ]]; then
+    say "NOTE: not a git checkout, so the templates/ guard is off for this run"
+elif [[ "$templates_after" != "$templates_before" ]]; then
+    diff <(echo "$templates_before") <(echo "$templates_after") >&2 || true
+    die "templates/ changed during the SDK run"
+else
+    say "templates/ is unchanged -- read-only by construction on this path"
+fi
+
+say "PASS -- both paths produce the same game from the same prompt"
+say "the games are at games/$SLUG/ and games/$PARITY_SLUG/ -- delete them when done"

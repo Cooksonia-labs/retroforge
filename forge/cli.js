@@ -47,7 +47,7 @@
  * it in the end. The SDK path also needs `npm install`.
  */
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -56,8 +56,11 @@ import {
     buildGame,
     gitStatusPaths,
     runClaude,
+    runClaudeReadOnly,
     runScript,
 } from './exec.js';
+import { reviewAndMaybeRevise } from './finish.js';
+import { readGameJson } from './game-json.js';
 import { runClaudeViaSdk } from './agent-sdk.js';
 import { listGames } from './game-json.js';
 import { renderList } from './list.js';
@@ -69,6 +72,8 @@ const USAGE = `usage:
   node forge/cli.js "<prompt>"                        forge a new game
   node forge/cli.js remix <parent-slug> "<change>"    forge a variant of one
   node forge/cli.js list                              what has been forged
+  node forge/cli.js review <slug> [shot.png ...]      look at a game and say
+                                                      whether it matches
 
   Forging prints the path to the game's SD zip. Every run writes
   games/<slug>/game.json, including the runs that fail.
@@ -82,8 +87,13 @@ const USAGE = `usage:
                      jailed tools. Use it when the SDK is not installed.
   -h, --help         this
 
-  "list" and "remix" are subcommands, so a game cannot be forged from those
-  two words alone as a prompt. Rephrase if you really want one.`;
+  "list", "remix" and "review" are subcommands, so a game cannot be forged
+  from those three words alone as a prompt. Rephrase if you really want one.
+
+  review with no screenshots tries to capture them itself with
+  scripts/preview.sh. That does not work on this machine -- Dolphin reads the
+  DOL and never starts the emulated machine -- so pass a screenshot you took
+  in the Dolphin GUI. preview.sh's header has the six things that were tried.`;
 
 /*
  * Dispatched on the first positional, disambiguated by how many follow: `list`
@@ -94,10 +104,10 @@ const USAGE = `usage:
  * These are `node forge/cli.js <sub>` and not a real `forge` command because
  * there is no bin yet; Prompt 36 is the installable CLI.
  */
-const SUBCOMMANDS = ['remix', 'list'];
+const SUBCOMMANDS = ['remix', 'list', 'review'];
 
 function parseArgs(argv) {
-    const options = { template: null, force: false, dryRun: false, headless: false };
+    const options = { template: null, force: false, dryRun: false, headless: false, screenshots: [] };
     const positional = [];
 
     for (let i = 0; i < argv.length; i += 1) {
@@ -141,6 +151,31 @@ function parseArgs(argv) {
         if (first === 'list') {
             if (rest.length > 0) {
                 throw new ForgeError(`list takes no arguments, got ${rest.length}`);
+            }
+            return options;
+        }
+
+        if (first === 'review') {
+            /*
+             * One slug, then zero or more screenshots. Zero means "go and take
+             * them yourself" -- which on this machine exits 3 and says so, so
+             * the useful form is the one with files. See scripts/preview.sh's
+             * header for why.
+             */
+            if (rest.length < 1) {
+                throw new ForgeError(
+                    'review needs a game, and optionally the screenshots to look at:\n' +
+                    '  node forge/cli.js review <slug> [screenshot.png ...]',
+                );
+            }
+            [options.slug, ...options.screenshots] = rest;
+            const notPng = options.screenshots.filter((path) => !path.endsWith('.png'));
+            if (notPng.length > 0) {
+                /* Caught here rather than handed to the model, which would
+                 * dutifully try to read a .c file as an image. */
+                throw new ForgeError(
+                    `review takes PNG screenshots; these are not: ${notPng.join(', ')}`,
+                );
             }
             return options;
         }
@@ -220,6 +255,16 @@ function makeDeps({ headless }) {
          */
         runBuild: ({ gameDir }) => buildGame({ gameDir, repoRoot: REPO_ROOT }),
 
+        /*
+         * The reviewer, read-only on BOTH agent paths. It reads PNGs, which
+         * Claude Code's Read tool already does, and it makes no edits -- so the
+         * jail that justifies the SDK path has nothing to protect here.
+         */
+        runReview: ({ cwd, instructions }) => runClaudeReadOnly({ cwd, instructions }),
+
+        /* preview.sh, for the self-review's screenshots. */
+        runScript,
+
         runIcon: ({ gameDir, title }) => runScript({
             command: './scripts/make-icon.sh',
             args: [gameDir, title],
@@ -238,6 +283,75 @@ function makeDeps({ headless }) {
     };
 }
 
+/*
+ * `forge review <slug> [shot.png ...]` -- the fallback Prompt 20 asks for, and
+ * on this machine the only route that works, because headless capture does not
+ * (scripts/preview.sh's header has the six attempts).
+ *
+ * It reviews a game that already exists rather than forging one, so it reads
+ * the prompt and title back out of game.json: asking "does this match the
+ * request" needs the request, and re-typing it on the command line would let
+ * somebody review a game against a sentence it was never built from.
+ */
+function reviewCommand(options) {
+    const gameDir = join(REPO_ROOT, 'games', options.slug);
+    const { record, error } = readGameJson(gameDir);
+
+    if (error) {
+        throw new ForgeError(`games/${options.slug}/game.json is ${error}`);
+    }
+    if (!record) {
+        throw new ForgeError(
+            `games/${options.slug} has no game.json, so forge does not know what it was ` +
+            'asked to be -- and "does this match the request" needs the request. Games ' +
+            'forged before Prompt 18 have no record; re-forge it with --force.',
+        );
+    }
+
+    const screenshots = options.screenshots.map(
+        (path) => (path.startsWith('/') ? path : join(process.cwd(), path)),
+    );
+    const missing = screenshots.filter((path) => !existsSync(path));
+    if (missing.length > 0) {
+        throw new ForgeError(`no such screenshot(s): ${missing.join(', ')}`);
+    }
+
+    const deps = makeDeps({ headless: options.headless });
+    const log = createLog({ path: join(gameDir, 'forge-log.md'), now: deps.now });
+    /*
+     * APPENDED, not truncated. createLog().start() writes a fresh file, which
+     * is right for a forge run and would be vandalism here -- the log is the
+     * record of how the game was made and a review is a note added to it.
+     */
+    log.note(`\n# Review -- ${new Date().toISOString().replace(/\.\d{3}Z$/, 'Z')}`);
+
+    const outcome = reviewAndMaybeRevise({
+        repoRoot: REPO_ROOT,
+        gameDir,
+        slug: options.slug,
+        title: record.title ?? options.slug,
+        prompt: record.prompt ?? '',
+        /* A review invoked by hand does not revise: the conduct rules are only
+         * needed by a revision, and `forge review` is for looking. Passing an
+         * empty string would silently drop them from a revision prompt, so a
+         * problems verdict here reports and stops. */
+        conduct: '',
+        deps: { ...deps, runClaude: null },
+        say: (line) => process.stdout.write(`${line}\n`),
+        log,
+        frames: screenshots.length > 0 ? screenshots : null,
+    });
+
+    process.stdout.write(`\nforge: verdict ${outcome.verdict.toUpperCase()}\n`);
+    if (outcome.paragraph) {
+        process.stdout.write(`\n${outcome.paragraph}\n`);
+    }
+    process.stdout.write(`\nforge: written into games/${options.slug}/forge-log.md\n`);
+    /* Exit 0 even on a `problems` verdict: the review ran and answered, which
+     * is success for this command. The verdict is the output, not the status. */
+    return 0;
+}
+
 function main() {
     const options = parseArgs(process.argv.slice(2));
 
@@ -245,10 +359,14 @@ function main() {
         process.stdout.write(`${USAGE}\n`);
         return 0;
     }
-    /* Before the prompt check: `list` legitimately has no prompt. */
+    /* Before the prompt check: `list` and `review` legitimately have no
+     * prompt -- review takes its prompt from the game's own record. */
     if (options.command === 'list') {
         process.stdout.write(`${renderList(listGames(REPO_ROOT))}\n`);
         return 0;
+    }
+    if (options.command === 'review') {
+        return reviewCommand(options);
     }
     if (!options.prompt) {
         process.stderr.write(`${USAGE}\n`);

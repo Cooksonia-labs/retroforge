@@ -21,6 +21,15 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { ForgeError } from './errors.js';
+import { capturePreview } from './preview.js';
+import {
+    VERDICT_INCONCLUSIVE,
+    VERDICT_PROBLEMS,
+    buildReviewInstructions,
+    buildRevisionInstructions,
+    extractParagraph,
+    parseVerdict,
+} from './review.js';
 
 /**
  * @param {{
@@ -34,7 +43,7 @@ import { ForgeError } from './errors.js';
  */
 export function finishGame({
     repoRoot, gameDir, gameDirRelative, slug, title, logPath,
-    lastResultWasError, deps, say, log, fail,
+    lastResultWasError, prompt, conduct, deps, say, log, fail,
 }) {
     /*
      * The player-facing paragraph, required rather than nice-to-have.
@@ -74,6 +83,17 @@ export function finishGame({
 
     say(`forge: description.md -- ${description.trim().split(/\s+/).length} words`);
 
+    /*
+     * Prompt 20: look at it before shipping it.
+     *
+     * Placed here -- after the description, before the icon -- because it needs
+     * a built DOL and because a revision would invalidate the icon and the zip
+     * if it ran later.
+     */
+    const review = reviewAndMaybeRevise({
+        repoRoot, gameDir, slug, title, prompt, conduct, deps, say, log,
+    });
+
     /* The icon is generated from the TITLE, which is why the template's own
      * icon.png is never copied: it would be the wrong game's. */
     say('forge: scripts/make-icon.sh');
@@ -107,5 +127,246 @@ export function finishGame({
     return {
         zipPath: packaged.zipPath ?? join(repoRoot, 'dist', `${slug}-sd.zip`),
         descriptionWords: description.trim().split(/\s+/).length,
+        review,
     };
+}
+
+/**
+ * Capture, review, and at most one revise-and-rebuild pass.
+ *
+ * NOTHING IN HERE FAILS THE RUN, and that is the design rather than an
+ * oversight. Every other step in this file refuses: a game with no description
+ * cannot be described to anybody, a game with no icon is a blank tile. A
+ * verdict is different in kind -- it is one model's opinion of three stills
+ * from a twelve-second unattended boot, and refusing to package over it would
+ * throw away a compiled, described, packageable game on the strength of a
+ * sentence about a title screen. So the verdict is attached to the game and the
+ * game ships, which is what `fail` is deliberately NOT called for below.
+ *
+ * It returns what happened so `forge review` can print it and so the caller can
+ * report it, rather than leaving the log as the only record.
+ *
+ * @returns {{verdict: string, paragraph: string, frames: string[], captured: boolean,
+ *            revised: boolean, costUsd: number}}
+ */
+export function reviewAndMaybeRevise({
+    repoRoot, gameDir, slug, title, prompt, conduct, deps, say, log,
+    frames: givenFrames = null,
+}) {
+    const outcome = {
+        verdict: 'none', paragraph: '', frames: [], captured: false, revised: false, costUsd: 0,
+    };
+
+    /*
+     * `forge review <slug> <png>` supplies its own frames -- a human captured
+     * them in the GUI, which on this machine is the only way they exist at all.
+     * An automatic run has to go and take them.
+     */
+    let frames = givenFrames ?? [];
+    let captureDetail = 'supplied by hand';
+
+    if (givenFrames === null) {
+        say('forge: scripts/preview.sh');
+        const capture = capturePreview({ gameDir, repoRoot, deps });
+        frames = capture.frames;
+        captureDetail = capture.detail;
+        outcome.captured = capture.captured;
+
+        if (!capture.captured) {
+            /*
+             * Recorded, not swallowed. "Headless capture does not work on this
+             * OS" is a fact about the machine, and a log with no review entry
+             * at all would read as though a review had passed.
+             */
+            say(`forge: no preview -- ${capture.reason}`);
+            log.review({
+                label: 'self-review (skipped)',
+                frames: [],
+                verdict: 'not reviewed',
+                captureDetail: capture.detail,
+                paragraph:
+                    'No screenshots were captured, so the game was not reviewed. '
+                    + `Reason: ${capture.detail}\n\n`
+                    + 'To review it by hand, open the DOL in Dolphin, take a screenshot, and '
+                    + `run \`node forge/cli.js review ${slug} <screenshot.png>\`.`,
+            });
+            outcome.verdict = 'not reviewed';
+            outcome.paragraph = capture.detail;
+            return outcome;
+        }
+        say(`forge: ${frames.length} preview frame(s)`);
+    }
+
+    outcome.frames = frames;
+    outcome.captured = frames.length > 0;
+
+    const first = askReviewer({ gameDir, prompt, title, frames, deps, say, log });
+    outcome.costUsd += first.costUsd;
+    outcome.verdict = first.verdict;
+    outcome.paragraph = first.paragraph;
+    log.review({
+        frames,
+        verdict: first.verdict,
+        paragraph: first.paragraph,
+        captureDetail,
+        durationMs: first.durationMs,
+        costUsd: first.costUsd,
+    });
+
+    if (first.verdict !== VERDICT_PROBLEMS) {
+        if (first.verdict === VERDICT_INCONCLUSIVE) {
+            /* Said out loud: a reply with no verdict token is not approval, and
+             * the one thing that must not happen is for it to pass silently. */
+            say('forge: note -- the reviewer returned no verdict; treating it as inconclusive');
+        }
+        return outcome;
+    }
+
+    if (typeof deps.runClaude !== 'function') {
+        /*
+         * `forge review` by hand: it looks and reports, it does not rewrite the
+         * game. Said explicitly rather than left to fall into the catch below,
+         * where it would have surfaced as "deps.runClaude is not a function" --
+         * a stack-trace detail standing in for a deliberate design choice.
+         */
+        say('forge: the reviewer found something; `forge review` reports but does not revise');
+        log.review({
+            label: 'revision (not attempted)',
+            verdict: first.verdict,
+            captureDetail,
+            paragraph:
+                'This review was invoked by hand with `forge review`, which looks and '
+                + 'reports rather than editing the game. To have the agent act on this, '
+                + 're-forge with --force, or make the change yourself.',
+        });
+        return outcome;
+    }
+
+    /*
+     * ONE pass, exactly as the prompt specifies. The fixer gets the written
+     * verdict rather than the images: the finding is what it needs to act on,
+     * and this way the revision behaves identically on the headless and Agent
+     * SDK paths -- on the latter it also stays inside the jail, because it goes
+     * back through the same runClaude the forging used.
+     */
+    say('forge: the reviewer found something -- one revision pass');
+    const revisionStarted = deps.now();
+    let revision;
+    try {
+        revision = deps.runClaude({
+            cwd: gameDir,
+            instructions: buildRevisionInstructions({
+                prompt, slug, paragraph: first.paragraph, frames, conduct: conduct ?? '',
+            }),
+            repoRoot,
+        });
+    } catch (error) {
+        /* A revision that could not even be run leaves the reviewed game
+         * exactly as it was, which is still shippable. */
+        say(`forge: the revision could not be run (${error.message}); shipping as reviewed`);
+        log.review({
+            label: 'revision (not run)',
+            verdict: first.verdict,
+            captureDetail,
+            paragraph: `The revision invocation could not be run: ${error.message}`,
+        });
+        return outcome;
+    }
+    outcome.costUsd += revision.costUsd ?? 0;
+    log.claude({
+        label: 'revision after self-review',
+        via: deps.runnerLabel ?? 'claude -p',
+        argv: revision.argv,
+        cwd: gameDir,
+        instructions: '(see the revision instructions above)',
+        result: revision,
+        durationMs: deps.now() - revisionStarted,
+    });
+
+    say('forge: toolchain/build.sh (after revision)');
+    const rebuildStarted = deps.now();
+    const rebuild = deps.runBuild({ gameDir, repoRoot });
+    log.build({
+        attempt: 'after revision',
+        ok: rebuild.ok,
+        durationMs: deps.now() - rebuildStarted,
+        output: rebuild.output,
+        dolPath: rebuild.dolPath,
+    });
+
+    if (!rebuild.ok) {
+        /*
+         * THE DANGEROUS CASE, and the reason the revision is not just "one more
+         * repair". The game compiled BEFORE the revision; it does not now. The
+         * DOL on disk is whatever the failed build left, so the honest thing is
+         * to say the revision broke it and that the shipped artefact is the
+         * pre-revision one only if the build output survived -- which it may
+         * not have. Reported loudly rather than quietly packaged.
+         */
+        say('forge: WARNING -- the revision broke the build; see the log');
+        log.review({
+            label: 'revision outcome',
+            verdict: 'revision broke the build',
+            captureDetail,
+            paragraph:
+                'The game compiled before the revision and does not compile after it. '
+                + 'Nothing has been reverted -- the revision is still on disk. Review the '
+                + 'diff and either fix it or discard it, then re-run with --force.',
+        });
+        outcome.revised = true;
+        outcome.verdict = 'revision broke the build';
+        return outcome;
+    }
+
+    outcome.revised = true;
+
+    /* Re-reviewed once, so the log says whether the fix worked rather than
+     * whether it was attempted. */
+    const second = askReviewer({
+        gameDir, prompt, title, frames, deps, say, log, label: 'self-review (after revision)',
+    });
+    outcome.costUsd += second.costUsd;
+    outcome.verdict = second.verdict;
+    outcome.paragraph = second.paragraph;
+    log.review({
+        label: 'self-review (after revision)',
+        frames,
+        verdict: second.verdict,
+        paragraph: second.paragraph,
+        captureDetail,
+        durationMs: second.durationMs,
+        costUsd: second.costUsd,
+    });
+
+    return outcome;
+}
+
+/* One read-only look at the frames. */
+function askReviewer({ gameDir, prompt, title, frames, deps, say, label = 'self-review' }) {
+    const started = deps.now();
+    say(`forge: ${label}`);
+    try {
+        const result = deps.runReview({
+            cwd: gameDir,
+            instructions: buildReviewInstructions({ prompt, title, frames }),
+        });
+        return {
+            verdict: parseVerdict(result.text),
+            paragraph: extractParagraph(result.text),
+            costUsd: result.costUsd ?? 0,
+            durationMs: deps.now() - started,
+        };
+    } catch (error) {
+        /*
+         * A reviewer that could not run is inconclusive, not approving. The
+         * distinction matters: this is the only step whose failure mode could
+         * otherwise be read as a pass.
+         */
+        return {
+            verdict: VERDICT_INCONCLUSIVE,
+            paragraph: `The reviewer could not be run: ${error.message}`,
+            costUsd: 0,
+            durationMs: deps.now() - started,
+        };
+    }
 }

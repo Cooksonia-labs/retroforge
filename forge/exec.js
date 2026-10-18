@@ -42,6 +42,16 @@ export const DEFAULT_SCRIPT_TIMEOUT_MS = 10 * 60 * 1000;
 /* A ceiling on the whole run's spend, not per invocation. */
 export const DEFAULT_MAX_USD = 5;
 
+/*
+ * The reviewer is much smaller than the forger: it reads three PNGs and writes
+ * a paragraph. Measured against the creative invocation, which has taken up to
+ * 90 turns and $11.59, this is a different order of job -- so it gets its own
+ * ceilings rather than inheriting ones sized for writing a game. Low enough
+ * that a wedged reviewer cannot quietly cost more than the game did.
+ */
+export const DEFAULT_REVIEW_TIMEOUT_MS = 5 * 60 * 1000;
+export const DEFAULT_REVIEW_MAX_USD = 1;
+
 export class ExecError extends Error {}
 
 /*
@@ -68,6 +78,8 @@ export function claudeArgv({
     maxUsd,
     model = null,
     systemPromptPath = SYSTEM_PROMPT_PATH,
+    /* The forger's set by default; the reviewer passes REVIEW_TOOLS. */
+    tools = AGENT_TOOLS,
     extra = [],
 }) {
     const argv = [
@@ -87,20 +99,27 @@ export function claudeArgv({
         /* -p cannot show a permission prompt, so without this every Edit is
          * denied and the agent returns having changed nothing. */
         '--permission-mode', 'acceptEdits',
-        '--tools', AGENT_TOOLS.join(','),
-        /*
-         * Read access to the shared engine's headers. CLAUDE.md forbids coding
-         * against a libogc/GRRLIB signature from memory, and these headers are
-         * the only cure -- the agent cannot do the job without them.
-         *
-         * This also grants WRITE access to templates/, which the instructions
-         * forbid and which run.js enforces afterwards by diffing git status
-         * against a baseline taken before the run. The guard is the check, not
-         * the instruction.
-         */
-        '--add-dir', templatesDir,
+        '--tools', tools.join(','),
         '--max-budget-usd', String(maxUsd),
     ];
+
+    /*
+     * Read access to the shared engine's headers. CLAUDE.md forbids coding
+     * against a libogc/GRRLIB signature from memory, and these headers are the
+     * only cure -- the agent cannot do the job without them.
+     *
+     * This also grants WRITE access to templates/, which the instructions
+     * forbid and which run.js enforces afterwards by diffing git status
+     * against a baseline taken before the run. The guard is the check, not the
+     * instruction.
+     *
+     * Omitted entirely when no directory is given, which is how the reviewer
+     * runs: it has nothing to read outside the game it is looking at, so the
+     * grant would be a hole for no benefit.
+     */
+    if (templatesDir) {
+        argv.push('--add-dir', templatesDir);
+    }
     if (model) {
         argv.push('--model', model);
     }
@@ -124,6 +143,7 @@ export function runClaude({
     timeoutMs = numberOr(env.FORGE_CLAUDE_TIMEOUT_MS, DEFAULT_CLAUDE_TIMEOUT_MS),
     maxUsd = numberOr(env.FORGE_MAX_USD, DEFAULT_MAX_USD),
     model = env.FORGE_MODEL || null,
+    tools = AGENT_TOOLS,
 }) {
     /* Overridable so the repair loop can be exercised end to end against a
      * stub that fails once and then fixes itself -- a repair path that has
@@ -142,7 +162,7 @@ export function runClaude({
         );
     }
 
-    const argv = claudeArgv({ instructions, templatesDir, maxUsd, model });
+    const argv = claudeArgv({ instructions, templatesDir, maxUsd, model, tools });
 
     const proc = spawnSync(command, argv, {
         cwd,
@@ -352,6 +372,46 @@ export function runScript({ command, args, cwd, timeoutMs = DEFAULT_SCRIPT_TIMEO
         exitCode: proc.status ?? -1,
         output,
     };
+}
+
+/*
+ * The reviewer's tools: Read and nothing else.
+ *
+ * It looks at PNGs and writes a paragraph. No Write, no Edit, and no --add-dir:
+ * a reviewer that can edit the thing it is reviewing can "fix" a problem
+ * instead of reporting it, and forge would then have a verdict with no idea
+ * what changed to earn it. The revise pass is a separate invocation through the
+ * normal path, which on the Agent SDK path keeps it inside the jail.
+ */
+export const REVIEW_TOOLS = ['Read'];
+
+/**
+ * One read-only `claude -p`, for looking rather than building.
+ *
+ * Same ten-field contract and the same argv builder as runClaude, so the log
+ * and notRepairable() treat it identically -- it differs only in what it is
+ * allowed to touch.
+ */
+export function runClaudeReadOnly({
+    cwd,
+    instructions,
+    env = process.env,
+    timeoutMs = numberOr(env.FORGE_REVIEW_TIMEOUT_MS, DEFAULT_REVIEW_TIMEOUT_MS),
+    maxUsd = numberOr(env.FORGE_REVIEW_MAX_USD, DEFAULT_REVIEW_MAX_USD),
+    model = env.FORGE_MODEL || null,
+}) {
+    return runClaude({
+        cwd,
+        instructions,
+        /* Not passed: there is no --add-dir for a reviewer. The frames are
+         * inside the game directory, which is already its cwd. */
+        templatesDir: null,
+        env,
+        timeoutMs,
+        maxUsd,
+        model,
+        tools: REVIEW_TOOLS,
+    });
 }
 
 /**

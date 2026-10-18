@@ -14,6 +14,7 @@
  */
 
 import { appendFileSync, writeFileSync } from 'node:fs';
+import { basename, dirname, relative } from 'node:path';
 
 /* Fenced blocks that CONTAIN fenced blocks need a longer fence, and the
  * instructions are full of ``` from CUSTOMIZING.md. */
@@ -172,6 +173,53 @@ export function createLog({ path, now = () => new Date() }) {
             }
             append('');
             append(fenced(output, 'text'));
+        },
+
+        /**
+         * forge looking at its own output: the frames, and what the reviewer
+         * said about them.
+         *
+         * This is the self-review paragraph Prompt 20 asks for, and it is
+         * written whether the verdict was good, bad, or never obtained --
+         * "capture is unavailable here" is a result about the machine and
+         * belongs on the record just as much as a verdict does. A log that only
+         * mentioned reviews that happened would read as though a run with no
+         * entry had passed one.
+         */
+        review({ label = 'self-review', frames = [], verdict, paragraph, captureDetail, durationMs, costUsd }) {
+            step += 1;
+            append(`\n---\n`);
+            append(`## ${step}. ${label}\n`);
+            append(`- **At:** ${iso(now())}`);
+            if (typeof durationMs === 'number') {
+                append(`- **Took:** ${seconds(durationMs)}`);
+            }
+            if (typeof costUsd === 'number' && costUsd > 0) {
+                append(`- **Cost:** $${costUsd.toFixed(4)}`);
+            }
+            append(`- **Verdict:** ${String(verdict ?? 'none').toUpperCase()}`);
+            if (captureDetail) {
+                append(`- **Capture:** ${captureDetail}`);
+            }
+            if (frames.length > 0) {
+                append(`- **Frames reviewed:** ${frames.length}`);
+                append('');
+                for (const frame of frames) {
+                    /*
+                     * Rendered as an image link, because forge-log.md is
+                     * markdown and somebody reading it in an editor should see
+                     * the frames rather than a list of paths to go and open.
+                     *
+                     * Relative to the LOG, not guessed from the last two path
+                     * components -- that guess is right for preview/frame-1.png
+                     * and wrong for a screenshot supplied from anywhere else,
+                     * which is the case `forge review` actually produces.
+                     */
+                    append(`![${basename(frame)}](${relative(dirname(path), frame)})`);
+                }
+            }
+            append('');
+            append(paragraph?.trim() ? paragraph.trim() : '(no paragraph was returned)');
         },
 
         /** make-icon.sh / package-sd.sh, which either work or stop the run. */

@@ -473,3 +473,82 @@ fi
 
 say "PASS -- both paths produce the same game from the same prompt"
 say "the games are at games/$SLUG/ and games/$PARITY_SLUG/ -- delete them when done"
+
+# --- Prompt 20: the self-review -------------------------------------------
+#
+# Two halves, and only one of them can run unattended on this machine.
+#
+# scripts/preview.sh is checked for its CONTRACT rather than for screenshots:
+# on macOS it exits 3 because Dolphin reads the DOL and never starts the
+# emulated machine (its header lists the six things that were tried). Exit 3 is
+# the documented answer, so that is what this asserts -- and if capture ever
+# starts working, this section notices, because exit 0 is handled too.
+#
+# The review itself needs the model, so it is NOT run here: smoke.sh is meant
+# to cost nothing. `forge review <slug> <png>` is exercised by hand; the loop
+# around it -- verdict parsing, one revise pass, the log entry -- is covered by
+# test/forge/review.test.js against fakes.
+
+say "checking scripts/preview.sh against the real Dolphin"
+
+parity_dol="$REPO_ROOT/games/$PARITY_SLUG/$PARITY_SLUG.dol"
+[[ -f "$parity_dol" ]] || die "no DOL at $parity_dol to preview"
+
+set +e
+PREVIEW_SECONDS=4 "$REPO_ROOT/scripts/preview.sh" "$parity_dol" \
+    >"$work/preview.out" 2>"$work/preview.err"
+preview_status=$?
+set -e
+
+case "$preview_status" in
+    0)
+        # Capture started working. Say so loudly -- it would mean the standing
+        # note in CLAUDE.md is out of date and the fallback is no longer the
+        # only route.
+        shots=$(grep -c '\.png$' "$work/preview.out" || true)
+        [[ "$shots" -ge 1 ]] || die "preview.sh exited 0 but printed no screenshots"
+        say "CAPTURE NOW WORKS -- $shots screenshot(s). Update CLAUDE.md and preview.sh's header."
+        for shot in $(cat "$work/preview.out"); do
+            [[ -f "$shot" ]] || die "preview.sh printed $shot, which does not exist"
+        done
+        say "every printed path exists"
+        ;;
+    3)
+        # The documented state. The log tail must be there, because a bare
+        # "it didn't work" is what this whole script exists to replace.
+        grep -q "the emulator's own log" "$work/preview.err" \
+            || die "exit 3 without the emulator's log; the failure is undiagnosable"
+        grep -q 'review <slug>' "$work/preview.err" \
+            || die "exit 3 without naming the fallback"
+        say "exit 3 as documented, with the emulator's log and the fallback named"
+        ;;
+    *)
+        cat "$work/preview.err" >&2
+        die "preview.sh exited $preview_status, which is neither 0 nor the documented 3"
+        ;;
+esac
+
+# Whatever happened, it must not have touched the real Dolphin's settings --
+# -u gives it a private user folder, and this is the check on that.
+real_dolphin_config="$HOME/Library/Application Support/Dolphin/Config/Dolphin.ini"
+if [[ -f "$real_dolphin_config" ]]; then
+    grep -q 'DumpFrames' "$real_dolphin_config" \
+        && die "preview.sh wrote frame-dump settings into your real Dolphin config"
+    say "your own Dolphin config is untouched"
+fi
+
+# And `forge review` must refuse the things it should refuse, which costs
+# nothing because none of these reach the model.
+set +e
+node "$REPO_ROOT/forge/cli.js" review >"$work/rev1.out" 2>&1; r1=$?
+node "$REPO_ROOT/forge/cli.js" review "$PARITY_SLUG" notes.txt >"$work/rev2.out" 2>&1; r2=$?
+node "$REPO_ROOT/forge/cli.js" review no-such-game-at-all >"$work/rev3.out" 2>&1; r3=$?
+set -e
+[[ $r1 -ne 0 ]] || die "forge review with no game should fail"
+[[ $r2 -ne 0 ]] || die "forge review should refuse a non-PNG"
+[[ $r3 -ne 0 ]] || die "forge review should refuse a game with no record"
+grep -q 'PNG screenshots' "$work/rev2.out" || die "the non-PNG refusal does not say why"
+grep -q 'no game.json' "$work/rev3.out" || die "the missing-record refusal does not say why"
+say "forge review refuses no game, a non-PNG, and a game with no record"
+
+say "PASS -- preview contract and review argument handling"

@@ -31,25 +31,11 @@ export const MAX_REPAIR_ATTEMPTS = 3;
 export { ForgeError };
 
 /**
- * @param {{
- *   prompt: string,
- *   repoRoot: string,
- *   options?: {template?: string|null, force?: boolean, dryRun?: boolean},
- *   deps: {
- *     readFile: (path: string) => string,
- *     createLog: (options: object) => object,
- *     runClaude: (options: object) => object,
- *     runBuild: (options: object) => object,
- *     runIcon: (options: object) => object,
- *     runPackage: (options: object) => object,
- *     gitStatusPaths: (options: object) => string[]|null,
- *     now: () => Date,
- *     stdout?: (line: string) => void,
- *   },
- * }} input
- */
-/**
  * A fresh game from a template.
+ *
+ * `deps` is every call to the outside world: readFile, createLog, now,
+ * gitStatusPaths, runClaude, runReview, runScript, runBuild, runIcon,
+ * runPackage, and an optional stdout. forge/cli.js builds the real ones.
  *
  * @param {{prompt: string, repoRoot: string, options?: object, deps: object}} input
  */
@@ -100,10 +86,8 @@ function recordGameJson({ say, deps, dir, record }) {
  * prepare/run split.
  */
 function runPrepared({ prepared, prompt, repoRoot, options, deps, say, startedAt }) {
-    const {
-        slug, title, gameDir, gameDirRelative, template, parent,
-        copiedFiles, dirtyBefore, conduct, pick, systemPrompt,
-    } = prepared;
+    /* Only what the record needs; the other six were never read here. */
+    const { slug, title, gameDir, template, parent } = prepared;
 
     /*
      * THE RECORD IS WRITTEN IN A `finally`, NOT AT EACH EXIT.
@@ -468,6 +452,9 @@ function runLoop({ prepared, prompt, repoRoot, options, deps, say, startedAt }) 
         title,
         logPath: repoRelative(repoRoot, log.path),
         lastResultWasError,
+        /* The self-review needs the request; a revision needs the rules. */
+        prompt,
+        conduct,
         deps,
         say,
         log,

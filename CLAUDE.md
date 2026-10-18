@@ -141,13 +141,49 @@ on **code in this repo**, not on dependencies.
 - Apply the C style with `xcrun clang-format -i <files>`; check it with
   `xcrun clang-format --dry-run -Werror <files>`.
 - **Dolphin cannot be driven from a shell session here — the playtest is
-  Linden's, every time.** Verified 2026-10-12: `Dolphin -b -e <dol>` loads the
-  DOL and logs no panic, but the emulation core does not sustain (CPU falls to
-  ~3% and RSS *drops* within seconds), no `[VIDEO]` line is ever logged, and
-  `DumpFramesAsImages` produces nothing. **Do not spend another session
-  re-deriving this.** What a session CAN check without the GUI: that the DOL
-  loads, and anything `scripts/check-dol.py` covers. Everything about how a
-  game looks, feels or saves needs a human at the keyboard.
+  Linden's, every time.** The verdict stands; **re-diagnosed 2026-10-18 and the
+  old reason was wrong**, so this is the version to trust. `Dolphin 2609a` reads
+  the DOL and then stops: its last log line is a complaint about the DOL's
+  section alignment, the process stays alive and sleeping with its CPU decaying
+  to ~1% and its RSS falling, and **no `CORE`, `VIDEO` or `OSREPORT` line is
+  ever written even with every category at `Verbosity = 4`.** The emulated
+  machine never starts, so there is nothing to screenshot.
+
+  **The old note's evidence did not support its claim.** It said *"no `[VIDEO]`
+  line is ever logged"* — but `Config/Logger.ini` had every category `False`,
+  `WriteToFile = False`, and `Logs/dolphin.log` was **0 bytes**. That was
+  evidence about the logger, not the renderer. It also blamed
+  `DumpFramesAsImages`, which **is not a `[Movie]` key in this version**.
+
+  Run **`./scripts/preview.sh <dol>`** rather than re-deriving any of this: it
+  turns logging on, uses the real keys, tries three backends, and **exits 3**
+  with the emulator's own log. Its header lists the six avenues ruled out —
+  logging, the wrong frame-dump key, FFmpeg (absent, so dumps are PNGs
+  already), batch vs windowed (identical), the window server (this shell *does*
+  have an Aqua session and `CGSessionCopyCurrentDictionary` returns non-NULL),
+  and the first-run consent modal. `QT_QPA_PLATFORM=offscreen` is not available
+  either: the bundle ships only `libqcocoa.dylib`.
+
+  The verified config form, since it cost real time to find: `-C` takes
+  `<System>.<Section>.<Key>`, where `System::Main` is the string **`Dolphin`**
+  and `System::GFX` is **`Graphics`**. Frame dumping is
+  `Dolphin.Movie.DumpFrames` + `Dolphin.Movie.DumpFramesSilent` +
+  `Dolphin.General.DumpPath` — confirmed honoured, because Dolphin creates the
+  DumpPath tree on boot. Always pass `-u <dir>`: `-C` writes into whichever user
+  folder is active, so without it a script rewrites your own settings.
+
+  **An open lead, not a conclusion:** the last thing Dolphin says before halting
+  is `DolReader: Text section 0 size is not aligned to 32 bytes and can cause
+  issues when loaded`, and our DOLs are indeed unaligned (text 24 mod 32, data
+  16 mod 32). It is a *warning*, plenty of homebrew is unaligned, and nothing
+  links it to the halt — but **no game built here has ever run on anything**, so
+  it is the first thing to check if one does not. `scripts/check-dol.py` does
+  not look at alignment yet.
+
+  What a session CAN check without the GUI: that the DOL loads, anything
+  `scripts/check-dol.py` covers, and — on a screenshot a human captured —
+  `node forge/cli.js review <slug> <png>`. Everything about how a game looks,
+  feels or saves needs a human at the keyboard.
 
   The two OS permissions, re-probed **2026-10-16** (one line each, not a
   re-derivation — the answer changed once and may change again):
@@ -158,12 +194,11 @@ on **code in this repo**, not on dependencies.
   | Screen Recording | `screencapture -x out.png` | **DENIED** — "could not create image from display". No screenshots. |
 
   So the picture is no longer "both denied". Input injection now works, which
-  matters for Prompt 41's third check. Screenshots still do not, and
-  `DumpFramesAsImages` is **not** a way around that: it is Dolphin's own frame
-  dump and needs no Screen Recording at all — it produced nothing because the
-  **core did not sustain**, which is the real blocker and is independent of
-  both permissions. Granting Screen Recording would restore only the windowed
-  fallback, not headless capture.
+  matters for Prompt 41's third check. Screenshots still do not — and **neither
+  permission is the blocker.** Frame dumping is Dolphin's own and needs no
+  Screen Recording at all; it produces nothing because the core never starts.
+  Granting Screen Recording would buy only a windowed screenshot of a window
+  that never shows a game.
 
 ## Reference
 

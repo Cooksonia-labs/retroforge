@@ -20,8 +20,9 @@
 
 import { readFileSync, writeFileSync } from 'node:fs';
 
-import { buildGame } from './exec.js';
+import { buildGame, runScript } from './exec.js';
 import { loadSdk, loadZod, runSdkQuery } from './agent-sdk.js';
+import { createArtProvider } from './art.js';
 
 const [requestPath, replyPath] = process.argv.slice(2);
 
@@ -66,6 +67,21 @@ async function main() {
             const build = buildGame({ gameDir, repoRoot });
             return { ok: build.ok, output: build.output };
         },
+        /*
+         * The art engine. Built here, in the worker, because this is already
+         * the process that holds the session -- and because createArtProvider
+         * reads FORGE_ART_PROVIDER, which must come from the environment the
+         * operator set rather than from the request, since which engine draws
+         * the sprites is their decision and not the agent's.
+         *
+         * A misconfigured FORGE_ART_PROVIDER throws here, before any spend,
+         * which is the right moment to find out.
+         */
+        art: createArtProvider({
+            repoRoot,
+            runScript,
+            say: (line) => process.stderr.write(`${line}\n`),
+        }),
     });
 
     writeFileSync(replyPath, JSON.stringify(result));

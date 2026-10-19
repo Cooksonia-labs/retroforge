@@ -167,7 +167,7 @@ test('the tool server outlives a first build, and its tools are never deferred',
      * so this is insulation against an inherited MCP_TOOL_TIMEOUT -- which the
      * per-server value overrides.
      *
-     * alwaysLoad matters for a different reason: without it these five can be
+     * alwaysLoad matters for a different reason: without it these six can be
      * deferred behind tool search, and the agent has to go looking for the one
      * that ends the run.
      */
@@ -432,7 +432,7 @@ test('a missing package explains itself and names --headless', async () => {
 
 /* ------------------------------------------------- the real package, if present */
 
-test('the REAL SDK converts all five schemas', async (t) => {
+test('the REAL SDK converts every schema forge declares', async (t) => {
     /*
      * The one thing the fake zod is structurally blind to: a schema the SDK
      * cannot turn into JSON Schema is dropped from the tool list with only a

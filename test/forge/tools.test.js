@@ -26,7 +26,11 @@ import { join } from 'node:path';
 
 import { TOOL_DESCRIPTIONS, TOOL_NAMES, createTools } from '../../forge/tools.js';
 
-function fixture({ buildBudget = 4, buildResults = [{ ok: true, output: 'linking ... ok' }] } = {}) {
+function fixture({
+    buildBudget = 4,
+    buildResults = [{ ok: true, output: 'linking ... ok' }],
+    art = null,
+} = {}) {
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'retroforge-tools-')));
     test.after(() => rmSync(root, { recursive: true, force: true }));
 
@@ -55,6 +59,7 @@ function fixture({ buildBudget = 4, buildResults = [{ ok: true, output: 'linking
         buildBudget,
         runBuild: () => buildResults[Math.min(buildIndex++, buildResults.length - 1)],
         record: (call) => calls.push(call),
+        art,
     });
 
     return { root, gameDir, common, sibling, handlers, state, calls };
@@ -276,4 +281,106 @@ test('every call is recorded, so the log can show what the agent actually did', 
         assert.match(calls[3].detail, /refused/, 'a refusal must be recorded as one');
         assert.match(calls[2].detail, /bytes/, 'a write should record its size');
     })();
+});
+
+/* --------------------------------------------------------- request_art */
+
+/* A stand-in for forge/art.js. The real engine is covered in art.test.js;
+ * what matters here is what the TOOL does with its answer. */
+function fakeArt({ fellBack = false, throws = null } = {}) {
+    const asked = [];
+    return {
+        asked,
+        generate(request) {
+            asked.push(request);
+            if (throws) {
+                throw new Error(throws);
+            }
+            return {
+                path: join(request.gameDir, 'data', `${request.name}.png`),
+                symbol: `${request.name}_png`,
+                header: `${request.name}_png.h`,
+                provider: fellBack ? 'procedural' : 'higgsfield',
+                fellBack,
+                reason: fellBack ? 'higgsfield refused the prompt as nsfw' : null,
+            };
+        },
+    };
+}
+
+test('request_art returns the C symbol, not the image', async () => {
+    /*
+     * The agent never handles bytes. What it cannot guess -- and what nothing
+     * warns it about -- is that data/player.png becomes `player_png` through
+     * bin2s, so the tool says it outright, along with the header to include
+     * and the load/free lifetime.
+     */
+    const art = fakeArt();
+    const { handlers } = fixture({ art });
+
+    const result = await handlers.request_art({
+        name: 'player', kind: 'creature', width: 32, height: 32,
+        description: 'a lone diver',
+    });
+
+    assert.ok(!result.isError, JSON.stringify(result));
+    const text = result.content[0].text;
+    assert.match(text, /player_png\.h/);
+    assert.match(text, /art_load_png\(player_png, 32, 32\)/);
+    assert.match(text, /sprite_draw_texture/);
+    assert.match(text, /art_free/);
+    /* The hardware rule, where the agent will actually read it. */
+    assert.match(text, /no malloc in the frame loop/i);
+
+    assert.deepEqual(art.asked[0].name, 'player');
+    assert.deepEqual(art.asked[0].kind, 'creature');
+});
+
+test('request_art says when it did not get the art that was asked for', async () => {
+    /* A silent substitution leaves somebody puzzled about why their sprite
+     * looks nothing like their prompt. */
+    const { handlers } = fixture({ art: fakeArt({ fellBack: true }) });
+    const result = await handlers.request_art({ name: 'boss', description: 'a shark' });
+
+    assert.ok(!result.isError);
+    assert.match(result.content[0].text, /procedural was used|Note: procedural/);
+    assert.match(result.content[0].text, /nsfw/);
+});
+
+test('request_art without an art engine refuses with something actionable', async () => {
+    /*
+     * Not an absent tool. A tool that exists on some runs and not others
+     * leaves the agent unable to tell which it is in; a refusal that names
+     * the alternative is something it can act on.
+     */
+    const { handlers } = fixture({ art: null });
+    const result = await handlers.request_art({ name: 'player' });
+
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /GRRLIB_Rectangle/);
+});
+
+test('a bad art request fails the tool, not the run', async () => {
+    /* guarded() turns it into a message the agent can read and retry from --
+     * the same contract as a jail refusal. */
+    const { handlers, calls } = fixture({
+        art: fakeArt({ throws: 'width must be one of 8, 16, 32, 64, not 30' }),
+    });
+    const result = await handlers.request_art({ name: 'player', width: 30 });
+
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /width must be one of/);
+    assert.ok(calls.some((c) => c.tool === 'request_art' && c.ok === false),
+        'the failed call was not recorded');
+});
+
+test('every tool name has a description, and request_art is among them', () => {
+    /* The allowlist and the descriptions are read from the same list, so a
+     * tool added to one and not the other is silently uncallable. */
+    assert.ok(TOOL_NAMES.includes('request_art'));
+    for (const name of TOOL_NAMES) {
+        assert.equal(typeof TOOL_DESCRIPTIONS[name], 'string', `${name} has no description`);
+        assert.ok(TOOL_DESCRIPTIONS[name].length > 40, `${name}'s description is a stub`);
+    }
+    assert.deepEqual(Object.keys(TOOL_DESCRIPTIONS).sort(), [...TOOL_NAMES].sort());
 });

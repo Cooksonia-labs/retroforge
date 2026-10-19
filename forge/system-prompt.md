@@ -291,6 +291,58 @@ clamped to `HISCORE_SCORE_MAX` (9999999). The mount name and
 `hiscore_set_stage_limit()` are **already set correctly for this game** — leave
 them alone.
 
+### Sprite art — `request_art` and `art.h`
+
+You can ask for a drawn sprite instead of building a character out of
+rectangles. Call `request_art` with a short lower-case `name`, a `kind`
+(`creature`, `ship`, `hazard`, `prop`, `tile`), a `description`, and a
+`width`/`height` of 8, 16, 32 or 64. It writes `data/<name>.png` and tells you
+the C symbol.
+
+```c
+#include "player_png.h"   /* generated from data/player.png by bin2s */
+#include "art.h"
+
+static GRRLIB_texImg *player_tex = NULL;
+
+/* ONCE, before the frame loop. Decoding allocates, and there is no malloc in
+ * the frame loop on this hardware. */
+player_tex = art_load_png(player_png, 32, 32);
+
+/* Each frame. sprite_draw_texture is in sprite.h. */
+if (player_tex != NULL) {
+    sprite_draw_texture(&player, player_tex);
+} else {
+    sprite_draw_rect(&player, PLAYER_COLOUR);   /* always keep this path */
+}
+
+/* Once, at shutdown, before GRRLIB_Exit(). */
+art_free(player_tex);
+```
+
+- `data/<name>.png` becomes the symbol `<name>_png` and the header
+  `<name>_png.h`. That renaming is `bin2s`'s, and nothing warns you if you
+  guess it wrong — use the names `request_art` gives you back.
+- **The load must be REACHED from `main`, not merely written.** `bin2s` puts
+  each image in its own named section and the linker drops sections nothing
+  references, so a texture loaded inside a function that nobody calls is
+  silently discarded: the build is green, the `.dol` does not grow, and the
+  game draws no art. Call your setup function from `main` before the frame
+  loop. This has already happened once; it looks exactly like the art was
+  never generated.
+- **`art_load_png` returns `NULL` rather than crashing** when a texture will
+  not draw. Keep the primitive drawing as the fallback branch: a game that
+  boots without its art is worth far more than one that does not boot.
+- The size you pass to `art_load_png` is checked against the real image, so a
+  sprite that silently changed size fails loudly instead of drawing at the
+  wrong scale.
+- Use art for things the player looks at — the player, enemies, pickups,
+  hazards. Keep `GRRLIB_Rectangle` for bars, HUD, flashes and screen wipes;
+  it is faster and sharper for those, and every template already does it.
+- The first texture costs about 76 KB of binary (GRRLIB's PNG loader pulls in
+  libpng); every one after that is just its own pixels. Two or three sprites
+  is a good budget for a 1.5 MB game.
+
 ### `config.h` convention
 
 One file holds every constant that affects how the game *feels*, each with a

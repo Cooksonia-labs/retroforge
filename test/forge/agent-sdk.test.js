@@ -62,7 +62,9 @@ const PARAGRAPH =
     'Two hungry sharks patrol a narrow pool while the ball between them refuses to slow down. '
     + 'Slide your shark to keep the rally alive, and slip the ball past the far side to score.';
 
-async function runFake({ gameDir, common, script, result, runBuild = () => ({ ok: true, output: 'ok' }), buildBudget = 4, model = null }) {
+async function runFake({ gameDir, common, script, result,
+    runBuild = () => ({ ok: true, output: 'ok' }), buildBudget = 4, model = null,
+    art = null }) {
     fakeSdk.reset();
     const before = { script: process.env.FORGE_FAKE_SCRIPT, result: process.env.FORGE_FAKE_RESULT };
     if (script) process.env.FORGE_FAKE_SCRIPT = JSON.stringify(script);
@@ -77,6 +79,7 @@ async function runFake({ gameDir, common, script, result, runBuild = () => ({ ok
             readRoots: common ? [common] : [],
             runBuild,
             buildBudget,
+            art,
             maxUsd: 9,
             model,
         });
@@ -167,7 +170,7 @@ test('the tool server outlives a first build, and its tools are never deferred',
      * so this is insulation against an inherited MCP_TOOL_TIMEOUT -- which the
      * per-server value overrides.
      *
-     * alwaysLoad matters for a different reason: without it these five can be
+     * alwaysLoad matters for a different reason: without it these six can be
      * deferred behind tool search, and the agent has to go looking for the one
      * that ends the run.
      */
@@ -432,7 +435,7 @@ test('a missing package explains itself and names --headless', async () => {
 
 /* ------------------------------------------------- the real package, if present */
 
-test('the REAL SDK converts all five schemas', async (t) => {
+test('the REAL SDK converts every schema forge declares', async (t) => {
     /*
      * The one thing the fake zod is structurally blind to: a schema the SDK
      * cannot turn into JSON Schema is dropped from the tool list with only a
@@ -466,6 +469,46 @@ test('the REAL SDK converts all five schemas', async (t) => {
     }
 
     assert.deepEqual(warnings, [], 'the real SDK refused one of forge\'s schemas');
+});
+
+test('the art engine reaches the tools, not just runSdkQuery', async () => {
+    /*
+     * THE WIRING TEST. runSdkQuery took an `art` option and dropped it on
+     * the floor: it was never passed to createTools, so request_art refused
+     * on every real run while every unit test -- which hands createTools the
+     * engine directly -- stayed green. Only a full forge run found it.
+     *
+     * Asserting through the tool, rather than on an internal, because what
+     * matters is that the agent can actually use it.
+     */
+    const asked = [];
+    const art = {
+        generate(request) {
+            asked.push(request.name);
+            return {
+                path: `${request.gameDir}/data/${request.name}.png`,
+                symbol: `${request.name}_png`,
+                header: `${request.name}_png.h`,
+                provider: 'procedural',
+                fellBack: false,
+                reason: null,
+            };
+        },
+    };
+
+    const { gameDir, common } = scratchGame();
+    const result = await runFake({
+        gameDir,
+        common,
+        art,
+        script: [
+            { tool: 'request_art', args: { name: 'diver', kind: 'creature', width: 32, height: 32, description: 'a diver' } },
+            { tool: 'done', args: { description: 'A diver drifts through a lightless trench while jellyfish pulse past. Keep the lamp burning and climb back before the air runs out. Twelve depths and a best time on the SD card.' } },
+        ],
+    });
+
+    assert.deepEqual(asked, ['diver'], 'request_art never reached the art engine');
+    assert.ok(!result.isError, 'the session failed');
 });
 
 /* --------------------------------------------------- the worker, end to end */

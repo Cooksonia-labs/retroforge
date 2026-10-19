@@ -25,7 +25,7 @@ starts from.
 | `server/` | The API and build queue. Node.js. |
 | `public/` | The web front end. Plain HTML/CSS/JS, no build step. |
 | `games/` | Game projects, generated or authored. |
-| `scripts/` | Repo-level bash scripts. |
+| `scripts/` | Repo-level bash scripts, and the Python asset generators. |
 | `dist/` | Build output. Gitignored, never committed. |
 
 Directories appear when the prompt that needs them arrives. The map is fixed
@@ -79,7 +79,11 @@ on **code in this repo**, not on dependencies.
 - **Original content only.** No Nintendo (or Sony, Sega, anyone's) characters,
   names, assets or SDK files, ever. Open-source toolchains only. This is a
   legal boundary, not a style preference — it holds in generated games, in
-  prompts, in test fixtures and in documentation.
+  prompts, in test fixtures and in documentation. **It also governs what goes
+  INTO an image generator**, not just what comes out: the prompt
+  `forge/art-providers.js` sends asks for original work in those words, and
+  the default art engine synthesises everything locally so there is no
+  third-party model in the loop at all. See `docs/ART.md`.
 - **Never let a session end with a broken build.**
 - **Never code against a libogc/GRRLIB/SDK API from memory.** Read the
   installed headers (`$DEVKITPRO/libogc/include`, the container's copy) or the

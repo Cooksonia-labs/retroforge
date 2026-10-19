@@ -1,8 +1,9 @@
 /*
- * tools.js -- the five tools the Agent SDK path gives the agent, and nothing
+ * tools.js -- the six tools the Agent SDK path gives the agent, and nothing
  * else.
  *
- * read_file / write_file / list_files / run_build / done(description)
+ * read_file / write_file / list_files / request_art / run_build /
+ * done(description)
  *
  * Plain functions over an explicit context object, with no reference to the
  * SDK at all: that is what lets the jail, the build cap and the done protocol
@@ -35,7 +36,10 @@ import { dirname, join, relative } from 'node:path';
 import { JailError, resolveInside } from './jail.js';
 
 /* Not listed and not readable as source: build output is noise that would
- * crowd out the game, and a 1.5 MB .dol read into context is pure waste. */
+ * crowd out the game, and a 1.5 MB .dol read into context is pure waste.
+ * .png is here for the same reason -- generated sprite art is binary, and
+ * request_art already tells the agent the filename and the C symbol, so
+ * there is nothing a listing would add. */
 const SKIP_IN_LISTING = new Set(['build', 'node_modules', '.git']);
 const SKIP_EXTENSIONS = ['.dol', '.elf', '.map', '.o', '.d', '.png'];
 
@@ -49,7 +53,7 @@ const ok = (text) => ({ content: [{ type: 'text', text }] });
 const fail = (text) => ({ content: [{ type: 'text', text }], isError: true });
 
 /**
- * Builds the five tool handlers over one run's context.
+ * Builds the six tool handlers over one run's context.
  *
  * @param {{
  *   gameDir: string,
@@ -57,12 +61,23 @@ const fail = (text) => ({ content: [{ type: 'text', text }], isError: true });
  *   runBuild: () => {ok: boolean, output: string},
  *   buildBudget: number,
  *   record?: (call: {tool: string, detail: string, ok: boolean}) => void,
+ *   art?: {generate: Function}|null,
  * }} context
  */
-export function createTools({ gameDir, readRoots = [], runBuild, buildBudget, record = () => {} }) {
+export function createTools({
+    gameDir, readRoots = [], runBuild, buildBudget, record = () => {},
+    /*
+     * The art engine, from forge/art.js. Optional: without it request_art
+     * refuses with a sentence the agent can act on, rather than the tool
+     * silently not existing. A tool that is absent on some runs and present
+     * on others is the worst of both -- the agent cannot tell which it is in.
+     */
+    art = null,
+}) {
     /* What the agent has actually done, so the runner can tell a session that
      * finished from one that stopped talking. */
-    const state = { builds: 0, lastBuildOk: false, done: false, description: null, writes: 0 };
+    const state = { builds: 0, lastBuildOk: false, done: false, description: null,
+        writes: 0, art: [] };
 
     const note = (tool, detail, succeeded) => {
         record({ tool, detail, ok: succeeded });
@@ -143,6 +158,63 @@ export function createTools({ gameDir, readRoots = [], runBuild, buildBudget, re
             return ok(found.sort().join('\n') + truncated);
         }),
 
+        request_art: guarded('request_art', ({ name, kind, width, height, description }) => {
+            if (art === null) {
+                /*
+                 * Recorded, not just returned. An unrecorded refusal is
+                 * invisible: a wiring bug that left `art` null made every
+                 * request_art call vanish from the log's tool table, so a
+                 * whole end-to-end run looked like the agent had simply
+                 * never asked for art.
+                 */
+                note('request_art', 'refused: no art engine configured', false);
+                return fail(
+                    'Art generation is not available in this run. Draw with the GRRLIB '
+                    + 'primitives instead -- GRRLIB_Rectangle and GRRLIB_Circle, the way '
+                    + 'every template already does.',
+                );
+            }
+
+            /*
+             * The agent never touches image bytes. It says what it wants in
+             * words and is told the C symbol to use -- which is also the only
+             * part it could get wrong, since data/<name>.png becomes
+             * <name>_png through bin2s and nothing warns you if you guess.
+             */
+            const made = art.generate({
+                gameDir,
+                name,
+                kind: kind ?? 'creature',
+                width: width ?? 32,
+                height: height ?? 32,
+                description: description ?? '',
+            });
+            state.art.push(made.path);
+
+            note('request_art',
+                `${name} (${made.provider}${made.fellBack ? ', fell back' : ''})`, true);
+
+            const fallbackNote = made.fellBack
+                ? `\n\nNote: ${made.provider} was used because the configured provider could `
+                  + `not produce it (${made.reason}). The sprite is usable; it just is not `
+                  + 'from the image service.'
+                : '';
+
+            return ok(
+                `Wrote data/${name}.png (${made.provider}, ${width ?? 32}x${height ?? 32}).\n\n`
+                + 'To draw it:\n'
+                + `  #include "${made.header}"\n`
+                + '  #include "art.h"\n'
+                + `  GRRLIB_texImg *tex = art_load_png(${made.symbol}, ${width ?? 32}, ${height ?? 32});\n`
+                + '  sprite_draw_texture(&thing, tex);   /* each frame */\n'
+                + '  art_free(tex);                      /* once, at the end */\n\n'
+                + 'Load it ONCE before the frame loop -- decoding allocates, and there is no '
+                + 'malloc in the frame loop on this hardware. art_load_png returns NULL if the '
+                + 'texture will not draw, so keep the primitive drawing as a fallback.'
+                + fallbackNote,
+            );
+        }),
+
         run_build: guarded('run_build', () => {
             if (state.builds >= buildBudget) {
                 /*
@@ -200,7 +272,9 @@ export function createTools({ gameDir, readRoots = [], runBuild, buildBudget, re
  * cannot drift apart. Getting the allowlist wrong does not error -- the tool
  * is simply never callable and nobody is told why.
  */
-export const TOOL_NAMES = ['read_file', 'write_file', 'list_files', 'run_build', 'done'];
+export const TOOL_NAMES = [
+    'read_file', 'write_file', 'list_files', 'request_art', 'run_build', 'done',
+];
 
 export const TOOL_DESCRIPTIONS = {
     read_file:
@@ -214,6 +288,13 @@ export const TOOL_DESCRIPTIONS = {
     list_files:
         'List the text files in the game directory, or in one subdirectory of it. Build output '
         + 'is omitted.',
+    request_art:
+        'Generate a sprite image for the game. Say what you want in words; you get back a PNG '
+        + 'in data/ and the C symbol to draw it with. `name` is a short lower-case identifier '
+        + '(it becomes both the filename and a C symbol), `kind` is one of creature, ship, '
+        + 'hazard, prop or tile, and `width`/`height` must be 8, 16, 32 or 64 -- textures must '
+        + 'be power-of-two or they may draw as nothing at all. Prefer this over hand-drawing a '
+        + 'character out of rectangles, but keep primitive drawing for bars, HUD and effects.',
     run_build:
         'Compile the game in the toolchain container and return the compiler output. Use this '
         + 'to check your work before finishing. The number of builds per session is limited, so '

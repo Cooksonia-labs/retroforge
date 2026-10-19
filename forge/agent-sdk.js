@@ -101,6 +101,17 @@ export function toolSchemas(z) {
                 'A subdirectory of the game, or omit for the whole game.',
             ),
         },
+        request_art: {
+            name: z.string().describe(
+                'Short lower-case identifier, letters digits and underscores, starting with a '
+                + 'letter. Becomes data/<name>.png and the C symbol <name>_png.',
+            ),
+            description: z.string().describe('What the sprite is, in a few words.'),
+            kind: z.enum(['creature', 'ship', 'hazard', 'prop', 'tile'])
+                .describe('Which shape of thing to draw.'),
+            width: z.number().describe('8, 16, 32 or 64. Textures must be power-of-two.'),
+            height: z.number().describe('8, 16, 32 or 64. Textures must be power-of-two.'),
+        },
         /* No arguments: forge decides what and where to build, which is what
          * keeps one build entry point and one record of the output. */
         run_build: {},
@@ -204,6 +215,7 @@ export async function runSdkQuery({
     maxUsd = DEFAULT_MAX_USD,
     model = null,
     toolTimeoutMs = DEFAULT_TOOL_TIMEOUT_MS,
+    art = null,
 }) {
     const z = zod?.z ?? zod;
     const toolCalls = [];
@@ -213,6 +225,7 @@ export async function runSdkQuery({
         runBuild,
         buildBudget,
         record: (call) => toolCalls.push(call),
+        art,
     });
 
     const schemas = toolSchemas(z);

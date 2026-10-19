@@ -347,6 +347,23 @@ test('request_art says when it did not get the art that was asked for', async ()
     assert.match(result.content[0].text, /nsfw/);
 });
 
+test('a refusal for a missing art engine is RECORDED, not silent', async () => {
+    /*
+     * The bug this exists for: runSdkQuery accepted an `art` option and
+     * never forwarded it to createTools, so the engine was always null in
+     * the real pipeline -- and because this path returned without calling
+     * note(), the refusals left no trace at all. An entire end-to-end run
+     * read as "the agent never asked for art".
+     */
+    const { handlers, calls } = fixture({ art: null });
+    await handlers.request_art({ name: 'player' });
+
+    const recorded = calls.filter((c) => c.tool === 'request_art');
+    assert.equal(recorded.length, 1, 'the refusal left no trace in the log');
+    assert.equal(recorded[0].ok, false);
+    assert.match(recorded[0].detail, /no art engine/);
+});
+
 test('request_art without an art engine refuses with something actionable', async () => {
     /*
      * Not an absent tool. A tool that exists on some runs and not others

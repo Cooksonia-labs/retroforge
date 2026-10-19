@@ -323,6 +323,13 @@ art_free(player_tex);
 - `data/<name>.png` becomes the symbol `<name>_png` and the header
   `<name>_png.h`. That renaming is `bin2s`'s, and nothing warns you if you
   guess it wrong — use the names `request_art` gives you back.
+- **The load must be REACHED from `main`, not merely written.** `bin2s` puts
+  each image in its own named section and the linker drops sections nothing
+  references, so a texture loaded inside a function that nobody calls is
+  silently discarded: the build is green, the `.dol` does not grow, and the
+  game draws no art. Call your setup function from `main` before the frame
+  loop. This has already happened once; it looks exactly like the art was
+  never generated.
 - **`art_load_png` returns `NULL` rather than crashing** when a texture will
   not draw. Keep the primitive drawing as the fallback branch: a game that
   boots without its art is worth far more than one that does not boot.

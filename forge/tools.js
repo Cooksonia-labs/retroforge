@@ -160,6 +160,14 @@ export function createTools({
 
         request_art: guarded('request_art', ({ name, kind, width, height, description }) => {
             if (art === null) {
+                /*
+                 * Recorded, not just returned. An unrecorded refusal is
+                 * invisible: a wiring bug that left `art` null made every
+                 * request_art call vanish from the log's tool table, so a
+                 * whole end-to-end run looked like the agent had simply
+                 * never asked for art.
+                 */
+                note('request_art', 'refused: no art engine configured', false);
                 return fail(
                     'Art generation is not available in this run. Draw with the GRRLIB '
                     + 'primitives instead -- GRRLIB_Rectangle and GRRLIB_Circle, the way '

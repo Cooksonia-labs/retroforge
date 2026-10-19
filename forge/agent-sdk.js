@@ -225,6 +225,7 @@ export async function runSdkQuery({
         runBuild,
         buildBudget,
         record: (call) => toolCalls.push(call),
+        art,
     });
 
     const schemas = toolSchemas(z);

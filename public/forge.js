@@ -1,0 +1,390 @@
+/*
+ * forge.js -- the home page: type an idea, watch it get built.
+ *
+ * The one piece of real-time UI in the product, and the one place motion is
+ * allowed: the stage pills and the log pane move because something is
+ * actually happening. Nothing else on the site animates.
+ */
+
+import {
+    ago, api, displayTitle, drawShot, initChrome, initIntro, makeCard,
+    postJson, stateWords, templateWords, toast,
+} from './app.js';
+
+initChrome();
+initIntro();
+
+/*
+ * The stages, and how a log line is recognised as reaching one.
+ *
+ * These are matched against lines forge REALLY prints -- `forge: ` progress
+ * lines and the log's own headings -- rather than invented. If forge's
+ * wording changes the bar simply stops advancing; it never claims a stage
+ * that did not happen.
+ */
+const STAGES = [
+    { name: 'Queued', match: null },
+    { name: 'Writing code', match: /^(forge: (claude|agent-sdk)|## \d+\. (claude|agent-sdk))/ },
+    { name: 'Compiling', match: /^(forge: toolchain\/build\.sh|## \d+\. toolchain\/build\.sh)/ },
+    { name: 'Checking', match: /^(forge: scripts\/(preview|make-icon)\.sh|forge: description\.md)/ },
+    { name: 'Packaging', match: /^(forge: scripts\/package-sd\.sh|## \d+\. scripts\/package-sd\.sh)/ },
+];
+
+const $ = (id) => document.getElementById(id);
+
+const els = {
+    form: $('forgeForm'),
+    prompt: $('prompt'),
+    template: $('template'),
+    go: $('go'),
+    theater: $('theater'),
+    title: $('theater-title'),
+    stages: $('stages'),
+    console: $('console'),
+    donecard: $('donecard'),
+    failcard: $('failcard'),
+};
+
+let watching = null;
+
+/* ------------------------------------------------------------------ */
+/* The build theatre                                                   */
+/* ------------------------------------------------------------------ */
+
+function resetTheatre(heading) {
+    els.theater.classList.add('on');
+    els.title.textContent = heading;
+    els.donecard.classList.remove('on');
+    els.failcard.classList.remove('on');
+    els.console.replaceChildren();
+    els.stages.replaceChildren();
+    for (const stage of STAGES) {
+        const pill = document.createElement('span');
+        pill.className = 'stage';
+        pill.textContent = stage.name;
+        els.stages.append(pill);
+    }
+    markStage(0);
+    els.theater.scrollIntoView({ block: 'start' });
+}
+
+let reached = 0;
+
+/**
+ * Light the stage pills.
+ *
+ * `mode` matters: a pill must never be `now` and `done` at once, which is
+ * what a "the last stage counts as finished" special case produced -- two
+ * different colours fighting over one element at the exact moment somebody
+ * looks at it to see whether their game is ready.
+ *
+ * @param {number} index
+ * @param {'running'|'complete'|'failed'} mode
+ */
+function markStage(index, mode = 'running') {
+    reached = Math.max(reached, index);
+    [...els.stages.children].forEach((pill, i) => {
+        const past = i < reached;
+        pill.classList.toggle('done', mode === 'complete' || past);
+        pill.classList.toggle('now', mode === 'running' && i === reached);
+        pill.classList.toggle('fail', mode === 'failed' && i === reached);
+    });
+}
+
+/*
+ * One line of the build log.
+ *
+ * textContent, never innerHTML: forge echoes the prompt verbatim into
+ * forge-log.md, so this string is whatever a stranger typed into the box.
+ */
+function logLine(text) {
+    const atBottom = els.console.scrollHeight - els.console.scrollTop - els.console.clientHeight < 40;
+    const line = document.createElement('div');
+    if (/\berror\b|\bError\b|^make: \*\*\*|undefined reference/.test(text)) {
+        line.className = 'err';
+    } else if (/BUILT|FORGED|verified|-> dist\/|ok in /.test(text)) {
+        line.className = 'ok';
+    } else if (/^(> |- \*\*|#|\s*$)/.test(text)) {
+        line.className = 'dim';
+    }
+    line.textContent = text;
+    els.console.append(line);
+    if (atBottom) {
+        els.console.scrollTop = els.console.scrollHeight;
+    }
+
+    for (let i = STAGES.length - 1; i > 0; i -= 1) {
+        if (STAGES[i].match?.test(text)) {
+            markStage(i);
+            return;
+        }
+    }
+}
+
+/**
+ * Follow a build to its end.
+ *
+ * TWO TRAPS, both of which fail quietly:
+ *
+ * 1. `event: error` from the server and EventSource's own transport `error`
+ *    arrive at the SAME handler. They are told apart by whether there is
+ *    data: a dropped connection has none. Treating both as "the build broke"
+ *    would report a failure every time a laptop lid closed.
+ *
+ * 2. Only `status`, `restart` and `done` are JSON. A `log` event's data is a
+ *    raw line, so parsing everything the same way breaks on the first line
+ *    of C that contains a brace.
+ */
+function watch(slug) {
+    watching?.close();
+    const source = new EventSource(`/api/forge/${encodeURIComponent(slug)}/stream`);
+    watching = source;
+
+    source.addEventListener('log', (event) => logLine(event.data));
+
+    source.addEventListener('status', (event) => {
+        const { state, position } = JSON.parse(event.data);
+        if (state === 'queued') {
+            els.title.textContent = position > 0
+                ? `Waiting — ${position} ${position === 1 ? 'game' : 'games'} ahead of yours`
+                : 'Waiting to start';
+        } else if (state === 'running') {
+            els.title.textContent = 'Building your game…';
+            markStage(Math.max(reached, 1));
+        }
+    });
+
+    source.addEventListener('restart', () => {
+        els.console.replaceChildren();
+        logLine('— this game is being forged again; starting over —');
+    });
+
+    source.addEventListener('done', (event) => {
+        const { status, download } = JSON.parse(event.data);
+        source.close();
+        watching = null;
+        els.go.disabled = false;
+        els.prompt.disabled = false;
+        finish(slug, status, download);
+    });
+
+    source.addEventListener('error', (event) => {
+        /* Trap 1. No data means the connection dropped, not the build. */
+        if (typeof event.data === 'string') {
+            logLine(event.data);
+            return;
+        }
+        if (source.readyState === EventSource.CLOSED) {
+            els.title.textContent = 'Lost contact with the forge';
+            toast('Lost contact with the forge. Reload the page to pick the build back up.');
+            els.go.disabled = false;
+            els.prompt.disabled = false;
+        }
+    });
+}
+
+function finish(slug, status, download) {
+    const gameUrl = `game.html?slug=${encodeURIComponent(slug)}`;
+
+    if (status === 'ok' && download) {
+        markStage(STAGES.length - 1, 'complete');
+        els.title.textContent = 'Your game is ready';
+        $('dl').href = download;
+        $('dl').setAttribute('download', '');
+        $('openGame').href = gameUrl;
+        $('zipname').textContent = 'Unzip onto an SD card and open the Homebrew Channel.';
+        els.donecard.classList.add('on');
+        loadGames();
+        return;
+    }
+
+    markStage(reached, 'failed');
+    els.title.textContent = status === 'failed'
+        ? 'That one did not come out'
+        : 'The build stopped before it finished';
+    $('failOpen').href = gameUrl;
+    $('failwhy').textContent = status === 'failed'
+        ? 'The log above has the compiler error. Try again with a simpler idea, or change the wording.'
+        : 'Nothing was damaged. Try again, or open the page to see how far it got.';
+    els.failcard.classList.add('on');
+    loadGames();
+}
+
+/* ------------------------------------------------------------------ */
+/* Starting one                                                        */
+/* ------------------------------------------------------------------ */
+
+els.form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const prompt = els.prompt.value.trim();
+    if (!prompt) {
+        toast('Describe a game first — even four words will do.');
+        els.prompt.focus();
+        return;
+    }
+
+    els.go.disabled = true;
+    els.prompt.disabled = true;
+    reached = 0;
+    resetTheatre('Asking the forge…');
+
+    try {
+        const body = await postJson('/api/forge', {
+            prompt,
+            template: els.template.value || null,
+        });
+        watch(body.slug);
+    } catch (error) {
+        els.theater.classList.remove('on');
+        els.go.disabled = false;
+        els.prompt.disabled = false;
+        /*
+         * The server's own sentence, which already says what to do next --
+         * "Change the wording to forge a different game", "try again
+         * shortly". Replacing it with a generic apology would throw away the
+         * only useful part.
+         */
+        toast(error.message);
+        els.prompt.focus();
+    }
+});
+
+/* ------------------------------------------------------------------ */
+/* Something to try                                                    */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Three ideas, one per template, that fill the box when pressed.
+ *
+ * The done-when is a first-time visitor forging something with nothing
+ * explained to them, and the hardest part of that is the blank field: people
+ * who have never seen the output do not know what a good prompt looks like.
+ * Pressing one types it in rather than forging immediately -- it is a
+ * starting point to edit, not a decision taken on their behalf.
+ */
+const IDEAS = [
+    'pong but the paddles are sharks',
+    'jump between floating islands and stomp a storm cloud',
+    'a lone diver dodges drifting jellyfish',
+];
+
+function offerIdeas() {
+    const tries = $('tries');
+    if (!tries) {
+        return;
+    }
+    const label = document.createElement('span');
+    label.className = 'meta';
+    label.style.margin = '0 4px 0 0';
+    label.textContent = 'Not sure? Try:';
+    tries.append(label);
+
+    for (const idea of IDEAS) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'chip';
+        chip.textContent = idea;
+        chip.addEventListener('click', () => {
+            els.prompt.value = idea;
+            els.prompt.focus();
+        });
+        tries.append(chip);
+    }
+}
+
+offerIdeas();
+
+/* ------------------------------------------------------------------ */
+/* What is already here                                                */
+/* ------------------------------------------------------------------ */
+
+function attract(games) {
+    const cabinet = $('cabinet');
+    if (games.length === 0) {
+        cabinet.hidden = true;
+        return;
+    }
+    cabinet.hidden = false;
+    let i = 0;
+    const show = () => {
+        const game = games[i % games.length];
+        drawShot($('cab-shot'), game);
+        $('cab-title').textContent = displayTitle(game);
+        $('cab-sub').textContent = game.template ? templateWords(game.template) : stateWords(game.status);
+        $('cab-link').href = `game.html?slug=${encodeURIComponent(game.slug)}`;
+        i += 1;
+    };
+    show();
+    /*
+     * The one timer on the page, and it is showing real games rather than
+     * decorating anything: an attract screen that never changes is a
+     * screenshot. Slow enough to read, and it stops when the tab is hidden.
+     */
+    setInterval(() => { if (!document.hidden) show(); }, 6000);
+}
+
+async function loadGames() {
+    let games = [];
+    try {
+        ({ games } = await api('/api/games'));
+    } catch (error) {
+        toast(error.message);
+        return;
+    }
+
+    $('statGames').textContent = String(games.length);
+    $('statPlayable').textContent = String(games.filter((g) => g.status === 'ok').length);
+
+    const playable = games.filter((g) => g.status === 'ok');
+    attract(playable.length > 0 ? playable : games);
+
+    const rail = $('recent');
+    rail.replaceChildren();
+    for (const game of games.slice(0, 3)) {
+        const a = document.createElement('a');
+        a.className = 'rrow';
+        a.href = `game.html?slug=${encodeURIComponent(game.slug)}`;
+        const canvas = document.createElement('canvas');
+        canvas.width = 160;
+        canvas.height = 100;
+        drawShot(canvas, game, false);
+        const t = document.createElement('div');
+        t.className = 't';
+        const b = document.createElement('b');
+        b.textContent = displayTitle(game);
+        const span = document.createElement('span');
+        span.textContent = game.status === 'ok'
+            ? `${templateWords(game.template ?? '')} · ${ago(game.createdAt)}`
+            : stateWords(game.status);
+        t.append(b, span);
+        a.append(canvas, t);
+        rail.append(a);
+    }
+
+    const grid = $('homegrid');
+    grid.replaceChildren();
+    for (const game of games.slice(0, 6)) {
+        grid.append(makeCard(game));
+    }
+}
+
+loadGames();
+
+/*
+ * Arriving from a remix on a game page: index.html?watch=<slug>.
+ *
+ * The build theatre lives here and only here, so "make your own version"
+ * sends you to the page that can show it rather than growing a second copy
+ * of the same machinery on game.html.
+ */
+const watchSlug = new URLSearchParams(location.search).get('watch');
+if (watchSlug) {
+    reached = 0;
+    resetTheatre('Making your version…');
+    els.go.disabled = true;
+    els.prompt.disabled = true;
+    watch(watchSlug);
+    /* Drop the parameter so a reload does not re-attach to a finished
+     * build, which would replay the whole log as if it were new. */
+    history.replaceState(null, '', 'index.html');
+}

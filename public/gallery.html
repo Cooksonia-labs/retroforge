@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Gallery — Retro Forge</title>
+<meta name="description" content="Every game made with Retro Forge. Open one to play it or make your own version.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,600;0,700;1,400&family=Press+Start+2P&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+  <div class="shell">
+    <a class="logo" href="index.html" aria-label="Retro Forge home"><svg class="mark" viewBox="0 0 14 16" aria-hidden="true"><rect x="2" y="0" width="10" height="4"/><rect x="0" y="4" width="14" height="11"/><rect class="o" x="4" y="1" width="6" height="1"/><rect class="o" x="4" y="3" width="6" height="1"/><rect class="o" x="2" y="6" width="10" height="7"/><rect x="3" y="7" width="8" height="3"/><rect x="3" y="11" width="6" height="1"/><rect x="2" y="15" width="2" height="1"/><rect x="6" y="15" width="2" height="1"/><rect x="10" y="15" width="2" height="1"/></svg><b>RETRO&nbsp;<span>FORGE</span></b></a>
+    <nav id="nav" aria-label="Site">
+      <a href="index.html">Make a game</a>
+      <a href="gallery.html" aria-current="page">Gallery</a>
+    </nav>
+    <div class="headctl">
+      <button class="chip" id="themeBtn" type="button" aria-label="Switch between light and dark">Light mode</button>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <div class="shell">
+    <div class="block" style="margin-bottom:0">
+      <h1>Gallery</h1>
+      <p class="lede">Every game made here, newest first. Open any of them to play it or make
+        your own version.</p>
+      <div class="toolbar">
+        <select id="f-template" aria-label="Show only one kind of game">
+          <option value="">All kinds</option>
+          <option value="pointer-shooter">Pointer shooter</option>
+          <option value="platformer">Platformer</option>
+          <option value="top-down">Top-down</option>
+        </select>
+        <select id="f-sort" aria-label="Order">
+          <option value="new">Newest first</option>
+          <option value="remixed">Most versions made</option>
+        </select>
+        <span class="spacer"></span>
+        <a class="btn small" href="index.html">Make one</a>
+      </div>
+      <div class="grid" id="grid"></div>
+      <p class="empty" id="empty" hidden>Nothing here yet. <a href="index.html">Make the first one.</a></p>
+    </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="shell">
+    <div class="cols">
+      <div class="brandcol">
+        <div class="flogo"><svg viewBox="0 0 14 16" aria-hidden="true"><rect x="2" y="0" width="10" height="4"/><rect x="0" y="4" width="14" height="11"/><rect class="o" x="4" y="1" width="6" height="1"/><rect class="o" x="4" y="3" width="6" height="1"/><rect class="o" x="2" y="6" width="10" height="7"/><rect x="3" y="7" width="8" height="3"/><rect x="3" y="11" width="6" height="1"/><rect x="2" y="15" width="2" height="1"/><rect x="6" y="15" width="2" height="1"/><rect x="10" y="15" width="2" height="1"/></svg><b>RETRO&nbsp;FORGE</b></div>
+        <p>New games for classic consoles — written and compiled by AI, played on real hardware.</p>
+      </div>
+      <div><h4>Make</h4>
+        <a href="index.html">Make a game</a><a href="gallery.html">Gallery</a></div>
+      <div><h4>Playing</h4>
+        <a href="index.html#main">Putting a game on an SD card</a><a href="index.html#main">What you need</a></div>
+      <div><h4>About</h4>
+        <a href="index.html#main">How it works</a><a href="index.html#main">Original content only</a></div>
+    </div>
+    <div class="base">© <span id="year">2026</span> Retro Forge. A fan-made homebrew project built with open-source tools. Not affiliated with Nintendo, Sony, Sega or any console manufacturer.</div>
+  </div>
+</footer>
+
+<div id="toast" role="status"></div>
+
+<script type="module" src="gallery.js"></script>
+</body>
+</html>

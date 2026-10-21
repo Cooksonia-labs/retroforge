@@ -1,208 +1,153 @@
-<!DOCTYPE html>
-<!--
-  A PLACEHOLDER, ON PURPOSE.
-
-  Prompt 21 builds the API; Prompt 22 builds the front end, to a design that
-  is already settled and has its own demo to match. Anything decorative here
-  would be thrown away, so this page is deliberately plain: it documents the
-  endpoints, and it forges one game so that the loop can be seen working in
-  a browser rather than only under curl.
-
-  The one thing here that Prompt 22 must KEEP is at the bottom: log lines
-  arrive as untrusted text -- forge echoes the prompt verbatim into
-  forge-log.md -- so they go onto the page with textContent, never innerHTML.
--->
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Retro Forge</title>
-<style>
-  :root { color-scheme: light dark; }
-  body {
-    font: 16px/1.5 system-ui, sans-serif;
-    margin: 0 auto; padding: 2rem 1rem; max-width: 46rem;
-  }
-  h1 { font-size: 1.4rem; margin-bottom: 0; }
-  p.sub { margin-top: .25rem; opacity: .7; }
-  form { display: flex; gap: .5rem; margin: 1.5rem 0; }
-  input { flex: 1; padding: .6rem; font: inherit; }
-  button { padding: .6rem 1rem; font: inherit; cursor: pointer; }
-  button[disabled] { cursor: progress; opacity: .6; }
-  #status { min-height: 1.5rem; font-weight: 600; }
-  #log {
-    font: 13px/1.45 ui-monospace, monospace;
-    white-space: pre-wrap; word-break: break-word;
-    max-height: 26rem; overflow-y: auto;
-    padding: .75rem; border: 1px solid currentColor; border-radius: 4px;
-  }
-  #log:empty { display: none; }
-  table { border-collapse: collapse; width: 100%; font-size: .9rem; }
-  th, td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid; }
-  code { font: 13px ui-monospace, monospace; }
-</style>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Retro Forge — describe a game, get a real console game</title>
+<meta name="description" content="Describe a game. Retro Forge writes and compiles real Wii code and hands you a package that runs on actual hardware.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,600;0,700;1,400&family=Press+Start+2P&display=swap">
+<link rel="stylesheet" href="app.css">
 </head>
 <body>
 
-<h1>Retro Forge</h1>
-<p class="sub">Describe a game. It gets written, compiled, and packaged for an SD card.</p>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+  <div class="shell">
+    <a class="logo" href="index.html" aria-label="Retro Forge home"><svg class="mark" viewBox="0 0 14 16" aria-hidden="true"><rect x="2" y="0" width="10" height="4"/><rect x="0" y="4" width="14" height="11"/><rect class="o" x="4" y="1" width="6" height="1"/><rect class="o" x="4" y="3" width="6" height="1"/><rect class="o" x="2" y="6" width="10" height="7"/><rect x="3" y="7" width="8" height="3"/><rect x="3" y="11" width="6" height="1"/><rect x="2" y="15" width="2" height="1"/><rect x="6" y="15" width="2" height="1"/><rect x="10" y="15" width="2" height="1"/></svg><b>RETRO&nbsp;<span>FORGE</span></b></a>
+    <nav id="nav" aria-label="Site">
+      <a href="index.html" aria-current="page">Make a game</a>
+      <a href="gallery.html">Gallery</a>
+    </nav>
+    <div class="headctl">
+      <button class="chip" id="themeBtn" type="button" aria-label="Switch between light and dark">Light mode</button>
+    </div>
+  </div>
+</header>
 
-<form id="forge">
-  <input id="prompt" name="prompt" required
-         placeholder="pong but the paddles are sharks"
-         aria-label="Describe the game you want">
-  <button type="submit">Forge it</button>
-</form>
+<main id="main">
+  <div class="hero">
+    <div class="shell">
+      <div style="min-width:0">
 
-<p id="status" role="status" aria-live="polite"></p>
-<div id="log" aria-label="Build log"></div>
+        <!-- Shown once, to somebody who has never been here. -->
+        <section class="intro" id="intro" hidden aria-labelledby="intro-h">
+          <h2 id="intro-h">New here? It takes about twenty seconds to explain.</h2>
+          <ol>
+            <li><b>Pick what it runs on.</b> Wii today — more consoles are being added.</li>
+            <li><b>Describe your game.</b> One sentence is enough.</li>
+            <li><b>Download it and play on real hardware.</b> Unzip onto an SD card.</li>
+          </ol>
+          <p class="close">
+            <button class="btn small" type="button" data-dismiss>Got it — let me type</button>
+            <span>You won't see this again.</span>
+          </p>
+        </section>
 
-<h2>Games</h2>
-<table>
-  <thead><tr><th>Game</th><th>Template</th><th>State</th><th>Package</th></tr></thead>
-  <tbody id="games"><tr><td colspan="4">Loading…</td></tr></tbody>
-</table>
+        <h1>Describe a game. Get a real console game.</h1>
+        <p class="lede">The forge writes and compiles real code, then hands you a package that
+          runs on an actual Wii.</p>
 
-<h2>API</h2>
-<ul>
-  <li><code>POST /api/forge</code> — <code>{"prompt": "…"}</code> → <code>{slug, position}</code></li>
-  <li><code>GET /api/forge/:slug/stream</code> — the build log, live (SSE)</li>
-  <li><code>GET /api/games</code> — every game, newest first</li>
-  <li><code>GET /api/games/:slug</code> — one game, with its description</li>
-  <li><code>GET /downloads/:slug-sd.zip</code> — the SD package</li>
-</ul>
-<p>Unzip a package to the root of a FAT32 SD card; the game appears in the
-Homebrew Channel.</p>
+        <form class="deck" id="forgeForm">
+          <label class="fieldlab" for="prompt">Your game idea</label>
+          <input id="prompt" name="prompt" type="text" maxlength="120" autocomplete="off"
+                 placeholder="pong but the paddles are sharks">
+          <div class="row">
+            <select id="template" aria-label="Which kind of game">
+              <option value="">Let the forge choose</option>
+              <option value="pointer-shooter">Pointer shooter — aim and shoot</option>
+              <option value="platformer">Platformer — run and jump</option>
+              <option value="top-down">Top-down — move and collect</option>
+            </select>
+            <button class="btn" id="go" type="submit">Forge it</button>
+          </div>
+          <p class="meta" style="margin:0">Runs on: Wii · free · nothing to install</p>
+        </form>
 
-<script type="module">
-const $ = (id) => document.getElementById(id);
-const esc = (v) => (v === null || v === undefined ? '—' : String(v));
+        <div class="tries" id="tries"></div>
+      </div>
 
-async function refresh() {
-  const body = $('games');
-  try {
-    const { games } = await (await fetch('/api/games')).json();
-    body.replaceChildren();
-    if (games.length === 0) {
-      const row = body.insertRow();
-      row.insertCell().colSpan = 4;
-      row.cells[0].textContent = 'No games yet.';
-      return;
-    }
-    for (const game of games) {
-      const row = body.insertRow();
-      row.insertCell().textContent = esc(game.title ?? game.slug);
-      row.insertCell().textContent = esc(game.template);
-      row.insertCell().textContent = esc(game.status);
-      const cell = row.insertCell();
-      if (game.download) {
-        const link = document.createElement('a');
-        link.href = game.download;
-        link.textContent = 'Download';
-        cell.append(link);
-      } else {
-        cell.textContent = '—';
-      }
-    }
-  } catch {
-    body.replaceChildren();
-    const row = body.insertRow();
-    row.insertCell().colSpan = 4;
-    row.cells[0].textContent = 'Could not reach the server.';
-  }
-}
+      <figure class="cabinet" id="cabinet" hidden>
+        <div class="cab-bezel">
+          <canvas id="cab-shot" width="640" height="400"></canvas>
+          <div class="cab-brand"><b>RETRO FORGE · ATTRACT MODE</b><i aria-hidden="true"></i></div>
+        </div>
+        <figcaption class="cab-plate">
+          <div class="t"><b id="cab-title"></b><span id="cab-sub"></span></div>
+          <a id="cab-link" href="gallery.html">Open this game</a>
+        </figcaption>
+      </figure>
+    </div>
+  </div>
 
-function watch(slug) {
-  const log = $('log');
-  log.replaceChildren();
-  const source = new EventSource(`/api/forge/${encodeURIComponent(slug)}/stream`);
+  <section class="strip" aria-label="What is here">
+    <div class="shell">
+      <div><b id="statGames">—</b><span>games made</span></div>
+      <div><b id="statPlayable">—</b><span>ready to play</span></div>
+      <div><b>3</b><span>kinds of game</span></div>
+      <div><b>WII</b><span>console supported</span></div>
+    </div>
+  </section>
 
-  source.addEventListener('log', (event) => {
-    const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
-    /*
-     * textContent, NEVER innerHTML. The log contains the prompt exactly as
-     * it was typed, so these bytes are whatever somebody put in the box.
-     */
-    log.append(`${event.data}\n`);
-    if (atBottom) log.scrollTop = log.scrollHeight;
-  });
+  <div class="shell">
+    <div class="panel block" id="theater" aria-live="polite">
+      <h2 id="theater-title" style="margin-top:0">Forging…</h2>
+      <div class="stages" id="stages"></div>
+      <div class="console" id="console" role="log" aria-label="Build log"></div>
+      <div class="donecard" id="donecard">
+        <a class="btn" id="dl" href="#">Download SD package</a>
+        <a class="btn quiet" id="openGame" href="#">Open its page</a>
+        <span class="demo-note" id="zipname" style="margin-top:0"></span>
+      </div>
+      <div class="donecard" id="failcard">
+        <a class="btn quiet" id="failOpen" href="#">Read the full log</a>
+        <span class="demo-note" style="margin-top:0" id="failwhy"></span>
+      </div>
+    </div>
 
-  source.addEventListener('status', (event) => {
-    const { state, position } = JSON.parse(event.data);
-    $('status').textContent = state === 'queued'
-      ? `Queued — ${position} ahead of you.`
-      : (state === 'running' ? 'Building…' : '');
-  });
+    <section class="block">
+      <div class="sechead"><h2>Just made</h2><a href="gallery.html">Browse everything</a></div>
+      <div class="rail" id="recent"></div>
+    </section>
 
-  source.addEventListener('restart', () => {
-    log.replaceChildren();
-    log.append('— this game is being forged again; starting over —\n');
-  });
+    <section class="block">
+      <div class="sechead"><h2>From the gallery</h2><a href="gallery.html">View all</a></div>
+      <div class="grid" id="homegrid"></div>
+    </section>
 
-  source.addEventListener('done', (event) => {
-    const { status, download } = JSON.parse(event.data);
-    source.close();
-    $('prompt').disabled = false;
-    $('forge').querySelector('button').disabled = false;
-    $('status').replaceChildren();
-    if (download) {
-      $('status').append('Done. ');
-      const link = document.createElement('a');
-      link.href = download;
-      link.textContent = 'Download the SD package';
-      $('status').append(link);
-    } else {
-      $('status').textContent = status === 'failed'
-        ? 'That one did not come out. The log above says why.'
-        : `Stopped (${status}).`;
-    }
-    refresh();
-  });
+    <section class="panel faq block">
+      <h2>Common questions</h2>
+      <div>
+        <details><summary>Are these real games or little toys?</summary><p>Real games. Each one gets a title screen, levels or waves that get harder, a boss or a climax, win and lose endings, lives, looping music and a high score that survives the console being switched off.</p></details>
+        <details><summary>Do I need to change anything on my Wii?</summary><p>Yes — a one-time softmod, which is free and community-documented and takes about twenty minutes. After that every game you make here runs from an SD card through the Homebrew Channel. Everything also runs in the usual Wii emulators if you would rather play on a computer.</p></details>
+        <details><summary>How do I actually play one?</summary><p>Download the package and unzip it onto a FAT32 SD card so the card contains a folder called <code>apps</code>. Put the card in the Wii, open the Homebrew Channel, and your game is in the list.</p></details>
+        <details><summary>Which consoles can I make games for?</summary><p>The Wii, today. Retro Forge is built to be console-neutral and more are planned, but only the Wii is finished, so it is the only one offered — rather than listing consoles that would not work.</p></details>
+        <details><summary>How long does one take?</summary><p>Usually a few minutes. The page shows the build as it happens, including the compiler's own output, so you can watch rather than guess. One game is built at a time; if someone is ahead of you, you are told where you are in the queue.</p></details>
+        <details><summary>What can I do with the games I make?</summary><p>They are yours. The source code is written into the game's folder and is always readable and rebuildable — nothing is hidden. Games must use original characters and names, not existing ones.</p></details>
+      </div>
+    </section>
+  </div>
+</main>
 
-  source.onerror = () => {
-    if (source.readyState === EventSource.CLOSED) {
-      $('status').textContent = 'Lost the connection to the build log.';
-    }
-  };
-}
+<footer class="foot">
+  <div class="shell">
+    <div class="cols">
+      <div class="brandcol">
+        <div class="flogo"><svg viewBox="0 0 14 16" aria-hidden="true"><rect x="2" y="0" width="10" height="4"/><rect x="0" y="4" width="14" height="11"/><rect class="o" x="4" y="1" width="6" height="1"/><rect class="o" x="4" y="3" width="6" height="1"/><rect class="o" x="2" y="6" width="10" height="7"/><rect x="3" y="7" width="8" height="3"/><rect x="3" y="11" width="6" height="1"/><rect x="2" y="15" width="2" height="1"/><rect x="6" y="15" width="2" height="1"/><rect x="10" y="15" width="2" height="1"/></svg><b>RETRO&nbsp;FORGE</b></div>
+        <p>New games for classic consoles — written and compiled by AI, played on real hardware.</p>
+      </div>
+      <div><h4>Make</h4>
+        <a href="index.html">Make a game</a><a href="gallery.html">Gallery</a></div>
+      <div><h4>Playing</h4>
+        <a href="index.html#main">Putting a game on an SD card</a><a href="index.html#main">What you need</a></div>
+      <div><h4>About</h4>
+        <a href="index.html#main">How it works</a><a href="index.html#main">Original content only</a></div>
+    </div>
+    <div class="base">© <span id="year">2026</span> Retro Forge. A fan-made homebrew project built with open-source tools. Not affiliated with Nintendo, Sony, Sega or any console manufacturer.</div>
+  </div>
+</footer>
 
-$('forge').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const button = event.target.querySelector('button');
-  const prompt = $('prompt').value.trim();
-  if (!prompt) return;
+<div id="toast" role="status"></div>
 
-  button.disabled = true;
-  $('status').textContent = 'Asking…';
-
-  let response;
-  try {
-    response = await fetch('/api/forge', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ prompt }),
-    });
-  } catch {
-    $('status').textContent = 'Could not reach the server.';
-    button.disabled = false;
-    return;
-  }
-
-  const body = await response.json();
-  if (!response.ok) {
-    $('status').textContent = body.error ?? 'That did not work.';
-    button.disabled = false;
-    return;
-  }
-
-  $('prompt').disabled = true;
-  $('status').textContent = 'Queued…';
-  watch(body.slug);
-  refresh();
-});
-
-refresh();
-</script>
-
+<script type="module" src="forge.js"></script>
 </body>
 </html>

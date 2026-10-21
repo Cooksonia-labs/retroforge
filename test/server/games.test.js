@@ -233,6 +233,47 @@ test('a job with no directory yet is listed first, not omitted', () => {
     assert.equal(listed[0].title, null, 'nothing is known about it yet; it must not be invented');
 });
 
+test('a queued REMIX is listed as a remix, not as a fresh forge', () => {
+    /*
+     * There is a window where a remix has been accepted and has no directory
+     * yet, so its row is built from the job alone. If the row does not carry
+     * the parent, the gallery shows a brand-new game that happens to appear
+     * from nowhere -- and the lineage Prompt 23 builds on is wrong from the
+     * first frame.
+     */
+    const root = scratch();
+    makeGame(root, 'shark-pong', { record: ok('shark-pong'), zip: true });
+
+    const listed = listGameSummaries({
+        repoRoot: root,
+        jobs: [{
+            slug: 'twice-as-fast', state: 'queued', prompt: 'twice as fast',
+            parent: 'shark-pong', template: null, enqueuedAt: '2026-10-19T09:00:00.000Z',
+        }],
+    });
+
+    const pending = listed.find((game) => game.slug === 'twice-as-fast');
+    assert.equal(pending.parent, 'shark-pong', 'the in-flight remix lost its parent');
+
+    /* And the parent's count sees it immediately, before the child exists. */
+    assert.equal(listed.find((game) => game.slug === 'shark-pong').remixCount, 1);
+});
+
+test('remixCount counts children, and is zero for everything else', () => {
+    const root = scratch();
+    makeGame(root, 'parent-game', { record: ok('parent-game') });
+    makeGame(root, 'child-a', { record: ok('child-a', { parent: 'parent-game' }) });
+    makeGame(root, 'child-b', { record: ok('child-b', { parent: 'parent-game' }) });
+    makeGame(root, 'unrelated', { record: ok('unrelated') });
+
+    const byslug = Object.fromEntries(
+        listGameSummaries({ repoRoot: root }).map((game) => [game.slug, game.remixCount]),
+    );
+    assert.equal(byslug['parent-game'], 2);
+    assert.equal(byslug['child-a'], 0);
+    assert.equal(byslug.unrelated, 0);
+});
+
 test('a job whose directory now exists is not listed twice', () => {
     const root = scratch();
     makeGame(root, 'scaffolded', { log: UNFINISHED_LOG });

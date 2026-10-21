@@ -18,17 +18,22 @@
  * is absent.
  */
 
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
     DOWNLOAD_SUFFIX,
     distDir,
+    gameDir,
     isValidSlug,
     listGameSummaries,
+    previewDir,
+    previewFileName,
     readGameDetail,
     slugFromDownloadName,
     zipName,
 } from './games.js';
+import { readGameJson } from '../forge/game-json.js';
 import { QueueError } from './queue.js';
 import { createStreamHandler } from './stream.js';
 
@@ -114,6 +119,98 @@ export async function createApp({
 
     /* GET /api/forge/:slug/stream -- forge-log.md, live. */
     app.get('/api/forge/:slug/stream', createStreamHandler({ repoRoot, queue, ...streamOptions }));
+
+    /*
+     * POST /api/games/:slug/remix {prompt}
+     *
+     * The parent is checked HERE rather than left to forge. prepareFromParent
+     * refuses four ways, but it refuses inside the child twenty minutes
+     * later, where the refusal becomes a run that left no record -- reported
+     * as `interrupted`, which is a bad answer to "that game cannot be
+     * remixed". The checks below are the same four, run before anything is
+     * spawned, and they carry forge's own sentences so the two cannot drift
+     * into saying different things.
+     *
+     * Note what is NOT required: success. A failed parent is remixable, and
+     * one really was -- give-the-smoke-test-two-extra-lanes descends from the
+     * deliberate-failure game. All that is needed is a readable record naming
+     * a template.
+     */
+    app.post('/api/games/:slug/remix', (req, res) => {
+        const parent = req.params.slug;
+        const { prompt } = req.body ?? {};
+
+        if (!isValidSlug(parent)) {
+            fail(res, 404, 'no such game');
+            return;
+        }
+        const dir = gameDir(repoRoot, parent);
+        if (!existsSync(dir)) {
+            fail(res, 404, 'no such game');
+            return;
+        }
+
+        const { record, error } = readGameJson(dir);
+        if (error) {
+            fail(res, 409, `"${parent}" has a game.json that is ${error}`, { slug: parent });
+            return;
+        }
+        if (!record) {
+            fail(res, 409,
+                `"${parent}" was forged before games kept a record, so forge cannot tell `
+                + 'which template it came from. Forge it again from its own description '
+                + 'and remix the new one.',
+                { slug: parent });
+            return;
+        }
+        if (!record.template) {
+            fail(res, 409, `"${parent}" does not say which template it came from`,
+                { slug: parent });
+            return;
+        }
+
+        try {
+            const { slug, position } = queue.enqueue({ prompt, parent });
+            res.status(201).json({
+                slug,
+                parent,
+                position,
+                stream: `/api/forge/${slug}/stream`,
+                game: `/api/games/${slug}`,
+            });
+        } catch (cause) {
+            if (cause instanceof QueueError) {
+                fail(res, cause.status, cause.message, cause.slug ? { slug: cause.slug } : {});
+                return;
+            }
+            throw cause;
+        }
+    });
+
+    /*
+     * GET /api/games/:slug/preview/:file -- a captured screenshot.
+     *
+     * 404s for every game today, and that is the truth rather than a bug:
+     * Dolphin never starts the emulated machine on this machine, so
+     * scripts/preview.sh captures nothing and the preview/ directories are
+     * empty. It is here so a frame appears the day one can be taken.
+     *
+     * Same discipline as /downloads: validate, REBUILD the name, and confine
+     * sendFile with a root. No byte the client sent reaches a path join.
+     */
+    app.get('/api/games/:slug/preview/:file', (req, res) => {
+        const { slug } = req.params;
+        const name = previewFileName(req.params.file);
+        if (!isValidSlug(slug) || !name) {
+            fail(res, 404, 'no such screenshot');
+            return;
+        }
+        res.sendFile(name, { root: previewDir(repoRoot, slug), dotfiles: 'deny' }, (cause) => {
+            if (cause && !res.headersSent) {
+                fail(res, 404, 'no such screenshot', { slug });
+            }
+        });
+    });
 
     /* GET /api/games -- straight off the game.json files, newest first. */
     app.get('/api/games', (req, res) => {

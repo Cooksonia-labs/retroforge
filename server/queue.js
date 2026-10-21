@@ -80,14 +80,31 @@ export class QueueError extends Error {
 const TEMPLATE_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /**
- * Spawns the real forge CLI.
+ * Spawns the real forge CLI, for a fresh forge or a remix.
  *
  * There is no `run` subcommand -- the prompt is a bare positional, and
  * `remix`, `list` and `review` are the only subcommands (cli.js:71-76).
  */
-export function defaultSpawnForge({ repoRoot, prompt, template }) {
-    const args = ['forge/cli.js', prompt];
-    if (template) {
+/**
+ * The argv for one run. Separated from the spawn so it can be asserted
+ * without starting a process -- forge/exec.js exports claudeArgv for the
+ * same reason, and the argv is the part that is easy to get silently wrong.
+ *
+ * @param {{prompt: string, template?: string|null, parent?: string|null, env?: object}} input
+ */
+export function forgeArgv({ prompt, template = null, parent = null, env = process.env }) {
+    /*
+     * A remix is the same pipeline over a copy of an existing game:
+     * `forge/cli.js remix <parent> "<change>"`. --template is deliberately
+     * NOT passed -- remix inherits the parent's template rather than
+     * re-matching the change prompt, and cli.js documents the flag as
+     * ignored here. Passing it anyway would read as a choice that has no
+     * effect.
+     */
+    const args = parent
+        ? ['forge/cli.js', 'remix', parent, prompt]
+        : ['forge/cli.js', prompt];
+    if (template && !parent) {
         args.push('--template', template);
     }
     /*
@@ -97,11 +114,14 @@ export function defaultSpawnForge({ repoRoot, prompt, template }) {
      * from the request -- which path drives the agent is an operator's
      * decision, not a caller's.
      */
-    if (process.env.FORGE_HEADLESS === '1') {
+    if (env.FORGE_HEADLESS === '1') {
         args.push('--headless');
     }
+    return args;
+}
 
-    return spawn(process.execPath, args, {
+export function defaultSpawnForge({ repoRoot, prompt, template, parent = null }) {
+    return spawn(process.execPath, forgeArgv({ prompt, template, parent }), {
         cwd: repoRoot,
         env: process.env,
         /*
@@ -166,6 +186,10 @@ export function createQueue({
             slug: job.slug,
             prompt: job.prompt,
             template: job.template,
+            /* Exposed because games.js builds a row for a job that has no
+             * directory yet; without it an in-flight remix would report
+             * parent: null and the gallery would call it a fresh forge. */
+            parent: job.parent,
             state: job.state,
             position: positionOf(job.slug),
             enqueuedAt: job.enqueuedAt,
@@ -250,7 +274,9 @@ export function createQueue({
 
         let child;
         try {
-            child = spawnForge({ repoRoot, prompt: job.prompt, template: job.template });
+            child = spawnForge({
+                repoRoot, prompt: job.prompt, template: job.template, parent: job.parent,
+            });
         } catch (cause) {
             settle(job, { spawnError: `forge could not be started: ${cause.message}` });
             return;
@@ -277,7 +303,7 @@ export function createQueue({
          *
          * @returns {{slug: string, position: number}}
          */
-        enqueue({ prompt, template = null } = {}) {
+        enqueue({ prompt, template = null, parent = null } = {}) {
             if (typeof prompt !== 'string' || prompt.trim() === '') {
                 throw new QueueError('a prompt is required: say what game you want', { status: 400 });
             }
@@ -296,6 +322,21 @@ export function createQueue({
                 /* SlugError extends Error, not ForgeError -- catching the
                  * class would miss it, so the message is passed through. */
                 throw new QueueError(cause.message, { status: 400 });
+            }
+
+            /*
+             * A remix whose change prompt names the parent back again. forge
+             * refuses this too (prepare.js:212-222) but twenty minutes later,
+             * inside the child, where it becomes a run with no record. Here
+             * it is a sentence the person can act on immediately.
+             */
+            if (parent && slug === parent) {
+                throw new QueueError(
+                    `"${prompt}" names the same game again. `
+                    + 'Describe the change you want -- "twice as fast", "at night" -- '
+                    + 'so the remix gets a name of its own.',
+                    { status: 400, slug },
+                );
             }
 
             const live = active?.slug === slug
@@ -333,6 +374,7 @@ export function createQueue({
                 slug,
                 prompt,
                 template: template ?? null,
+                parent,
                 state: JOB_QUEUED,
                 enqueuedAt: iso(),
                 startedAt: null,

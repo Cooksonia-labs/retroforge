@@ -22,10 +22,11 @@
  *      the bytes the client sent.
  */
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { STATUS_FAILED, STATUS_OK, listGames, readGameJson } from '../forge/game-json.js';
+import { parseCatalog, templateByName } from '../forge/catalog.js';
 import { SLUG_MAX } from '../forge/slug.js';
 
 export const FORGE_LOG = 'forge-log.md';
@@ -97,6 +98,52 @@ export function zipName(slug) {
 
 export function distDir(repoRoot) {
     return join(repoRoot, 'dist');
+}
+
+export const PREVIEW_DIR = 'preview';
+
+/*
+ * A screenshot filename, rebuilt rather than passed through.
+ *
+ * scripts/preview.sh writes frame-1.png, frame-2.png, frame-3.png. The
+ * pattern is a little wider than that so a hand-placed hero shot works too,
+ * but it is still a whitelist: the name goes nowhere near the filesystem
+ * until it has been matched and reassembled, which is the same discipline
+ * /downloads uses and for the same reason.
+ */
+const PREVIEW_PATTERN = /^([a-z0-9][a-z0-9-]{0,39})\.png$/;
+
+export function previewFileName(name) {
+    const match = typeof name === 'string' ? PREVIEW_PATTERN.exec(name) : null;
+    return match ? `${match[1]}.png` : null;
+}
+
+export function previewDir(repoRoot, slug) {
+    return join(gameDir(repoRoot, slug), PREVIEW_DIR);
+}
+
+/**
+ * The screenshots a game actually has, as URLs.
+ *
+ * Empty for every game today: scripts/preview.sh cannot capture anything
+ * because Dolphin never starts the emulated machine here, so the three
+ * preview/ directories on disk are all empty. The front end falls back to a
+ * drawn placeholder. This exists so that the day a frame IS captured, it
+ * appears with no further work.
+ */
+export function listScreenshots(repoRoot, slug) {
+    const dir = previewDir(repoRoot, slug);
+    if (!existsSync(dir)) {
+        return [];
+    }
+    try {
+        return readdirSync(dir)
+            .filter((name) => previewFileName(name) !== null)
+            .sort()
+            .map((name) => `/api/games/${slug}/${PREVIEW_DIR}/${name}`);
+    } catch {
+        return [];
+    }
 }
 
 export function logPath(repoRoot, slug) {
@@ -202,7 +249,10 @@ function pendingSummary(job) {
         title: null,
         prompt: job.prompt,
         template: job.template ?? null,
-        parent: null,
+        /* A queued REMIX knows its parent before it has a directory. Reading
+         * it from the job rather than hard-coding null is what stops an
+         * in-flight remix being listed as a fresh forge. */
+        parent: job.parent ?? null,
         createdAt: job.enqueuedAt ?? null,
         status: job.state === 'running' ? STATUS_BUILDING : STATUS_QUEUED,
         download: null,
@@ -239,7 +289,37 @@ export function listGameSummaries({ repoRoot, jobs = [] }) {
         .filter((job) => !scaffolded.has(job.slug))
         .map(pendingSummary);
 
-    return [...pending, ...onDisk];
+    return withRemixCounts([...pending, ...onDisk]);
+}
+
+/*
+ * How many games name each game as their parent.
+ *
+ * Derived rather than stored, in one pass over rows that have already been
+ * read -- no extra disk access. Prompt 23 maintains a real `remixCount` on
+ * the record; until then a derived number is the one that cannot go stale,
+ * because there is no second copy of it to drift.
+ *
+ * Two things it genuinely cannot see, both acceptable: a child whose own
+ * record is unreadable reports `parent: null` and goes uncounted, and a
+ * `parent` may name a directory that no longer exists, which simply counts
+ * toward nothing.
+ */
+function withRemixCounts(games) {
+    const counts = new Map();
+    for (const game of games) {
+        if (game.parent) {
+            counts.set(game.parent, (counts.get(game.parent) ?? 0) + 1);
+        }
+    }
+    return games.map((game) => ({ ...game, remixCount: counts.get(game.slug) ?? 0 }));
+}
+
+/** The same count for one game, when the whole listing was not needed. */
+function remixCountFor(repoRoot, slug) {
+    return listGames(repoRoot)
+        .filter((game) => game.record?.parent === slug)
+        .length;
 }
 
 /** The five predefined XML entities, which is all meta.xml can contain. */
@@ -251,6 +331,31 @@ function decodeXml(text) {
         .replace(/&apos;/g, "'")
         /* Ampersand last, or "&amp;lt;" would decode twice into "<". */
         .replace(/&amp;/g, '&');
+}
+
+/*
+ * The "Controls" row for a template, out of templates/README.md.
+ *
+ * Guarded at every step rather than called optimistically: `template` is null
+ * for a game with no record, parseCatalog THROWS on a malformed table and
+ * templateByName THROWS on a name it does not know -- and a game page is not
+ * worth a 500. Unknown controls are null, which the page prints as a sentence
+ * rather than an empty row.
+ *
+ * stripMarkup has already removed the bold, so the value is plain text.
+ */
+function controlsFor(repoRoot, template) {
+    if (!template) {
+        return null;
+    }
+    try {
+        const catalog = parseCatalog(readFileSync(join(repoRoot, 'templates', 'README.md'), 'utf8'));
+        const row = templateByName(catalog, template).rows
+            .find((entry) => entry.label === 'Controls');
+        return row?.value ?? null;
+    } catch {
+        return null;
+    }
 }
 
 function readIfPresent(path) {
@@ -307,6 +412,11 @@ export function readGameDetail({ repoRoot, slug, job = null }) {
         }
         return {
             ...pendingSummary(job),
+            remixCount: 0,
+            /* A queued remix inherits its parent's template, but nothing has
+             * read the parent yet, so the controls are genuinely unknown. */
+            controls: null,
+            screenshots: [],
             shortDescription: null,
             longDescription: null,
             description: null,
@@ -321,6 +431,9 @@ export function readGameDetail({ repoRoot, slug, job = null }) {
     return {
         ...gameSummary({ repoRoot, slug, dir, record, error, job }),
         ...metaDescriptions(dir),
+        remixCount: remixCountFor(repoRoot, slug),
+        controls: controlsFor(repoRoot, record?.template ?? null),
+        screenshots: listScreenshots(repoRoot, slug),
         description: description === null ? null : description.trim(),
         /* So a client knows whether the stream will have anything in it. */
         hasLog: existsSync(join(dir, FORGE_LOG)),

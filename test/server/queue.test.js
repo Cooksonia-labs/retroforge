@@ -23,7 +23,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { JOB_DONE, JOB_FAILED, JOB_QUEUED, JOB_RUNNING, QueueError, createQueue } from '../../server/queue.js';
+import {
+    JOB_DONE, JOB_FAILED, JOB_QUEUED, JOB_RUNNING, QueueError, createQueue, forgeArgv,
+} from '../../server/queue.js';
 
 function scratch() {
     const dir = mkdtempSync(join(tmpdir(), 'retroforge-queue-'));
@@ -40,7 +42,7 @@ function scratch() {
 function fakeForge() {
     const spawned = [];
 
-    function spawnForge({ repoRoot, prompt, template }) {
+    function spawnForge({ repoRoot, prompt, template, parent = null }) {
         const child = new EventEmitter();
         child.stdout = null;
         child.stderr = null;
@@ -48,7 +50,7 @@ function fakeForge() {
             child.killedWith = signal;
             return true;
         };
-        const call = { repoRoot, prompt, template, child };
+        const call = { repoRoot, prompt, template, parent, child };
         spawned.push(call);
         return child;
     }
@@ -350,4 +352,84 @@ test('stop kills the running build and drops the queue', () => {
     assert.equal(exited, true);
     assert.equal(forge.count, 1, 'a queued job was started during shutdown');
     assert.equal(queue.waitingCount, 0);
+});
+
+/* ------------------------------------------------------------ remix */
+
+test('a remix spawns the remix subcommand, and no --template', () => {
+    /*
+     * The argv is the easy thing to get silently wrong: a remix spawned as a
+     * fresh forge still builds a game, just not a variant of anything, and
+     * nothing downstream would notice. --template is omitted on purpose --
+     * remix inherits the parent's and cli.js documents the flag as ignored,
+     * so passing it would be a choice with no effect.
+     */
+    assert.deepEqual(
+        forgeArgv({ prompt: 'twice as fast', parent: 'shark-pong', env: {} }),
+        ['forge/cli.js', 'remix', 'shark-pong', 'twice as fast'],
+    );
+    assert.deepEqual(
+        forgeArgv({ prompt: 'twice as fast', parent: 'shark-pong', template: 'platformer', env: {} }),
+        ['forge/cli.js', 'remix', 'shark-pong', 'twice as fast'],
+    );
+
+    /* A fresh forge is unchanged. */
+    assert.deepEqual(
+        forgeArgv({ prompt: 'shark pong', env: {} }),
+        ['forge/cli.js', 'shark pong'],
+    );
+    assert.deepEqual(
+        forgeArgv({ prompt: 'shark pong', template: 'top-down', env: {} }),
+        ['forge/cli.js', 'shark pong', '--template', 'top-down'],
+    );
+
+    /* The operator's headless switch applies to both. */
+    assert.deepEqual(
+        forgeArgv({ prompt: 'x', parent: 'p', env: { FORGE_HEADLESS: '1' } }),
+        ['forge/cli.js', 'remix', 'p', 'x', '--headless'],
+    );
+});
+
+test('the parent reaches the spawner and the public job', () => {
+    const repoRoot = scratch();
+    const forge = fakeForge();
+    const queue = createQueue({ repoRoot, spawnForge: forge.spawnForge });
+
+    const job = queue.enqueue({ prompt: 'twice as fast', parent: 'shark-pong' });
+
+    assert.equal(forge.spawned[0].parent, 'shark-pong');
+    /* games.js builds a gallery row from this for a job with no directory
+     * yet; without the parent an in-flight remix reads as a fresh forge. */
+    assert.equal(queue.job(job.slug).parent, 'shark-pong');
+    assert.equal(queue.activeJobs()[0].parent, 'shark-pong');
+});
+
+test('a remix that renames itself back to its parent is refused', () => {
+    /*
+     * forge refuses this too (prepare.js), but from inside the child twenty
+     * minutes later, where it becomes a run that left no record.
+     */
+    const repoRoot = scratch();
+    const forge = fakeForge();
+    const queue = createQueue({ repoRoot, spawnForge: forge.spawnForge });
+
+    assert.throws(
+        () => queue.enqueue({ prompt: 'shark pong', parent: 'shark-pong' }),
+        (error) => error instanceof QueueError
+            && error.status === 400
+            && /names the same game again/.test(error.message),
+    );
+    assert.equal(forge.count, 0, 'it spawned anyway');
+});
+
+test('a fresh forge still reports no parent', () => {
+    /* The negative control: `parent` defaulting to something truthy would
+     * make every ordinary forge look like a remix of itself. */
+    const repoRoot = scratch();
+    const forge = fakeForge();
+    const queue = createQueue({ repoRoot, spawnForge: forge.spawnForge });
+
+    const job = queue.enqueue({ prompt: 'a brand new game' });
+    assert.equal(queue.job(job.slug).parent, null);
+    assert.equal(forge.spawned[0].parent, null);
 });

@@ -17,12 +17,15 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { createApp, loadExpress } from '../../server/app.js';
 import { QueueError } from '../../server/queue.js';
+
+const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
 let expressAvailable = true;
 try {
@@ -73,13 +76,17 @@ async function serve(repoRoot, queue) {
     };
 }
 
-function writeGame(repoRoot, slug, { status = 'ok', zip = null } = {}) {
+function writeGame(repoRoot, slug, {
+    status = 'ok', zip = null, parent = null, template = 'top-down', record = true,
+} = {}) {
     const dir = join(repoRoot, 'games', slug);
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'game.json'), `${JSON.stringify({
-        slug, title: slug.toUpperCase(), prompt: slug, template: 'top-down',
-        parent: null, createdAt: '2026-10-18T00:00:00.000Z', status,
-    }, null, 2)}\n`);
+    if (record) {
+        writeFileSync(join(dir, 'game.json'), `${JSON.stringify({
+            slug, title: slug.toUpperCase(), prompt: slug, template,
+            parent, createdAt: '2026-10-18T00:00:00.000Z', status,
+        }, null, 2)}\n`);
+    }
     writeFileSync(join(dir, 'forge-log.md'), '# Forge log\n\n## Result: FORGED\n');
     if (zip !== null) {
         writeFileSync(join(repoRoot, 'dist', `${slug}-sd.zip`), zip);
@@ -246,4 +253,157 @@ test('public/ is served, and an unknown page is a plain 404', { skip: !expressAv
     const api = await http.get('/api/nowhere');
     assert.equal(api.status, 404);
     assert.match((await api.json()).error, /no such endpoint/);
+});
+
+/* ----------------------------------------------------------- remix */
+
+test('POST /api/games/:slug/remix enqueues against the parent', { skip: !expressAvailable }, async () => {
+    const repoRoot = scratch();
+    writeGame(repoRoot, 'shark-pong', { zip: 'z' });
+    const queue = fakeQueue();
+    const http = await serve(repoRoot, queue);
+
+    const response = await http.post('/api/games/shark-pong/remix',
+        { prompt: 'twice as fast' });
+
+    assert.equal(response.status, 201);
+    const body = await response.json();
+    assert.equal(body.parent, 'shark-pong');
+    assert.equal(body.slug, 'a-forged-game');
+    assert.equal(body.stream, '/api/forge/a-forged-game/stream');
+
+    /* The parent has to reach the queue, or the child is a fresh forge that
+     * merely looks like a remix. */
+    assert.deepEqual(queue.calls, [{ prompt: 'twice as fast', parent: 'shark-pong' }]);
+});
+
+test('a parent with no record is refused, in words somebody can act on', { skip: !expressAvailable }, async () => {
+    /*
+     * games/pong-but-the-paddles-are-sharks is exactly this: forged before
+     * Prompt 18 invented game.json. forge refuses it too, but only from
+     * inside the child twenty minutes later, where it becomes a run with no
+     * record -- reported as `interrupted`, which says nothing useful.
+     */
+    const repoRoot = scratch();
+    writeGame(repoRoot, 'old-game', { record: false });
+    const queue = fakeQueue();
+    const http = await serve(repoRoot, queue);
+
+    const response = await http.post('/api/games/old-game/remix', { prompt: 'faster' });
+
+    assert.equal(response.status, 409);
+    const body = await response.json();
+    assert.match(body.error, /forged before games kept a record/);
+    assert.match(body.error, /Forge it again/);
+    assert.equal(body.slug, 'old-game');
+    assert.deepEqual(queue.calls, [], 'it queued the remix anyway');
+});
+
+test('a FAILED parent is remixable, because forge allows it', { skip: !expressAvailable }, async () => {
+    /*
+     * The one that would be wrong to "tidy up". A failed parent has a
+     * perfectly good record naming a template, and one was really remixed:
+     * give-the-smoke-test-two-extra-lanes descends from the deliberate-
+     * failure game. Requiring success here would refuse something forge
+     * does happily.
+     */
+    const repoRoot = scratch();
+    writeGame(repoRoot, 'broken-game', { status: 'failed' });
+    const http = await serve(repoRoot, fakeQueue());
+
+    const response = await http.post('/api/games/broken-game/remix', { prompt: 'fix it up' });
+    assert.equal(response.status, 201);
+});
+
+test('remixing something that does not exist is a 404', { skip: !expressAvailable }, async () => {
+    const http = await serve(scratch(), fakeQueue());
+    for (const path of ['/api/games/never-forged/remix', '/api/games/Not-A-Slug/remix']) {
+        const response = await http.post(path, { prompt: 'faster' });
+        assert.equal(response.status, 404, path);
+        assert.equal((await response.json()).error, 'no such game');
+    }
+});
+
+test('a remix refusal keeps the status the queue chose', { skip: !expressAvailable }, async () => {
+    const repoRoot = scratch();
+    writeGame(repoRoot, 'shark-pong');
+    const http = await serve(repoRoot, fakeQueue({
+        enqueue() {
+            throw new QueueError('"twice-as-fast" is already being forged',
+                { status: 409, slug: 'twice-as-fast' });
+        },
+    }));
+
+    const response = await http.post('/api/games/shark-pong/remix', { prompt: 'twice as fast' });
+    assert.equal(response.status, 409);
+    assert.equal((await response.json()).slug, 'twice-as-fast');
+});
+
+/* ------------------------------------------------- screenshots + detail */
+
+test('a screenshot is served, and the path cannot escape the game', { skip: !expressAvailable }, async () => {
+    const repoRoot = scratch();
+    writeGame(repoRoot, 'shot-game');
+    const previews = join(repoRoot, 'games', 'shot-game', 'preview');
+    mkdirSync(previews, { recursive: true });
+    const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff]);
+    writeFileSync(join(previews, 'frame-1.png'), bytes);
+    writeFileSync(join(repoRoot, 'secret.txt'), 'not yours');
+    const http = await serve(repoRoot, fakeQueue());
+
+    const ok = await http.get('/api/games/shot-game/preview/frame-1.png');
+    assert.equal(ok.status, 200);
+    assert.deepEqual(Buffer.from(await ok.arrayBuffer()), bytes);
+
+    for (const attempt of [
+        '/api/games/shot-game/preview/..%2f..%2fsecret.txt',
+        '/api/games/shot-game/preview/frame-1.png%00.txt',
+        '/api/games/shot-game/preview/secret.txt',
+        '/api/games/shot-game/preview/.hidden.png',
+        '/api/games/Shot-Game/preview/frame-1.png',
+    ]) {
+        const response = await http.get(attempt);
+        assert.equal(response.status, 404, `${attempt} returned ${response.status}`);
+        assert.ok(!(await response.text()).includes('not yours'), `${attempt} served the secret`);
+    }
+});
+
+test('the detail carries controls, screenshots and a remix count', { skip: !expressAvailable }, async () => {
+    const repoRoot = scratch();
+    /* The real catalog, so the controls string is the real one rather than a
+     * fixture that could drift from templates/README.md. */
+    mkdirSync(join(repoRoot, 'templates'), { recursive: true });
+    writeFileSync(join(repoRoot, 'templates', 'README.md'),
+        readFileSync(join(REPO_ROOT, 'templates', 'README.md'), 'utf8'));
+
+    writeGame(repoRoot, 'parent-game', { template: 'platformer' });
+    writeGame(repoRoot, 'child-one', { parent: 'parent-game' });
+    writeGame(repoRoot, 'child-two', { parent: 'parent-game' });
+    const http = await serve(repoRoot, fakeQueue());
+
+    const detail = await (await http.get('/api/games/parent-game')).json();
+    assert.equal(detail.remixCount, 2);
+    assert.deepEqual(detail.screenshots, [], 'no screenshot exists for any game yet');
+    assert.match(detail.controls, /D-pad runs/, 'the platformer controls row');
+    assert.ok(!detail.controls.includes('**'), 'markup should already be stripped');
+
+    /* And the listing carries the same count. */
+    const { games } = await (await http.get('/api/games')).json();
+    assert.equal(games.find((g) => g.slug === 'parent-game').remixCount, 2);
+    assert.equal(games.find((g) => g.slug === 'child-one').remixCount, 0);
+});
+
+test('a game with no template does not 500 the page', { skip: !expressAvailable }, async () => {
+    /* templateByName THROWS on a name it does not know, and `template` is
+     * null for a recordless game. Either would be a 500 if called blind. */
+    const repoRoot = scratch();
+    writeGame(repoRoot, 'odd-game', { template: 'no-such-template' });
+    writeGame(repoRoot, 'bare-game', { record: false });
+    const http = await serve(repoRoot, fakeQueue());
+
+    for (const slug of ['odd-game', 'bare-game']) {
+        const response = await http.get(`/api/games/${slug}`);
+        assert.equal(response.status, 200, slug);
+        assert.equal((await response.json()).controls, null, slug);
+    }
 });

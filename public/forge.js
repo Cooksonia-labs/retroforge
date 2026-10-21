@@ -250,6 +250,51 @@ els.form.addEventListener('submit', async (event) => {
 });
 
 /* ------------------------------------------------------------------ */
+/* Something to try                                                    */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Three ideas, one per template, that fill the box when pressed.
+ *
+ * The done-when is a first-time visitor forging something with nothing
+ * explained to them, and the hardest part of that is the blank field: people
+ * who have never seen the output do not know what a good prompt looks like.
+ * Pressing one types it in rather than forging immediately -- it is a
+ * starting point to edit, not a decision taken on their behalf.
+ */
+const IDEAS = [
+    'pong but the paddles are sharks',
+    'jump between floating islands and stomp a storm cloud',
+    'a lone diver dodges drifting jellyfish',
+];
+
+function offerIdeas() {
+    const tries = $('tries');
+    if (!tries) {
+        return;
+    }
+    const label = document.createElement('span');
+    label.className = 'meta';
+    label.style.margin = '0 4px 0 0';
+    label.textContent = 'Not sure? Try:';
+    tries.append(label);
+
+    for (const idea of IDEAS) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'chip';
+        chip.textContent = idea;
+        chip.addEventListener('click', () => {
+            els.prompt.value = idea;
+            els.prompt.focus();
+        });
+        tries.append(chip);
+    }
+}
+
+offerIdeas();
+
+/* ------------------------------------------------------------------ */
 /* What is already here                                                */
 /* ------------------------------------------------------------------ */
 

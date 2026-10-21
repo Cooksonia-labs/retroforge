@@ -1,0 +1,335 @@
+/*
+ * app.css -- Retro Forge, dark arcade cabinet.
+ *
+ * Ported from the settled design demo, near enough verbatim: the token
+ * blocks, the marquee header, the chunky machine buttons, the bezel-framed
+ * screens, the dark console for build logs. Border-colour hovers only, no
+ * transforms, and no decorative animation anywhere -- motion is reserved for
+ * the one place it means something, which is the build stages and the
+ * streaming log.
+ *
+ * THREE TOKEN BLOCKS, and all three are required. :root is the dark default;
+ * the prefers-color-scheme block follows the machine for anyone who has not
+ * chosen; :root[data-theme="light"] is the explicit choice and must win over
+ * both. Dropping the middle one looks fine on a dark laptop and ships a
+ * light-mode site that is unreadable.
+ *
+ * Rules that existed only for the demo's Account view (.mode/.keys/.meter)
+ * are not here -- there are no accounts, and Prompt 22 has three pages.
+ */
+
+/* Retro Forge — dark arcade cabinet. Near-black field under CRT scanlines,
+   insert-coin amber marquee, chunky machine buttons, bezel-framed screens.
+   Every color below resolves through a token defined in all three theme blocks.
+   Note: --blue/--blue-deep historically named; they hold the amber accent. */
+:root{
+  --bg:#141216;          /* cabinet field */
+  --band:#0f0d12;        /* header/footer band */
+  --cloud:#1d1a21;       /* panel body */
+  --ink:#ece9ef;
+  --ink-soft:#a39cae;
+  --blue:#f0a420;        /* accent: insert-coin amber */
+  --blue-deep:#d18a0f;   /* accent pressed */
+  --btn-ink:#221603;     /* text on amber */
+  --mint:#3fae7e;        /* success */
+  --coral:#e5484d;       /* failure */
+  --on-fail:#ffffff;     /* text on failure red */
+  --line:#2e2a35;
+  --field:#16131a;
+  --raised:#242029;
+  --raised-hov:#2b2731;
+  --note-bg:#1a1720;
+  --link:#f0b95a;
+  --scan:rgba(255,255,255,.028);
+  --ok-ink:#7fd8a8; --ok-bg:#15271f; --ok-line:#24412f;
+  --badge-ink:#f0b95a; --badge-bg:#2a2008; --badge-line:#4a3a10;
+  --bezel:#0b0a0e;       /* cabinet screen bezel */
+  --bezel-line:#35303d;
+  --con-bg:#0d0b10; --con-ink:#d6dde3; --con-dim:#6b6478;
+  --con-ok:#7fd8a8; --con-err:#f3a097;
+  --focus:#f5c56a;
+  --shadow:rgba(0,0,0,.35);
+  --edge:rgba(0,0,0,.35); /* pressed bottom edge on buttons */
+  --paper:#ffffff;        /* QR quiet zone */
+  --px:"Press Start 2P",monospace;
+  --disp:"Chakra Petch",system-ui,sans-serif;
+  --body:"IBM Plex Sans",ui-sans-serif,system-ui,sans-serif;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light){
+  :root:not([data-theme="dark"]){
+    --bg:#f3f1ec; --band:#eae7df; --cloud:#ffffff; --ink:#26231d; --ink-soft:#6b665c;
+    --blue:#f0a420; --blue-deep:#d18a0f; --btn-ink:#221603;
+    --mint:#3fae7e; --coral:#e5484d; --on-fail:#ffffff;
+    --line:#ddd8cd; --field:#ffffff; --raised:#e9e6df; --raised-hov:#e0dcd3;
+    --note-bg:#ece9e1; --link:#9c6d06; --scan:rgba(38,35,29,.05);
+    --ok-ink:#1f7a4c; --ok-bg:#e7f3ea; --ok-line:#bfe0cb;
+    --badge-ink:#8a5e05; --badge-bg:#faeccb; --badge-line:#e8d49a;
+    --bezel:#2a2733; --bezel-line:#413c4a;
+    --con-bg:#0d0b10; --con-ink:#d6dde3; --con-dim:#6b6478;
+    --con-ok:#7fd8a8; --con-err:#f3a097;
+    --focus:#8a5e05;
+    --shadow:rgba(38,35,29,.14);
+    --edge:rgba(0,0,0,.22);
+    --paper:#ffffff;
+    color-scheme: light;
+  }
+}
+:root[data-theme="light"]{
+  --bg:#f3f1ec; --band:#eae7df; --cloud:#ffffff; --ink:#26231d; --ink-soft:#6b665c;
+  --blue:#f0a420; --blue-deep:#d18a0f; --btn-ink:#221603;
+  --mint:#3fae7e; --coral:#e5484d; --on-fail:#ffffff;
+  --line:#ddd8cd; --field:#ffffff; --raised:#e9e6df; --raised-hov:#e0dcd3;
+  --note-bg:#ece9e1; --link:#9c6d06; --scan:rgba(38,35,29,.05);
+  --ok-ink:#1f7a4c; --ok-bg:#e7f3ea; --ok-line:#bfe0cb;
+  --badge-ink:#8a5e05; --badge-bg:#faeccb; --badge-line:#e8d49a;
+  --bezel:#2a2733; --bezel-line:#413c4a;
+  --con-bg:#0d0b10; --con-ink:#d6dde3; --con-dim:#6b6478;
+  --con-ok:#7fd8a8; --con-err:#f3a097;
+  --focus:#8a5e05;
+  --shadow:rgba(38,35,29,.14);
+  --edge:rgba(0,0,0,.22);
+  --paper:#ffffff;
+  color-scheme: light;
+}
+
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{
+  margin:0;color:var(--ink);font:16px/1.55 var(--body);min-height:100svh;
+  background:repeating-linear-gradient(0deg,var(--scan) 0 1px,transparent 1px 4px),var(--bg);
+}
+.shell{max-width:1120px;margin-inline:auto;padding-inline:clamp(16px,4vw,32px)}
+a{color:var(--link)}
+h1,h2,h3,h4,.btn,.chip,nav a{font-family:var(--disp)}
+h1,h2,h3{text-wrap:balance}
+h1{font-size:clamp(1.75rem,1.1rem+2.6vw,2.5rem);font-weight:700;letter-spacing:-.01em;margin:0 0 .25em}
+h2{font-size:1.4rem;font-weight:700;margin:0 0 .5em}
+h3{font-size:1.05rem;margin:0 0 .25em}
+p{max-width:62ch}
+code{font-size:.9em;background:var(--raised);border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+.skip{position:absolute;left:-9999px;top:8px;z-index:20;background:var(--blue);color:var(--btn-ink);
+  padding:10px 16px;border-radius:8px;font:700 .9rem var(--disp);text-decoration:none}
+.skip:focus-visible{left:8px}
+:is(a,button,input,select,textarea,summary,[tabindex]):focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+
+/* ---- header: full-bleed marquee band ---- */
+header.site{background:var(--band);border-top:3px solid var(--blue);border-bottom:1px solid var(--line)}
+header.site .shell{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-block:14px;min-width:0}
+.logo{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);margin-right:8px}
+.logo .mark{width:26px;height:30px;fill:var(--blue);shape-rendering:crispEdges;flex:none}
+.logo .mark .o{fill:var(--band)}
+.logo b{font-family:var(--px);font-size:.78rem;letter-spacing:.03em;padding-top:2px;color:var(--ink);white-space:nowrap}
+.logo b span{color:var(--blue)}
+nav{margin-left:auto;display:flex;gap:2px;flex-wrap:wrap;min-width:0}
+nav a{display:inline-block;padding:10px 12px;text-decoration:none;color:var(--ink-soft);
+  font-weight:600;font-size:.95rem;border-bottom:2px solid transparent}
+nav a[aria-current="page"]{color:var(--ink);border-bottom-color:var(--blue)}
+nav a:not([aria-current]):hover{color:var(--ink)}
+.headctl{display:flex;gap:8px;align-items:center;margin-left:4px}
+@media (max-width:620px){
+  header.site .shell{gap:4px}
+  .headctl .btn{display:none}
+  nav{width:100%;margin-left:-12px;order:5}
+}
+
+/* ---- buttons: chunky machine keys, pressed bottom edge, no gloss ---- */
+.btn{appearance:none;border:0;cursor:pointer;border-radius:10px;color:var(--btn-ink);font-weight:700;font-size:1rem;
+  padding:12px 24px;background:var(--blue);box-shadow:inset 0 -3px 0 var(--edge);text-decoration:none;display:inline-block}
+.btn:hover{background:var(--blue-deep)}
+.btn:active{transform:translateY(1px);box-shadow:inset 0 -1px 0 var(--edge)}
+.btn.quiet{color:var(--ink);background:var(--raised);border:1px solid var(--line);box-shadow:inset 0 -3px 0 var(--edge)}
+.btn.quiet:hover{background:var(--raised-hov)}
+.btn.danger{background:var(--coral);color:var(--on-fail)}
+.btn.small{padding:8px 16px;font-size:.9rem}
+.chip{border:1px solid var(--line);background:var(--cloud);color:var(--ink-soft);font-family:var(--disp);
+  border-radius:8px;padding:6px 12px;font-size:.85rem;font-weight:600;cursor:pointer}
+.chip:hover{color:var(--link);border-color:var(--blue)}
+
+/* ---- hero: form beside the cabinet screen ---- */
+.hero .shell{display:grid;gap:clamp(24px,4vw,56px);grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);
+  align-items:center;padding-block:clamp(32px,6vw,64px) clamp(28px,5vw,48px)}
+.hero h1{font-size:clamp(2rem,1.2rem+3.4vw,3rem);margin-bottom:.3em}
+.lede{font-size:1.1rem;color:var(--ink-soft);margin:0 0 20px;max-width:46ch}
+.deck{background:var(--cloud);border:1px solid var(--line);border-radius:14px;padding:16px;
+  box-shadow:0 2px 10px var(--shadow);display:grid;gap:10px;min-width:0}
+.deck label.fieldlab{font:600 .82rem var(--disp);color:var(--ink-soft)}
+.deck input[type="text"]{width:100%;min-width:0;font:1.05rem var(--body);color:var(--ink);
+  padding:13px 16px;border-radius:8px;border:1px solid var(--line);background:var(--field)}
+.deck input[type="text"]:focus{border-color:var(--blue);outline:none}
+.deck input::placeholder{color:var(--ink-soft);opacity:.75}
+.deck .row{display:flex;gap:10px;flex-wrap:wrap}
+.deck .row select{flex:1 1 180px;min-width:0}
+.deck .row .btn{flex:0 1 auto}
+.priv{display:flex;gap:8px;align-items:center;font-size:.85rem;color:var(--ink-soft);cursor:pointer}
+.priv input{width:16px;height:16px;accent-color:var(--blue);flex:none}
+select{font:600 .95rem var(--disp);color:var(--ink);padding:11px 12px;border-radius:8px;
+  border:1px solid var(--line);background:var(--field)}
+.tries{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.meta{margin:12px 0 0;font-size:.85rem;color:var(--ink-soft);font-variant-numeric:tabular-nums}
+.demo-note{font-size:.82rem;color:var(--ink-soft);background:var(--note-bg);border:1px solid var(--line);
+  border-radius:8px;padding:7px 12px;display:inline-block;margin-top:12px}
+
+/* the cabinet screen: bezel-framed attract mode */
+.cabinet{margin:0;min-width:0}
+.cab-bezel{background:var(--bezel);border:1px solid var(--bezel-line);border-radius:18px;
+  padding:14px 14px 10px;box-shadow:0 4px 18px var(--shadow)}
+.cab-bezel canvas{display:block;width:100%;height:auto;border-radius:8px;border:1px solid var(--bezel-line)}
+.cab-brand{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 2px 2px}
+.cab-brand b{font-family:var(--px);font-size:.5rem;color:var(--con-dim);letter-spacing:.08em}
+.cab-brand i{width:7px;height:7px;border-radius:50%;background:var(--mint);box-shadow:0 0 6px var(--mint);flex:none}
+.cab-plate{display:flex;gap:12px;align-items:center;margin-top:10px;background:var(--cloud);
+  border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-width:0}
+.cab-plate .t{min-width:0;flex:1}
+.cab-plate .t b{display:block;font-family:var(--disp);font-size:1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cab-plate .t span{font-size:.8rem;color:var(--ink-soft)}
+.cab-plate a{font-weight:600;font-size:.9rem;white-space:nowrap}
+@media (max-width:880px){.hero .shell{grid-template-columns:1fr}}
+
+/* ---- stats strip ---- */
+.strip{border-block:1px solid var(--line);background:var(--band)}
+.strip .shell{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;padding-block:18px}
+.strip div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.strip b{font-family:var(--px);font-size:.95rem;color:var(--blue);font-variant-numeric:tabular-nums}
+.strip span{font-size:.8rem;color:var(--ink-soft)}
+@media (max-width:640px){.strip .shell{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* ---- panels & sections ---- */
+.panel{background:var(--cloud);border:1px solid var(--line);border-radius:14px;
+  box-shadow:0 2px 10px var(--shadow);padding:24px}
+.block{margin-block:clamp(32px,5vw,56px)}
+.sechead{display:flex;align-items:baseline;gap:12px;margin:0 0 16px;min-width:0}
+.sechead h2{margin:0}
+.sechead a{margin-left:auto;font-size:.9rem;font-weight:600;white-space:nowrap}
+
+/* ---- recently forged rail ---- */
+.rail{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.rrow{display:flex;gap:12px;align-items:center;min-width:0;color:inherit;text-decoration:none;
+  background:var(--cloud);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.rrow:hover{border-color:var(--blue)}
+.rrow canvas{width:76px;height:46px;border-radius:6px;border:1px solid var(--line);flex:none}
+.rrow .t{min-width:0}
+.rrow .t b{display:block;font-family:var(--disp);font-size:.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rrow .t span{font-size:.78rem;color:var(--ink-soft)}
+
+/* ---- build theater ---- */
+#theater{display:none}
+#theater.on{display:block}
+.stages{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 14px}
+.stage{padding:5px 12px;border-radius:6px;font:600 .82rem var(--disp);color:var(--ink-soft);
+  background:var(--raised);border:1px solid var(--line)}
+.stage.now{color:var(--btn-ink);background:var(--blue);border-color:var(--blue)}
+.stage.done{color:var(--ok-ink);background:var(--ok-bg);border-color:var(--ok-line)}
+.stage.fail{color:var(--on-fail);background:var(--coral);border-color:var(--coral)}
+.console{background:var(--con-bg);color:var(--con-ink);border:1px solid var(--bezel-line);border-radius:8px;
+  padding:16px 18px;max-height:300px;overflow:auto;white-space:pre-wrap;
+  font:.85rem/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.console .ok{color:var(--con-ok)}.console .err{color:var(--con-err)}.console .dim{color:var(--con-dim)}
+.donecard{display:none;margin-top:16px;gap:16px;align-items:center;flex-wrap:wrap}
+.donecard.on{display:flex}
+
+/* ---- gallery ---- */
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:16px 0 20px}
+.toolbar .spacer{flex:1}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+.card{display:block;text-decoration:none;color:var(--ink);background:var(--cloud);min-width:0;
+  border:1px solid var(--line);border-radius:10px;overflow:hidden;box-shadow:0 1px 4px var(--shadow)}
+.card:hover{border-color:var(--blue)}
+.card canvas{display:block;width:100%;height:auto;border-bottom:1px solid var(--line)}
+.card .meta{padding:12px 14px 14px;margin:0;font-size:.85rem;color:var(--ink-soft)}
+.card .meta h3{font-size:1rem;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .sub{display:flex;gap:4px 8px;align-items:center;flex-wrap:wrap;color:var(--ink-soft);font-size:.82rem;
+  font-variant-numeric:tabular-nums;min-width:0}
+.card .sub .when{white-space:nowrap}
+.badge{font:600 .72rem var(--disp);color:var(--badge-ink);background:var(--badge-bg);
+  border:1px solid var(--badge-line);border-radius:6px;padding:2px 8px;white-space:nowrap}
+.badge.mute{color:var(--ink-soft);background:var(--raised);border-color:var(--line)}
+.remixes{margin-left:auto;white-space:nowrap}
+.empty{padding:40px 16px;text-align:center;color:var(--ink-soft);border:1px dashed var(--line);border-radius:12px}
+
+/* ---- game page ---- */
+.crumb{margin:24px 0 12px;font-size:.9rem}
+.gamehead{display:grid;gap:28px;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start}
+.shot{margin:0;background:var(--bezel);border:1px solid var(--bezel-line);border-radius:14px;padding:10px;
+  box-shadow:0 4px 18px var(--shadow)}
+.shot canvas{display:block;width:100%;height:auto;border-radius:6px;border:1px solid var(--bezel-line)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-size:.95rem;margin:16px 0}
+.kv dt{color:var(--ink-soft);font-weight:600}
+.kv dd{margin:0;min-width:0}
+.lineage{font-size:.9rem;color:var(--ink-soft)}
+.qr{background:var(--paper);color:var(--con-bg);border:1px solid var(--line);border-radius:8px;padding:12px;display:inline-block;margin:0}
+.qr figcaption{font-size:.78rem;color:var(--con-bg);text-align:center;margin-top:6px;max-width:150px}
+.remixbox{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.remixbox input{flex:1 1 200px;min-width:0;padding:11px 14px;border-radius:8px;border:1px solid var(--line);
+  background:var(--field);color:var(--ink);font:1rem var(--body)}
+.remixbox input:focus{border-color:var(--blue);outline:none}
+@media (max-width:720px){.gamehead{grid-template-columns:1fr}}
+
+/* ---- account ---- */
+  background:var(--field);color:var(--ink);font:.95rem var(--body)}
+
+/* ---- faq ---- */
+.faq{display:grid;gap:24px;grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
+.faq>h2{margin:0}
+.faq details{border-bottom:1px solid var(--line);padding:4px 0}
+.faq details:last-of-type{border-bottom:0}
+.faq summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;
+  font:600 1rem var(--disp);padding:12px 0}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+";margin-left:auto;color:var(--ink-soft);font-weight:700}
+.faq details[open] summary::after{content:"–"}
+.faq p{margin:.2em 0 1em;color:var(--ink-soft);max-width:66ch}
+@media (max-width:720px){.faq{grid-template-columns:1fr}}
+
+/* ---- footer: full-bleed band ---- */
+footer.foot{margin-top:clamp(40px,6vw,72px);background:var(--band);border-top:1px solid var(--line)}
+.foot .cols{display:grid;gap:24px;grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(0,1fr));padding-block:36px 8px}
+@media (max-width:760px){.foot .cols{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:460px){.foot .cols{grid-template-columns:1fr}}
+.flogo{display:flex;align-items:center;gap:8px}
+.flogo svg{width:16px;height:18px;fill:var(--blue);shape-rendering:crispEdges}
+.flogo svg .o{fill:var(--band)}
+.flogo b{font-family:var(--px);font-size:.6rem;color:var(--ink)}
+.brandcol p{font-size:.85rem;color:var(--ink-soft);max-width:34ch;margin:.7em 0}
+.status{display:flex;align-items:center;gap:7px;font-size:.8rem;color:var(--ink-soft)}
+.status i{width:8px;height:8px;border-radius:50%;background:var(--mint);box-shadow:0 0 6px var(--mint)}
+.foot h4{margin:.2em 0 .6em;font:700 .8rem var(--disp);color:var(--ink);letter-spacing:.03em}
+.foot .cols a{display:block;font-size:.88rem;color:var(--ink-soft);text-decoration:none;padding:3px 0}
+.foot .cols a:hover{color:var(--link)}
+.base{padding-block:16px 20px;border-top:1px solid var(--line);font-size:.78rem;color:var(--ink-soft)}
+.base a{color:var(--ink-soft)}
+
+/* ---- toast ---- */
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);opacity:0;
+  background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:8px;font:600 .9rem var(--disp);
+  box-shadow:0 4px 14px var(--shadow);transition:.25s;z-index:9;max-width:90vw;text-align:center}
+#toast.on{opacity:1;transform:translateX(-50%)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* ---- first-visit explainer ----
+   Not in the demo; required by the prompt. Built from the same parts as
+   everything else -- panel body, amber rule, machine button -- so it reads
+   as part of the cabinet rather than as a cookie banner. It is a static
+   panel, not a modal: nothing is blocked, nothing animates in, and dismissing
+   it is a button rather than a tiny ✕. */
+.intro{background:var(--cloud);border:1px solid var(--line);border-top:3px solid var(--blue);
+  border-radius:14px;padding:18px 20px;margin:0 0 24px;box-shadow:0 2px 10px var(--shadow)}
+.intro h2{margin:0 0 .35em;font-size:1.15rem}
+.intro p{margin:0 0 14px;color:var(--ink-soft);max-width:60ch}
+.intro ol{margin:0 0 16px;padding-left:1.1em;max-width:60ch;line-height:1.7}
+.intro ol b{color:var(--ink)}
+.intro .close{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.intro .close span{font-size:.82rem;color:var(--ink-soft)}
+
+/* ---- states the demo never had to show ----
+   Two of the six real games failed and one predates the record format, so
+   these are on screen from the first load rather than hypothetical. */
+.state{display:inline-block;border-radius:8px;padding:4px 10px;font:600 .8rem var(--disp);
+  border:1px solid var(--badge-line);background:var(--badge-bg);color:var(--badge-ink)}
+.state.ok{border-color:var(--ok-line);background:var(--ok-bg);color:var(--ok-ink)}
+.state.failed{border-color:var(--coral);background:transparent;color:var(--coral)}
+.note{color:var(--ink-soft);font-size:.9rem;margin:.4em 0 0}
+
+/* A card for a game that has no package yet is still a link, but says so
+   rather than offering a button that 404s. */
+.card .sub .state{padding:2px 8px;font-size:.72rem}

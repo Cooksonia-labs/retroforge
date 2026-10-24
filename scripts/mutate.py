@@ -14,6 +14,10 @@ find-string that silently matched nothing would be indistinguishable from a
 mutation the suite failed to catch, which is the one result that must never
 be ambiguous.
 
+NOT forge/mutations.json. That file is the game-twist list the "Surprise me"
+button draws from -- a different thing that happens to share the word. Feeding
+it here is a SETUP-FAIL on every row, since it has no `file`/`find` keys.
+
 A SURVIVED line is not automatically a bad test. Ask why first -- the
 mutation may be semantically equivalent, the guarantee may live at another
 layer, or the host may be unable to reach the behaviour at all (a 32-bit
@@ -25,7 +29,13 @@ import pathlib
 import subprocess
 import sys
 
-REPO = pathlib.Path("/Users/lindenclarke/repos/retroforge")
+# Derived, not hardcoded. This was an absolute path to one checkout, which
+# meant running it from any other -- a worktree, a second clone -- mutated and
+# tested THAT tree and printed a tally about code the caller was not looking
+# at. The tally is the evidence a CHANGELOG entry quotes, so a tally about the
+# wrong tree is worse than no tally. scripts/config-sweep.py already does it
+# this way.
+REPO = pathlib.Path(__file__).resolve().parent.parent
 
 
 def run_tests():

@@ -26,10 +26,14 @@
 #     SMOKE_FORGE=skip   skip the forge stage entirely (it needs Docker)
 #     SMOKE_DEEP=1       also run scripts/forge-smoke.sh, which is macOS-only
 #                        (it asserts the Dolphin preview contract)
+#     SMOKE_DISC=1       also press a collector disc (stage 8). Off by default
+#                        because it downloads a disc template on first run,
+#                        and nothing else here reaches the network.
 #     FORGE_MAX_USD      spend ceiling, only meaningful with SMOKE_FORGE=real
 #
-# Needs: git, node 20+, python3, docker, zip, unzip. The forge stage is the
-# only one that needs Docker; everything before it runs anywhere.
+# Needs: git, node 20+, python3, docker, zip, unzip. Stage 8 additionally
+# needs curl, bunzip2 and shasum. Stages 5, 6 and 8 need Docker; everything
+# before them runs anywhere.
 #
 set -euo pipefail
 
@@ -181,7 +185,7 @@ PY
     say "TypeScript ban: $scanned files scanned, no violations"
 }
 
-head1 "1/7  TypeScript ban"
+head1 "1/8  TypeScript ban"
 ts_ban
 
 # ---------------------------------------------------------------------------
@@ -191,7 +195,7 @@ ts_ban
 # so an empty glob fails rather than passing over nothing.
 # ---------------------------------------------------------------------------
 
-head1 "2/7  make test"
+head1 "2/8  make test"
 make test
 
 # ---------------------------------------------------------------------------
@@ -244,7 +248,7 @@ syntax_checks() {
     find . -name '__pycache__' -type d -prune -exec rm -rf {} + 2>/dev/null || true
 }
 
-head1 "3/7  Syntax: JavaScript, shell, Python"
+head1 "3/8  Syntax: JavaScript, shell, Python"
 syntax_checks
 
 # ---------------------------------------------------------------------------
@@ -252,7 +256,7 @@ syntax_checks
 #    own silent-zero guards.
 # ---------------------------------------------------------------------------
 
-head1 "4/7  Config constants and doc references"
+head1 "4/8  Config constants and doc references"
 ./scripts/check-config-constants.sh
 ./scripts/check-doc-references.sh
 
@@ -299,7 +303,7 @@ toolchain_build() {
     done
 }
 
-head1 "5/7  Build and package wii-starter + three templates"
+head1 "5/8  Build and package wii-starter + three templates"
 if ! command -v docker >/dev/null 2>&1; then
     skip "the toolchain build (stage 5)" "docker is not on PATH"
 else
@@ -400,7 +404,7 @@ STUB
     say "forged $SMOKE_SLUG and verified $(wc -c <"$zip" | tr -d ' ') bytes of SD zip"
 }
 
-head1 "6/7  Forge one game and assert the zip"
+head1 "6/8  Forge one game and assert the zip"
 if [ "${SMOKE_FORGE:-stub}" = "skip" ]; then
     skip "the forge stage (stage 6)" "SMOKE_FORGE=skip was set"
 elif ! command -v docker >/dev/null 2>&1; then
@@ -413,12 +417,76 @@ fi
 # 7. THE DEEP SEAM TEST, opt-in and macOS-only. See the note on stage 6.
 # ---------------------------------------------------------------------------
 
-head1 "7/7  Deep seam test (opt-in)"
+head1 "7/8  Deep seam test (opt-in)"
 if [ "${SMOKE_DEEP:-0}" = "1" ]; then
     ./scripts/forge-smoke.sh
 else
     skip "scripts/forge-smoke.sh (stage 7)" \
          "set SMOKE_DEEP=1 to run it -- macOS only, it asserts the Dolphin preview contract"
+fi
+
+# ---------------------------------------------------------------------------
+# 8. THE COLLECTOR DISC, opt-in.
+#
+# Opt-in because it is the one stage that reaches the network for something
+# other than a Docker layer: make-disc.sh fetches HackMii's open-source
+# apploader template on first run. CI stays hermetic unless asked.
+#
+# This stage carries its own negative control, because the thing it checks is
+# a gate that has already been wrong once. check-iso.py originally PASSED an
+# image that `wit copy --trunc` had cut 448 KB short mid-partition -- a
+# flawless header over unreadable data -- and only caught it after the
+# partition-data-end check was added. So the stage proves the check still
+# bites before believing that it passed.
+# ---------------------------------------------------------------------------
+
+disc_build() {
+    local bad cut out
+    say "pressing a disc for wii-starter"
+    ./scripts/make-disc.sh wii-starter
+    python3 scripts/check-iso.py dist/wii-starter-disc.iso
+
+    # The cut is COMPUTED from the image, not chosen. The window in which the
+    # data-end check is the thing that fires is only about 2 MB wide on a
+    # 320 MiB image -- above it the image is simply valid, and far below it the
+    # partition START is already past EOF and a different check answers. Three
+    # plausible fixed sizes were tried first: 4 MiB fired the wrong check, and
+    # 80%, 90% and 95% all PASSED, because the real data ends barely a
+    # megabyte past where the partition begins. So read the declared end of
+    # data and cut one byte short of it.
+    bad="build/disc/wii-starter-truncated.iso"
+    mkdir -p build/disc
+    cut="$(python3 - dist/wii-starter-disc.iso <<'PY'
+import struct, sys
+d = open(sys.argv[1], "rb").read()
+u32 = lambda o: struct.unpack_from(">I", d, o)[0]
+part = u32((u32(0x40004) << 2)) << 2
+print(part + (u32(part + 0x2B8) << 2) + (u32(part + 0x2BC) << 2) - 1)
+PY
+)"
+    head -c "$cut" dist/wii-starter-disc.iso >"$bad"
+
+    # The MESSAGE is asserted, not just the exit status: "it failed" would be
+    # satisfied by failing for any of the eight other reasons this checker has.
+    out="$(python3 scripts/check-iso.py "$bad" 2>&1 || true)"
+    rm -f "$bad"
+    case "$out" in
+        *"the image is truncated"*)
+            say "check-iso.py rejects a truncated image for the right reason" ;;
+        *)
+            echo "$out" >&2
+            die "check-iso.py did not catch a truncated image -- the disc gate cannot fail" ;;
+    esac
+}
+
+head1 "8/8  Collector disc (opt-in)"
+if [ "${SMOKE_DISC:-0}" != "1" ]; then
+    skip "the disc build (stage 8)" \
+         "set SMOKE_DISC=1 to run it -- it downloads a disc template on first run"
+elif ! command -v docker >/dev/null 2>&1; then
+    skip "the disc build (stage 8)" "docker is not on PATH"
+else
+    disc_build
 fi
 
 # ---------------------------------------------------------------------------

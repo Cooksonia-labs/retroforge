@@ -1,0 +1,437 @@
+#!/usr/bin/env bash
+#
+# smoke.sh -- the repo's single CI-able check.
+#
+# One command that runs every gate, so a TypeScript violation cannot merge and
+# nobody has to remember a list. CLAUDE.md has promised this since Prompt 3:
+# "CI from Prompt 3 onward: .github/workflows/ci.yml runs the build on every
+# push (later smoke.sh and `make verify`)", and "tests ride with the code ...
+# wired into `make test` / smoke.sh".
+#
+#   ./scripts/smoke.sh
+#
+# A THIN ORCHESTRATOR, NOT A REIMPLEMENTATION. Every stage below either is a
+# few lines of its own or calls a script that already exists and is already
+# proven. Transcribing a working gate beats re-authoring it, and a gate with
+# two implementations has two behaviours.
+#
+# ORDER IS CHEAPEST FIRST, on purpose: the TypeScript ban is the one thing that
+# must never merge, so it fails in under a second rather than after a
+# twenty-minute Docker build.
+#
+# Environment:
+#     RETROFORGE_IMAGE   passed through to toolchain/build.sh
+#     SMOKE_FORGE=real   forge with the REAL agent instead of a stub. Needs
+#                        `claude` on PATH. This is the prompt's done-when.
+#     SMOKE_FORGE=skip   skip the forge stage entirely (it needs Docker)
+#     SMOKE_DEEP=1       also run scripts/forge-smoke.sh, which is macOS-only
+#                        (it asserts the Dolphin preview contract)
+#     FORGE_MAX_USD      spend ceiling, only meaningful with SMOKE_FORGE=real
+#
+# Needs: git, node 20+, python3, docker, zip, unzip. The forge stage is the
+# only one that needs Docker; everything before it runs anywhere.
+#
+set -euo pipefail
+
+readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
+
+cd "$REPO_ROOT"
+
+say()  { echo "smoke.sh: $*"; }
+die()  { echo "smoke.sh: $*" >&2; exit 1; }
+head1() { echo; echo "=== $* ==="; }
+
+# A skipped stage must be impossible to mistake for a passed one.
+skipped=()
+skip() {
+    skipped+=("$1")
+    echo "smoke.sh: SKIPPED -- $1" >&2
+    echo "smoke.sh:          $2" >&2
+}
+
+readonly SMOKE_PROMPT="smoke test one game and a zip"
+readonly SMOKE_SLUG="smoke-test-one-game-and-a-zip"
+
+# Script scope, not `local`, and the trap is registered ONCE here.
+#
+# The first version declared this `local` inside the forge function and
+# registered the trap there. Under `set -u` the trap then fired at script exit
+# with the variable out of scope, so smoke.sh printed PASSED and exited 1 --
+# a gate whose exit code is not the work's, which is the worst kind. CI would
+# have gone red on a green repo.
+SMOKE_WORK=""
+
+# Removed on every exit path. forge-smoke.sh deliberately leaves its games
+# behind and tells the operator to delete them; a gate whose done-when is
+# "from a clean clone" must not leave the clone dirty -- games/<slug>/ is
+# untracked AND un-ignored. Same shape as check-art-build.sh.
+smoke_cleanup() {
+    [ -n "$SMOKE_WORK" ] && rm -rf "$SMOKE_WORK"
+    rm -rf "$REPO_ROOT/games/$SMOKE_SLUG" \
+           "$REPO_ROOT/dist/$SMOKE_SLUG" \
+           "$REPO_ROOT/dist/$SMOKE_SLUG-sd.zip"
+    return 0
+}
+trap smoke_cleanup EXIT
+
+# ---------------------------------------------------------------------------
+# 1. THE TYPESCRIPT BAN
+#
+# CLAUDE.md states it and PLATFORM_PLAN.md already claims it is "CI-enforced".
+# Until this script existed that claim was false: the only thing asserting the
+# ban was a test that the forge AGENT is told about it, which says nothing
+# about the repo.
+#
+# WHAT SET OF FILES. git's, not the filesystem's -- `git ls-files` plus
+# untracked-but-not-ignored. That is exactly the set that can ever reach a
+# merge, which is what "can never merge" means, and it avoids two false
+# positives that are both real here:
+#
+#   - games/*/.remember/tmp/last-ndc.ts is a unix TIMESTAMP written by a tool,
+#     11 bytes of digits, ignored by its own nested .gitignore. `.ts` does not
+#     always mean TypeScript, and a `find`-based ban fails this repo today.
+#   - node_modules after `npm install` is thousands of .ts files and a
+#     `typescript` package. In this checkout it is a symlink so `find` skips
+#     it, which is exactly the kind of luck a gate must not depend on.
+# ---------------------------------------------------------------------------
+
+ts_ban() {
+    local status=0 scanned=0 path base
+
+    # Tracked, plus untracked-and-not-ignored. -z/NUL so a newline in a path
+    # cannot split one name into two.
+    while IFS= read -r -d '' path; do
+        scanned=$((scanned + 1))
+        base="$(basename "$path")"
+
+        case "$path" in
+            *.ts|*.tsx|*.mts|*.cts)
+                # .cts is not in CLAUDE.md's list, which names .ts/.tsx/.mts.
+                # Banned anyway: it is just as much TypeScript, and none
+                # exists, so the superset cannot break anything.
+                echo "smoke.sh: TYPESCRIPT BAN -- $path is a TypeScript source file" >&2
+                status=1
+                ;;
+        esac
+
+        case "$base" in
+            tsconfig.json|tsconfig.*.json)
+                echo "smoke.sh: TYPESCRIPT BAN -- $path is a TypeScript config" >&2
+                status=1
+                ;;
+        esac
+
+        if [ "$base" = "package.json" ]; then
+            # EXACT KEYS, not a substring grep. A package merely containing
+            # "tsx" in its name is fine; `tsx` the package is not. And .tsx
+            # the extension is a different rule, handled above.
+            if ! python3 - "$path" <<'PY'
+import json, sys
+
+path = sys.argv[1]
+BANNED = {"typescript", "ts-node", "tsx"}
+FIELDS = ("dependencies", "devDependencies",
+          "peerDependencies", "optionalDependencies")
+
+try:
+    with open(path, encoding="utf-8") as handle:
+        manifest = json.load(handle)
+except (OSError, ValueError) as cause:
+    print(f"smoke.sh: TYPESCRIPT BAN -- {path} will not parse: {cause}",
+          file=sys.stderr)
+    sys.exit(1)
+
+bad = False
+for field in FIELDS:
+    block = manifest.get(field)
+    if not isinstance(block, dict):
+        continue
+    for name in sorted(BANNED & set(block)):
+        print(f"smoke.sh: TYPESCRIPT BAN -- {path} declares "
+              f'"{name}" in {field}', file=sys.stderr)
+        bad = True
+
+sys.exit(1 if bad else 0)
+PY
+            then
+                status=1
+            fi
+        fi
+    done < <(
+        { git ls-files -z; git ls-files -z --others --exclude-standard; } \
+            | sort -z -u
+    )
+
+    # A zero here would mean the enumeration broke and the ban was checking
+    # air -- indistinguishable from a pass, which is how a gate keeps
+    # reporting green long after it stopped covering anything.
+    if [ "$scanned" -eq 0 ]; then
+        die "the TypeScript ban scanned no files -- the guard is not working"
+    fi
+
+    if [ "$status" -ne 0 ]; then
+        echo >&2
+        echo "smoke.sh: TypeScript is banned in this repo. See CLAUDE.md," >&2
+        echo "smoke.sh: 'TypeScript is STRICTLY BANNED'. JSDoc is the supported" >&2
+        echo "smoke.sh: way to get editor type checking here." >&2
+        exit 1
+    fi
+
+    say "TypeScript ban: $scanned files scanned, no violations"
+}
+
+head1 "1/7  TypeScript ban"
+ts_ban
+
+# ---------------------------------------------------------------------------
+# 2. HOST TESTS -- the C and JS suites.
+#
+# `make test` globs test/{forge,server,public} with one guard per directory,
+# so an empty glob fails rather than passing over nothing.
+# ---------------------------------------------------------------------------
+
+head1 "2/7  make test"
+make test
+
+# ---------------------------------------------------------------------------
+# 3. SYNTAX -- JavaScript, shell and Python, over tracked files.
+#
+# The JS and shell loops are lifted from ci.yml verbatim, counts included: a
+# printed zero is the only thing that distinguishes "nothing to check" from
+# "the enumeration broke".
+#
+# Python is new here. Nothing checked it before, and there are tracked .py
+# files that CI depends on -- scripts/check-dol.py is invoked by the build
+# stage below.
+#
+# No `-x` assertion for .py on purpose: check-dol.py and three others are
+# mode 644 and are correctly invoked as `python3 <path>`.
+# ---------------------------------------------------------------------------
+
+syntax_checks() {
+    local count failed f
+
+    count=0; failed=0
+    while IFS= read -r f; do
+        count=$((count + 1))
+        node --check "$f" || failed=1
+    done < <(git ls-files '*.js' '*.mjs' '*.cjs')
+    say "JavaScript files: $count"
+    [ "$count" -gt 0 ] || die "no JavaScript was found -- the enumeration is broken"
+    [ "$failed" -eq 0 ] || die "JavaScript syntax errors above"
+
+    count=0; failed=0
+    while IFS= read -r f; do
+        count=$((count + 1))
+        bash -n "$f" || failed=1
+        [ -x "$f" ] || { echo "  not executable: $f" >&2; failed=1; }
+    done < <(git ls-files '*.sh')
+    say "shell scripts: $count"
+    [ "$count" -gt 0 ] || die "no shell scripts were found -- the enumeration is broken"
+    [ "$failed" -eq 0 ] || die "shell syntax errors, or a script is not executable"
+
+    count=0; failed=0
+    while IFS= read -r f; do
+        count=$((count + 1))
+        python3 -m py_compile "$f" || failed=1
+    done < <(git ls-files '*.py')
+    say "Python files: $count"
+    [ "$count" -gt 0 ] || die "no Python was found -- the enumeration is broken"
+    [ "$failed" -eq 0 ] || die "Python syntax errors above"
+    # py_compile writes __pycache__ next to the source; it is gitignored, but
+    # leaving it is still litter in a clean clone.
+    find . -name '__pycache__' -type d -prune -exec rm -rf {} + 2>/dev/null || true
+}
+
+head1 "3/7  Syntax: JavaScript, shell, Python"
+syntax_checks
+
+# ---------------------------------------------------------------------------
+# 4. THE DOCUMENTED-INVARIANT CHECKS, both already proven and both with their
+#    own silent-zero guards.
+# ---------------------------------------------------------------------------
+
+head1 "4/7  Config constants and doc references"
+./scripts/check-config-constants.sh
+./scripts/check-doc-references.sh
+
+# ---------------------------------------------------------------------------
+# 5. THE TOOLCHAIN BUILD -- wii-starter and all three templates.
+#
+# Moved here from ci.yml so CI carries no logic of its own. Unchanged in
+# substance, including the independent zip-layout assertion: package-sd.sh
+# self-checks, but a guard only the guarded thing runs is not a guard.
+# ---------------------------------------------------------------------------
+
+toolchain_build() {
+    local entry dir title name actual expected
+    for entry in "wii-starter|Wii Starter" \
+                 "templates/pointer-shooter|Star Sweeper" \
+                 "templates/platformer|Cavern Run" \
+                 "templates/top-down|Scrap Runner"; do
+        dir="${entry%%|*}"
+        title="${entry##*|}"
+        name="$(basename "$dir")"
+
+        say "building $name"
+        ./toolchain/build.sh "$dir"
+        ls -l "$dir/$name.dol" "$dir/$name.elf" "dist/$name/boot.dol"
+
+        # `make` exits 0 just as happily having written nothing, so the DOL
+        # header is parsed rather than trusted.
+        python3 scripts/check-dol.py "$dir/$name.dol" "dist/$name/boot.dol"
+
+        ./scripts/make-icon.sh "$dir" "$title"
+        ./scripts/package-sd.sh "$dir"
+
+        actual="$(unzip -Z1 "dist/$name-sd.zip" | grep -v '/$' | sort)"
+        expected="$(printf '%s\n' \
+            "apps/$name/boot.dol" \
+            "apps/$name/icon.png" \
+            "apps/$name/meta.xml" | sort)"
+        if [ "$actual" != "$expected" ]; then
+            echo "SD zip layout is wrong for $name." >&2
+            diff <(echo "$expected") <(echo "$actual") >&2 || true
+            exit 1
+        fi
+        say "$name: SD zip layout verified"
+    done
+}
+
+head1 "5/7  Build and package wii-starter + three templates"
+if ! command -v docker >/dev/null 2>&1; then
+    skip "the toolchain build (stage 5)" "docker is not on PATH"
+else
+    toolchain_build
+fi
+
+# ---------------------------------------------------------------------------
+# 6. FORGE ONE GAME AND ASSERT THE ZIP.
+#
+# The prompt's part (a). The agent binary is a VARIABLE, which is what makes
+# one script work in both worlds -- forge/exec.js:151 is
+# `env.FORGE_CLAUDE_CMD || 'claude'`:
+#
+#   default        a stub agent. Docker only, no credential, no spend. The
+#                  forge -> build -> icon -> package chain is real; only the
+#                  thinking is faked.
+#   SMOKE_FORGE=real   the real agent. `claude` must be on PATH. This is the
+#                  done-when, and it costs money.
+#
+# WHY NOT JUST CALL scripts/forge-smoke.sh, which already does this. Because
+# it CANNOT PASS ON A LINUX RUNNER: at forge-smoke.sh:492 it asserts
+# scripts/preview.sh exits 0 or 3, and with no /Applications/Dolphin.app
+# preview.sh exits 1, which it treats as a failure. It is also ~5-8 minutes
+# (eight container compiles, five Dolphin launches) and assumes BSD mktemp and
+# shasum. So the two keep different jobs: forge-smoke.sh is the deep, local,
+# macOS seam test; this is the portable gate. SMOKE_DEEP=1 chains into it.
+# ---------------------------------------------------------------------------
+
+forge_one_game() {
+    local agent
+
+    # Clear any leftover from a previous run BEFORE making this run's tempdir,
+    # since smoke_cleanup removes SMOKE_WORK too.
+    smoke_cleanup
+    SMOKE_WORK="$(mktemp -d "${TMPDIR:-/tmp}/retroforge-smoke.XXXXXX")"
+
+    if [ "${SMOKE_FORGE:-stub}" = "real" ]; then
+        command -v claude >/dev/null 2>&1 \
+            || die "SMOKE_FORGE=real needs \`claude\` on PATH (see forge/cli.js)"
+        say "forging for REAL -- this spends money (FORGE_MAX_USD=${FORGE_MAX_USD:-5})"
+        agent=""
+    else
+        # The stub is handed the same argv the real agent gets and runs in the
+        # game directory, so forge/exec.js is exercised for real.
+        agent="$SMOKE_WORK/claude"
+        cat >"$agent" <<'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+
+# One edit, so the game differs from the template -- forge refuses to package
+# a byte-identical copy.
+printf '\n/* smoke.sh was here */\n' >>source/main.c
+
+# forge requires a player-facing paragraph and will fail the run without one.
+cat >description.md <<'DESC'
+Two sharks guard a narrow pool and the ball between them never slows down.
+Keep the rally alive, slip the ball past the far shark, and hold your nerve as
+the water speeds up stage after stage.
+DESC
+
+# The shape `claude -p --output-format json` emits. Only the fields forge
+# reads are here.
+printf '{"type":"result","subtype":"success","is_error":false,'
+printf '"result":"made the smoke edit","total_cost_usd":0,"num_turns":1,'
+printf '"session_id":"smoke","permission_denials":[]}\n'
+STUB
+        chmod +x "$agent"
+        say "forging with a stub agent -- no credential, no spend"
+    fi
+
+    # --force so a leftover directory cannot fail the run; --headless because
+    # the SDK path additionally needs `npm install`, which CI does not do.
+    if [ -n "$agent" ]; then
+        FORGE_CLAUDE_CMD="$agent" \
+            node forge/cli.js "$SMOKE_PROMPT" --force --headless
+    else
+        node forge/cli.js "$SMOKE_PROMPT" --force --headless
+    fi
+
+    local zip="dist/$SMOKE_SLUG-sd.zip"
+    [ -f "$zip" ] || die "no $zip -- the forge produced no SD package"
+
+    python3 scripts/check-dol.py \
+        "games/$SMOKE_SLUG/$SMOKE_SLUG.dol" "dist/$SMOKE_SLUG/boot.dol"
+
+    local actual expected
+    actual="$(unzip -Z1 "$zip" | grep -v '/$' | sort)"
+    expected="$(printf '%s\n' \
+        "apps/$SMOKE_SLUG/boot.dol" \
+        "apps/$SMOKE_SLUG/icon.png" \
+        "apps/$SMOKE_SLUG/meta.xml" | sort)"
+    [ "$actual" = "$expected" ] || {
+        echo "SD zip layout is wrong for the forged game." >&2
+        diff <(echo "$expected") <(echo "$actual") >&2 || true
+        exit 1
+    }
+
+    say "forged $SMOKE_SLUG and verified $(wc -c <"$zip" | tr -d ' ') bytes of SD zip"
+}
+
+head1 "6/7  Forge one game and assert the zip"
+if [ "${SMOKE_FORGE:-stub}" = "skip" ]; then
+    skip "the forge stage (stage 6)" "SMOKE_FORGE=skip was set"
+elif ! command -v docker >/dev/null 2>&1; then
+    skip "the forge stage (stage 6)" "docker is not on PATH"
+else
+    forge_one_game
+fi
+
+# ---------------------------------------------------------------------------
+# 7. THE DEEP SEAM TEST, opt-in and macOS-only. See the note on stage 6.
+# ---------------------------------------------------------------------------
+
+head1 "7/7  Deep seam test (opt-in)"
+if [ "${SMOKE_DEEP:-0}" = "1" ]; then
+    ./scripts/forge-smoke.sh
+else
+    skip "scripts/forge-smoke.sh (stage 7)" \
+         "set SMOKE_DEEP=1 to run it -- macOS only, it asserts the Dolphin preview contract"
+fi
+
+# ---------------------------------------------------------------------------
+
+echo
+if [ "${#skipped[@]}" -gt 0 ]; then
+    say "PASSED, with ${#skipped[@]} stage(s) skipped:"
+    for entry in "${skipped[@]}"; do echo "  - $entry"; done
+    say "every gate that can block a merge ran. Stages 1-4 never skip."
+else
+    say "PASSED -- every stage ran"
+fi
+
+# Explicit, so the script's status is never whatever the last statement or the
+# EXIT trap happened to leave behind.
+exit 0

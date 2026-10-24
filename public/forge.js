@@ -10,6 +10,7 @@ import {
     ago, api, displayTitle, drawShot, initChrome, initIntro, makeCard,
     postJson, stateWords, templateWords, toast,
 } from './app.js';
+import { appendLogLine } from './logview.js';
 
 initChrome();
 initIntro();
@@ -92,26 +93,15 @@ function markStage(index, mode = 'running') {
 }
 
 /*
- * One line of the build log.
+ * One line of the build log, plus the stage it implies.
  *
- * textContent, never innerHTML: forge echoes the prompt verbatim into
- * forge-log.md, so this string is whatever a stranger typed into the box.
+ * The rendering moved to logview.js in Prompt 24, because the game page shows
+ * the tail of a failed build and two implementations would colour the same
+ * compiler error two different ways. What stays here is the half that is only
+ * meaningful live: advancing the stage pills.
  */
 function logLine(text) {
-    const atBottom = els.console.scrollHeight - els.console.scrollTop - els.console.clientHeight < 40;
-    const line = document.createElement('div');
-    if (/\berror\b|\bError\b|^make: \*\*\*|undefined reference/.test(text)) {
-        line.className = 'err';
-    } else if (/BUILT|FORGED|verified|-> dist\/|ok in /.test(text)) {
-        line.className = 'ok';
-    } else if (/^(> |- \*\*|#|\s*$)/.test(text)) {
-        line.className = 'dim';
-    }
-    line.textContent = text;
-    els.console.append(line);
-    if (atBottom) {
-        els.console.scrollTop = els.console.scrollHeight;
-    }
+    appendLogLine(els.console, text);
 
     for (let i = STAGES.length - 1; i > 0; i -= 1) {
         if (STAGES[i].match?.test(text)) {
@@ -323,6 +313,33 @@ function attract(games) {
     setInterval(() => { if (!document.hidden) show(); }, 6000);
 }
 
+/*
+ * What the home page says before anything has been forged.
+ *
+ * Reuses .empty -- the dashed placeholder the gallery already uses -- rather
+ * than inventing a first-run style, and points at the box above rather than
+ * merely announcing the void. Plain words, and no apology: an empty gallery on
+ * a fresh install is the correct state, not a fault.
+ */
+function firstRun() {
+    const say = (host, text, linkText) => {
+        host.replaceChildren();
+        const box = document.createElement('p');
+        box.className = 'empty';
+        box.append(text);
+        if (linkText) {
+            const link = document.createElement('a');
+            link.href = '#prompt';
+            link.textContent = linkText;
+            box.append(link);
+        }
+        host.append(box);
+    };
+
+    say($('recent'), 'Nothing made yet. ', 'Describe a game above.');
+    say($('homegrid'), 'The gallery fills up as games get made. Yours would be the first.');
+}
+
 async function loadGames() {
     let games = [];
     try {
@@ -337,6 +354,18 @@ async function loadGames() {
 
     const playable = games.filter((g) => g.status === 'ok');
     attract(playable.length > 0 ? playable : games);
+
+    /*
+     * FIRST RUN. Both sections used to be filled by replaceChildren() and
+     * then left blank when there was nothing to fill them with -- two silent
+     * voids under two headings, on the one install where a newcomer most
+     * needs telling what to do. The stat band is left alone: it already reads
+     * "0 games made", which is true.
+     */
+    if (games.length === 0) {
+        firstRun();
+        return;
+    }
 
     const rail = $('recent');
     rail.replaceChildren();

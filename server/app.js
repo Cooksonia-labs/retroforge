@@ -18,7 +18,7 @@
  * is absent.
  */
 
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
@@ -27,6 +27,7 @@ import {
     gameDir,
     isValidSlug,
     listGameSummaries,
+    logPath,
     previewDir,
     previewFileName,
     readGameDetail,
@@ -38,6 +39,8 @@ import { loadMutations } from '../forge/mutations.js';
 import { noSurpriseReason, pickSurprise } from '../forge/surprise.js';
 import { QueueError } from './queue.js';
 import { createStreamHandler } from './stream.js';
+import { createTail } from './tail.js';
+import { injectUnfurl } from './unfurl.js';
 
 export class ServerError extends Error {}
 
@@ -64,10 +67,24 @@ export async function loadExpress({ specifier = 'express' } = {}) {
     }
 }
 
-/* One shape for every API failure, so a client never has to guess whether
- * the body is JSON. */
+/* One shape for every API failure, so a client never guesses at the body. */
 function fail(res, status, error, extra = {}) {
     res.status(status).json({ error, ...extra });
+}
+
+/* How many trailing log lines a client may ask for. */
+const DEFAULT_TAIL_LINES = 40;
+const MAX_TAIL_LINES = 500;
+
+/* `?tail=` is a string, an array when repeated, or absent. Clamped rather
+ * than rejected: a bad window is not worth a 400 when a default exists, and
+ * a caller asking for a million lines gets the ceiling, not the heap. */
+function tailSize(raw) {
+    const value = Number(Array.isArray(raw) ? raw[0] : raw);
+    if (!Number.isFinite(value) || value < 1) {
+        return DEFAULT_TAIL_LINES;
+    }
+    return Math.min(Math.floor(value), MAX_TAIL_LINES);
 }
 
 /**
@@ -289,6 +306,56 @@ export async function createApp({
         res.json({ games: listGameSummaries({ repoRoot, jobs: queue.activeJobs() }) });
     });
 
+    /*
+     * GET /api/games/:slug/log?tail=N -- the end of forge-log.md, as JSON.
+     *
+     * The SSE stream is for a build that is HAPPENING; this is for one that
+     * already failed, which should not need an EventSource, a replay from
+     * byte zero and an idle timeout. It also keeps index.html's standing
+     * promise of a "Read the full log" button.
+     *
+     * `tail` is a WINDOW, not a read limit: createTail is a forward cursor,
+     * so one read returns the file and the last N are sliced off the end.
+     * `truncated` and `total` go in the body because a panel silently showing
+     * the last 40 of 706 lines is lying by omission.
+     */
+    app.get('/api/games/:slug/log', (req, res) => {
+        const { slug } = req.params;
+        if (!isValidSlug(slug)) {
+            fail(res, 404, 'no such game');
+            return;
+        }
+
+        const dir = gameDir(repoRoot, slug);
+        if (!existsSync(dir)) {
+            fail(res, 404, 'no such game');
+            return;
+        }
+
+        const wanted = tailSize(req.query.tail);
+        const { exists, lines } = createTail({ path: logPath(repoRoot, slug) }).read();
+
+        if (!exists) {
+            /*
+             * 200 with an empty list, not a 404. The game is real and the
+             * answer "this one has no log" is a fact about it, not a missing
+             * resource -- and `hasLog` on the detail endpoint already told the
+             * client to expect that.
+             */
+            res.json({ slug, lines: [], total: 0, truncated: false, hasLog: false });
+            return;
+        }
+
+        const total = lines.length;
+        res.json({
+            slug,
+            lines: lines.slice(-wanted),
+            total,
+            truncated: total > wanted,
+            hasLog: true,
+        });
+    });
+
     app.get('/api/games/:slug', (req, res) => {
         const { slug } = req.params;
         /*
@@ -356,7 +423,54 @@ export async function createApp({
         });
     });
 
-    /* The front end. Prompt 22 replaces what is in there. */
+    /*
+     * GET /game.html?slug=... -- the same file, with per-game unfurl tags.
+     *
+     * BEFORE express.static, deliberately: it is the only way a shared game
+     * link can preview as that game, since a scraper never runs the fetch
+     * that sets the title. See server/unfurl.js for the whole argument.
+     *
+     * Every refusal path calls next(): a bad slug is the client's problem to
+     * report, not a 500. */
+    const gamePage = join(repoRoot, 'public', 'game.html');
+    app.get('/game.html', (req, res, next) => {
+        const slug = typeof req.query.slug === 'string' ? req.query.slug : '';
+        if (!slug || !isValidSlug(slug) || !existsSync(gamePage)) {
+            /* No slug, a bad one, or no such file: let express.static serve
+             * the page unchanged and let the client say "no such game". */
+            next();
+            return;
+        }
+
+        let detail = null;
+        try {
+            detail = readGameDetail({ repoRoot, slug, job: queue.job(slug) });
+        } catch {
+            next();
+            return;
+        }
+        if (!detail) {
+            next();
+            return;
+        }
+
+        let html;
+        try {
+            html = readFileSync(gamePage, 'utf8');
+        } catch {
+            next();
+            return;
+        }
+
+        const canonical =
+            `${req.protocol}://${req.get('host')}/game.html`
+            + `?slug=${encodeURIComponent(slug)}`;
+
+        res.type('html').send(injectUnfurl({ html, detail, canonical }));
+    });
+
+    /* The front end. Four pages as of Prompt 24; /about resolves through
+     * `extensions` without a route of its own. */
     app.use(express.static(join(repoRoot, 'public'), { extensions: ['html'] }));
 
     app.use((req, res) => {

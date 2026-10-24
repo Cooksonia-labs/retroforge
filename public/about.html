@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>About — Retro Forge</title>
+<meta name="description" content="What Retro Forge is, and how to put a game you made onto a Wii from an SD card.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,600;0,700;1,400&family=Press+Start+2P&display=swap">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#eae7df" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f0d12" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Retro Forge">
+<meta property="og:title" content="About — Retro Forge">
+<meta property="og:description" content="What Retro Forge is, and how to put a game you made onto a Wii from an SD card.">
+<meta property="og:image" content="favicon.svg">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="About — Retro Forge">
+<meta name="twitter:description" content="What Retro Forge is, and how to put a game you made onto a Wii from an SD card.">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+  <div class="shell">
+    <a class="logo" href="index.html" aria-label="Retro Forge home"><svg class="mark" viewBox="0 0 14 16" aria-hidden="true"><rect x="2" y="0" width="10" height="4"/><rect x="0" y="4" width="14" height="11"/><rect class="o" x="4" y="1" width="6" height="1"/><rect class="o" x="4" y="3" width="6" height="1"/><rect class="o" x="2" y="6" width="10" height="7"/><rect x="3" y="7" width="8" height="3"/><rect x="3" y="11" width="6" height="1"/><rect x="2" y="15" width="2" height="1"/><rect x="6" y="15" width="2" height="1"/><rect x="10" y="15" width="2" height="1"/></svg><b>RETRO&nbsp;<span>FORGE</span></b></a>
+    <nav id="nav" aria-label="Site">
+      <a href="index.html">Make a game</a>
+      <a href="gallery.html">Gallery</a>
+      <a href="about.html" aria-current="page">About</a>
+    </nav>
+    <div class="headctl">
+      <button class="chip" id="themeBtn" type="button" aria-label="Switch between light and dark">Light mode</button>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <div class="shell">
+
+    <div class="block">
+      <h1>What this is</h1>
+      <p class="lede">You describe a game. An AI writes real C, compiles it in a real
+        toolchain, and hands you a package that runs on an actual Wii.</p>
+      <p>Not a simulation of a game and not a web toy: the output is a
+        <code>boot.dol</code> — the same kind of executable any Wii homebrew ships as —
+        built with devkitPPC, libogc and GRRLIB. Every game gets a title screen, levels
+        or waves that get harder, a boss or a climax, win and lose endings, lives,
+        looping music, and a high score that survives the console being switched off.</p>
+      <p>The code is yours and it is never hidden. The C the agent wrote is saved into
+        the game's own folder, readable and rebuildable, along with a log of every step
+        the agent took and every compiler error it had to fix.</p>
+    </div>
+
+    <section class="panel faq block">
+      <h2>Putting a game on an SD card</h2>
+      <div>
+        <p>Three steps, and the middle one is the only one that needs care.</p>
+        <ol class="steps">
+          <li><b>Download the package.</b> Every finished game has a
+            <b>Download SD package</b> button on its page. It is a zip.</li>
+          <li><b>Unzip it to the root of a FAT32 SD card</b> — not into a folder on the
+            card. Done right, the card has a folder called <code>apps</code> at its top
+            level.</li>
+          <li><b>Put the card in the Wii and open the Homebrew Channel.</b> Your game is
+            in the list.</li>
+        </ol>
+
+        <p>The zip holds exactly three files, in exactly this shape — that is the layout
+          the Homebrew Channel looks for:</p>
+
+        <figure class="tree">
+          <svg viewBox="0 0 320 132" role="img"
+               aria-label="Diagram: at the root of the SD card, a folder called apps, containing a folder named after your game, containing boot.dol, meta.xml and icon.png.">
+            <!-- Original diagram. CLAUDE.md's "original content only" rule covers
+                 documentation, so there is no console photograph here and no
+                 Homebrew Channel screenshot. -->
+            <g class="t-line">
+              <path d="M18 34 V116"/>
+              <path d="M18 56 H34"/>
+              <path d="M34 56 V98"/>
+              <path d="M34 76 H50"/>
+              <path d="M34 98 H50"/>
+              <path d="M34 56 H50"/>
+            </g>
+            <text class="t-root" x="10" y="22">(root of the SD card)</text>
+            <text class="t-dir"  x="26" y="48">apps/</text>
+            <text class="t-dir"  x="56" y="62">your-game/</text>
+            <text class="t-file" x="56" y="82">boot.dol</text>
+            <text class="t-file" x="56" y="104">meta.xml</text>
+            <text class="t-note" x="150" y="82">the game itself</text>
+            <text class="t-note" x="150" y="104">its name in the list</text>
+            <text class="t-file" x="56" y="126">icon.png</text>
+            <text class="t-note" x="150" y="126">its tile, 128x48</text>
+          </svg>
+        </figure>
+
+        <dl class="kv">
+          <dt>Card format</dt><dd>FAT32. The console will not read anything else.</dd>
+          <dt>Where it goes</dt><dd>The top level of the card, so that
+            <code>apps/</code> is a folder on the card itself.</dd>
+          <dt>If nothing appears</dt><dd>Nine times in ten the card is not FAT32, or the
+            zip was unzipped into a subfolder instead of the root.</dd>
+        </dl>
+      </div>
+    </section>
+
+    <section class="panel faq block">
+      <h2>What you need</h2>
+      <div>
+        <p>A Wii that has been <b>softmodded</b> — that is the one-off part. It is free,
+          community-documented, takes about twenty minutes, and is covered thoroughly at
+          <a href="https://wiibrew.org" rel="noopener noreferrer">wiibrew.org</a>. After
+          that every game you make here runs from an SD card through the Homebrew
+          Channel, with nothing else to install.</p>
+        <p>You also need an SD card formatted FAT32. Any size; these games are about
+          1.5&nbsp;MB.</p>
+        <p>If you would rather not touch the console at all, everything also runs in the
+          usual Wii emulators on a computer.</p>
+        <p class="note">On discs, since people ask: the Wii's homebrew medium is the SD
+          card, and every softmodded Wii can run one with no extra steps. Burned DVD-Rs
+          only work on older, drive-modded consoles — Wiis made after 2009 cannot read
+          DVD-R at all — so a disc is a collector's edition for modded-console owners
+          rather than the way you play these.</p>
+      </div>
+    </section>
+
+    <section class="panel faq block">
+      <h2>How it works</h2>
+      <div>
+        <ol class="steps">
+          <li><b>Your sentence picks a template.</b> There are three — a pointer
+            shooter, a platformer and a top-down arena — and the words you use choose
+            one. It is a starting point, not the finished game.</li>
+          <li><b>The agent rewrites it.</b> It edits the C in the game's own folder, and
+            only there. It cannot touch the shared engine.</li>
+          <li><b>It compiles, for real.</b> devkitPPC in a container. If the build
+            fails, the compiler's own error goes back to the agent and it tries again,
+            up to three times.</li>
+          <li><b>It writes its own description, then packages.</b> The icon is generated,
+            the SD zip is assembled, and the whole run is logged line by line.</li>
+        </ol>
+        <p>One game is built at a time. If somebody is ahead of you, the page tells you
+          where you are in the queue — and you watch the real build happen, including the
+          compiler's output, rather than a progress bar that means nothing.</p>
+      </div>
+    </section>
+
+    <section class="panel faq block">
+      <h2>Original content only</h2>
+      <div>
+        <p>Games made here use original characters, names and artwork. No existing
+          characters, no existing franchises, no copyrighted assets — not in the games,
+          not in the prompts that produce them, and not on this page.</p>
+        <p>This is a legal boundary rather than a style preference, and it is enforced
+          where it matters: the artwork is synthesised locally from the game's own
+          description, and the toolchain is entirely open source. Retro Forge is a
+          fan-made homebrew project and is not affiliated with Nintendo, Sony, Sega or
+          any console manufacturer.</p>
+      </div>
+    </section>
+
+    <section class="panel faq block">
+      <h2>Honest limitations</h2>
+      <div>
+        <p>Two things this does not do, stated plainly rather than discovered later.</p>
+        <p><b>No screenshots.</b> Game pages show a drawn placeholder, not a photograph
+          of the game running. Capturing a real frame needs an emulator the build machine
+          cannot drive, so rather than show you a mock-up that looks like gameplay, the
+          placeholder is plainly not one.</p>
+        <p><b>One console.</b> The Wii, today. Retro Forge is built to be
+          console-neutral and more are planned, but only the Wii is finished — so it is
+          the only one offered, instead of listing consoles that would not work.</p>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="shell">
+    <div class="cols">
+      <div class="brandcol">
+        <div class="flogo"><svg viewBox="0 0 14 16" aria-hidden="true"><rect x="2" y="0" width="10" height="4"/><rect x="0" y="4" width="14" height="11"/><rect class="o" x="4" y="1" width="6" height="1"/><rect class="o" x="4" y="3" width="6" height="1"/><rect class="o" x="2" y="6" width="10" height="7"/><rect x="3" y="7" width="8" height="3"/><rect x="3" y="11" width="6" height="1"/><rect x="2" y="15" width="2" height="1"/><rect x="6" y="15" width="2" height="1"/><rect x="10" y="15" width="2" height="1"/></svg><b>RETRO&nbsp;FORGE</b></div>
+        <p>New games for classic consoles — written and compiled by AI, played on real hardware.</p>
+      </div>
+      <div><h4>Make</h4>
+        <a href="index.html">Make a game</a><a href="gallery.html">Gallery</a></div>
+      <div><h4>Playing</h4>
+        <a href="about.html#main">Putting a game on an SD card</a><a href="about.html#main">What you need</a></div>
+      <div><h4>About</h4>
+        <a href="about.html#main">How it works</a><a href="about.html#main">Original content only</a></div>
+    </div>
+    <div class="base">© <span id="year">2026</span> Retro Forge. A fan-made homebrew project built with open-source tools. Not affiliated with Nintendo, Sony, Sega or any console manufacturer.</div>
+  </div>
+</footer>
+
+<div id="toast" role="status"></div>
+
+<script type="module" src="about.js"></script>
+</body>
+</html>

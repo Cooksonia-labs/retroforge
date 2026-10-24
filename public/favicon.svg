@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 16" shape-rendering="crispEdges">
+  <!--
+    The pixel-cartridge forge mark, TRANSCRIBED rather than redrawn: these ten
+    rects are copied in document order from the inline mark that already sits
+    in every page header and footer, and the three knock-outs keep their
+    class="o". So the tab icon and the wordmark are one drawing that cannot
+    drift, and the paint order (knock-out block first, anvil face over it) is
+    the file's own order rather than something rearranged by hand.
+
+    Original work, like everything else here. CLAUDE.md's "original content
+    only" rule names documentation as well as games, which rules out any
+    third-party console or channel imagery.
+
+    THE COLOURS ARE SET HERE, not inherited. An inline SVG picks up the page's
+    custom properties; a favicon is fetched on its own with no page, so
+    currentColor renders black and a custom property renders nothing. The
+    literals below are app.css's own accent and band values.
+
+    AND IT FOLLOWS THE THEME. The knock-out is the page's band colour, which
+    differs between light and dark, so one baked value matches the header in
+    one theme and looks wrong in the other. An SVG fetched as an image still
+    honours prefers-color-scheme, so the media query below is the one way a
+    favicon can get this right.
+
+    NOTE FOR ANYONE EDITING THIS COMMENT: an XML comment may not contain two
+    consecutive hyphens. The first draft used them as em dashes, the way the
+    JavaScript comments in this repo do, which made the whole file invalid XML
+    and the favicon render as nothing. It still served with status 200 and
+    content-type image/svg+xml, so only parsing it caught the problem.
+
+    14x16 with no width or height: the browser scales the viewBox to whatever
+    the tab, bookmark bar or home screen asks for, and crispEdges keeps the
+    pixel grid square rather than blurring it at 16px.
+  -->
+  <style>
+    rect { fill: #f0a420; }
+    rect.o { fill: #eae7df; }
+    @media (prefers-color-scheme: dark) {
+      rect.o { fill: #0f0d12; }
+    }
+  </style>
+  <rect x="2" y="0" width="10" height="4"/>
+  <rect x="0" y="4" width="14" height="11"/>
+  <rect class="o" x="4" y="1" width="6" height="1"/>
+  <rect class="o" x="4" y="3" width="6" height="1"/>
+  <rect class="o" x="2" y="6" width="10" height="7"/>
+  <rect x="3" y="7" width="8" height="3"/>
+  <rect x="3" y="11" width="6" height="1"/>
+  <rect x="2" y="15" width="2" height="1"/>
+  <rect x="6" y="15" width="2" height="1"/>
+  <rect x="10" y="15" width="2" height="1"/>
+</svg>

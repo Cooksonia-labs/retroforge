@@ -23,6 +23,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { readGameJson } from '../../forge/game-json.js';
+import { reconcileRemixCounts } from '../../forge/lineage.js';
 import {
     STATUS_BUILDING,
     STATUS_FAILED,
@@ -367,4 +369,158 @@ test('slugFromDownloadName returns a slug only for a well-formed package name', 
     ]) {
         assert.equal(slugFromDownloadName(bad), null, `${JSON.stringify(bad)} should be rejected`);
     }
+});
+
+/* ---- lineage, and the single counting rule ---- */
+
+/* A chain: child -> middle -> original. */
+function chain(root) {
+    makeGame(root, 'original', { record: ok('original'), log: FINISHED_LOG });
+    makeGame(root, 'middle', { record: ok('middle', { parent: 'original' }), log: FINISHED_LOG });
+    makeGame(root, 'child', { record: ok('child', { parent: 'middle' }), log: FINISHED_LOG });
+}
+
+const detail = (root, slug, extra = {}) => readGameDetail({ repoRoot: root, slug, ...extra });
+
+test('the detail endpoint returns the whole chain, nearest first', () => {
+    const root = scratch();
+    chain(root);
+
+    assert.deepEqual(detail(root, 'child').lineage, [
+        { slug: 'middle', title: 'MIDDLE', known: true },
+        { slug: 'original', title: 'ORIGINAL', known: true },
+    ]);
+    assert.deepEqual(detail(root, 'middle').lineage, [
+        { slug: 'original', title: 'ORIGINAL', known: true },
+    ]);
+    assert.deepEqual(detail(root, 'original').lineage, []);
+});
+
+test('a parent whose directory is gone is named but marked unknown', () => {
+    /*
+     * `parent` has no referential integrity. Reporting the slug lets the page
+     * say where a game came from; `known: false` is what stops it offering a
+     * link that 404s.
+     */
+    const root = scratch();
+    makeGame(root, 'orphan', { record: ok('orphan', { parent: 'deleted' }), log: FINISHED_LOG });
+
+    assert.deepEqual(detail(root, 'orphan').lineage, [
+        { slug: 'deleted', title: null, known: false },
+    ]);
+});
+
+test('a recordless ancestor is linkable but has no title', () => {
+    /* The committed pong game is exactly this: it exists, so it is a real
+     * link, but it has no record to take a title from. */
+    const root = scratch();
+    makeGame(root, 'pong', { log: FINISHED_LOG });
+    makeGame(root, 'remixed', { record: ok('remixed', { parent: 'pong' }), log: FINISHED_LOG });
+
+    assert.deepEqual(detail(root, 'remixed').lineage, [
+        { slug: 'pong', title: null, known: true },
+    ]);
+});
+
+test('a cycle in the records does not hang the detail endpoint', () => {
+    const root = scratch();
+    makeGame(root, 'a', { record: ok('a', { parent: 'b' }), log: FINISHED_LOG });
+    makeGame(root, 'b', { record: ok('b', { parent: 'a' }), log: FINISHED_LOG });
+
+    assert.deepEqual(detail(root, 'a').lineage, [{ slug: 'b', title: 'B', known: true }]);
+});
+
+test('a queued remix shows its parent before it has a directory', () => {
+    /* Which is exactly when somebody is looking at it. */
+    const root = scratch();
+    makeGame(root, 'original', { record: ok('original'), log: FINISHED_LOG });
+    const job = {
+        slug: 'original-but-everything-is-tiny',
+        prompt: 'original but everything is tiny',
+        parent: 'original',
+        state: 'running',
+        enqueuedAt: '2026-10-18T03:00:00.000Z',
+    };
+
+    const found = detail(root, job.slug, { job });
+    assert.deepEqual(found.lineage, [{ slug: 'original', title: 'ORIGINAL', known: true }]);
+});
+
+test('the listing and the detail endpoint agree about one game, mid-build', () => {
+    /*
+     * THE REGRESSION THIS FILE EXISTS TO HOLD. There used to be two counting
+     * rules -- withRemixCounts, which counted live jobs, and a remixCountFor
+     * that re-read every record and did not -- so these two numbers differed
+     * for as long as a remix was building, and whichever endpoint somebody
+     * happened to be looking at was the one that looked broken.
+     */
+    const root = scratch();
+    makeGame(root, 'original', { record: ok('original'), log: FINISHED_LOG });
+    makeGame(root, 'one', { record: ok('one', { parent: 'original' }), log: FINISHED_LOG });
+    const jobs = [{
+        slug: 'original-but-twice-as-fast',
+        prompt: 'original but twice as fast',
+        parent: 'original',
+        state: 'running',
+        enqueuedAt: '2026-10-18T03:00:00.000Z',
+    }];
+
+    const listed = listGameSummaries({ repoRoot: root, jobs })
+        .find((game) => game.slug === 'original');
+    const single = detail(root, 'original', { jobs });
+
+    assert.equal(listed.remixCount, 2, 'one on disk plus one still building');
+    assert.equal(single.remixCount, listed.remixCount);
+});
+
+test('a count is one generation, never every descendant', () => {
+    /* Otherwise the number on the oldest game grows when nobody remixed it. */
+    const root = scratch();
+    chain(root);
+
+    const listed = listGameSummaries({ repoRoot: root });
+    const countOf = (slug) => listed.find((game) => game.slug === slug).remixCount;
+    assert.equal(countOf('original'), 1);
+    assert.equal(countOf('middle'), 1);
+    assert.equal(countOf('child'), 0);
+});
+
+test('what the API reports is what reconcile would store -- no rot', () => {
+    /*
+     * The stored remixCount is a cache of this derivation, and the server
+     * deliberately shows the derivation rather than the cache. This pins that
+     * the two agree, so a stored number going stale is a red suite instead of
+     * a wrong gallery.
+     */
+    const root = scratch();
+    chain(root);
+    reconcileRemixCounts({ repoRoot: root });
+
+    for (const game of listGameSummaries({ repoRoot: root })) {
+        const stored = readGameJson(join(root, 'games', game.slug)).record?.remixCount;
+        assert.equal(stored, game.remixCount, game.slug);
+    }
+});
+
+test('a stored count that disagrees with the children does not win', () => {
+    /* A game copied in by hand makes the cache stale; the gallery must still
+     * be right until somebody runs `forge recount`. */
+    const root = scratch();
+    makeGame(root, 'original', { record: ok('original', { remixCount: 99 }), log: FINISHED_LOG });
+    makeGame(root, 'one', { record: ok('one', { parent: 'original' }), log: FINISHED_LOG });
+
+    const listed = listGameSummaries({ repoRoot: root })
+        .find((game) => game.slug === 'original');
+    assert.equal(listed.remixCount, 1);
+    assert.equal(detail(root, 'original').remixCount, 1);
+});
+
+test('an unreadable child goes uncounted rather than breaking the listing', () => {
+    const root = scratch();
+    makeGame(root, 'original', { record: ok('original'), log: FINISHED_LOG });
+    makeGame(root, 'broken', { rawRecord: '{nope' });
+
+    const listed = listGameSummaries({ repoRoot: root })
+        .find((game) => game.slug === 'original');
+    assert.equal(listed.remixCount, 0);
 });

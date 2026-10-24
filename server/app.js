@@ -33,7 +33,9 @@ import {
     slugFromDownloadName,
     zipName,
 } from './games.js';
-import { readGameJson } from '../forge/game-json.js';
+import { listGames, readGameJson } from '../forge/game-json.js';
+import { loadMutations } from '../forge/mutations.js';
+import { noSurpriseReason, pickSurprise } from '../forge/surprise.js';
 import { QueueError } from './queue.js';
 import { createStreamHandler } from './stream.js';
 
@@ -188,6 +190,76 @@ export async function createApp({
     });
 
     /*
+     * GET /api/mutations -- the twist list, so a page can name what it rolled.
+     *
+     * Served rather than duplicated into public/: the list is read by the
+     * picker too, and two copies of twenty sentences is one copy that goes
+     * stale. A malformed file is a 500 on purpose -- it is a broken checkout,
+     * not a bad request, and MutationsError says which entry.
+     */
+    app.get('/api/mutations', (req, res) => {
+        res.json({ mutations: loadMutations({ repoRoot }) });
+    });
+
+    /*
+     * POST /api/surprise -- a random game, a random twist, straight to a build.
+     *
+     * Everything here is a REUSE: the picker decides, and the enqueue is the
+     * same queue.enqueue({prompt, parent}) the remix route calls. There is no
+     * second build path, which is the only reason this is a small handler
+     * rather than a copy of the one above.
+     *
+     * The two no-pick cases are 409s with different sentences, because "there
+     * is nothing here that can be remixed" and "every twist has been tried"
+     * look identical from the outside -- a button that does nothing -- and
+     * need completely different things done about them.
+     */
+    app.post('/api/surprise', (req, res) => {
+        const games = listGames(repoRoot);
+        /* Taken = every directory, plus every live job: a pairing whose build
+         * is already queued has no directory yet and would 409 at the queue. */
+        const existingSlugs = [
+            ...games.map((game) => game.slug),
+            ...queue.activeJobs().map((job) => job.slug),
+        ];
+
+        const picked = pickSurprise({
+            games,
+            mutations: loadMutations({ repoRoot }),
+            existingSlugs,
+        });
+        if (!picked) {
+            fail(res, 409, noSurpriseReason(games));
+            return;
+        }
+
+        try {
+            const { slug, position } = queue.enqueue({
+                prompt: picked.prompt,
+                parent: picked.game.slug,
+            });
+            res.status(201).json({
+                slug,
+                parent: picked.game.slug,
+                /* The pairing in words, so the page can say what it rolled
+                 * before the log starts scrolling. */
+                parentTitle: picked.game.record?.title ?? null,
+                mutation: picked.mutation,
+                prompt: picked.prompt,
+                position,
+                stream: `/api/forge/${slug}/stream`,
+                game: `/api/games/${slug}`,
+            });
+        } catch (cause) {
+            if (cause instanceof QueueError) {
+                fail(res, cause.status, cause.message, cause.slug ? { slug: cause.slug } : {});
+                return;
+            }
+            throw cause;
+        }
+    });
+
+    /*
      * GET /api/games/:slug/preview/:file -- a captured screenshot.
      *
      * 404s for every game today, and that is the truth rather than a bug:
@@ -230,7 +302,16 @@ export async function createApp({
             return;
         }
 
-        const detail = readGameDetail({ repoRoot, slug, job: queue.job(slug) });
+        const detail = readGameDetail({
+            repoRoot,
+            slug,
+            job: queue.job(slug),
+            /* Every live job, not just this game's: what bumps THIS game's
+             * remix count is a queued remix OF it, which is a different job
+             * entirely. Passing only queue.job(slug) is how the listing and
+             * the detail endpoint came to disagree in the first place. */
+            jobs: queue.activeJobs(),
+        });
         if (!detail) {
             fail(res, 404, 'no such game');
             return;

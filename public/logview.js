@@ -54,6 +54,17 @@ const DIM = /^(> |- \*\*|#|\s*$)/;
  * @returns {'err'|'ok'|'dim'|''} '' meaning ordinary output, no class
  */
 export function classifyLogLine(text) {
+    /*
+     * String() is defensive clarity, not load-bearing, and that is measured
+     * rather than assumed: RegExp.prototype.test coerces its own argument, so
+     * for undefined, null, a number, a boolean, an array and a plain object
+     * the classification is IDENTICAL with or without this call. Removing it
+     * is an equivalent mutation and survives the suite, which is the correct
+     * outcome -- the only input that distinguishes the two is a Symbol, where
+     * the raw form throws TypeError, and a Symbol cannot arrive from an SSE
+     * event or a JSON array. Kept because the intent is worth stating; not
+     * chased with a test for an input nothing produces.
+     */
     const line = String(text);
     if (ERR.test(line)) {
         return 'err';

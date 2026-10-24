@@ -90,6 +90,63 @@ RUN set -eux; \
     echo "GRRLIB ${GRRLIB_TAG} installed:"; \
     ls -l "${DEVKITPRO}/portlibs/wii/lib/libgrrlib.a" "${DEVKITPRO}/portlibs/ppc/lib/libpngu.a"
 
+# ---------------------------------------------------------------------------
+# wit (Wiimms ISO Tools) -- authors the collector disc image
+# (scripts/make-disc.sh). Lives in the build box for the same reason the
+# compiler does: a disc should need nothing on a developer's machine but
+# Docker. That also sidesteps wiimms-iso-tools issue #18, where the upstream
+# prebuilt macOS arm64 binaries die with "Killed: 9" until they are manually
+# re-signed. Built from source for Linux, that cannot arise.
+#
+# AxioDL/nod was the first choice and was rejected after testing, not on
+# paper: it is the better-maintained project (last pushed 2026-01-03 vs
+# 2022-08-27) but `nodtool extract` dies on this very template image. It
+# preallocates the disc's full capacity in memory, so it is OOM-killed inside
+# a Docker Desktop VM -- SIGSEGV unoptimised, SIGKILL under a debugger. wit
+# streams and uses ~2 MB. See docs/DISC-FINDINGS.md.
+#
+# Pinned to the commit that IS the v3.05a release, and the version string is
+# asserted below: a commit cannot be moved, and the banner proves the binary
+# that got built is the one intended.
+# ---------------------------------------------------------------------------
+ARG WIT_COMMIT=fc1c0b840cb3ac41ca6e4f1d5e16da12b47eab58
+ARG WIT_VERSION=v3.05a
+
+# zlib and ncurses are both genuinely required: without ncurses the build gets
+# all the way to linking the `gen-ui` helper and only then fails with
+# "cannot find -lncurses", which reads like a broken source tree rather than a
+# missing package.
+RUN set -eux; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        build-essential zlib1g-dev libncurses-dev; \
+    rm -rf /var/lib/apt/lists/*
+
+# `git clone --branch` takes a ref, never a SHA, so a pinned commit has to be
+# fetched explicitly. --depth 1 against the SHA keeps it to one object walk.
+# The sources live under project/, not at the repository root.
+RUN set -eux; \
+    mkdir -p /tmp/wit; \
+    cd /tmp/wit; \
+    git init -q .; \
+    git remote add origin https://github.com/Wiimm/wiimms-iso-tools.git; \
+    git fetch -q --depth 1 origin "${WIT_COMMIT}"; \
+    git checkout -q FETCH_HEAD; \
+    actual="$(git rev-parse HEAD)"; \
+    [ "$actual" = "${WIT_COMMIT}" ] \
+      || { echo "FATAL: wit checkout is $actual, expected ${WIT_COMMIT}." >&2; exit 1; }; \
+    make -C project -j"$(nproc)" wit; \
+    install -m 0755 project/bin/wit /usr/local/bin/wit; \
+    rm -rf /tmp/wit
+
+# A build that produced an unrunnable binary (missing shared library, wrong
+# arch) fails here rather than inside a developer's first disc build. The
+# banner is also the only place the release number is observable, so assert it.
+RUN set -eux; \
+    wit --version; \
+    wit --version | grep -q "${WIT_VERSION}" \
+      || { echo "FATAL: wit does not report ${WIT_VERSION}." >&2; exit 1; }
+
 # Games are bind-mounted here.
 WORKDIR /game
 

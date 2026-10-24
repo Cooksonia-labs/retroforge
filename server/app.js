@@ -22,8 +22,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
+    DISC_SUFFIX,
     DOWNLOAD_SUFFIX,
     distDir,
+    downloadTarget,
     gameDir,
     isValidSlug,
     listGameSummaries,
@@ -31,8 +33,6 @@ import {
     previewDir,
     previewFileName,
     readGameDetail,
-    slugFromDownloadName,
-    zipName,
 } from './games.js';
 import { listGames, readGameJson } from '../forge/game-json.js';
 import { loadMutations } from '../forge/mutations.js';
@@ -387,7 +387,8 @@ export async function createApp({
     });
 
     /*
-     * GET /downloads/<slug>-sd.zip
+     * GET /downloads/<slug>-sd.zip   (the SD package, the normal way to play)
+     * GET /downloads/<slug>-disc.iso (the collector disc, modded consoles only)
      *
      * The route is :file rather than the prompt's literal ":slug-sd.zip",
      * which is not a parameter Express 5 would read the way it looks --
@@ -398,15 +399,18 @@ export async function createApp({
      * against exactly what slugify can produce, the slug is extracted, and
      * the filename is REBUILT from it -- so "../" cannot survive the round
      * trip even in principle, and sendFile is additionally confined by root.
+     * Both artifacts go through the one resolver so that discipline exists
+     * once rather than in two copies that can drift apart.
      */
     app.get('/downloads/:file', (req, res) => {
-        const slug = slugFromDownloadName(req.params.file);
-        if (!slug) {
-            fail(res, 404, `not a package name: expected <game>${DOWNLOAD_SUFFIX}`);
+        const target = downloadTarget(req.params.file);
+        if (!target) {
+            fail(res, 404,
+                `not a package name: expected <game>${DOWNLOAD_SUFFIX} or <game>${DISC_SUFFIX}`);
             return;
         }
 
-        const name = zipName(slug);
+        const { slug, name, kind } = target;
         res.sendFile(name, { root: distDir(repoRoot), dotfiles: 'deny' }, (cause) => {
             if (!cause || res.headersSent) {
                 return;
@@ -415,11 +419,19 @@ export async function createApp({
              * A game can exist and have no package: a failed run still
              * leaves a .dol behind, and finish.js fails at the description
              * check which is after the build. So this says which it is.
+             *
+             * A missing disc is the ordinary case rather than a fault -- most
+             * games never get pressed -- so the message names the script that
+             * would make one instead of implying something broke.
              */
             const detail = readGameDetail({ repoRoot, slug, job: queue.job(slug) });
-            fail(res, 404, detail
-                ? `"${slug}" has no SD package -- its status is "${detail.status}"`
-                : 'no such game', { slug });
+            if (!detail) {
+                fail(res, 404, 'no such game', { slug });
+                return;
+            }
+            fail(res, 404, kind === 'disc image'
+                ? `"${slug}" has no disc image -- run: ./scripts/make-disc.sh games/${slug}`
+                : `"${slug}" has no ${kind} -- its status is "${detail.status}"`, { slug });
         });
     });
 

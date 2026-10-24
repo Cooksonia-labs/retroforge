@@ -33,6 +33,7 @@ import {
     STATUS_OK,
     STATUS_QUEUED,
     STATUS_UNREADABLE,
+    downloadTarget,
     isValidSlug,
     listGameSummaries,
     readGameDetail,
@@ -58,6 +59,7 @@ function makeGame(root, slug, {
     rawRecord = null,
     log = null,
     zip = false,
+    disc = false,
     dol = false,
     description = null,
     meta = null,
@@ -85,6 +87,11 @@ function makeGame(root, slug, {
     }
     if (zip) {
         writeFileSync(join(root, 'dist', `${slug}-sd.zip`), 'PKnot really a zip');
+    }
+    /* Pressed by hand, long after the zip, and for almost no game -- which is
+     * why this is its own flag rather than something `zip` implies. */
+    if (disc) {
+        writeFileSync(join(root, 'dist', `${slug}-disc.iso`), 'not really an iso');
     }
     return dir;
 }
@@ -369,6 +376,63 @@ test('slugFromDownloadName returns a slug only for a well-formed package name', 
     ]) {
         assert.equal(slugFromDownloadName(bad), null, `${JSON.stringify(bad)} should be rejected`);
     }
+});
+
+test('downloadTarget resolves both artifacts and rebuilds the filename', () => {
+    assert.deepEqual(downloadTarget('shark-pong-sd.zip'),
+        { slug: 'shark-pong', name: 'shark-pong-sd.zip', kind: 'SD package' });
+    assert.deepEqual(downloadTarget('shark-pong-disc.iso'),
+        { slug: 'shark-pong', name: 'shark-pong-disc.iso', kind: 'disc image' });
+
+    /* Each of these is malformed in its OWN way -- wrong extension, wrong
+     * case, a suffix that is only a prefix, traversal, an empty slug -- so a
+     * rule that happened to reject on one of them alone cannot pass this. */
+    for (const bad of [
+        'shark-pong.iso', 'shark-pong-disc.ISO', 'shark-pong-disc.iso.bak',
+        '-disc.iso', '../secrets-disc.iso', '..%2fsecrets-disc.iso',
+        '/etc/passwd-disc.iso', 'Shark-disc.iso', 'disc.iso',
+        'shark-pong-disc.iso%00.txt', 'shark-pong', '', null, undefined,
+    ]) {
+        assert.equal(downloadTarget(bad), null, `${JSON.stringify(bad)} should be rejected`);
+    }
+});
+
+test('discDownload is offered only when the image is really on disk', () => {
+    /*
+     * A disc is pressed by hand, so nothing about a game's status implies one
+     * exists. A finished game with a zip and no disc is the ORDINARY case and
+     * must report null, or the page offers a link that 404s.
+     */
+    const root = scratch();
+    makeGame(root, 'pressed', { record: ok('pressed'), log: FINISHED_LOG, zip: true, disc: true });
+    makeGame(root, 'zip-only', { record: ok('zip-only'), log: FINISHED_LOG, zip: true });
+    /* A FAILED game with a disc somehow present still gets the honest answer:
+     * the file is the only signal, and it is there. */
+    makeGame(root, 'failed-but-pressed', {
+        record: { ...ok('failed-but-pressed'), status: 'failed' }, log: FINISHED_LOG, disc: true,
+    });
+
+    const bySlug = Object.fromEntries(
+        listGameSummaries({ repoRoot: root }).map((game) => [game.slug, game]),
+    );
+
+    assert.equal(bySlug['pressed'].discDownload, '/downloads/pressed-disc.iso');
+    assert.equal(bySlug['zip-only'].discDownload, null);
+    assert.equal(bySlug['failed-but-pressed'].discDownload,
+        '/downloads/failed-but-pressed-disc.iso');
+
+    /* The two downloads are independent: having a disc says nothing about
+     * having a zip, which is what makes them separate fields. */
+    assert.equal(bySlug['failed-but-pressed'].download, null);
+    assert.equal(bySlug['zip-only'].download, '/downloads/zip-only-sd.zip');
+
+    /* And the detail endpoint agrees with the listing, rather than the field
+     * existing on only one of the two shapes a page can be rendered from. */
+    assert.equal(
+        readGameDetail({ repoRoot: root, slug: 'pressed' }).discDownload,
+        '/downloads/pressed-disc.iso',
+    );
+    assert.equal(readGameDetail({ repoRoot: root, slug: 'zip-only' }).discDownload, null);
 });
 
 /* ---- lineage, and the single counting rule ---- */

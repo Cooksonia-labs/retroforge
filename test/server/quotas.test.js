@@ -35,6 +35,9 @@ import { createApp, loadExpress } from '../../server/app.js';
 import { createQueue } from '../../server/queue.js';
 import { SESSION_COOKIE, createSessions } from '../../server/auth.js';
 import { readGameJson } from '../../forge/game-json.js';
+import { loadMutations } from '../../forge/mutations.js';
+import { surprisePrompt } from '../../forge/surprise.js';
+import { slugify } from '../../forge/slug.js';
 
 const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -805,3 +808,60 @@ test('the limit sentences are sentences, singular and plural', { skip: !expressA
         assert.match((await res.json()).error, want, JSON.stringify(limits));
     }
 });
+
+test('the taken-names set is NOT filtered, or the picker proposes slugs that exist',
+    { skip: !expressAvailable }, async () => {
+        /*
+         * MUTATION SURVIVOR. Building `existingSlugs` from the filtered
+         * candidates instead of every game survived a green suite, and the
+         * bug it allows is nasty precisely because it looks like a tidy-up:
+         *
+         * `candidates` must be filtered -- the response names the parent's
+         * slug and title. `existingSlugs` must NOT be -- a directory name is
+         * taken whether or not this caller can see what took it, because two
+         * games cannot share a directory. Filter both and the picker
+         * confidently proposes a slug that already exists on disk, which the
+         * queue then refuses with a 409 no sentence on the page can explain.
+         *
+         * Driven through the REAL queue, because the fake one does not refuse
+         * collisions and so cannot show the symptom.
+         */
+        const repoRoot = scratch();
+
+        /* Alice owns a public game Bob may roll over... */
+        writeGame(repoRoot, 'scrap-runner', { owner: ALICE, visibility: 'public' });
+
+        /*
+         * ...and every slug that roll could produce already exists as one of
+         * Alice's PRIVATE games, which Bob cannot see. If the taken-set were
+         * filtered to what Bob can see, it would look empty and the picker
+         * would hand back a slug whose directory is already there.
+         */
+        const mutations = loadMutations({ repoRoot });
+        for (const mutation of mutations) {
+            const prompt = surprisePrompt({ slug: 'scrap-runner', record: { title: 'SCRAP-RUNNER' } },
+                mutation);
+            writeGame(repoRoot, slugify(prompt), { owner: ALICE, visibility: 'private' });
+        }
+
+        const queue = createQueue({
+            repoRoot,
+            spawnForge: () => ({ on() {}, once() {}, kill() {}, stdout: null, stderr: null }),
+            now: () => new Date(Date.UTC(2026, 9, 18, 9, 0, 0)),
+        });
+        const http = await serve(repoRoot, queue);
+
+        const res = await http.send('POST', '/api/surprise', {}, BOB);
+        const body = await res.json();
+
+        /*
+         * The honest answer is "every twist has been tried" -- a 409 the page
+         * can explain. What must NOT happen is a 201 naming a slug that
+         * already exists, or a 409 from the COLLISION check, which would mean
+         * the picker proposed something impossible.
+         */
+        assert.equal(res.status, 409, JSON.stringify(body));
+        assert.match(body.error, /Every twist has already been tried/);
+        assert.ok(!/already exists|is taken/.test(body.error),
+            'a collision refusal here means the picker proposed a slug it should have skipped');
+    });

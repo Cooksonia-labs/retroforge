@@ -42,7 +42,18 @@ function scratch() {
 function fakeForge() {
     const spawned = [];
 
-    function spawnForge({ repoRoot, prompt, template, parent = null }) {
+    /*
+     * TAKES THE WHOLE CALL, not an enumerated list of fields.
+     *
+     * It used to destructure {repoRoot, prompt, template, parent} and rebuild
+     * the record from those four, which quietly made the double NARROWER than
+     * the thing it stands in for: when Prompt 26 added `owner` and
+     * `visibility` to the real spawner, no test could see them, and deleting
+     * the argv that carries them survived a 50-mutation run. A double that
+     * drops a field cannot fail when production drops it too.
+     */
+    function spawnForge(call) {
+        const { repoRoot, prompt, template, parent = null } = call;
         const child = new EventEmitter();
         child.stdout = null;
         child.stderr = null;
@@ -50,8 +61,7 @@ function fakeForge() {
             child.killedWith = signal;
             return true;
         };
-        const call = { repoRoot, prompt, template, parent, child };
-        spawned.push(call);
+        spawned.push({ ...call, repoRoot, prompt, template, parent, child });
         return child;
     }
 
@@ -432,4 +442,132 @@ test('a fresh forge still reports no parent', () => {
     const job = queue.enqueue({ prompt: 'a brand new game' });
     assert.equal(queue.job(job.slug).parent, null);
     assert.equal(forge.spawned[0].parent, null);
+});
+
+/* ------------------------------------- Prompt 26: ownership through the queue */
+
+/*
+ * The four tests below exist because a 50-mutation run found them missing.
+ * Every one of these breakages SURVIVED a green suite, which is the only
+ * reason anybody would know to write them.
+ */
+
+test('owner and visibility reach the child as flags, on every kind of run', () => {
+    /*
+     * MUTATION SURVIVOR: deleting both `args.push` calls changed nothing any
+     * test could see. argv is the ONLY channel from this server to the child
+     * -- the environment is inherited untouched -- so if these two do not
+     * appear here, the record forge writes twenty minutes later says the game
+     * belongs to nobody and is readable by everybody. Nothing downstream
+     * notices, because an unowned public game is a perfectly valid game.
+     */
+    assert.deepEqual(
+        forgeArgv({ prompt: 'shark pong', owner: 'github:583231', visibility: 'private', env: {} }),
+        ['forge/cli.js', 'shark pong', '--owner', 'github:583231', '--visibility', 'private'],
+    );
+
+    /*
+     * And on a REMIX, which is where it matters most: --template is skipped
+     * for a remix because the parent's is inherited, and ownership is the
+     * exact opposite case -- it is the only thing stopping the child from
+     * reading as the parent's.
+     */
+    assert.deepEqual(
+        forgeArgv({
+            prompt: 'twice as fast', parent: 'shark-pong',
+            owner: 'test:bob', visibility: 'unlisted', env: {},
+        }),
+        ['forge/cli.js', 'remix', 'shark-pong', 'twice as fast',
+            '--owner', 'test:bob', '--visibility', 'unlisted'],
+    );
+
+    /* Absent means absent: a CLI-shaped run passes no flags at all. */
+    assert.deepEqual(
+        forgeArgv({ prompt: 'shark pong', env: {} }),
+        ['forge/cli.js', 'shark pong'],
+    );
+});
+
+test('the queue refuses a visibility it does not recognise', () => {
+    /*
+     * MUTATION SURVIVOR: removing this check survived because create.js
+     * validates first, so no HTTP path can reach it. That makes this a
+     * defence-in-depth check with no test -- and the layer that is supposed
+     * to be the backstop is exactly the one worth pinning, because the whole
+     * point of it is to still be there when the layer above changes.
+     */
+    const repoRoot = scratch();
+    const forge = fakeForge();
+    const queue = createQueue({ repoRoot, spawnForge: forge.spawnForge });
+
+    for (const bad of ['friends', 'PUBLIC', 'Private', '']) {
+        assert.throws(
+            () => queue.enqueue({ prompt: `a game ${bad}`, owner: 'test:alice', visibility: bad }),
+            (error) => error.status === 400 && /visibility must be one of/.test(error.message),
+            JSON.stringify(bad),
+        );
+    }
+
+    /* Every level that IS valid goes through, so this is not passing by
+     * refusing everything. */
+    for (const level of ['private', 'unlisted', 'public']) {
+        const { slug } = queue.enqueue({
+            prompt: `a game that is ${level}`, owner: 'test:alice', visibility: level,
+        });
+        assert.equal(queue.job(slug).visibility, level);
+    }
+});
+
+test('a collision with another user\'s LIVE build does not say which state it is in', () => {
+    /*
+     * MUTATION SURVIVOR, and a genuine hole: the existing test for this used
+     * a game already on DISK, so the live-job branch -- a different code path
+     * a few lines up -- was never exercised. "Being forged" versus "queued"
+     * is a fact about somebody else's run, and the slug is derived
+     * deterministically from the prompt, so spelling it out turns a guessed
+     * prompt into a state oracle over other people's games.
+     */
+    const repoRoot = scratch();
+    const forge = fakeForge();
+    const queue = createQueue({ repoRoot, spawnForge: forge.spawnForge });
+
+    queue.enqueue({ prompt: 'a lone diver', owner: 'test:alice', visibility: 'private' });
+
+    assert.throws(
+        () => queue.enqueue({ prompt: 'a lone diver', owner: 'test:bob', visibility: 'private' }),
+        (error) => error.status === 409
+            && /is taken/.test(error.message)
+            && !/being forged|queued/.test(error.message),
+        'Bob must not learn the state of Alice\'s run',
+    );
+
+    /* Alice gets the useful version, because for her it is her own build. */
+    assert.throws(
+        () => queue.enqueue({ prompt: 'a lone diver', owner: 'test:alice' }),
+        (error) => /being forged|queued/.test(error.message),
+        'the owner is told what their own run is doing',
+    );
+});
+
+test('owner and visibility reach the spawner and the public job', () => {
+    /*
+     * The other half of the argv test: that the JOB carries them too. During
+     * a build there is no record, so the job is the only thing that knows who
+     * owns the game -- games.js reads it to decide who may see the row.
+     */
+    const repoRoot = scratch();
+    const forge = fakeForge();
+    const queue = createQueue({ repoRoot, spawnForge: forge.spawnForge });
+
+    const { slug } = queue.enqueue({
+        prompt: 'a lone diver', owner: 'test:alice', visibility: 'unlisted',
+    });
+
+    assert.equal(forge.spawned[0].owner, 'test:alice');
+    assert.equal(forge.spawned[0].visibility, 'unlisted');
+
+    const job = queue.job(slug);
+    assert.equal(job.owner, 'test:alice');
+    assert.equal(job.visibility, 'unlisted');
+    assert.deepEqual(queue.activeJobs().map((j) => j.owner), ['test:alice']);
 });

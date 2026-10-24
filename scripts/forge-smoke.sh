@@ -205,15 +205,32 @@ read_field() { python3 -c "import json,sys;print(json.load(open(sys.argv[1]))[sy
 [[ "$(read_field "$game_json" slug)" = "$SLUG" ]] || die "slug is wrong"
 [[ "$(read_field "$game_json" prompt)" = "$PROMPT" ]] || die "prompt is wrong"
 [[ "$(read_field "$game_json" parent)" = "None" ]] || die "parent should be null for a forge"
-# Exactly the seven specified keys, in order.
+# Exactly the ten specified keys, in order.
+#
+# This list has gone stale once already: it still said seven after Prompt 23
+# added remixCount, and nothing noticed because this whole stage is opt-in
+# (SMOKE_DEEP=1) and had not run since Prompt 20. A pin nobody runs is not a
+# pin. It is written out by hand on purpose -- reading GAME_JSON_KEYS would
+# make it agree with whatever anybody changed it to -- so the price is this
+# comment, addressed to whoever adds the eleventh key.
 python3 - "$game_json" <<'PY'
 import json, sys
-want = ["slug", "title", "prompt", "template", "parent", "createdAt", "status"]
+want = ["slug", "title", "prompt", "template", "parent", "createdAt", "status",
+        "remixCount", "owner", "visibility"]
 got = list(json.load(open(sys.argv[1])).keys())
 if got != want:
     sys.exit(f"game.json keys are {got}, expected {want}")
 print(f"game.json: {len(got)} keys in order, status ok")
 PY
+
+# Forged from the CLI with no flags, so it is unowned and its visibility is
+# unset -- which readers take as public, exactly as they do for every record
+# written before Prompt 26. The server is the thing that has an identity to
+# pass; a terminal does not.
+[[ "$(read_field "$game_json" owner)" = "None" ]] \
+    || die "owner is $(read_field "$game_json" owner), expected null for a CLI forge"
+[[ "$(read_field "$game_json" visibility)" = "None" ]] \
+    || die "visibility is $(read_field "$game_json" visibility), expected null"
 
 # A remix of it, through the same stub.
 readonly REMIX_PROMPT="give the smoke test two extra lanes"

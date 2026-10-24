@@ -221,6 +221,66 @@ async function showFailure(game) {
     }
 }
 
+/* ------------------------------------------------------------------ */
+/* Who can see it                                                      */
+/* ------------------------------------------------------------------ */
+
+const VIS_WORDS = {
+    private: 'Only you',
+    unlisted: 'Anyone with the link',
+    public: 'Everyone — it is in the gallery',
+};
+
+/*
+ * The level, and the toggle for whoever owns it.
+ *
+ * `mine` comes from the server, which is the only thing that knows -- an
+ * owner id never reaches a client. And the toggle being hidden here is
+ * cosmetic: every refusal is the server's, so a page that showed the control
+ * to the wrong person would be ugly rather than unsafe. PATCH answers 403.
+ */
+function renderVisibility(game) {
+    const level = game.visibility ?? 'public';
+    $('g-seen').textContent = VIS_WORDS[level] ?? level;
+
+    const row = $('g-visrow');
+    if (!game.mine) {
+        row.hidden = true;
+        return;
+    }
+    row.hidden = false;
+
+    const select = $('g-vis');
+    const status = $('g-visstatus');
+    select.value = level;
+
+    select.onchange = async () => {
+        const wanted = select.value;
+        select.disabled = true;
+        status.textContent = 'Saving…';
+        try {
+            const body = await api(`/api/games/${encodeURIComponent(game.slug)}/visibility`, {
+                method: 'PATCH',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ visibility: wanted }),
+            });
+            /* Read back what the SERVER stored rather than what was asked
+             * for. They agree today; if they ever stop, the page should show
+             * the truth rather than the request. */
+            select.value = body.visibility;
+            $('g-seen').textContent = VIS_WORDS[body.visibility] ?? body.visibility;
+            status.textContent = 'Saved.';
+        } catch (error) {
+            /* Put the select back to what it was, so the page is not left
+             * claiming a level that was never stored. */
+            select.value = level;
+            status.textContent = error.message;
+        } finally {
+            select.disabled = false;
+        }
+    };
+}
+
 function render(game) {
     document.title = `${displayTitle(game)} — Retro Forge`;
     $('g-title').textContent = displayTitle(game);
@@ -255,6 +315,7 @@ function render(game) {
     $('g-template').textContent = game.template ? templateWords(game.template) : 'Not recorded';
     $('g-controls').textContent = game.controls ?? 'Not recorded for this game.';
     $('g-prompt').textContent = game.prompt ? `“${game.prompt}”` : 'Not recorded';
+    renderVisibility(game);
 
     if (game.download) {
         const dl = $('g-dl');

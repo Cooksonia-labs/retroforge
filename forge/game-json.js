@@ -6,17 +6,29 @@
  * so, rather than leaving a directory nobody can tell apart from a working
  * game.
  *
- * EIGHT KEYS, AND NO MORE. The shape is specified, so this file matches the
+ * TEN KEYS, AND NO MORE. The shape is specified, so this file matches the
  * specification exactly rather than helpfully adding things:
  *
- *     {slug, title, prompt, template, parent, createdAt, status, remixCount}
+ *     {slug, title, prompt, template, parent, createdAt, status, remixCount,
+ *      owner, visibility}
  *
  * It was seven until Prompt 23, which asks for the remix count to be
- * maintained on the parent. `remixCount` is last because it is the only field
- * that is about OTHER games rather than this one, and the only one a later
- * pass rewrites -- see reconcileRemixCounts() in lineage.js, which recomputes
- * it from the children's `parent` fields rather than incrementing it, so the
- * stored copy cannot drift from the thing it counts.
+ * maintained on the parent. `remixCount` is last-but-two because it is the
+ * only field that is about OTHER games rather than this one, and the only one
+ * a later pass rewrites -- see reconcileRemixCounts() in lineage.js, which
+ * recomputes it from the children's `parent` fields rather than incrementing
+ * it, so the stored copy cannot drift from the thing it counts.
+ *
+ * `owner` and `visibility` arrived with Prompt 26 and sit at the end because
+ * they are the only two fields that are about a PERSON rather than a game.
+ * Both are nullable-by-absence on purpose: records written before Prompt 26
+ * have neither, and server/visibility.js reads a missing `visibility` as
+ * public and a missing `owner` as unowned. That is not a default being
+ * applied, it is a statement about data that is already world-readable -- the
+ * only game committed to this repository has no game.json at all and cannot be
+ * given one, so calling it private would be a fiction about a file in version
+ * control. "Private by default" is a rule about what a NEW forge chooses, and
+ * it lives at the forge-time seam in server/queue.js, not here.
  *
  * The temptation is to record the failure reason here too. It stays out:
  * forge-log.md holds the reason, in detail, next to the compiler output and
@@ -50,11 +62,22 @@ export const GAME_JSON = 'game.json';
  */
 export const GAME_JSON_KEYS = [
     'slug', 'title', 'prompt', 'template', 'parent', 'createdAt', 'status',
-    'remixCount',
+    'remixCount', 'owner', 'visibility',
 ];
 
 export const STATUS_OK = 'ok';
 export const STATUS_FAILED = 'failed';
+
+/*
+ * The three levels, duplicated from server/visibility.js on purpose.
+ *
+ * forge/ must not import from server/ -- the CLI runs with no server in the
+ * picture and nothing else in forge/ reaches that way -- and a validator that
+ * imported the thing it validates would be the wrong dependency anyway. The
+ * cost is one list in two places, which test/forge/game-json.test.js pins
+ * against the server's copy so the two cannot drift apart silently.
+ */
+export const VISIBILITY_LEVELS = ['private', 'unlisted', 'public'];
 
 export class GameJsonError extends Error {}
 
@@ -115,12 +138,13 @@ function writeAtomically(dir, name, body) {
  *   dir: string, slug: string, title: string, prompt: string,
  *   template: string, parent: string|null, createdAt: Date|string,
  *   status: 'ok'|'failed', remixCount?: number,
+ *   owner?: string|null, visibility?: string|null,
  * }} game
  * @returns {object} the record as written
  */
 export function writeGameJson({
     dir, slug, title, prompt, template, parent = null, createdAt, status,
-    remixCount = 0,
+    remixCount = 0, owner = null, visibility = null,
 }) {
     if (status !== STATUS_OK && status !== STATUS_FAILED) {
         throw new GameJsonError(
@@ -150,6 +174,29 @@ export function writeGameJson({
         );
     }
 
+    /*
+     * Validated on the `status` model, and the only reason this check is worth
+     * having twice -- server/queue.js refuses a bad level before spawning too
+     * -- is that THIS throw cannot be relied on. run.js calls the write from a
+     * `finally` and downgrades a GameJsonError to a warning on purpose, so a
+     * refusal here produces a run with no record at all, reported as
+     * `interrupted`. That is a terrible answer to "that is not a visibility",
+     * which is why the useful refusal happens at the request. This one is the
+     * backstop for everything that does not come through a request: the CLI,
+     * a script, a test.
+     */
+    if (visibility !== null && !VISIBILITY_LEVELS.includes(visibility)) {
+        throw new GameJsonError(
+            `visibility must be one of ${VISIBILITY_LEVELS.join(', ')} or absent, `
+            + `got ${JSON.stringify(visibility)}`,
+        );
+    }
+    if (owner !== null && (typeof owner !== 'string' || owner.trim() === '')) {
+        throw new GameJsonError(
+            `owner must be a non-empty string or absent, got ${JSON.stringify(owner)}`,
+        );
+    }
+
     const record = {
         slug,
         title,
@@ -159,6 +206,15 @@ export function writeGameJson({
         createdAt: createdAt instanceof Date ? createdAt.toISOString() : String(createdAt),
         status,
         remixCount,
+        /*
+         * Null rather than omitted, so the record is self-describing to
+         * somebody who cats it: "owner": null says this game has no owner,
+         * where a missing key leaves them wondering whether the field exists.
+         * Readers must treat the two the same -- see server/visibility.js,
+         * which normalises both to the legacy reading.
+         */
+        owner: owner ?? null,
+        visibility: visibility ?? null,
     };
 
     /* Trailing newline: this is a file people will `cat`. */

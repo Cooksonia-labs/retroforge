@@ -317,7 +317,12 @@ test('reconcile preserves every other field of the record', () => {
     /* It rewrites the whole file, so a field it forgot to carry over would be
      * destroyed by a bookkeeping pass. */
     const root = scratch();
-    const original = record('parent', { prompt: 'a lone diver', title: 'LONE DIVER' });
+    const original = record('parent', {
+        prompt: 'a lone diver',
+        title: 'LONE DIVER',
+        owner: 'github:583231',
+        visibility: 'unlisted',
+    });
     game(root, 'parent', original);
     game(root, 'one', record('one', { parent: 'parent' }));
 
@@ -327,6 +332,90 @@ test('reconcile preserves every other field of the record', () => {
         ...original,
         remixCount: 1,
     });
+});
+
+test('reconcile normalises a pre-Prompt-26 record rather than dropping the new fields', () => {
+    /*
+     * A record written before owner/visibility existed has neither key. The
+     * rewrite spreads the record and writeGameJson fills both with null, so
+     * the file GAINS two explicit nulls -- which read identically to absent
+     * (see server/visibility.js) and are what makes the file self-describing.
+     * Asserted rather than left to chance because the alternative shape, two
+     * keys silently missing from a record the writer claims is complete, is
+     * how a reader starts guessing.
+     */
+    const root = scratch();
+    const legacy = record('parent');
+    assert.ok(!('owner' in legacy) && !('visibility' in legacy), 'the fixture is pre-26');
+    game(root, 'parent', legacy);
+    game(root, 'one', record('one', { parent: 'parent' }));
+
+    reconcileRemixCounts({ repoRoot: root });
+
+    const { record: written } = readGameJson(join(root, 'games', 'parent'));
+    assert.equal(written.owner, null);
+    assert.equal(written.visibility, null);
+});
+
+test('a visibility game.json cannot hold is skipped rather than crashing the pass', () => {
+    /*
+     * The same trap as `status`, and the reason whyNotWritable has to name
+     * every field writeGameJson validates. A record hand-edited to
+     * `visibility: "friends"` would otherwise throw from inside run.js's
+     * `finally` and replace the error that was already propagating.
+     */
+    const root = scratch();
+    game(root, 'odd', record('odd', { visibility: 'friends' }));
+    game(root, 'one', record('one', { parent: 'odd' }));
+
+    const { written, skipped } = reconcileRemixCounts({ repoRoot: root });
+
+    assert.equal(skipped.length, 1);
+    assert.equal(skipped[0].slug, 'odd');
+    assert.match(skipped[0].why, /"friends"/);
+    assert.deepEqual(written.map((w) => w.slug), ['one'], 'the rest of the tree still gets done');
+});
+
+test('an owner game.json cannot hold is skipped rather than crashing the pass', () => {
+    const root = scratch();
+    game(root, 'odd', record('odd', { owner: '' }));
+    game(root, 'one', record('one', { parent: 'odd' }));
+
+    const { skipped } = reconcileRemixCounts({ repoRoot: root });
+
+    assert.equal(skipped.length, 1);
+    assert.match(skipped[0].why, /owner is ""/);
+});
+
+test('every field writeGameJson refuses is one whyNotWritable skips', () => {
+    /*
+     * The guard that keeps the list above honest. Each bad record below is one
+     * writeGameJson throws on; reconcile must report it, never propagate it.
+     * Without this, adding a validated field to game-json.js and forgetting
+     * whyNotWritable produces a crash in a `finally` that no existing test
+     * would notice.
+     */
+    for (const bad of [
+        { status: 'building' },
+        { visibility: 'friends' },
+        { owner: '   ' },
+    ]) {
+        const root = scratch();
+        const subject = record('odd', bad);
+        game(root, 'odd', subject);
+        game(root, 'one', record('one', { parent: 'odd' }));
+
+        /* It really would throw -- so the skip is load-bearing, not decorative. */
+        assert.throws(
+            () => writeGameJson({ dir: join(root, 'games', 'odd'), ...subject, remixCount: 1 }),
+            /game.json|must be/,
+            JSON.stringify(bad),
+        );
+
+        const { skipped } = reconcileRemixCounts({ repoRoot: root });
+        assert.equal(skipped.length, 1, JSON.stringify(bad));
+        assert.equal(skipped[0].slug, 'odd');
+    }
 });
 
 test('reconcile on a checkout with no games at all does nothing', () => {

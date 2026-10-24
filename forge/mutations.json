@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "mutations": [
+    {
+      "id": "twice-as-fast",
+      "label": "Twice as fast",
+      "instruction": "everything moves twice as fast"
+    },
+    {
+      "id": "slow-motion",
+      "label": "Slow motion",
+      "instruction": "everything moves at half speed"
+    },
+    {
+      "id": "everything-is-tiny",
+      "label": "Everything is tiny",
+      "instruction": "everything is half the size"
+    },
+    {
+      "id": "everything-is-enormous",
+      "label": "Everything is enormous",
+      "instruction": "everything is twice the size"
+    },
+    {
+      "id": "boss-every-thirty-seconds",
+      "label": "A boss every 30 seconds",
+      "instruction": "a boss arrives every 30 seconds"
+    },
+    {
+      "id": "boss-goes-first",
+      "label": "The boss goes first",
+      "instruction": "the boss comes first, not last"
+    },
+    {
+      "id": "one-life-only",
+      "label": "One life only",
+      "instruction": "one life, and losing it ends the run"
+    },
+    {
+      "id": "twice-as-many",
+      "label": "Twice as many at once",
+      "instruction": "twice as many enemies at once"
+    },
+    {
+      "id": "half-the-space",
+      "label": "Half the space",
+      "instruction": "the playable area is half as wide"
+    },
+    {
+      "id": "the-walls-close-in",
+      "label": "The walls close in",
+      "instruction": "the playable area shrinks as you play"
+    },
+    {
+      "id": "faster-every-ten-seconds",
+      "label": "Faster every 10 seconds",
+      "instruction": "it speeds up every 10 seconds, forever"
+    },
+    {
+      "id": "everything-bounces",
+      "label": "Everything bounces",
+      "instruction": "everything bounces off the screen edges"
+    },
+    {
+      "id": "black-and-white",
+      "label": "Black and white",
+      "instruction": "draw the whole game in black and white"
+    },
+    {
+      "id": "one-colour-only",
+      "label": "One colour only",
+      "instruction": "every colour is a shade of one colour"
+    },
+    {
+      "id": "no-hud-at-all",
+      "label": "No HUD at all",
+      "instruction": "draw no score, no lives and no timer"
+    },
+    {
+      "id": "the-score-counts-down",
+      "label": "The score counts down",
+      "instruction": "the score counts down and zero ends the run"
+    },
+    {
+      "id": "lights-keep-going-out",
+      "label": "The lights keep going out",
+      "instruction": "the screen goes dark for a second now and then"
+    },
+    {
+      "id": "everything-drifts",
+      "label": "Everything drifts",
+      "instruction": "everything drifts steadily to one side"
+    },
+    {
+      "id": "enemies-chase-you",
+      "label": "Enemies chase you",
+      "instruction": "every enemy steers straight at the player"
+    },
+    {
+      "id": "a-shield-that-recharges",
+      "label": "A shield that recharges",
+      "instruction": "a shield absorbs one hit, then recharges"
+    }
+  ]
+}

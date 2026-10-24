@@ -7,6 +7,8 @@ import {
     api, displayTitle, drawShot, initChrome, postJson, remixWords,
     stateKind, stateWords, templateWords, toast,
 } from './app.js';
+import { namesTheOriginal } from './order.js';
+import { qrElement } from './qr.js';
 
 initChrome();
 
@@ -48,6 +50,94 @@ function showPicture(game) {
     $('g-shot').replaceWith(img);
 }
 
+/*
+ * Where this game came from -- the WHOLE chain, not just its parent.
+ *
+ * The server sends `lineage` nearest-first with a `known` flag per hop,
+ * because `parent` has no referential integrity: the directory it names can
+ * have been deleted. A hop that no longer exists is shown as plain text, so
+ * the page never offers a click that 404s -- and it is still shown, because
+ * the record genuinely names it and hiding it would be a tidier lie.
+ *
+ * Rendering every hop is what makes ancestry clickable END TO END: each link
+ * lands on a page that draws its own chain, so you can walk to the original
+ * from anywhere in the tree.
+ */
+function showLineage(game) {
+    /* Fall back to the single `parent` field if an older server answered
+     * without the chain. One hop beats none. */
+    const chain = game.lineage
+        ?? (game.parent ? [{ slug: game.parent, title: null, known: true }] : []);
+    if (chain.length === 0) {
+        return;
+    }
+
+    const lineage = $('g-lineage');
+    lineage.replaceChildren();
+    lineage.hidden = false;
+    lineage.append('Remixed from ');
+
+    chain.forEach((hop, index) => {
+        if (index > 0) {
+            /* A plain arrow rather than a nested sentence: the chain can be
+             * four deep and "a version of a version of" stops parsing. */
+            lineage.append(' ← ');
+        }
+        const name = hop.title ?? hop.slug;
+        if (hop.known) {
+            const link = document.createElement('a');
+            link.href = `game.html?slug=${encodeURIComponent(hop.slug)}`;
+            link.textContent = name;
+            lineage.append(link);
+        } else {
+            const gone = document.createElement('span');
+            gone.textContent = name;
+            gone.title = 'This game is no longer here.';
+            lineage.append(gone, ' (gone)');
+        }
+    });
+
+    /* The predicate lives in order.js so it can be tested -- see the comment
+     * there for why a copy rule gets that treatment. */
+    if (namesTheOriginal(chain)) {
+        const original = document.createElement('span');
+        original.textContent = ' — the last one is the original.';
+        lineage.append(original);
+    }
+}
+
+/*
+ * A QR code for this page, so a phone can be pointed at a laptop screen.
+ *
+ * `location.href` rather than a rebuilt URL: whatever address this page is
+ * actually being read at is the one worth encoding, which on a LAN is the host
+ * someone's phone can reach and on localhost is honestly useless -- hence the
+ * URL printed underneath as text, which is both the accessible equivalent and
+ * the thing you copy when scanning your own screen is pointless.
+ */
+function showQr(game) {
+    const figure = document.createElement('figure');
+    figure.className = 'qr';
+
+    const holder = document.createElement('div');
+    holder.style.width = '120px';
+    holder.style.height = '120px';
+    /* qrElement, not qrSvg: real nodes via createElementNS, so public/'s rule
+     * that nothing is ever assigned to innerHTML holds here too. */
+    holder.append(qrElement(location.href, {
+        label: `QR code linking to this page for ${displayTitle(game)}`,
+    }));
+    figure.append(holder);
+
+    const caption = document.createElement('figcaption');
+    /* textContent, so a slug with an ampersand in it cannot become markup. */
+    caption.textContent = location.href;
+    figure.append(caption);
+
+    $('g-qr').replaceChildren(figure);
+    $('g-qr').hidden = false;
+}
+
 function render(game) {
     document.title = `${displayTitle(game)} — Retro Forge`;
     $('g-title').textContent = displayTitle(game);
@@ -67,15 +157,7 @@ function render(game) {
         state.append(count);
     }
 
-    if (game.parent) {
-        const lineage = $('g-lineage');
-        lineage.hidden = false;
-        lineage.append('A version of ');
-        const link = document.createElement('a');
-        link.href = `game.html?slug=${encodeURIComponent(game.parent)}`;
-        link.textContent = game.parent;
-        lineage.append(link);
-    }
+    showLineage(game);
 
     /*
      * description.md is rendered as ordinary flowing text, NOT pre-wrap: the
@@ -103,6 +185,8 @@ function render(game) {
             ? 'The package for this one is missing. Make your own version below to get a fresh copy.'
             : `There is nothing to download — this game ${stateWords(game.status).toLowerCase()}.`;
     }
+
+    showQr(game);
 
     /* A game with no record cannot be remixed: forge needs to know which
      * template it came from. Say so instead of offering a box that fails. */

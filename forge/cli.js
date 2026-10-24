@@ -63,6 +63,7 @@ import { reviewAndMaybeRevise } from './finish.js';
 import { readGameJson } from './game-json.js';
 import { runClaudeViaSdk } from './agent-sdk.js';
 import { listGames } from './game-json.js';
+import { reconcileRemixCounts } from './lineage.js';
 import { renderList } from './list.js';
 import { ForgeError, MAX_REPAIR_ATTEMPTS, forge, remix } from './run.js';
 
@@ -72,6 +73,7 @@ const USAGE = `usage:
   node forge/cli.js "<prompt>"                        forge a new game
   node forge/cli.js remix <parent-slug> "<change>"    forge a variant of one
   node forge/cli.js list                              what has been forged
+  node forge/cli.js recount                           recheck every remix count
   node forge/cli.js review <slug> [shot.png ...]      look at a game and say
                                                       whether it matches
 
@@ -87,8 +89,14 @@ const USAGE = `usage:
                      jailed tools. Use it when the SDK is not installed.
   -h, --help         this
 
-  "list", "remix" and "review" are subcommands, so a game cannot be forged
-  from those three words alone as a prompt. Rephrase if you really want one.
+  recount rewrites games/<slug>/game.json for every game whose remixCount
+  disagrees with how many games name it as their parent. Every remix does
+  this for itself, so recount is for a tree that predates the field or that
+  somebody edited by hand. It writes nothing when nothing is wrong.
+
+  "list", "recount", "remix" and "review" are subcommands, so a game cannot
+  be forged from those four words alone as a prompt. Rephrase if you really
+  want one.
 
   review with no screenshots tries to capture them itself with
   scripts/preview.sh. That does not work on this machine -- Dolphin reads the
@@ -104,7 +112,7 @@ const USAGE = `usage:
  * These are `node forge/cli.js <sub>` and not a real `forge` command because
  * there is no bin yet; Prompt 36 is the installable CLI.
  */
-const SUBCOMMANDS = ['remix', 'list', 'review'];
+const SUBCOMMANDS = ['remix', 'list', 'recount', 'review'];
 
 function parseArgs(argv) {
     const options = { template: null, force: false, dryRun: false, headless: false, screenshots: [] };
@@ -148,9 +156,10 @@ function parseArgs(argv) {
     if (SUBCOMMANDS.includes(first)) {
         options.command = first;
 
-        if (first === 'list') {
+        /* Both take nothing: they act on the whole tree or not at all. */
+        if (first === 'list' || first === 'recount') {
             if (rest.length > 0) {
-                throw new ForgeError(`list takes no arguments, got ${rest.length}`);
+                throw new ForgeError(`${first} takes no arguments, got ${rest.length}`);
             }
             return options;
         }
@@ -352,6 +361,32 @@ function reviewCommand(options) {
     return 0;
 }
 
+/*
+ * Rechecks every stored remix count against the `parent` fields.
+ *
+ * Exits 0 whether or not it changed anything -- "nothing was wrong" is a
+ * success, not a no-op worth failing over. It reports a game it could not
+ * store a count in, because that is the one outcome a person might want to go
+ * and fix by hand.
+ */
+function recountCommand() {
+    const { written, skipped } = reconcileRemixCounts({ repoRoot: REPO_ROOT });
+
+    for (const { slug, why } of skipped) {
+        process.stdout.write(`forge: cannot record a remix count for "${slug}": ${why}\n`);
+    }
+    if (written.length === 0) {
+        process.stdout.write('forge: every remix count was already right\n');
+        return 0;
+    }
+    for (const { slug, from, to } of written) {
+        const had = from === undefined ? 'no count' : String(from);
+        process.stdout.write(`forge: ${slug}  ${had} -> ${to}\n`);
+    }
+    process.stdout.write(`forge: ${written.length} record(s) updated\n`);
+    return 0;
+}
+
 function main() {
     const options = parseArgs(process.argv.slice(2));
 
@@ -359,11 +394,14 @@ function main() {
         process.stdout.write(`${USAGE}\n`);
         return 0;
     }
-    /* Before the prompt check: `list` and `review` legitimately have no
-     * prompt -- review takes its prompt from the game's own record. */
+    /* Before the prompt check: `list`, `recount` and `review` legitimately
+     * have no prompt -- review takes its prompt from the game's own record. */
     if (options.command === 'list') {
         process.stdout.write(`${renderList(listGames(REPO_ROOT))}\n`);
         return 0;
+    }
+    if (options.command === 'recount') {
+        return recountCommand();
     }
     if (options.command === 'review') {
         return reviewCommand(options);

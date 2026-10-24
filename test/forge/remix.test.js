@@ -346,3 +346,97 @@ test('list columns stay aligned regardless of slug length', () => {
     assert.equal(statusColumn(lines[2]), statusColumn(lines[3]),
         'the status column should line up across rows');
 });
+
+/* ---- the remix count the run maintains ---- */
+
+test('a remix bumps its parent\'s stored remixCount', () => {
+    /*
+     * The whole point of Prompt 23's "maintained on parents": after a remix,
+     * the number is in the PARENT's game.json, not derived at read time by
+     * whoever happens to ask.
+     */
+    const repoRoot = fakeRepo();
+    forgeParent(repoRoot);
+
+    const parentPath = join(repoRoot, 'games', PARENT_SLUG, 'game.json');
+    assert.equal(JSON.parse(readFileSync(parentPath, 'utf8')).remixCount, 0,
+        'a freshly forged game has no remixes');
+
+    const { deps } = harness({ repoRoot });
+    remix({ parentSlug: PARENT_SLUG, prompt: CHANGE, repoRoot, options: {}, deps });
+
+    assert.equal(JSON.parse(readFileSync(parentPath, 'utf8')).remixCount, 1);
+    assert.equal(
+        JSON.parse(readFileSync(join(repoRoot, 'games', CHILD_SLUG, 'game.json'), 'utf8')).remixCount,
+        0,
+        'the child itself has been remixed by nobody',
+    );
+});
+
+test('a FAILED remix still counts -- the directory and the record both exist', () => {
+    /* status is not what makes something a remix; `parent` is. A failed child
+     * is still a thing somebody made from the parent, it still shows in the
+     * gallery, and it is still remixable in turn. */
+    const repoRoot = fakeRepo();
+    forgeParent(repoRoot);
+
+    const { deps } = harness({ repoRoot, builds: [false, false, false, false] });
+    assert.throws(() => remix({
+        parentSlug: PARENT_SLUG, prompt: CHANGE, repoRoot, options: {}, deps,
+    }), ForgeError);
+
+    const parent = JSON.parse(
+        readFileSync(join(repoRoot, 'games', PARENT_SLUG, 'game.json'), 'utf8'),
+    );
+    const child = JSON.parse(
+        readFileSync(join(repoRoot, 'games', CHILD_SLUG, 'game.json'), 'utf8'),
+    );
+    assert.equal(child.status, STATUS_FAILED);
+    assert.equal(child.parent, PARENT_SLUG);
+    assert.equal(parent.remixCount, 1);
+});
+
+test('a reconcile that blows up does not mask the run\'s real failure', () => {
+    /*
+     * The reconcile is called from the same `finally` as the record write,
+     * where a throw REPLACES the error already propagating. If this ever
+     * regresses, a compiler error turns into "boom" and the person reading the
+     * output chases the wrong thing entirely.
+     */
+    const repoRoot = fakeRepo();
+    forgeParent(repoRoot);
+
+    const said = [];
+    const { deps } = harness({ repoRoot, builds: [false, false, false, false] });
+    deps.stdout = (line) => said.push(line);
+    deps.reconcileRemixCounts = () => { throw new Error('boom'); };
+
+    assert.throws(
+        () => remix({ parentSlug: PARENT_SLUG, prompt: CHANGE, repoRoot, options: {}, deps }),
+        (error) => {
+            assert.ok(error instanceof ForgeError);
+            assert.doesNotMatch(error.message, /boom/);
+            return true;
+        },
+    );
+    assert.ok(
+        said.some((line) => /could not reconcile remix counts: boom/.test(line)),
+        JSON.stringify(said),
+    );
+});
+
+test('a dry run bumps nothing, because it forged nothing', () => {
+    const repoRoot = fakeRepo();
+    forgeParent(repoRoot);
+
+    const { deps } = harness({ repoRoot });
+    let reconciled = false;
+    deps.reconcileRemixCounts = () => { reconciled = true; return { written: [], skipped: [] }; };
+    remix({ parentSlug: PARENT_SLUG, prompt: CHANGE, repoRoot, options: { dryRun: true }, deps });
+
+    assert.equal(reconciled, false);
+    assert.equal(
+        JSON.parse(readFileSync(join(repoRoot, 'games', PARENT_SLUG, 'game.json'), 'utf8')).remixCount,
+        0,
+    );
+});

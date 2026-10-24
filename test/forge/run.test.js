@@ -895,6 +895,10 @@ test('a successful run records every field accurately', () => {
          * createdAt is the RUN'S START rather than the moment of writing. */
         createdAt: '2026-10-13T12:00:00Z'.replace('Z', '.000Z'),
         status: 'ok',
+        /* Zero, and present rather than absent: nothing has been remixed from
+         * this game yet, and a missing field would pin the gallery to the
+         * derived fallback forever. */
+        remixCount: 0,
     });
     assert.equal(result.ok, true);
 });

@@ -17,8 +17,15 @@ games/*/preview/
 # A game shipping a hand-drawn icon instead can `git add -f` it.
 icon.png
 
-# Node
-node_modules/
+# Node.
+#
+# No trailing slash, which matters: `node_modules/` matches a DIRECTORY only,
+# and in a second checkout this is often a SYMLINK to the first one's copy so
+# that `make test` can find express without a second install. A symlink does
+# not match the slashed form, so it showed up as untracked and un-ignored --
+# one `git add -A` away from committing an absolute path to somebody's laptop,
+# and inside the set `git ls-files '*.js'` enumerates for CI's syntax check.
+node_modules
 
 # Secrets
 .env

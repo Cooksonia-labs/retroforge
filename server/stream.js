@@ -24,7 +24,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { GAME_JSON } from '../forge/game-json.js';
+import { GAME_JSON, readGameJson } from '../forge/game-json.js';
 import {
     deriveStatus,
     gameDir,
@@ -33,6 +33,7 @@ import {
     readGameDetail,
 } from './games.js';
 import { createTail } from './tail.js';
+import { canReach, ownership } from './visibility.js';
 
 export const DEFAULT_POLL_MS = 250;
 /* Comfortably inside the 60s that proxies and load balancers tend to use. */
@@ -80,7 +81,7 @@ function sendJson(res, event, payload) {
 /**
  * @param {{
  *   repoRoot: string, queue: object, pollMs?: number, heartbeatMs?: number,
- *   idleEndMs?: number, maxClients?: number,
+ *   idleEndMs?: number, maxClients?: number, viewer?: Function,
  * }} input
  * @returns {Function} an Express handler
  */
@@ -91,6 +92,14 @@ export function createStreamHandler({
     heartbeatMs = DEFAULT_HEARTBEAT_MS,
     idleEndMs = DEFAULT_IDLE_END_MS,
     maxClients = DEFAULT_MAX_CLIENTS,
+    /*
+     * Who is asking, as a function of the request.
+     *
+     * Defaults to "nobody", which is the SAFE default rather than a
+     * convenient one: an unconfigured stream handler can reach public and
+     * legacy games and nothing else. app.js always passes the real one.
+     */
+    viewer = () => null,
 }) {
     let clients = 0;
 
@@ -102,14 +111,35 @@ export function createStreamHandler({
             return;
         }
 
-        const known = () => queue.job(slug) !== null || existsSync(gameDir(repoRoot, slug));
-        if (!known()) {
+        const job = queue.job(slug);
+        const dir = gameDir(repoRoot, slug);
+        if (job === null && !existsSync(dir)) {
             /*
              * Nothing queued, nothing running, nothing on disk. Note this is
              * checked BEFORE the headers go out -- once a stream has started
              * there is no way to send a status code, so every refusal has to
              * happen here.
              */
+            res.status(404).json({ error: 'no such game' });
+            return;
+        }
+
+        /*
+         * THE SAME 404, FOR A GAME THAT IS NOT YOURS.
+         *
+         * This endpoint is the most generous of the lot: it replays the log
+         * from BYTE ZERO, and forge writes the prompt into the header and the
+         * entire instruction payload into the body, so an unguarded stream
+         * hands over everything a private game contains -- not a 500-line
+         * tail of it like /log, all of it.
+         *
+         * Identical in shape to the existence check above on purpose. A
+         * distinguishable refusal would answer "does this game exist" for
+         * every slug somebody cares to guess, and the slug is derived
+         * deterministically from the prompt.
+         */
+        const who = viewer(req);
+        if (!canReach(ownership({ record: readGameJson(dir).record, job }), who)) {
             res.status(404).json({ error: 'no such game' });
             return;
         }
@@ -189,7 +219,12 @@ export function createStreamHandler({
             emit(tail.read().lines);
             emit(tail.drain());
 
-            const detail = readGameDetail({ repoRoot, slug, job: queue.job(slug) });
+            /* The same viewer the stream was authorised with. Without it a
+             * private game's own owner would get the fallback status here
+             * rather than the real one -- readGameDetail answers null for a
+             * game the caller may not see, and "may not see" must not change
+             * mid-stream for somebody who was already let in. */
+            const detail = readGameDetail({ repoRoot, slug, job: queue.job(slug), viewer: who });
             sendJson(res, 'done', {
                 slug,
                 status: detail?.status ?? deriveStatus({

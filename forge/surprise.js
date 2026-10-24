@@ -153,8 +153,22 @@ export function pickSurprise({ games, mutations, existingSlugs = [], random = Ma
  * Two outcomes look identical from the outside -- the button does nothing --
  * and they need completely different things done about them.
  */
-export function noSurpriseReason(games) {
+export function noSurpriseReason(games, { total = null } = {}) {
     if (eligible(games).length === 0) {
+        /*
+         * THREE REASONS, NOT TWO, SINCE PROMPT 26. `games` is now the games
+         * this caller may roll over, and `total` is how many exist. When the
+         * caller can see none of several, the old second branch would tell
+         * them their games "were made before forge kept a record" -- a
+         * confident, checkable lie about somebody else's library. The
+         * function's whole purpose is that outcomes which look identical from
+         * the outside get different things said about them, and "there is
+         * nothing here for you" is a third such outcome.
+         */
+        if (games.length === 0 && Number.isFinite(total) && total > 0) {
+            return 'The games here belong to other people and are not public, so there '
+                + 'is nothing to remix yet. Make one of your own and surprise me with that.';
+        }
         return games.length === 0
             ? 'There are no games yet. Make one first and then it can be remixed.'
             : 'None of the games here can be remixed yet -- they were made before '

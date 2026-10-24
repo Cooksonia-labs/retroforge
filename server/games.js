@@ -30,6 +30,7 @@ import { childCounts } from '../forge/lineage.js';
 import { lineageOf, withRemixCounts } from './lineage.js';
 import { parseCatalog, templateByName } from '../forge/catalog.js';
 import { SLUG_MAX } from '../forge/slug.js';
+import { canList, canReach, ownership } from './visibility.js';
 
 export const FORGE_LOG = 'forge-log.md';
 export const DESCRIPTION = 'description.md';
@@ -254,6 +255,13 @@ export function gameSummary({ repoRoot, slug, dir, record, error, job = null }) 
          * honest signal.
          */
         download: hasZip ? `/downloads/${zipName(slug)}` : null,
+        /*
+         * Record first then job, like the four above, and for the sharpest
+         * version of that reason: these two decide who may SEE the row.
+         * Reading only the record would make every game public for the whole
+         * of its build.
+         */
+        ...ownership({ record, job }),
     };
 }
 
@@ -272,20 +280,85 @@ function pendingSummary(job) {
         createdAt: job.enqueuedAt ?? null,
         status: job.state === 'running' ? STATUS_BUILDING : STATUS_QUEUED,
         download: null,
+        /*
+         * THE SEAM THE CHANGELOG ALREADY HAS A SCAR ON. Threading `parent`
+         * took five edits and this function was the one that got missed --
+         * "missing that last one lists an in-flight remix as a brand-new game
+         * that appeared from nowhere". For these two fields the same omission
+         * means a private game is listed publicly from the moment somebody
+         * presses the button until the record lands twenty minutes later,
+         * which is exactly when they are watching it.
+         */
+        ...ownership({ job }),
     };
 }
 
 /**
- * Every game, newest first -- the listing behind GET /api/games.
+ * The "may this caller reach this game" question, bound to one server.
+ *
+ * Shared rather than written four times, because four routes need it -- the
+ * log, the screenshots, the SD package and the unfurled page -- and they do
+ * not all live in the same file. Each hands over BYTES or raw log lines
+ * rather than a summary object, so none of them builds a detail whose null
+ * return would already have answered the question.
+ *
+ * It lives here rather than in visibility.js because the path to a game is
+ * this module's knowledge, and visibility.js importing gameDir would make the
+ * two files circular.
+ *
+ * A slug with no record is reachable. Not a hole: a game.json that does not
+ * exist cannot claim an owner, the only game committed to this repository is
+ * exactly that case, and dist/ holds four reference packages with no game
+ * directory at all.
+ *
+ * @param {{repoRoot: string, queue: object, viewer: Function}} input
+ */
+export function createReach({ repoRoot, queue, viewer }) {
+    return (slug, req) => canReach(
+        ownership({
+            record: readGameJson(gameDir(repoRoot, slug)).record,
+            job: queue.job(slug),
+        }),
+        viewer(req),
+    );
+}
+
+/**
+ * A row as a client is allowed to see it.
+ *
+ * `owner` goes no further than this module. The prompt asks for ownership to
+ * be ENFORCED, never displayed, and an owner id is an account identifier --
+ * publishing one on every public game would hand out a list of which account
+ * made what, for no feature. What a page actually needs is "is this mine",
+ * which is one bit and cannot be used to enumerate anybody.
+ *
+ * `visibility` DOES go out: the owner needs to see what their game is set to,
+ * and the toggle on the game page needs something to show. For a game that is
+ * not yours the value is public or unlisted by construction -- a private one
+ * never reaches a projection -- so it tells a stranger nothing they did not
+ * already know by being able to see it.
+ */
+function forViewer(row, viewer) {
+    const { owner, ...rest } = row;
+    return { ...rest, mine: owner !== null && viewer !== null && owner === viewer };
+}
+
+/**
+ * Every game the viewer may see, newest first -- the listing behind
+ * GET /api/games.
  *
  * `jobs` are this server's live (queued or running) jobs. Those whose
  * directory does not exist yet are prepended: a run accepted ten seconds ago
  * is the newest thing there is, and a gallery that did not show it would look
  * broken to the person who just pressed the button.
  *
- * @param {{repoRoot: string, jobs?: Array<object>}} input
+ * BOTH SOURCES ARE FILTERED. The on-disk rows and the pending ones are
+ * assembled separately and a filter applied to only one of them is a hole that
+ * is open for the twenty minutes a build takes -- see pendingSummary.
+ *
+ * @param {{repoRoot: string, jobs?: Array<object>, viewer?: string|null}} input
  */
-export function listGameSummaries({ repoRoot, jobs = [] }) {
+export function listGameSummaries({ repoRoot, jobs = [], viewer = null }) {
     const jobBySlug = new Map(jobs.map((job) => [job.slug, job]));
 
     /* listGames already sorts newest-first and puts recordless games last,
@@ -305,7 +378,16 @@ export function listGameSummaries({ repoRoot, jobs = [] }) {
         .filter((job) => !scaffolded.has(job.slug))
         .map(pendingSummary);
 
-    return withRemixCounts([...pending, ...onDisk]);
+    const visible = [...pending, ...onDisk].filter((row) => canList(row, viewer));
+
+    /*
+     * Counts derived over the FILTERED set, so a private remix cannot tick a
+     * public parent's counter. That makes a displayed count viewer-dependent
+     * -- the owner of a private child sees one more than a stranger does --
+     * which is the correct answer rather than a wart: the alternative leaks
+     * the existence of a private game as an increment somebody can watch.
+     */
+    return withRemixCounts(visible).map((row) => forViewer(row, viewer));
 }
 
 /** The five predefined XML entities, which is all meta.xml can contain. */
@@ -386,7 +468,7 @@ function metaDescriptions(dir) {
  * @param {{repoRoot: string, slug: string, job?: object|null,
  *          jobs?: Array<object>}} input
  */
-export function readGameDetail({ repoRoot, slug, job = null, jobs = [] }) {
+export function readGameDetail({ repoRoot, slug, job = null, jobs = [], viewer = null }) {
     const dir = gameDir(repoRoot, slug);
     const stream = `/api/forge/${slug}/stream`;
 
@@ -397,8 +479,20 @@ export function readGameDetail({ repoRoot, slug, job = null, jobs = [] }) {
         if (!job) {
             return null;
         }
+        /*
+         * BOTH EXITS OF THIS FUNCTION ENFORCE, and this is the one that is
+         * easy to miss. A game is reachable here for the seconds between
+         * being accepted and being scaffolded, with no record in existence --
+         * so the only thing that knows it is private is the job. Returning
+         * null is the existing "no such game" idiom and every caller already
+         * turns it into a 404, which is also the right answer to "that is not
+         * yours": a 403 would confirm the game exists.
+         */
+        if (!canReach(ownership({ job }), viewer)) {
+            return null;
+        }
         return {
-            ...pendingSummary(job),
+            ...forViewer(pendingSummary(job), viewer),
             remixCount: 0,
             /* A queued remix knows its parent before it has a directory, so
              * its page can show where it came from while it is still
@@ -419,6 +513,16 @@ export function readGameDetail({ repoRoot, slug, job = null, jobs = [] }) {
     }
 
     const { record, error } = readGameJson(dir);
+
+    /*
+     * The on-disk exit. Checked before anything else is read, so a refused
+     * request does not go on to parse meta.xml, walk the tree or open
+     * description.md for a game the caller may not see.
+     */
+    if (!canReach(ownership({ record, job }), viewer)) {
+        return null;
+    }
+
     const description = readIfPresent(join(dir, DESCRIPTION));
 
     /*
@@ -442,22 +546,35 @@ export function readGameDetail({ repoRoot, slug, job = null, jobs = [] }) {
      * written game.json yet. Without this, a build in progress counted toward
      * nobody for the twenty minutes it ran and its own page showed no lineage.
      */
+    /*
+     * Only children the viewer may list, because childCounts turns each pair
+     * into a visible number. A private remix of a public game would otherwise
+     * raise that game's count on everybody's screen -- which publishes the
+     * existence of a private game as an increment a stranger can watch, and
+     * can be used to probe for one by remixing and reading the delta.
+     */
     const pairs = [
-        ...onDisk.map((game) => ({
-            slug: game.slug,
-            parent: game.record?.parent ?? jobBySlug.get(game.slug)?.parent ?? null,
-        })),
+        ...onDisk
+            .filter((game) => canList(
+                ownership({ record: game.record, job: jobBySlug.get(game.slug) ?? null }),
+                viewer,
+            ))
+            .map((game) => ({
+                slug: game.slug,
+                parent: game.record?.parent ?? jobBySlug.get(game.slug)?.parent ?? null,
+            })),
         ...jobs
             .filter((live) => !scaffolded.has(live.slug) && live.parent)
+            .filter((live) => canList(ownership({ job: live }), viewer))
             .map((live) => ({ slug: live.slug, parent: live.parent })),
     ];
     const counts = childCounts(pairs);
 
     return {
-        ...gameSummary({ repoRoot, slug, dir, record, error, job }),
+        ...forViewer(gameSummary({ repoRoot, slug, dir, record, error, job }), viewer),
         ...metaDescriptions(dir),
         remixCount: counts.get(slug) ?? 0,
-        lineage: lineageOf(slug, onDisk, pairs),
+        lineage: lineageOf(slug, onDisk, pairs, viewer),
         controls: controlsFor(repoRoot, record?.template ?? null),
         screenshots: listScreenshots(repoRoot, slug),
         description: description === null ? null : description.trim(),

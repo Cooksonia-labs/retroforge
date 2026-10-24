@@ -1,0 +1,421 @@
+/*
+ * auth.js -- who is asking.
+ *
+ * NO SESSION STORE, NO DATABASE, NO DEPENDENCY. A session is a cookie holding
+ * a user id and an HMAC-SHA256 signature over it, verified with node:crypto --
+ * already imported by forge/prepare.js and forge/scaffold.js, so this adds
+ * nothing to package.json. Prompt 21's "the games/ folder IS the database --
+ * no DB" would be contradicted by a session table, and express 5 ships no
+ * cookie parser, so the ~20 lines below replace the `cookie-parser` and
+ * `express-session` the obvious implementation would have pulled in.
+ *
+ * THE PROVIDER IS INJECTED AND THERE IS NO ENV VAR THAT SELECTS A STUB.
+ * server/index.js constructs the real GitHub provider or none at all; a test
+ * passes a fake in through createApp({auth}). This is deliberate: a dev-bypass
+ * switchable by environment is how an auth hole ships to production, and there
+ * is no configuration here capable of turning the checks off.
+ *
+ * TWO MODES, AND THE SECOND ONE IS WHY THIS FILE IS SHAPED LIKE THIS.
+ *
+ *   1. A provider is configured. Strangers sign in with GitHub; `owner` is
+ *      "github:<numeric id>" and every quota and visibility rule applies per
+ *      account.
+ *
+ *   2. No provider is configured -- a clean clone, which is how smoke.sh and
+ *      anybody trying the repo for the first time runs. The server then has
+ *      exactly ONE user, the operator at the keyboard, and says so: every
+ *      request is LOCAL_OWNER. Forging keeps working, quotas still apply, and
+ *      nothing about a fresh checkout breaks.
+ *
+ * What makes mode 2 safe is the one refusal in server/index.js: with no
+ * provider configured the server will not bind anything but loopback. Mode 2
+ * on 0.0.0.0 would hand every stranger on the network the operator's
+ * identity, so it is refused by name rather than documented as a footgun.
+ * index.js's own comment already asked for this -- "binding 0.0.0.0 should be
+ * a decision somebody makes out loud rather than a default they inherit" --
+ * and this is the decision it was waiting for.
+ */
+
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+
+export class AuthError extends Error {
+    constructor(message, { status = 401 } = {}) {
+        super(message);
+        this.status = status;
+    }
+}
+
+/** The single user of a server with no identity provider. See mode 2 above. */
+export const LOCAL_OWNER = 'local:operator';
+
+export const SESSION_COOKIE = 'rf_session';
+export const STATE_COOKIE = 'rf_oauth_state';
+
+/* Thirty days. Long enough that signing in is not a chore, short enough that
+ * a stolen cookie is not a permanent grant -- and it is the only expiry there
+ * is, because a stateless session cannot be revoked server-side. */
+export const SESSION_MAX_AGE_S = 30 * 24 * 60 * 60;
+
+/* The OAuth round trip is seconds; anything longer is a stale tab. */
+const STATE_MAX_AGE_S = 10 * 60;
+
+const b64url = (buf) => Buffer.from(buf).toString('base64url');
+
+/*
+ * Constant-time compare that cannot throw on a length mismatch.
+ *
+ * timingSafeEqual REQUIRES equal lengths and throws otherwise, so the obvious
+ * call is a crash on any malformed cookie. Comparing the HMACs of the two
+ * values instead gives fixed-length inputs whatever arrives, which is both
+ * safe to compare and safe to receive.
+ */
+function sameSecret(a, b) {
+    const key = 'retroforge-compare';
+    const ha = createHmac('sha256', key).update(String(a)).digest();
+    const hb = createHmac('sha256', key).update(String(b)).digest();
+    return timingSafeEqual(ha, hb);
+}
+
+/**
+ * Parses a Cookie header.
+ *
+ * Deliberately small and total: a header this cannot understand yields no
+ * cookies rather than an error, because the header is attacker-controlled and
+ * a 500 on a malformed cookie would be a denial of service with extra steps.
+ */
+export function parseCookies(header) {
+    const out = new Map();
+    if (typeof header !== 'string' || header === '') {
+        return out;
+    }
+    for (const part of header.split(';')) {
+        const eq = part.indexOf('=');
+        if (eq < 1) {
+            continue;
+        }
+        const name = part.slice(0, eq).trim();
+        const value = part.slice(eq + 1).trim();
+        /* First wins: a second cookie of the same name is how a path-scoped
+         * stale cookie shadows the real one, and taking the first matches what
+         * browsers send in priority order. */
+        if (name !== '' && !out.has(name)) {
+            out.set(name, decodeURIComponent(value));
+        }
+    }
+    return out;
+}
+
+/**
+ * Builds a Set-Cookie value.
+ *
+ * SameSite=Lax is load-bearing and not a default inherited from anywhere: it
+ * is what stops a cross-site POST from arriving with this cookie attached.
+ * Together with the fact that public/app.js sends `content-type:
+ * application/json` -- not a CORS-simple type, so a cross-origin page cannot
+ * forge one of these requests without a preflight that will fail -- it is the
+ * whole CSRF defence, and it needs no token plumbing.
+ *
+ * Secure is conditional because the server's default bind is loopback over
+ * plain HTTP, where a Secure cookie would simply never be stored.
+ */
+export function serializeCookie(name, value, {
+    maxAge = SESSION_MAX_AGE_S,
+    secure = false,
+    path = '/',
+} = {}) {
+    const parts = [
+        `${name}=${encodeURIComponent(value)}`,
+        `Path=${path}`,
+        'HttpOnly',
+        'SameSite=Lax',
+        `Max-Age=${maxAge}`,
+    ];
+    if (secure) {
+        parts.push('Secure');
+    }
+    return parts.join('; ');
+}
+
+/**
+ * Signed, stateless tokens: `<payload>.<signature>`.
+ *
+ * The payload is base64url JSON, so it is readable by anyone holding the
+ * cookie. That is fine -- it contains a user id the holder already is -- and
+ * it is why there is nothing secret in it.
+ */
+export function createSessions({ secret, now = () => new Date() }) {
+    if (typeof secret !== 'string' || secret.length < 16) {
+        throw new AuthError(
+            'a session secret of at least 16 characters is required',
+            { status: 500 },
+        );
+    }
+
+    const sign = (payloadB64) => b64url(
+        createHmac('sha256', secret).update(payloadB64).digest(),
+    );
+
+    function issue(subject, { maxAgeS = SESSION_MAX_AGE_S } = {}) {
+        const payload = b64url(JSON.stringify({
+            sub: subject,
+            iat: Math.floor(now().getTime() / 1000),
+            exp: Math.floor(now().getTime() / 1000) + maxAgeS,
+        }));
+        return `${payload}.${sign(payload)}`;
+    }
+
+    /** The subject this token attests to, or null for anything we cannot trust. */
+    function read(token) {
+        if (typeof token !== 'string') {
+            return null;
+        }
+        const dot = token.lastIndexOf('.');
+        if (dot < 1) {
+            return null;
+        }
+        const payloadB64 = token.slice(0, dot);
+        if (!sameSecret(sign(payloadB64), token.slice(dot + 1))) {
+            return null;
+        }
+        let payload;
+        try {
+            payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+        } catch {
+            /* Signed by us and still unparseable should be impossible; treated
+             * as no session rather than as a 500, because the alternative is
+             * trusting a payload we could not read. */
+            return null;
+        }
+        if (typeof payload?.sub !== 'string' || payload.sub === '') {
+            return null;
+        }
+        if (!Number.isFinite(payload.exp)
+            || payload.exp * 1000 <= now().getTime()) {
+            return null;
+        }
+        return payload.sub;
+    }
+
+    return { issue, read };
+}
+
+/**
+ * The GitHub OAuth web flow, as three HTTP calls.
+ *
+ * `owner` is "github:<id>", the NUMERIC id, never the login. A login can be
+ * renamed, and an owner field that changed underneath a game would orphan
+ * every game that user had -- a correctness bug in an ownership system. The
+ * prompt never asks for an owner to be displayed, so stability wins over
+ * readability here.
+ *
+ * `fetchImpl` is injectable so the exchange can be tested without the network.
+ */
+export function githubProvider({
+    clientId,
+    clientSecret,
+    fetchImpl = globalThis.fetch,
+}) {
+    if (!clientId || !clientSecret) {
+        throw new AuthError('github provider needs a client id and secret', { status: 500 });
+    }
+
+    return {
+        name: 'github',
+
+        authorizeUrl({ state, redirectUri }) {
+            const query = new URLSearchParams({
+                client_id: clientId,
+                redirect_uri: redirectUri,
+                state,
+                /* No scope. The default grant already returns the numeric id
+                 * of the authenticated user, which is the only thing wanted;
+                 * asking for more would be asking for data to not use. */
+                scope: '',
+                allow_signup: 'true',
+            });
+            return `https://github.com/login/oauth/authorize?${query}`;
+        },
+
+        async exchange({ code, redirectUri }) {
+            const tokenResponse = await fetchImpl('https://github.com/login/oauth/access_token', {
+                method: 'POST',
+                headers: { accept: 'application/json', 'content-type': 'application/json' },
+                body: JSON.stringify({
+                    client_id: clientId,
+                    client_secret: clientSecret,
+                    code,
+                    redirect_uri: redirectUri,
+                }),
+            });
+            if (!tokenResponse.ok) {
+                throw new AuthError(`github refused the code exchange (${tokenResponse.status})`);
+            }
+            const token = await tokenResponse.json();
+            if (!token?.access_token) {
+                /* GitHub answers 200 with {error: "bad_verification_code"}, so
+                 * the status is not the signal here. */
+                throw new AuthError(
+                    `github refused the code exchange: ${token?.error ?? 'no access token'}`,
+                );
+            }
+
+            const userResponse = await fetchImpl('https://api.github.com/user', {
+                headers: {
+                    accept: 'application/vnd.github+json',
+                    authorization: `Bearer ${token.access_token}`,
+                    'user-agent': 'retroforge',
+                },
+            });
+            if (!userResponse.ok) {
+                throw new AuthError(`github would not say who signed in (${userResponse.status})`);
+            }
+            const user = await userResponse.json();
+            if (!Number.isFinite(user?.id)) {
+                throw new AuthError('github returned a user with no id');
+            }
+            return `github:${user.id}`;
+        },
+    };
+}
+
+/**
+ * The auth half of the request pipeline, and the routes that drive it.
+ *
+ * Returned as a registrar rather than wired into app.js directly, the way
+ * createStreamHandler is: app.js is at the repo's 500-line limit and mounting
+ * four routes from one call keeps it there.
+ *
+ * @param {{sessions?: object, provider?: object, secure?: boolean}} auth
+ */
+export function createAuth({ sessions = null, provider = null, secure = false } = {}) {
+    const configured = Boolean(sessions && provider);
+
+    /**
+     * Attaches `req.viewer`: the owner id for this request, or null.
+     *
+     * With no provider configured this is always LOCAL_OWNER -- see mode 2 in
+     * the header. index.js guarantees that only happens on loopback.
+     */
+    function viewer(req) {
+        if (!configured) {
+            return LOCAL_OWNER;
+        }
+        const cookies = parseCookies(req.headers?.cookie);
+        return sessions.read(cookies.get(SESSION_COOKIE)) ?? null;
+    }
+
+    /**
+     * The viewer, or an explanation of why there is not one.
+     *
+     * Returns null having already answered, so a route reads:
+     *     const who = requireUser(req, res);
+     *     if (!who) { return; }
+     */
+    function requireUser(req, res) {
+        const who = viewer(req);
+        if (who) {
+            return who;
+        }
+        res.status(401).json({
+            error: 'Sign in to forge a game. Everything you make starts private.',
+            signIn: '/auth/signin',
+        });
+        return null;
+    }
+
+    function register(app) {
+        /* Always present, so a page can ask who it is talking to without
+         * having to know whether a provider was configured. */
+        app.get('/api/me', (req, res) => {
+            res.json({
+                user: viewer(req),
+                /* The page needs to know whether to offer a sign-in button at
+                 * all; on a single-operator server there is nothing to sign
+                 * in to and the button would be a dead end. */
+                signInAvailable: configured,
+            });
+        });
+
+        if (!configured) {
+            /* Named refusals rather than 404s: "there is no sign-in here" is a
+             * different thing to be told than "that URL is wrong", and the
+             * first one tells an operator what to configure. */
+            const explain = (req, res) => res.status(501).json({
+                error: 'This server has no sign-in configured, so it has exactly one '
+                    + 'user: whoever is at the keyboard. Set GITHUB_CLIENT_ID, '
+                    + 'GITHUB_CLIENT_SECRET and SESSION_SECRET to open it to accounts.',
+            });
+            app.get('/auth/signin', explain);
+            app.get('/auth/callback', explain);
+            app.post('/auth/signout', explain);
+            return;
+        }
+
+        const redirectUriFor = (req) => `${req.protocol}://${req.get('host')}/auth/callback`;
+
+        app.get('/auth/signin', (req, res) => {
+            /*
+             * The state parameter is carried in its OWN signed cookie rather
+             * than in a server-side map, for the same reason the session is:
+             * there is nowhere to keep a map. Signing it is what makes it
+             * unforgeable; the short expiry is what keeps a stale tab from
+             * completing a sign-in an hour later.
+             */
+            const state = randomBytes(16).toString('base64url');
+            res.setHeader('Set-Cookie', serializeCookie(
+                STATE_COOKIE,
+                sessions.issue(state, { maxAgeS: STATE_MAX_AGE_S }),
+                { maxAge: STATE_MAX_AGE_S, secure },
+            ));
+            res.redirect(302, provider.authorizeUrl({
+                state,
+                redirectUri: redirectUriFor(req),
+            }));
+        });
+
+        app.get('/auth/callback', async (req, res) => {
+            const { code, state } = req.query;
+            const expected = sessions.read(parseCookies(req.headers?.cookie).get(STATE_COOKIE));
+
+            if (typeof code !== 'string' || code === '') {
+                res.status(400).json({ error: 'that sign-in did not come back with a code' });
+                return;
+            }
+            /*
+             * Both halves matter. A missing cookie means the round trip did
+             * not start here (or took too long); a mismatch means somebody
+             * else started it. Either way this is not a sign-in to complete.
+             */
+            if (!expected || typeof state !== 'string' || !sameSecret(expected, state)) {
+                res.status(400).json({
+                    error: 'that sign-in could not be verified. Start again from /auth/signin.',
+                });
+                return;
+            }
+
+            let who;
+            try {
+                who = await provider.exchange({ code, redirectUri: redirectUriFor(req) });
+            } catch (cause) {
+                res.status(cause instanceof AuthError ? cause.status : 502)
+                    .json({ error: `sign-in failed: ${cause.message}` });
+                return;
+            }
+
+            res.setHeader('Set-Cookie', [
+                serializeCookie(SESSION_COOKIE, sessions.issue(who), { secure }),
+                /* The state cookie has done its job; leaving it set would let
+                 * a replay of the same callback URL be verified twice. */
+                serializeCookie(STATE_COOKIE, '', { maxAge: 0, secure }),
+            ]);
+            res.redirect(302, '/');
+        });
+
+        app.post('/auth/signout', (req, res) => {
+            res.setHeader('Set-Cookie', serializeCookie(SESSION_COOKIE, '', { maxAge: 0, secure }));
+            res.json({ user: null });
+        });
+    }
+
+    return { configured, viewer, requireUser, register };
+}

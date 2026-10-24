@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "forgeRunsPerUserPerDay": 5,
+  "maxStoredGamesPerUser": 20,
+  "maxQueued": 20,
+  "maxBuildMinutesPerRun": 60
+}

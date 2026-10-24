@@ -621,7 +621,9 @@ test('a game being built counts before it has a record',
 
         const refused = await http.send('POST', '/api/forge', { prompt: 'a second one' }, ALICE);
         assert.equal(refused.status, 429, 'the in-flight build has already spent the allowance');
-        assert.match((await refused.json()).error, /forged 1 games today/);
+        /* Singular, because "1 games" is the kind of sentence that makes a
+         * product feel unfinished -- and this is user-facing copy. */
+        assert.match((await refused.json()).error, /forged 1 game today/);
     });
 
 test('an in-flight private build is not listed to anybody else',
@@ -770,4 +772,36 @@ test('a forged session cookie is not a session', { skip: !expressAvailable }, as
     /* And the properly signed one works, so the refusals above are about the
      * token rather than about the route being broken for everybody. */
     assert.equal((await http.get('/api/games/alices-secret', ALICE)).status, 200);
+});
+
+test('the limit sentences are sentences, singular and plural', { skip: !expressAvailable }, async () => {
+    /*
+     * These strings ARE the UI: public/forge.js shows the server's own
+     * sentence verbatim, on purpose, because "the server's own sentence
+     * already says what to do next" and replacing it with a generic apology
+     * throws away the only useful part. So "1 games" is not a nitpick -- it
+     * is the copy a user reads at the moment they are blocked.
+     */
+    const cases = [
+        { runsPerDay: 1, games: 1, want: /forged 1 game today, which is the limit of 1\./ },
+        { runsPerDay: 2, games: 2, want: /forged 2 games today, which is the limit of 2\./ },
+        { storedPerUser: 1, games: 1, want: /You have 1 game, which is the limit of 1\./ },
+        { storedPerUser: 2, games: 2, want: /You have 2 games, which is the limit of 2\./ },
+    ];
+
+    for (const { games, want, ...limits } of cases) {
+        const repoRoot = scratch();
+        for (let i = 0; i < games; i += 1) {
+            writeGame(repoRoot, `alice-${i}`, { owner: ALICE });
+        }
+        const queue = createQueue({
+            repoRoot,
+            spawnForge: () => ({ on() {}, once() {}, kill() {}, stdout: null, stderr: null }),
+            now: () => new Date(Date.UTC(2026, 9, 18, 9, 0, 0)),
+            ...limits,
+        });
+        const http = await serve(repoRoot, queue);
+        const res = await http.send('POST', '/api/forge', { prompt: 'one more please' }, ALICE);
+        assert.match((await res.json()).error, want, JSON.stringify(limits));
+    }
 });

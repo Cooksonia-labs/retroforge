@@ -298,7 +298,8 @@ export function createQueue({
             const stored = mine.length + liveFor(games, who).length;
             if (stored >= storedPerUser) {
                 throw new QueueError(
-                    `You have ${stored} games, which is the limit of ${storedPerUser}. `
+                    `You have ${stored} ${stored === 1 ? 'game' : 'games'}, `
+                    + `which is the limit of ${storedPerUser}. `
                     + 'Delete one you no longer want and then forge this.',
                     { status: 403, slug },
                 );
@@ -311,8 +312,9 @@ export function createQueue({
                 + liveFor(games, who).length;
             if (runs >= runsPerDay) {
                 throw new QueueError(
-                    `You have forged ${runs} games today, which is the limit of `
-                    + `${runsPerDay}. The count resets at midnight UTC.`,
+                    `You have forged ${runs} ${runs === 1 ? 'game' : 'games'} today, `
+                    + `which is the limit of ${runsPerDay}. `
+                    + 'The count resets at midnight UTC.',
                     { status: 429, slug },
                 );
             }

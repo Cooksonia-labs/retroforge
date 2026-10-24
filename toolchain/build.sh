@@ -27,6 +27,11 @@ readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
 readonly IMAGE="${RETROFORGE_IMAGE:-$DEFAULT_IMAGE}"
 
+# RETROFORGE_SANDBOX / RETROFORGE_NO_NETWORK -- the container restrictions,
+# kept in one file so five scripts cannot drift apart. See toolchain/sandbox.sh.
+# shellcheck source=toolchain/sandbox.sh
+. "${SCRIPT_DIR}/sandbox.sh"
+
 die() { echo "build.sh: $*" >&2; exit 1; }
 
 usage() {
@@ -68,27 +73,47 @@ trap 'rm -f "$log"' EXIT
 #
 # A game outside the repo keeps the old single-directory mount -- it cannot
 # be sharing repo templates anyway.
+#
+# The two cases need DIFFERENT mount shapes, which is why the flags are built
+# here rather than inlined below. In-repo: the repo read-only plus the game
+# directory read-write on top of it. Out-of-repo: one mount, and it has to be
+# writable, because that single directory is the only thing the build has --
+# there is nothing to protect it from. Emitting both a :ro and a rw mount for
+# the same path in that case would be two mounts of one target, which is a
+# different bug for every Docker version.
 case "$game_dir" in
     "$REPO_ROOT"/*)
-        mount_src="$REPO_ROOT"
-        mount_dst=/work
         workdir="/work/${game_dir#"$REPO_ROOT"/}"
+        mount_args=(-v "$REPO_ROOT":/work:ro -v "$game_dir":"$workdir")
         ;;
     *)
-        mount_src="$game_dir"
-        mount_dst=/game
         workdir=/game
+        mount_args=(-v "$game_dir":/game)
         ;;
 esac
 
 echo "build.sh: compiling $game_name in $IMAGE"
 
-# The compiler output goes to a file, NOT through a pipe. Piping here would
-# make $? the exit status of tail/tee rather than of make, which is precisely
-# how a broken build gets reported as a success.
+# The mount is split in two, and the pair is the whole point: the repo goes in
+# READ-ONLY so a build cannot reach back and edit templates/, toolchain/ or
+# another game, and the one directory a build is entitled to write is mounted
+# over the top of it read-write. Docker applies the more specific mount, so
+# ../templates/common still resolves for reading exactly as before.
+#
+# `make` writes four things and all of them are inside the game directory:
+# build/*.{o,d,h}, build/<target>.elf.map, <target>.elf and <target>.dol.
+# Nothing it runs writes to /opt/devkitpro or $HOME. dist/<game>/boot.dol is
+# copied below by THIS script, on the host, after the container has exited.
+#
+# The paths are deliberately unchanged -- still /work, still the same workdir.
+# toolchain/NOTES.md explains why that matters: the .d files devkitPPC leaves
+# in build/ bake absolute paths, so moving the mount point silently invalidates
+# every cached object without telling anyone.
 set +e
 docker run --rm \
-    -v "$mount_src":"$mount_dst" \
+    "${RETROFORGE_SANDBOX[@]}" \
+    "${RETROFORGE_NO_NETWORK[@]}" \
+    "${mount_args[@]}" \
     -w "$workdir" \
     --user "$(id -u):$(id -g)" \
     "$IMAGE" make >"$log" 2>&1

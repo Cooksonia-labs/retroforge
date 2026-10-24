@@ -313,6 +313,33 @@ function attract(games) {
     setInterval(() => { if (!document.hidden) show(); }, 6000);
 }
 
+/*
+ * What the home page says before anything has been forged.
+ *
+ * Reuses .empty -- the dashed placeholder the gallery already uses -- rather
+ * than inventing a first-run style, and points at the box above rather than
+ * merely announcing the void. Plain words, and no apology: an empty gallery on
+ * a fresh install is the correct state, not a fault.
+ */
+function firstRun() {
+    const say = (host, text, linkText) => {
+        host.replaceChildren();
+        const box = document.createElement('p');
+        box.className = 'empty';
+        box.append(text);
+        if (linkText) {
+            const link = document.createElement('a');
+            link.href = '#prompt';
+            link.textContent = linkText;
+            box.append(link);
+        }
+        host.append(box);
+    };
+
+    say($('recent'), 'Nothing made yet. ', 'Describe a game above.');
+    say($('homegrid'), 'The gallery fills up as games get made. Yours would be the first.');
+}
+
 async function loadGames() {
     let games = [];
     try {
@@ -327,6 +354,18 @@ async function loadGames() {
 
     const playable = games.filter((g) => g.status === 'ok');
     attract(playable.length > 0 ? playable : games);
+
+    /*
+     * FIRST RUN. Both sections used to be filled by replaceChildren() and
+     * then left blank when there was nothing to fill them with -- two silent
+     * voids under two headings, on the one install where a newcomer most
+     * needs telling what to do. The stat band is left alone: it already reads
+     * "0 games made", which is true.
+     */
+    if (games.length === 0) {
+        firstRun();
+        return;
+    }
 
     const rail = $('recent');
     rail.replaceChildren();

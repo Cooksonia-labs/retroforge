@@ -75,6 +75,24 @@ export function templatesOf(games) {
 }
 
 /**
+ * Whether a lineage trail may call its last hop "the original".
+ *
+ * It lives in this module, with the other pure view predicates, for one
+ * reason: it is a rule about COPY, and a wrong sentence is the one defect
+ * nothing else here can catch. Typecheck, lint and every other test stay
+ * green while the page says "a-game-that-was-deleted (gone) — the last one is
+ * the original", which calls a game nobody can open the original. Left inline
+ * in game.js it would have been untestable, because game.js calls
+ * initChrome() at import and so cannot be loaded without a DOM.
+ *
+ * One hop needs no note -- "remixed from X" already says X is where it came
+ * from -- and a chain whose far end is gone has no visible original to name.
+ */
+export function namesTheOriginal(chain) {
+    return chain.length > 1 && chain[chain.length - 1].known === true;
+}
+
+/**
  * The sort and filter a URL asks for, ignoring anything it should not honour.
  *
  * A template that no game has is dropped rather than applied: a stale

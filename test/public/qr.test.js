@@ -504,40 +504,154 @@ test('corrupting the format bits is noticed, not guessed past', () => {
     assert.throws(() => readFormat(broken), /not one of the 32 valid strings/);
 });
 
-test('the mask the scorer picks is the lowest-penalty one', () => {
-    /*
-     * Without this, a scorer that returned a constant would pass every other
-     * test here -- all eight masks decode, after all. The assertion is that
-     * the choice is not arbitrary: no pinned mask beats the chosen one.
-     */
-    const text = 'http://127.0.0.1:4173/game.html?slug=a-lone-diver-dodges-drifting';
-    const chosen = qrMatrix(text);
+/*
+ * All four penalty rules, transcribed independently from the spec.
+ *
+ * The weak version of this test scored only rules 2 and 4 and asserted the
+ * chosen mask was "not the worst". A mutation that made the encoder ALWAYS
+ * return mask 0 survived it -- all eight masks decode, so nothing else in this
+ * file noticed either. Mask choice is not cosmetic: it is the whole mechanism
+ * by which the standard avoids patterns a reader mistakes for finders, so
+ * "any mask" is a real defect in scannability that no round trip can see.
+ */
+function penaltyScore({ size, modules }) {
+    let score = 0;
 
-    /* Re-score independently: count the rule-2 and rule-4 contributions, which
-     * are enough to separate the masks for this payload. */
-    const score = ({ size, modules }) => {
-        let total = 0;
-        for (let r = 0; r < size - 1; r += 1) {
-            for (let c = 0; c < size - 1; c += 1) {
-                const first = modules[r][c];
-                if (first === modules[r][c + 1] && first === modules[r + 1][c]
-                    && first === modules[r + 1][c + 1]) total += 3;
+    /* Rule 1: runs of five or more, in both directions. */
+    const run = (get) => {
+        for (let a = 0; a < size; a += 1) {
+            let length = 1;
+            for (let b = 1; b < size; b += 1) {
+                if (get(a, b) === get(a, b - 1)) {
+                    length += 1;
+                } else {
+                    if (length >= 5) score += 3 + (length - 5);
+                    length = 1;
+                }
+            }
+            if (length >= 5) score += 3 + (length - 5);
+        }
+    };
+    run((a, b) => modules[a][b]);
+    run((a, b) => modules[b][a]);
+
+    /* Rule 2: every 2x2 block of one colour. */
+    for (let r = 0; r < size - 1; r += 1) {
+        for (let c = 0; c < size - 1; c += 1) {
+            const first = modules[r][c];
+            if (first === modules[r][c + 1] && first === modules[r + 1][c]
+                && first === modules[r + 1][c + 1]) score += 3;
+        }
+    }
+
+    /* Rule 3: the finder-like 1:1:3:1:1 run with four light modules beside it. */
+    const FINDER = [true, false, true, true, true, false, true];
+    const LIGHT = [false, false, false, false];
+    const hits = (get, a, b, pattern) => pattern.every((want, i) => get(a, b + i) === want);
+    for (let a = 0; a < size; a += 1) {
+        for (let b = 0; b + 7 <= size; b += 1) {
+            for (const get of [(y, x) => modules[y][x], (y, x) => modules[x][y]]) {
+                if (!hits(get, a, b, FINDER)) continue;
+                const before = b >= 4 && hits(get, a, b - 4, LIGHT);
+                const after = b + 11 <= size && hits(get, a, b + 7, LIGHT);
+                if (before || after) score += 40;
             }
         }
-        let dark = 0;
-        for (const row of modules) for (const m of row) if (m) dark += 1;
-        total += 10 * Math.floor(Math.abs((dark * 100) / (size * size) - 50) / 5);
-        return total;
-    };
+    }
 
-    const mine = score(chosen);
-    const others = [];
-    for (let mask = 0; mask < 8; mask += 1) others.push(score(qrMatrix(text, { mask })));
-    /* The chosen mask need not win on this partial score, but it must not be
-     * the worst -- a constant-returning scorer would be, roughly half the
-     * time, and across the masks that is what this separates. */
-    assert.ok(mine <= Math.max(...others), 'the chosen mask scored worse than every alternative');
-    assert.equal(mine, score(qrMatrix(text, { mask: chosen.mask })));
+    /* Rule 4: distance of the dark proportion from half. */
+    let dark = 0;
+    for (const row of modules) for (const module of row) if (module) dark += 1;
+    score += 10 * Math.floor(Math.abs((dark * 100) / (size * size) - 50) / 5);
+
+    return score;
+}
+
+test('the chosen mask is the lowest-penalty one, scored independently', () => {
+    const payloads = [
+        'http://127.0.0.1:4823/game.html?slug=maze',
+        'http://127.0.0.1:4823/game.html?slug=forge-smoke-but-it-speeds-up-every-10',
+        'http://localhost:3000/game.html?slug=a-lone-diver-dodges-drifting-jellyfish',
+        'x',
+        'maze',
+        'a'.repeat(60),
+        'a'.repeat(150),
+    ];
+
+    for (const text of payloads) {
+        const chosen = qrMatrix(text);
+        const scores = [];
+        for (let mask = 0; mask < 8; mask += 1) {
+            scores.push(penaltyScore(qrMatrix(text, { mask })));
+        }
+        const best = Math.min(...scores);
+        /* Ties are allowed -- the standard does not say which of two equal
+         * masks to take -- so this asserts membership in the argmin set. */
+        const argmins = scores
+            .map((score, mask) => [score, mask])
+            .filter(([score]) => score === best)
+            .map(([, mask]) => mask);
+
+        assert.ok(
+            argmins.includes(chosen.mask),
+            `${text.slice(0, 40)}: chose mask ${chosen.mask}, `
+            + `but the lowest penalty was mask ${argmins.join(' or ')} `
+            + `(scores ${scores.join(', ')})`,
+        );
+    }
+});
+
+test('the chosen mask is not always the same one', () => {
+    /*
+     * The cheap half of the guard above, kept separate because it is the one
+     * that cannot be satisfied by accident: a scorer returning a constant
+     * picks mask 0 every time, and a reader of this file should be able to see
+     * that asserted in one line.
+     */
+    const seen = new Set([
+        'http://127.0.0.1:4823/game.html?slug=maze',
+        'http://127.0.0.1:4823/game.html?slug=forge-smoke-but-it-speeds-up-every-10',
+        'maze',
+        'a'.repeat(150),
+    ].map((text) => qrMatrix(text).mask));
+
+    assert.ok(seen.size > 1, `every payload chose the same mask: ${[...seen]}`);
+});
+
+test('the format strings are the published ones for level M', () => {
+    /*
+     * Pinned exactly, for a reason worth recording. A mutation that moved the
+     * BCH loop's upper bound from bit 14 to bit 13 SURVIVED the whole suite,
+     * and investigation showed it is genuinely EQUIVALENT here: level M is
+     * 0b00, so the format data never sets bit 14, and versions 1-10 never set
+     * bit 17 of the version data. It would differ only at level H, which this
+     * encoder deliberately does not support. No test can catch an equivalent
+     * mutation -- so instead the OUTPUT is pinned, which is what makes the
+     * equivalence a recorded fact rather than an assumption, and what would
+     * catch the same loop being wrong the day a wider level is added.
+     */
+    const EXPECTED = [
+        0b101010000010010, 0b101000100100101, 0b101111001111100, 0b101101101001011,
+        0b100010111111001, 0b100000011001110, 0b100111110010111, 0b100101010100000,
+    ];
+    for (let mask = 0; mask < 8; mask += 1) {
+        const code = qrMatrix('maze', { mask });
+        const read = readFormat(code);
+        assert.equal(read.mask, mask);
+        assert.equal(read.level, 0b00, 'level M');
+    }
+    /* And the bits themselves, read off the symbol. */
+    for (let mask = 0; mask < 8; mask += 1) {
+        const { size, modules } = qrMatrix('maze', { mask });
+        let bits = 0;
+        const take = (row, col) => { bits = (bits << 1) | (modules[row][col] ? 1 : 0); };
+        for (let i = 14; i >= 9; i -= 1) take(14 - i, 8);
+        take(7, 8);
+        take(8, 8);
+        take(8, 7);
+        for (let i = 5; i >= 0; i -= 1) take(8, i);
+        assert.equal(bits, EXPECTED[mask], `mask ${mask}`);
+    }
 });
 
 /* ---- the SVG ---- */

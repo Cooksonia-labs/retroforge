@@ -19,6 +19,7 @@ import {
     DEFAULT_SORT,
     SORTS,
     filterGames,
+    namesTheOriginal,
     newestFirst,
     readView,
     sortGames,
@@ -233,4 +234,46 @@ test('a URL cannot smuggle anything but a sort and a template', () => {
     assert.deepEqual(Object.keys(view).sort(), ['sort', 'template']);
     assert.equal(view.sort, 'remixed');
     assert.equal(view.template, 'platformer');
+});
+
+/* ---- the lineage sentence ---- */
+
+const hop = (slug, known = true) => ({ slug, title: slug.toUpperCase(), known });
+
+test('a single hop does not get an "original" note', () => {
+    /* "Remixed from X" already says X is where it came from. */
+    assert.equal(namesTheOriginal([hop('parent')]), false);
+});
+
+test('an empty chain does not get one either', () => {
+    assert.equal(namesTheOriginal([]), false);
+});
+
+test('a chain ending in a game that still exists names the original', () => {
+    assert.equal(namesTheOriginal([hop('middle'), hop('original')]), true);
+});
+
+test('a chain ending in a deleted game does NOT name an original', () => {
+    /*
+     * The copy bug this was extracted for. Rendering it anyway produced
+     * "a-game-that-was-deleted (gone) — the last one is the original", which
+     * calls a game nobody can open the original. Nothing else in this repo
+     * catches a sentence that is merely untrue: the typecheck, the lint and
+     * every other test stay green.
+     */
+    assert.equal(namesTheOriginal([hop('middle'), hop('deleted', false)]), false);
+    assert.equal(namesTheOriginal([hop('deleted', false)]), false);
+});
+
+test('only the LAST hop decides it, not any earlier gap', () => {
+    /* A missing middle is possible: the walk stops at an unknown hop, so this
+     * shape would have to be constructed -- but the rule is about the far end
+     * and should say so rather than about "any gone hop". */
+    assert.equal(namesTheOriginal([hop('gone', false), hop('original')]), true);
+});
+
+test('a hop whose known flag is missing is not treated as known', () => {
+    /* Defaulting an absent flag to true would make an older server's reply
+     * name an original it never claimed existed. */
+    assert.equal(namesTheOriginal([hop('a'), { slug: 'b', title: null }]), false);
 });

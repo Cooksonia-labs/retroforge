@@ -26,7 +26,8 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { STATUS_FAILED, STATUS_OK, listGames, readGameJson } from '../forge/game-json.js';
-import { ancestry, childCounts, parentMap, parentPairs } from '../forge/lineage.js';
+import { childCounts } from '../forge/lineage.js';
+import { lineageOf, withRemixCounts } from './lineage.js';
 import { parseCatalog, templateByName } from '../forge/catalog.js';
 import { SLUG_MAX } from '../forge/slug.js';
 
@@ -220,16 +221,30 @@ export function deriveStatus({ dir, record, error, job }) {
  * `slug` comes from the DIRECTORY NAME, not from the record. The directory is
  * what every path is built from, so if the two ever disagreed the directory
  * is the one that is true.
+ *
+ * THE RECORD FIRST, THEN THE JOB. There is a window -- the whole build, up to
+ * twenty minutes -- in which the directory has been scaffolded but game.json
+ * has not been written, because forge writes the record LAST so that it also
+ * covers the runs that fail. In that window the record is null, and reading
+ * only the record meant a remix in progress reported `parent: null`: its page
+ * showed no lineage and its parent's remix count silently dropped it until the
+ * build finished. pendingSummary() below already took these four from the job
+ * for the seconds BEFORE scaffolding, which made the gap look like it was
+ * handled. Found by running a real Surprise me and watching the listing, not
+ * by reading this function.
  */
 export function gameSummary({ repoRoot, slug, dir, record, error, job = null }) {
     const hasZip = existsSync(join(distDir(repoRoot), zipName(slug)));
     return {
         slug,
         title: record?.title ?? null,
-        prompt: record?.prompt ?? null,
-        template: record?.template ?? null,
-        parent: record?.parent ?? null,
-        createdAt: record?.createdAt ?? null,
+        prompt: record?.prompt ?? job?.prompt ?? null,
+        template: record?.template ?? job?.template ?? null,
+        parent: record?.parent ?? job?.parent ?? null,
+        /* The job's enqueue time rather than null, so a game being built now
+         * sorts with the newest instead of falling to the bottom next to the
+         * one that predates records. */
+        createdAt: record?.createdAt ?? job?.enqueuedAt ?? null,
         status: deriveStatus({ dir, record, error, job }),
         /*
          * Only when the archive is really there. A FAILED game still has a
@@ -291,62 +306,6 @@ export function listGameSummaries({ repoRoot, jobs = [] }) {
         .map(pendingSummary);
 
     return withRemixCounts([...pending, ...onDisk]);
-}
-
-/*
- * How many games name each game as their parent.
- *
- * ONE RULE, SERVED FROM ONE PASS. There used to be two: this one, which
- * counted in-flight jobs, and a remixCountFor() that re-read every record and
- * did not -- so GET /api/games and GET /api/games/:slug reported different
- * numbers for the same game for as long as a remix was building. Whichever a
- * person happened to be looking at was the one that looked broken.
- *
- * DERIVED, even though Prompt 23 also stores it. The stored copy on the record
- * is what makes game.json self-describing to anyone who cats it, and every run
- * plus `forge recount` keeps it true -- but a cache that disagrees with the
- * thing it caches must not be the one on screen. Deriving costs nothing here:
- * these rows have already been read, and the detail endpoint needs the same
- * listing for its lineage walk anyway. test/server/games.test.js pins that the
- * two agree after a remix, so a stored number rotting is a red suite rather
- * than a wrong gallery.
- *
- * Two things it genuinely cannot see, both acceptable: a child whose own
- * record is unreadable reports `parent: null` and goes uncounted, and a
- * `parent` may name a directory that no longer exists, which simply counts
- * toward nothing.
- */
-function withRemixCounts(games) {
-    const counts = childCounts(games);
-    return games.map((game) => ({ ...game, remixCount: counts.get(game.slug) ?? 0 }));
-}
-
-/*
- * The chain above one game, nearest first, as rows a page can render.
- *
- * `known` is the whole reason this is not just a list of slugs. `parent` has
- * no referential integrity -- the directory it names can be deleted -- and a
- * client that linked to a missing one would offer a click that 404s. So the
- * walk reports what the records say and this marks which of it still exists;
- * the page links the known hops and shows the rest as plain text.
- *
- * `title` is null for a recordless or deleted game. The client falls back to
- * the slug, the same way it does everywhere else.
- */
-function lineageOf(slug, onDisk, extraPointers = []) {
-    const pointers = parentMap(onDisk);
-    for (const { slug: from, parent } of extraPointers) {
-        if (!pointers.has(from)) {
-            pointers.set(from, parent);
-        }
-    }
-    const titles = new Map(onDisk.map((game) => [game.slug, game.record?.title ?? null]));
-
-    return ancestry(slug, pointers).map((ancestor) => ({
-        slug: ancestor,
-        title: titles.get(ancestor) ?? null,
-        known: titles.has(ancestor),
-    }));
 }
 
 /** The five predefined XML entities, which is all meta.xml can contain. */
@@ -474,19 +433,31 @@ export function readGameDetail({ repoRoot, slug, job = null, jobs = [] }) {
      * has over the stored copy.
      */
     const onDisk = listGames(repoRoot);
+    const jobBySlug = new Map(jobs.map((live) => [live.slug, live]));
     const scaffolded = new Set(onDisk.map((game) => game.slug));
-    const counts = childCounts([
-        ...parentPairs(onDisk),
+
+    /*
+     * The job's parent stands in wherever the record has none -- the same
+     * window gameSummary() explains, where a remix has a directory but has not
+     * written game.json yet. Without this, a build in progress counted toward
+     * nobody for the twenty minutes it ran and its own page showed no lineage.
+     */
+    const pairs = [
+        ...onDisk.map((game) => ({
+            slug: game.slug,
+            parent: game.record?.parent ?? jobBySlug.get(game.slug)?.parent ?? null,
+        })),
         ...jobs
             .filter((live) => !scaffolded.has(live.slug) && live.parent)
             .map((live) => ({ slug: live.slug, parent: live.parent })),
-    ]);
+    ];
+    const counts = childCounts(pairs);
 
     return {
         ...gameSummary({ repoRoot, slug, dir, record, error, job }),
         ...metaDescriptions(dir),
         remixCount: counts.get(slug) ?? 0,
-        lineage: lineageOf(slug, onDisk),
+        lineage: lineageOf(slug, onDisk, pairs),
         controls: controlsFor(repoRoot, record?.template ?? null),
         screenshots: listScreenshots(repoRoot, slug),
         description: description === null ? null : description.trim(),

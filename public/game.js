@@ -7,6 +7,7 @@ import {
     api, displayTitle, drawShot, initChrome, postJson, remixWords,
     stateKind, stateWords, templateWords, toast,
 } from './app.js';
+import { namesTheOriginal } from './order.js';
 import { qrElement } from './qr.js';
 
 initChrome();
@@ -96,7 +97,9 @@ function showLineage(game) {
         }
     });
 
-    if (chain.length > 1) {
+    /* The predicate lives in order.js so it can be tested -- see the comment
+     * there for why a copy rule gets that treatment. */
+    if (namesTheOriginal(chain)) {
         const original = document.createElement('span');
         original.textContent = ' — the last one is the original.';
         lineage.append(original);

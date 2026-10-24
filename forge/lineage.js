@@ -19,9 +19,14 @@
  * of a derivation rather than a counter with its own history. Drift is then
  * not a bug to be found later; it is unrepresentable.
  *
- * The derivation stays authoritative: server/games.js falls back to it for any
- * record that has no remixCount yet, so a tree forged before this existed
- * still reports the truth without being rewritten first.
+ * The derivation stays authoritative, and the server does not merely fall back
+ * to it -- it uses it ALWAYS. The stored copy is what makes game.json
+ * self-describing to somebody who cats it, and `forge recount` plus every run
+ * keeps it true, but a cache must never be the thing on screen when it
+ * disagrees with what it caches. So a tree forged before this field existed
+ * reports the truth immediately, with no migration, and a hand-stale number
+ * cannot reach a page. test/server/games.test.js pins that the two agree after
+ * a reconcile, which turns rot into a red suite rather than a wrong gallery.
  */
 
 import {

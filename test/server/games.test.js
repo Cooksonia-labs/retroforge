@@ -524,3 +524,70 @@ test('an unreadable child goes uncounted rather than breaking the listing', () =
         .find((game) => game.slug === 'original');
     assert.equal(listed.remixCount, 0);
 });
+
+test('a remix that is MID-BUILD still names its parent', () => {
+    /*
+     * FOUND BY RUNNING A REAL SURPRISE ME, not by reading the code.
+     *
+     * forge writes game.json LAST, so that the runs which fail also leave a
+     * record. That means a scaffolded game has a directory and no record for
+     * the whole build -- twenty minutes -- and gameSummary used to read the
+     * record only. So a remix in progress reported parent: null, its page
+     * showed no lineage, and its parent's remix count silently dropped it
+     * until the build finished.
+     *
+     * pendingSummary already took these fields from the job for the few
+     * SECONDS before scaffolding, which is exactly what made the gap look
+     * handled.
+     */
+    const root = scratch();
+    makeGame(root, 'original', { record: ok('original'), log: FINISHED_LOG });
+    /* Scaffolded: a directory, a log, and no game.json yet. */
+    makeGame(root, 'original-but-twice-as-fast', { log: UNFINISHED_LOG });
+    const jobs = [{
+        slug: 'original-but-twice-as-fast',
+        prompt: 'original but twice as fast',
+        parent: 'original',
+        template: 'top-down',
+        state: 'running',
+        enqueuedAt: '2026-10-18T03:00:00.000Z',
+    }];
+
+    const listed = listGameSummaries({ repoRoot: root, jobs });
+    const child = listed.find((g) => g.slug === 'original-but-twice-as-fast');
+    const parent = listed.find((g) => g.slug === 'original');
+
+    assert.equal(child.parent, 'original', 'the job knows the parent even with no record');
+    assert.equal(child.template, 'top-down');
+    assert.equal(child.prompt, 'original but twice as fast');
+    assert.equal(child.status, STATUS_BUILDING);
+    /* And it sorts with the newest rather than falling to the bottom next to
+     * the game that predates records. */
+    assert.equal(child.createdAt, '2026-10-18T03:00:00.000Z');
+    assert.equal(parent.remixCount, 1, 'the parent counts a build in progress');
+
+    /* The detail endpoint agrees, and the child's page can draw its chain. */
+    const single = detail(root, 'original-but-twice-as-fast', { jobs });
+    assert.deepEqual(single.lineage, [{ slug: 'original', title: 'ORIGINAL', known: true }]);
+    assert.equal(detail(root, 'original', { jobs }).remixCount, 1);
+});
+
+test('a finished game prefers its record over a stale job', () => {
+    /* The job fallback must not outrank a real record, or a finished run whose
+     * job lingers in the queue's `finished` map would report the job's view. */
+    const root = scratch();
+    makeGame(root, 'child', {
+        record: ok('child', { parent: 'the-real-parent' }),
+        log: FINISHED_LOG,
+    });
+    const jobs = [{
+        slug: 'child', prompt: 'something else', parent: 'a-stale-parent',
+        template: 'platformer', state: 'done', enqueuedAt: '2020-01-01T00:00:00.000Z',
+    }];
+
+    const [found] = listGameSummaries({ repoRoot: root, jobs })
+        .filter((g) => g.slug === 'child');
+    assert.equal(found.parent, 'the-real-parent');
+    assert.equal(found.template, 'top-down');
+    assert.equal(found.createdAt, '2026-10-18T02:11:29.683Z');
+});

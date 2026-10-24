@@ -13,19 +13,36 @@ permissions:
   contents: read
 
 jobs:
-  wii-build:
-    name: Compile and package the games in the toolchain container
-    # Pinned rather than ubuntu-latest: that label starts migrating to Ubuntu
-    # 26 on 2026-10-19, and an OS change landing mid-project is noise we do
-    # not need. Everything that matters compiles inside the pinned toolchain
-    # image anyway, so the runner OS only has to be stable. Revisit once
-    # Ubuntu 26 has settled.
+  # ONE JOB, ONE CHECK -- Prompt 24.
+  #
+  # Everything this workflow used to do inline now lives in scripts/smoke.sh:
+  # the four-game build and package loop, the DOL header parse, the SD-zip
+  # layout assertion, `make test`, and the syntax loops. CI carries no logic of
+  # its own any more, which is the point -- the gate you run locally and the
+  # gate that blocks a merge are the same file, so they cannot drift.
+  #
+  # The trade-off, stated rather than hidden: the fast static feedback now
+  # waits behind the toolchain image. smoke.sh runs cheapest-first internally,
+  # so a TypeScript violation still fails in about a second once the image is
+  # warm from cache.
+  smoke:
+    name: scripts/smoke.sh
+    # Pinned rather than ubuntu-latest: an OS change landing mid-project is
+    # noise we do not need, and everything that matters compiles inside the
+    # pinned toolchain image anyway.
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
 
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+
       - uses: docker/setup-buildx-action@v4
 
+      # smoke.sh does not build the image -- it receives one. Building it here
+      # keeps the GitHub Actions layer cache, which a plain `docker build`
+      # inside the script would not get.
       - name: Build the toolchain image
         uses: docker/build-push-action@v7
         with:
@@ -48,135 +65,17 @@ jobs:
           docker run --rm retroforge/wii-toolchain:ci \
             sh -c 'echo "DEVKITPRO=$DEVKITPRO DEVKITPPC=$DEVKITPPC"; elf2dol -h 2>&1 | head -1'
 
-      # CI runs the same scripts a human runs, rather than its own private
-      # docker invocations. If CI used different commands it would stop being
-      # evidence for the things anyone is told to type. RETROFORGE_IMAGE
-      # points build.sh at the image already built above, so it reuses the
-      # layer cache instead of rebuilding.
+      # THE one check. There is deliberately NO `npm install` step: every
+      # dependency is imported lazily and the suite passes with no
+      # node_modules at all, which is what this proves on every push.
       #
-      # Both games go through the identical chain, in one job: the toolchain
-      # image is 607 MB and a matrix would build or pull it once per game for
-      # no benefit. A template that is gated more weakly than wii-starter is
-      # a template nobody is checking.
-      - name: Build, validate and package every game
+      # The forge stage runs with a STUB agent here. A real one needs `claude`
+      # on PATH (forge/cli.js: "both paths go through it in the end"), which a
+      # runner does not have and which would spend money on every push. The
+      # chain it exercises -- forge, build, icon, package, zip -- is real
+      # either way; only the thinking is faked. The real-agent run is the
+      # done-when and is done locally, with its output in the merge commit.
+      - name: scripts/smoke.sh
         env:
           RETROFORGE_IMAGE: retroforge/wii-toolchain:ci
-        run: |
-          set -eu
-          for entry in "wii-starter|Wii Starter" \
-                       "templates/pointer-shooter|Star Sweeper" \
-                       "templates/platformer|Cavern Run" \
-                       "templates/top-down|Scrap Runner"; do
-            dir="${entry%%|*}"
-            title="${entry##*|}"
-            name="$(basename "$dir")"
-
-            echo "::group::$name"
-            ./toolchain/build.sh "$dir"
-            ls -l "$dir/$name.dol" "$dir/$name.elf" "dist/$name/boot.dol"
-
-            # `make` exiting 0 is not proof a usable game was produced -- it
-            # exits 0 just as happily having written nothing. Parse the DOL
-            # header instead. Layout is in docs/ARCHITECTURE.md.
-            python3 scripts/check-dol.py "$dir/$name.dol" "dist/$name/boot.dol"
-
-            ./scripts/make-icon.sh "$dir" "$title"
-            ./scripts/package-sd.sh "$dir"
-            unzip -l "dist/$name-sd.zip"
-
-            # package-sd.sh self-checks, but CI asserts independently: a
-            # guard that only the thing being guarded runs is not a guard.
-            actual="$(unzip -Z1 "dist/$name-sd.zip" | grep -v '/$' | sort)"
-            expected="$(printf '%s\n' \
-              "apps/$name/boot.dol" \
-              "apps/$name/icon.png" \
-              "apps/$name/meta.xml" | sort)"
-            if [ "$actual" != "$expected" ]; then
-              echo "SD zip layout is wrong for $name." >&2
-              diff <(echo "$expected") <(echo "$actual") >&2 || true
-              exit 1
-            fi
-            echo "SD zip layout verified: apps/$name/{boot.dol,icon.png,meta.xml}"
-            echo "::endgroup::"
-          done
-
-  static-checks:
-    name: Syntax checks
-    # Pinned rather than ubuntu-latest: that label starts migrating to Ubuntu
-    # 26 on 2026-10-19, and an OS change landing mid-project is noise we do
-    # not need. Everything that matters compiles inside the pinned toolchain
-    # image anyway, so the runner OS only has to be stable. Revisit once
-    # Ubuntu 26 has settled.
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '20'
-
-      # git ls-files rather than find: it respects .gitignore, so node_modules
-      # and build output never reach the checker.
-      #
-      # There is no JavaScript in this repo yet, so this step passes trivially
-      # today. It prints the count so that "0 files checked" stays visible
-      # rather than looking identical to a real pass -- a silent zero is how a
-      # guard keeps reporting green long after it stopped covering anything.
-      # No mapfile here: it is bash 4+, and macOS still ships bash 3.2, so a
-      # developer running this by hand would hit `mapfile: command not found`
-      # rather than a real result. The loop is fed by process substitution
-      # rather than a pipe so that `count` and `failed` survive it -- a piped
-      # while-loop runs in a subshell and silently discards both.
-      # Host-side unit tests: plain cc, no Docker, no devkitPro. These cover
-      # the console-independent arithmetic in templates/common, which is
-      # where the off-by-one bugs live and where an emulator is a miserable
-      # debugger.
-      - name: Host unit tests
-        run: make test
-
-      # The templates promise config.h is the one place you change how a game
-      # feels, and that every constant's comment says what moving it does. A
-      # constant nothing reads breaks that promise in the worst way: someone
-      # tunes it, nothing happens, and they stop trusting the file.
-      - name: Every config.h constant must be referenced
-        run: ./scripts/check-config-constants.sh
-
-      # templates/README.md and CUSTOMIZING.md are read by the forge agent to
-      # pick a template and reskin it, so a stale path or a renamed function
-      # there becomes a wrong generated game later. Documentation rots
-      # silently; nothing else in this repo would notice.
-      - name: Every file and function the docs name must exist
-        run: ./scripts/check-doc-references.sh
-
-      - name: Syntax-check every JavaScript file
-        run: |
-          count=0
-          failed=0
-          while IFS= read -r f; do
-            count=$((count + 1))
-            echo "  node --check $f"
-            node --check "$f" || failed=1
-          done < <(git ls-files '*.js' '*.mjs' '*.cjs')
-          echo "JavaScript files tracked in the repo: $count"
-          if [ "$count" -eq 0 ]; then
-            echo "Nothing to check yet."
-          fi
-          exit "$failed"
-
-      # Same shape for the bash side: build and packaging scripts are the
-      # other half of this repo's executable surface.
-      - name: Syntax-check every shell script
-        run: |
-          count=0
-          failed=0
-          while IFS= read -r f; do
-            count=$((count + 1))
-            echo "  bash -n $f"
-            bash -n "$f" || failed=1
-            [ -x "$f" ] || { echo "    not executable: $f" >&2; failed=1; }
-          done < <(git ls-files '*.sh')
-          echo "Shell scripts tracked in the repo: $count"
-          if [ "$count" -eq 0 ]; then
-            echo "Nothing to check yet."
-          fi
-          exit "$failed"
+        run: ./scripts/smoke.sh

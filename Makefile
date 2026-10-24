@@ -96,7 +96,12 @@ INC_TD     := $(INC_COMMON) -I$(TD_DIR)
 # failure the guard was written to prevent, just moved one level up.
 FORGE_TESTS  := $(wildcard $(TEST_DIR)/forge/*.test.js)
 SERVER_TESTS := $(wildcard $(TEST_DIR)/server/*.test.js)
-JS_TESTS     := $(FORGE_TESTS) $(SERVER_TESTS)
+# public/ got its first tests in Prompt 23. The modules under test there are
+# written to touch no DOM at top level -- they return strings and plain data --
+# which is what lets `node --test` import them with no jsdom, no Playwright and
+# no devDependency, none of which this repo is allowed to add.
+PUBLIC_TESTS := $(wildcard $(TEST_DIR)/public/*.test.js)
+JS_TESTS     := $(FORGE_TESTS) $(SERVER_TESTS) $(PUBLIC_TESTS)
 
 # "test" is also a directory name, so without .PHONY make would decide the
 # target is already up to date and do nothing.
@@ -183,6 +188,9 @@ test-js:
 	fi
 	@if [ -z "$(SERVER_TESTS)" ]; then \
 	    echo "no server tests were found -- is $(TEST_DIR)/server/ empty?"; exit 1; \
+	fi
+	@if [ -z "$(PUBLIC_TESTS)" ]; then \
+	    echo "no public tests were found -- is $(TEST_DIR)/public/ empty?"; exit 1; \
 	fi
 	@echo "JavaScript test files: $(words $(JS_TESTS))"
 	node --test $(JS_TESTS)

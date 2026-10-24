@@ -27,6 +27,11 @@ readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
 readonly IMAGE="${RETROFORGE_IMAGE:-retroforge/wii-toolchain:dev}"
 
+# RETROFORGE_SANDBOX / RETROFORGE_NO_NETWORK -- the container restrictions,
+# kept in one file so five scripts cannot drift apart. See toolchain/sandbox.sh.
+# shellcheck source=toolchain/sandbox.sh
+. "${REPO_ROOT}/toolchain/sandbox.sh"
+
 # HackMii's template, pinned by content. Both hashes are checked: the archive
 # before it is fed to a decompressor, and the image before it is used. An
 # upstream blob that changes under us must stop the build, not get quietly
@@ -72,6 +77,8 @@ docker image inspect "$IMAGE" >/dev/null 2>&1 \
 # mount needed. --user keeps the outputs owned by the caller rather than root.
 wit() {
     docker run --rm \
+        "${RETROFORGE_SANDBOX[@]}" \
+        "${RETROFORGE_NO_NETWORK[@]}" \
         -v "$REPO_ROOT":/work \
         -w /work \
         --user "$(id -u):$(id -g)" \

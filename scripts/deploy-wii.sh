@@ -28,6 +28,16 @@ readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
 readonly IMAGE="${RETROFORGE_IMAGE:-$DEFAULT_IMAGE}"
 
+# RETROFORGE_SANDBOX only -- NOT RETROFORGE_NO_NETWORK. This is the one script
+# whose containers are supposed to reach the network: the preflight opens a TCP
+# connection to the console and wiiload pushes the .dol over it. Adding
+# --network none here would break the only thing this script does, and it would
+# break it as a confusing timeout rather than an obvious error. Everything else
+# in the sandbox set still applies -- the container is read-only, capability-less
+# and memory-capped while it talks to the Wii.
+# shellcheck source=toolchain/sandbox.sh
+. "${REPO_ROOT}/toolchain/sandbox.sh"
+
 die() { echo "deploy-wii.sh: $*" >&2; exit 1; }
 
 usage() {
@@ -98,7 +108,7 @@ fi
 # the Homebrew Channel not being open.
 if [[ -n "$wii_host" ]]; then
     echo "deploy-wii.sh: checking $wii_host:$WII_PORT is listening..."
-    if ! docker run --rm "$IMAGE" bash -c \
+    if ! docker run --rm "${RETROFORGE_SANDBOX[@]}" "$IMAGE" bash -c \
         "timeout $PREFLIGHT_TIMEOUT bash -c 'exec 3<>/dev/tcp/$wii_host/$WII_PORT'" 2>/dev/null
     then
         die "could not reach $wii_host:$WII_PORT within ${PREFLIGHT_TIMEOUT}s.
@@ -127,6 +137,7 @@ trap 'rm -f "$log"' EXIT
 # wiiload's and not tee's.
 set +e
 docker run --rm \
+    "${RETROFORGE_SANDBOX[@]}" \
     -v "$REPO_ROOT/dist/$game_name":/payload:ro \
     -e WIILOAD="$wiiload_dest" \
     "$IMAGE" wiiload /payload/boot.dol >"$log" 2>&1

@@ -6,10 +6,17 @@
  * so, rather than leaving a directory nobody can tell apart from a working
  * game.
  *
- * SEVEN KEYS, AND NO MORE. The shape is specified, so this file matches the
+ * EIGHT KEYS, AND NO MORE. The shape is specified, so this file matches the
  * specification exactly rather than helpfully adding things:
  *
- *     {slug, title, prompt, template, parent, createdAt, status}
+ *     {slug, title, prompt, template, parent, createdAt, status, remixCount}
+ *
+ * It was seven until Prompt 23, which asks for the remix count to be
+ * maintained on the parent. `remixCount` is last because it is the only field
+ * that is about OTHER games rather than this one, and the only one a later
+ * pass rewrites -- see reconcileRemixCounts() in lineage.js, which recomputes
+ * it from the children's `parent` fields rather than incrementing it, so the
+ * stored copy cannot drift from the thing it counts.
  *
  * The temptation is to record the failure reason here too. It stays out:
  * forge-log.md holds the reason, in detail, next to the compiler output and
@@ -32,9 +39,18 @@ import { join } from 'node:path';
 
 export const GAME_JSON = 'game.json';
 
-/* In this order, and this is the whole schema. */
+/*
+ * In this order, and this is the whole schema.
+ *
+ * It doubles as JSON.stringify's replacer below, so it is an ALLOWLIST as well
+ * as an order: a field handed to writeGameJson without being listed here is
+ * dropped silently. That is deliberate -- it keeps "add a field" from being a
+ * one-liner somebody does by accident -- but it also means adding one here is
+ * the first step of adding one at all, not a tidy-up afterwards.
+ */
 export const GAME_JSON_KEYS = [
     'slug', 'title', 'prompt', 'template', 'parent', 'createdAt', 'status',
+    'remixCount',
 ];
 
 export const STATUS_OK = 'ok';
@@ -98,12 +114,13 @@ function writeAtomically(dir, name, body) {
  * @param {{
  *   dir: string, slug: string, title: string, prompt: string,
  *   template: string, parent: string|null, createdAt: Date|string,
- *   status: 'ok'|'failed',
+ *   status: 'ok'|'failed', remixCount?: number,
  * }} game
  * @returns {object} the record as written
  */
 export function writeGameJson({
     dir, slug, title, prompt, template, parent = null, createdAt, status,
+    remixCount = 0,
 }) {
     if (status !== STATUS_OK && status !== STATUS_FAILED) {
         throw new GameJsonError(
@@ -121,6 +138,18 @@ export function writeGameJson({
         throw new GameJsonError(`no such game directory: ${dir}`);
     }
 
+    if (!Number.isInteger(remixCount) || remixCount < 0) {
+        /*
+         * Validated for the same reason `status` is: this is the only other
+         * field with a shape a reader relies on. A string "2" would sort
+         * wrongly in the gallery and a negative count would read as a bug in
+         * the counting rather than in whatever wrote it.
+         */
+        throw new GameJsonError(
+            `remixCount must be a non-negative integer, got ${JSON.stringify(remixCount)}`,
+        );
+    }
+
     const record = {
         slug,
         title,
@@ -129,6 +158,7 @@ export function writeGameJson({
         parent: parent ?? null,
         createdAt: createdAt instanceof Date ? createdAt.toISOString() : String(createdAt),
         status,
+        remixCount,
     };
 
     /* Trailing newline: this is a file people will `cat`. */

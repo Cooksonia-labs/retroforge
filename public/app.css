@@ -333,3 +333,22 @@ footer.foot{margin-top:clamp(40px,6vw,72px);background:var(--band);border-top:1p
 /* A card for a game that has no package yet is still a link, but says so
    rather than offering a button that 404s. */
 .card .sub .state{padding:2px 8px;font-size:.72rem}
+
+/* ---- about ---- */
+/* Numbered install steps. .intro ol is the same shape but lives inside the
+   dismissible first-visit panel, so it cannot be reused from outside it. */
+.steps{line-height:1.7;max-width:62ch;padding-left:22px;margin:0 0 18px}
+.steps li{margin:0 0 10px}
+.steps b{color:var(--ink)}
+/* The SD-card layout diagram. --paper/--con-bg rather than the panel colours:
+   a directory tree reads as a listing, and that is the one surface in this
+   stylesheet that is light in both themes (it is the QR quiet zone's pair). */
+.tree{background:var(--paper);border:1px solid var(--line);border-radius:8px;
+  padding:14px 10px;margin:0 0 20px;max-width:420px}
+.tree svg{width:100%;height:auto;display:block}
+.tree .t-line{stroke:#9b93a8;stroke-width:1;fill:none}
+.tree text{fill:var(--con-bg);font:12px var(--body)}
+.tree .t-root{font-weight:700}
+.tree .t-dir{font-weight:700}
+.tree .t-file{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.tree .t-note{fill:#6b6478;font-size:11px}

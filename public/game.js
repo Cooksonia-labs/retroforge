@@ -7,6 +7,7 @@ import {
     api, displayTitle, drawShot, initChrome, postJson, remixWords,
     stateKind, stateWords, templateWords, toast,
 } from './app.js';
+import { renderLog } from './logview.js';
 import { namesTheOriginal } from './order.js';
 import { qrElement } from './qr.js';
 
@@ -14,6 +15,10 @@ initChrome();
 
 const $ = (id) => document.getElementById(id);
 const slug = new URLSearchParams(location.search).get('slug') ?? '';
+
+/* Enough to carry a compiler error and the verdict around it, without
+ * pasting a 900-line transcript into a page nobody asked to read. */
+const LOG_TAIL = 60;
 
 function notFound(message) {
     $('g-title').textContent = 'No such game';
@@ -138,6 +143,84 @@ function showQr(game) {
     $('g-qr').hidden = false;
 }
 
+/*
+ * The states that leave a log worth reading.
+ *
+ * Not just `failed`. `interrupted` is a run that was killed -- forge writes
+ * game.json LAST, so there is no record but there IS a log, and it is the only
+ * evidence of how far it got. `unreadable` means the record is corrupt, where
+ * the log is again the only thing left. All three rendered the same bland
+ * "There is nothing to download" line before this.
+ */
+const FAILED_STATES = new Set(['failed', 'interrupted', 'unreadable']);
+
+/* What each of the three actually means, in plain words. */
+const FAIL_WHY = {
+    failed: 'The build did not succeed. The end of the log is below — the compiler '
+        + 'error is usually the last red line.',
+    interrupted: 'This run stopped before it finished, so it never recorded an '
+        + 'outcome. Nothing was damaged; the log shows how far it got.',
+    unreadable: "This game's notes are damaged, so the forge cannot tell what "
+        + 'happened. The log is below.',
+};
+
+/*
+ * The failure panel: why, the end of the log, and a way forward.
+ *
+ * WHY "TRY A FIX" IS A REMIX AND NOT A RE-RUN. Re-running this slug needs
+ * --force, which does `rmSync` on the game directory and truncates
+ * forge-log.md -- it would delete the very log this panel is showing. The
+ * queue refuses it on purpose too: "an anonymous POST must not be able to do
+ * that" (server/queue.js). A remix makes a NEW game from this one, destroys
+ * nothing, and Prompt 23's lineage already draws the relationship.
+ */
+async function showFailure(game) {
+    const panel = $('g-failed');
+    panel.hidden = false;
+    $('g-failwhy').textContent = FAIL_WHY[game.status] ?? FAIL_WHY.failed;
+
+    $('g-retrynote').textContent = game.template
+        ? 'Makes a new game from this one with the error pointed out. This one is left alone.'
+        : '';
+
+    /* A game with no template cannot be remixed at all -- forge would not know
+     * what to build from. Say so rather than offering a button that fails. */
+    if (!game.template) {
+        $('g-retry').hidden = true;
+        $('g-retrynote').textContent =
+            'This one cannot be retried automatically — it does not record which '
+            + 'template it came from. Describe it again on the home page instead.';
+    }
+
+    if (game.hasLog === false) {
+        $('g-logmore').hidden = false;
+        $('g-logmore').textContent = 'This run left no log at all.';
+        return;
+    }
+
+    try {
+        const { lines, total, truncated } = await api(
+            `/api/games/${encodeURIComponent(slug)}/log?tail=${LOG_TAIL}`,
+        );
+        if (lines.length === 0) {
+            $('g-logmore').hidden = false;
+            $('g-logmore').textContent = 'The log for this run is empty.';
+            return;
+        }
+        renderLog($('g-log'), lines);
+        if (truncated) {
+            /* Said out loud. A panel quietly showing the last 40 of 900 lines
+             * is lying by omission. */
+            $('g-logmore').hidden = false;
+            $('g-logmore').textContent =
+                `Showing the last ${lines.length} of ${total} lines.`;
+        }
+    } catch (error) {
+        $('g-logmore').hidden = false;
+        $('g-logmore').textContent = error.message;
+    }
+}
+
 function render(game) {
     document.title = `${displayTitle(game)} — Retro Forge`;
     $('g-title').textContent = displayTitle(game);
@@ -186,6 +269,10 @@ function render(game) {
             : `There is nothing to download — this game ${stateWords(game.status).toLowerCase()}.`;
     }
 
+    if (FAILED_STATES.has(game.status)) {
+        showFailure(game);
+    }
+
     showQr(game);
 
     /* A game with no record cannot be remixed: forge needs to know which
@@ -197,6 +284,32 @@ function render(game) {
             + 'your version from. Make a new game from its description instead.';
     }
 }
+
+/*
+ * "Try a fix" -- a remix of this game with the failure pointed out.
+ *
+ * Goes through the SAME route the remix box uses, and hands off to the home
+ * page exactly as the remix box and Surprise me do: one build theatre, not
+ * three.
+ */
+$('g-retry').addEventListener('click', async () => {
+    const button = $('g-retry');
+    const status = $('g-retrystatus');
+    button.disabled = true;
+    status.hidden = false;
+    status.textContent = 'Asking the forge for a fix\u2026';
+
+    try {
+        const body = await postJson(`/api/games/${encodeURIComponent(slug)}/remix`, {
+            prompt: 'fix the build error and keep everything else the same',
+        });
+        location.href = `index.html?watch=${encodeURIComponent(body.slug)}`;
+    } catch (error) {
+        button.disabled = false;
+        status.textContent = error.message;
+        toast(error.message);
+    }
+});
 
 $('remixForm').addEventListener('submit', async (event) => {
     event.preventDefault();

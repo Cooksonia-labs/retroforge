@@ -27,6 +27,7 @@ import {
     gameDir,
     isValidSlug,
     listGameSummaries,
+    logPath,
     previewDir,
     previewFileName,
     readGameDetail,
@@ -38,6 +39,7 @@ import { loadMutations } from '../forge/mutations.js';
 import { noSurpriseReason, pickSurprise } from '../forge/surprise.js';
 import { QueueError } from './queue.js';
 import { createStreamHandler } from './stream.js';
+import { createTail } from './tail.js';
 
 export class ServerError extends Error {}
 
@@ -68,6 +70,24 @@ export async function loadExpress({ specifier = 'express' } = {}) {
  * the body is JSON. */
 function fail(res, status, error, extra = {}) {
     res.status(status).json({ error, ...extra });
+}
+
+/* How many trailing log lines a client may ask for. */
+const DEFAULT_TAIL_LINES = 40;
+const MAX_TAIL_LINES = 500;
+
+/*
+ * `?tail=` is a query parameter, so it is a string, or an array of strings
+ * when repeated, or absent. Clamped rather than rejected: a bad window is not
+ * worth a 400 when a sensible default exists, and a caller asking for a
+ * million lines gets the ceiling instead of the whole heap.
+ */
+function tailSize(raw) {
+    const value = Number(Array.isArray(raw) ? raw[0] : raw);
+    if (!Number.isFinite(value) || value < 1) {
+        return DEFAULT_TAIL_LINES;
+    }
+    return Math.min(Math.floor(value), MAX_TAIL_LINES);
 }
 
 /**
@@ -287,6 +307,63 @@ export async function createApp({
     /* GET /api/games -- straight off the game.json files, newest first. */
     app.get('/api/games', (req, res) => {
         res.json({ games: listGameSummaries({ repoRoot, jobs: queue.activeJobs() }) });
+    });
+
+    /*
+     * GET /api/games/:slug/log?tail=N -- the end of forge-log.md, as JSON.
+     *
+     * WHY THIS EXISTS WHEN THE SSE STREAM ALREADY SERVES THE LOG. The stream
+     * is for a build that is happening; this is for one that already finished
+     * and failed. A game page showing a failure should not have to open an
+     * EventSource, replay the whole log from byte zero and wait for an idle
+     * timeout to find out there is nothing more coming.
+     *
+     * It also keeps a promise the home page already makes: index.html's
+     * failure card has a button reading "Read the full log" that links
+     * straight here, and until now the game page showed no log at all.
+     *
+     * `tail` is a WINDOW, not a limit on what is read. createTail is a
+     * forward cursor -- a fresh one starts at byte 0 -- so one read returns
+     * the whole file (capped at its own MAX_READ_BYTES) and the last N are
+     * sliced off the end. Real logs are 26-42 KB, so that is one readSync.
+     * `truncated` says whether anything was dropped, because a panel that
+     * silently shows the last 40 lines of a 900-line log is lying by omission.
+     */
+    app.get('/api/games/:slug/log', (req, res) => {
+        const { slug } = req.params;
+        if (!isValidSlug(slug)) {
+            fail(res, 404, 'no such game');
+            return;
+        }
+
+        const dir = gameDir(repoRoot, slug);
+        if (!existsSync(dir)) {
+            fail(res, 404, 'no such game');
+            return;
+        }
+
+        const wanted = tailSize(req.query.tail);
+        const { exists, lines } = createTail({ path: logPath(repoRoot, slug) }).read();
+
+        if (!exists) {
+            /*
+             * 200 with an empty list, not a 404. The game is real and the
+             * answer "this one has no log" is a fact about it, not a missing
+             * resource -- and `hasLog` on the detail endpoint already told the
+             * client to expect that.
+             */
+            res.json({ slug, lines: [], total: 0, truncated: false, hasLog: false });
+            return;
+        }
+
+        const total = lines.length;
+        res.json({
+            slug,
+            lines: lines.slice(-wanted),
+            total,
+            truncated: total > wanted,
+            hasLog: true,
+        });
     });
 
     app.get('/api/games/:slug', (req, res) => {

@@ -44,6 +44,21 @@
           <p><a class="btn" id="g-dl" href="#" hidden>Download SD package</a></p>
           <p class="note" id="g-nodl" hidden></p>
 
+          <!-- Shown only when a build did not finish. index.html's failure
+               card has linked here promising "Read the full log" since
+               Prompt 22; this is where that promise is kept. -->
+          <section id="g-failed" hidden>
+            <h2 style="margin-top:28px">What went wrong</h2>
+            <p class="note" id="g-failwhy"></p>
+            <div class="console" id="g-log" role="log" aria-label="The end of the build log"></div>
+            <p class="note" id="g-logmore" hidden></p>
+            <p>
+              <button class="btn" id="g-retry" type="button">Try a fix</button>
+              <span class="demo-note" style="margin-top:0" id="g-retrynote"></span>
+            </p>
+            <p class="note" id="g-retrystatus" hidden></p>
+          </section>
+
           <h2 style="margin-top:28px">Open this page on a phone</h2>
           <p class="note">Point a phone camera at the code. The address is underneath if
             you would rather type or copy it.</p>

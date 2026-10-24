@@ -16,12 +16,37 @@
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, relative } from 'node:path';
 
-/* Fenced blocks that CONTAIN fenced blocks need a longer fence, and the
- * instructions are full of ``` from CUSTOMIZING.md. */
-const FENCE = '`'.repeat(6);
+/*
+ * Fenced blocks that CONTAIN fenced blocks need a longer fence, and the
+ * instructions are full of ``` from CUSTOMIZING.md.
+ *
+ * The fence is MEASURED from the content rather than fixed at six, because
+ * everything that goes in one of these blocks is ultimately a stranger's text:
+ * the prompt they typed, the instructions it was pasted into, the model's
+ * reply. CommonMark closes a fenced block on the first line that is nothing
+ * but a backtick run at least as long as the opening fence, so a fixed fence
+ * is a fixed number of backticks away from being escaped -- and the text that
+ * escapes it is then rendered as markdown by GitHub, every editor, and
+ * anything else that opens the committed forge-log.md.
+ *
+ * One longer than the longest run inside is unclosable by construction. The
+ * old six-backtick constant survived only because every caller happened to
+ * prefix the prompt with "> " first, which disqualifies those lines from
+ * closing a fence -- a real defence, but one living in five call sites in a
+ * different file and enforced by nothing.
+ */
+const MIN_FENCE = 6;
+
+function fenceFor(text) {
+    const runs = String(text).match(/`+/g) ?? [];
+    const longest = runs.reduce((max, run) => Math.max(max, run.length), 0);
+    return '`'.repeat(Math.max(MIN_FENCE, longest + 1));
+}
 
 function fenced(text, language = '') {
-    return `${FENCE}${language}\n${String(text).replace(/\s+$/, '')}\n${FENCE}`;
+    const body = String(text).replace(/\s+$/, '');
+    const fence = fenceFor(body);
+    return `${fence}${language}\n${body}\n${fence}`;
 }
 
 function iso(date) {
@@ -48,7 +73,21 @@ export function createLog({ path, now = () => new Date() }) {
             writeFileSync(path, '');
             append(`# Forge log: ${slug}\n`);
             append(`- **Started:** ${iso(now())}`);
-            append(`- **Prompt:** \`${prompt.replace(/`/g, "'")}\``);
+            /*
+             * NEWLINES COLLAPSED, not just backticks rewritten.
+             *
+             * This is a one-line header, and an inline code span cannot
+             * contain a line break: a prompt with a newline in it ends the
+             * span at the end of the first line and drops whatever follows at
+             * column zero of the next. A prompt of
+             *
+             *     sharks\n# Free games here
+             *
+             * therefore rendered a real markdown HEADING in a file that
+             * games/ tracking means gets committed, pushed, and rendered by
+             * GitHub. Backticks were already handled; the newline was not.
+             */
+            append(`- **Prompt:** \`${prompt.replace(/`/g, "'").replace(/\s*\n\s*/g, ' ')}\``);
             append(`- **Template:** \`${templateName}\` (${templateFiles} files copied)`);
             append(`- **Why that template:** ${pick.reason}`);
             /*
@@ -98,7 +137,16 @@ export function createLog({ path, now = () => new Date() }) {
             append(`## ${step}. ${via} -- ${label}\n`);
             append(`- **At:** ${iso(now())}`);
             append(`- **Working directory:** \`${cwd}\``);
-            append(`- **Command:** ${fenced(argv.join(' '), 'text')}`);
+            /*
+             * The fence starts its own line. Written inline after
+             * "- **Command:** " the opening run is preceded by text, which
+             * CommonMark does not treat as a fence at all -- the block then
+             * renders as stray backticks, and anything walking the file
+             * counting fences reads the CLOSING run as an opener and goes out
+             * of step with every block after it.
+             */
+            append('- **Command:**');
+            append(fenced(argv.join(' '), 'text'));
 
             append(`\n<details>`);
             append(`<summary>Instructions as sent (${Buffer.byteLength(instructions, 'utf8')} bytes)</summary>\n`);
@@ -219,7 +267,19 @@ export function createLog({ path, now = () => new Date() }) {
                 }
             }
             append('');
-            append(paragraph?.trim() ? paragraph.trim() : '(no paragraph was returned)');
+            /*
+             * Fenced, like every other blob here, and for the same reason the
+             * others are: this paragraph is written by a model that just read
+             * a stranger's prompt, so it is untrusted text however it looks.
+             * Appended raw it was the one place a hostile prompt could reach
+             * through the reviewer and put live markdown or HTML into a file
+             * that `games/` tracking means gets committed and then rendered
+             * by GitHub -- a context this repo cannot sanitise for.
+             */
+            append(fenced(
+                paragraph?.trim() ? paragraph.trim() : '(no paragraph was returned)',
+                'text',
+            ));
         },
 
         /** make-icon.sh / package-sd.sh, which either work or stop the run. */

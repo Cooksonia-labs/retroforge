@@ -22,6 +22,11 @@ readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
 readonly IMAGE="${RETROFORGE_IMAGE:-$DEFAULT_IMAGE}"
 
+# RETROFORGE_SANDBOX / RETROFORGE_NO_NETWORK -- the container restrictions,
+# kept in one file so five scripts cannot drift apart. See toolchain/sandbox.sh.
+# shellcheck source=toolchain/sandbox.sh
+. "${REPO_ROOT}/toolchain/sandbox.sh"
+
 die() { echo "make-icon.sh: $*" >&2; exit 1; }
 
 usage() {
@@ -54,6 +59,8 @@ echo "make-icon.sh: generating ${ICON_W}x${ICON_H} icon for \"$title\""
 # background hue is derived from the title so each game gets a distinct but
 # *stable* colour. A build artifact should never depend on randomness.
 docker run --rm \
+    "${RETROFORGE_SANDBOX[@]}" \
+    "${RETROFORGE_NO_NETWORK[@]}" \
     -v "$game_dir":/game \
     -w /game \
     --user "$(id -u):$(id -g)" \

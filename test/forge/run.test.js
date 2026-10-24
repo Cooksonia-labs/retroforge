@@ -165,6 +165,56 @@ function run(repoRoot, options = {}, harnessOptions = {}) {
     return { result, calls };
 }
 
+/* ---- the content gate, at the front of the pipeline ---- */
+
+test('a refused prompt stops before anything is written to disk', () => {
+    /*
+     * The placement is the point, not just the refusal. The slug is derived
+     * from the prompt, so a gate that ran inside prepareFromTemplate() would
+     * already have created games/<slug>/ -- a directory named after the
+     * request we are refusing. Nothing may exist afterwards except the
+     * rejection log.
+     */
+    const repoRoot = fakeRepo();
+    const { deps, calls } = harness({ repoRoot, builds: [true] });
+    deps.runGate = () => ({
+        text: "REASON: that names somebody else's character.\nVERDICT: refuse",
+    });
+
+    assert.throws(
+        () => forge({ prompt: DONE_WHEN, repoRoot, options: {}, deps }),
+        (error) => {
+            assert.ok(error instanceof ForgeError);
+            assert.match(error.message, /names somebody else's character/);
+            return true;
+        },
+    );
+
+    assert.equal(existsSync(join(repoRoot, 'games', SLUG)), false,
+        'a refused prompt must not leave a directory named after itself');
+    assert.equal(calls.claude.length, 0, 'the agent must never have been invoked');
+    assert.equal(calls.builds.length, 0);
+    assert.ok(existsSync(join(repoRoot, 'build', 'forge-rejections.jsonl')),
+        'the refusal must be logged');
+});
+
+test('an allowed prompt passes straight through the gate', () => {
+    /*
+     * The control. Without it, a gate that refused everything -- or one wired
+     * to the wrong branch -- would still satisfy the test above.
+     */
+    const repoRoot = fakeRepo();
+    const { deps, calls } = harness({ repoRoot, builds: [true] });
+    let asked = 0;
+    deps.runGate = () => { asked += 1; return { text: 'VERDICT: allow' }; };
+
+    const result = forge({ prompt: DONE_WHEN, repoRoot, options: {}, deps });
+
+    assert.equal(asked, 1, 'the gate is consulted exactly once');
+    assert.equal(result.ok, true);
+    assert.equal(calls.claude.length, 1);
+});
+
 test('a build that works first time runs claude exactly once', () => {
     const repoRoot = fakeRepo();
     const { result, calls } = run(repoRoot, {}, { builds: [true] });

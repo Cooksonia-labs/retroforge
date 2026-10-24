@@ -52,6 +52,39 @@ export const DEFAULT_MAX_USD = 5;
 export const DEFAULT_REVIEW_TIMEOUT_MS = 5 * 60 * 1000;
 export const DEFAULT_REVIEW_MAX_USD = 1;
 
+/*
+ * The content gate is smaller again: no tools, one turn, two lines back.
+ *
+ * MEASURED, because "cheap" deserves a number rather than an adjective.
+ * Six real calls on Haiku: $0.026 to $0.049 each, 20 to 45 seconds each.
+ *
+ * Those are worse than they look like they should be, and the reason is worth
+ * writing down: almost none of it is the gate's own question, which is a few
+ * hundred tokens. It is the ~6,000-token cache write for Claude Code's own
+ * system prompt, which `claude -p` sends on every invocation whatever else you
+ * do. The same two lines through the Messages API would be a fraction of a
+ * cent and about a second.
+ *
+ * SO WHY THIS PATH. Because the Messages API needs an ANTHROPIC_API_KEY and
+ * there is none here -- that is not an oversight, it is the design: both agent
+ * paths ride the `claude` CLI's own login, which is why forge works on a
+ * machine with no key at all (agent-sdk.js's own error message promises
+ * exactly that). A gate that only works where a key has been provisioned would
+ * be a gate that silently does not run. See the header of gate.js.
+ *
+ * In proportion: against a build's $5 ceiling and 13-25 minutes, the gate is
+ * about one percent of the money and three percent of the wall clock. If an
+ * API key ever exists here, moving this one call to the Messages API is the
+ * obvious win and the numbers above are what to beat.
+ *
+ * The ceilings are roughly five times the measured worst case -- enough that
+ * normal variance never trips them, small enough that a gate which started
+ * looping stops long before it is interesting.
+ */
+export const DEFAULT_GATE_TIMEOUT_MS = 3 * 60 * 1000;
+export const DEFAULT_GATE_MAX_USD = 0.25;
+export const DEFAULT_GATE_MODEL = 'claude-haiku-4-5';
+
 export class ExecError extends Error {}
 
 /*
@@ -82,17 +115,27 @@ export function claudeArgv({
     tools = AGENT_TOOLS,
     extra = [],
 }) {
-    const argv = [
-        '-p', instructions,
-        /*
-         * APPEND, not replace. --system-prompt would discard Claude Code's own
-         * system prompt along with everything it knows about using its tools --
-         * the agent would still have Read/Write/Edit and no idea how to use
-         * them well. The -file form keeps the prompt on disk (so it is a
-         * reviewable artefact, and a gated one) and keeps the logged command
-         * line short enough to read.
-         */
-        '--append-system-prompt-file', systemPromptPath,
+    const argv = ['-p', instructions];
+
+    /*
+     * APPEND, not replace. --system-prompt would discard Claude Code's own
+     * system prompt along with everything it knows about using its tools --
+     * the agent would still have Read/Write/Edit and no idea how to use
+     * them well. The -file form keeps the prompt on disk (so it is a
+     * reviewable artefact, and a gated one) and keeps the logged command
+     * line short enough to read.
+     *
+     * Conditional because the content gate passes null. That call writes no
+     * game and makes no edits, so forge/system-prompt.md would be ~1,800
+     * tokens of game-writing instruction attached to a yes/no question --
+     * paid for on every forge, and more likely to muddy a classifier than
+     * help it.
+     */
+    if (systemPromptPath) {
+        argv.push('--append-system-prompt-file', systemPromptPath);
+    }
+
+    argv.push(
         /* A single JSON object on stdout: the reply text plus cost, turns and
          * permission denials. Prompt 28 wants the cost in game.json later. */
         '--output-format', 'json',
@@ -101,7 +144,7 @@ export function claudeArgv({
         '--permission-mode', 'acceptEdits',
         '--tools', tools.join(','),
         '--max-budget-usd', String(maxUsd),
-    ];
+    );
 
     /*
      * Read access to the shared engine's headers. CLAUDE.md forbids coding
@@ -144,6 +187,7 @@ export function runClaude({
     maxUsd = numberOr(env.FORGE_MAX_USD, DEFAULT_MAX_USD),
     model = env.FORGE_MODEL || null,
     tools = AGENT_TOOLS,
+    systemPromptPath = SYSTEM_PROMPT_PATH,
 }) {
     /* Overridable so the repair loop can be exercised end to end against a
      * stub that fails once and then fixes itself -- a repair path that has
@@ -155,14 +199,16 @@ export function runClaude({
      * invocation. The failure is the same either way; this one names forge's
      * own file so it is obvious the repo is broken rather than the request.
      */
-    if (!existsSync(SYSTEM_PROMPT_PATH)) {
+    if (systemPromptPath && !existsSync(systemPromptPath)) {
         throw new ExecError(
-            `the forge agent's system prompt is missing: ${SYSTEM_PROMPT_PATH}. ` +
+            `the forge agent's system prompt is missing: ${systemPromptPath}. ` +
             'Every run prepends it, so there is nothing sensible to do without it.',
         );
     }
 
-    const argv = claudeArgv({ instructions, templatesDir, maxUsd, model, tools });
+    const argv = claudeArgv({
+        instructions, templatesDir, maxUsd, model, tools, systemPromptPath,
+    });
 
     const proc = spawnSync(command, argv, {
         cwd,
@@ -411,6 +457,50 @@ export function runClaudeReadOnly({
         maxUsd,
         model,
         tools: REVIEW_TOOLS,
+    });
+}
+
+/*
+ * The gate gets NO tools at all -- not even Read.
+ *
+ * It is answering a question about a sentence it was handed. There is nothing
+ * on disk it needs and nothing it should be able to look at: at the moment it
+ * runs, the game directory does not exist yet, and the only other thing in
+ * reach would be this repository. A tool here would be a capability with no
+ * job.
+ */
+export const GATE_TOOLS = [];
+
+/**
+ * One tool-less `claude -p`, for deciding whether to build a prompt at all.
+ *
+ * Same ten-field contract and the same argv builder as runClaude, so a gate
+ * call logs and fails like every other invocation -- it differs in having no
+ * tools, no system-prompt file, a tiny budget and a cheap model.
+ */
+export function runClaudeGate({
+    cwd,
+    instructions,
+    env = process.env,
+    timeoutMs = numberOr(env.FORGE_GATE_TIMEOUT_MS, DEFAULT_GATE_TIMEOUT_MS),
+    maxUsd = numberOr(env.FORGE_GATE_MAX_USD, DEFAULT_GATE_MAX_USD),
+    /*
+     * Not env.FORGE_MODEL. That knob picks the model that WRITES the game, and
+     * inheriting it here would silently move the gate onto Opus the moment
+     * somebody tuned the forger -- paying Opus prices for a two-line answer.
+     */
+    model = env.FORGE_GATE_MODEL || DEFAULT_GATE_MODEL,
+}) {
+    return runClaude({
+        cwd,
+        instructions,
+        templatesDir: null,
+        env,
+        timeoutMs,
+        maxUsd,
+        model,
+        tools: GATE_TOOLS,
+        systemPromptPath: null,
     });
 }
 

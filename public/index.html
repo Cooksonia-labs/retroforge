@@ -6,6 +6,23 @@
 <title>Retro Forge — describe a game, get a real console game</title>
 <meta name="description" content="Describe a game. Retro Forge writes and compiles real Wii code and hands you a package that runs on actual hardware.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,600;0,700;1,400&family=Press+Start+2P&display=swap">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<!-- Two, because the band colour differs by theme and a browser picks the
+     matching one; app.css's --band in each case. -->
+<meta name="theme-color" content="#eae7df" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f0d12" media="(prefers-color-scheme: dark)">
+<!-- Unfurl tags. A game page's are REPLACED per game by the server before
+     this file is sent (server/app.js) -- a scraper does not run the fetch
+     that sets document.title, so static tags alone would unfurl every game
+     as the same card. These are the fallback. -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Retro Forge">
+<meta property="og:title" content="Retro Forge — describe a game, get a real console game">
+<meta property="og:description" content="Describe a game. Retro Forge writes and compiles real Wii code and hands you a package that runs on actual hardware.">
+<meta property="og:image" content="favicon.svg">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Retro Forge — describe a game, get a real console game">
+<meta name="twitter:description" content="Describe a game. Retro Forge writes and compiles real Wii code and hands you a package that runs on actual hardware.">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>

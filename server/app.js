@@ -18,7 +18,7 @@
  * is absent.
  */
 
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
@@ -40,6 +40,7 @@ import { noSurpriseReason, pickSurprise } from '../forge/surprise.js';
 import { QueueError } from './queue.js';
 import { createStreamHandler } from './stream.js';
 import { createTail } from './tail.js';
+import { injectUnfurl } from './unfurl.js';
 
 export class ServerError extends Error {}
 
@@ -66,8 +67,7 @@ export async function loadExpress({ specifier = 'express' } = {}) {
     }
 }
 
-/* One shape for every API failure, so a client never has to guess whether
- * the body is JSON. */
+/* One shape for every API failure, so a client never guesses at the body. */
 function fail(res, status, error, extra = {}) {
     res.status(status).json({ error, ...extra });
 }
@@ -76,12 +76,9 @@ function fail(res, status, error, extra = {}) {
 const DEFAULT_TAIL_LINES = 40;
 const MAX_TAIL_LINES = 500;
 
-/*
- * `?tail=` is a query parameter, so it is a string, or an array of strings
- * when repeated, or absent. Clamped rather than rejected: a bad window is not
- * worth a 400 when a sensible default exists, and a caller asking for a
- * million lines gets the ceiling instead of the whole heap.
- */
+/* `?tail=` is a string, an array when repeated, or absent. Clamped rather
+ * than rejected: a bad window is not worth a 400 when a default exists, and
+ * a caller asking for a million lines gets the ceiling, not the heap. */
 function tailSize(raw) {
     const value = Number(Array.isArray(raw) ? raw[0] : raw);
     if (!Number.isFinite(value) || value < 1) {
@@ -312,22 +309,15 @@ export async function createApp({
     /*
      * GET /api/games/:slug/log?tail=N -- the end of forge-log.md, as JSON.
      *
-     * WHY THIS EXISTS WHEN THE SSE STREAM ALREADY SERVES THE LOG. The stream
-     * is for a build that is happening; this is for one that already finished
-     * and failed. A game page showing a failure should not have to open an
-     * EventSource, replay the whole log from byte zero and wait for an idle
-     * timeout to find out there is nothing more coming.
+     * The SSE stream is for a build that is HAPPENING; this is for one that
+     * already failed, which should not need an EventSource, a replay from
+     * byte zero and an idle timeout. It also keeps index.html's standing
+     * promise of a "Read the full log" button.
      *
-     * It also keeps a promise the home page already makes: index.html's
-     * failure card has a button reading "Read the full log" that links
-     * straight here, and until now the game page showed no log at all.
-     *
-     * `tail` is a WINDOW, not a limit on what is read. createTail is a
-     * forward cursor -- a fresh one starts at byte 0 -- so one read returns
-     * the whole file (capped at its own MAX_READ_BYTES) and the last N are
-     * sliced off the end. Real logs are 26-42 KB, so that is one readSync.
-     * `truncated` says whether anything was dropped, because a panel that
-     * silently shows the last 40 lines of a 900-line log is lying by omission.
+     * `tail` is a WINDOW, not a read limit: createTail is a forward cursor,
+     * so one read returns the file and the last N are sliced off the end.
+     * `truncated` and `total` go in the body because a panel silently showing
+     * the last 40 of 706 lines is lying by omission.
      */
     app.get('/api/games/:slug/log', (req, res) => {
         const { slug } = req.params;
@@ -433,7 +423,54 @@ export async function createApp({
         });
     });
 
-    /* The front end. Prompt 22 replaces what is in there. */
+    /*
+     * GET /game.html?slug=... -- the same file, with per-game unfurl tags.
+     *
+     * BEFORE express.static, deliberately: it is the only way a shared game
+     * link can preview as that game, since a scraper never runs the fetch
+     * that sets the title. See server/unfurl.js for the whole argument.
+     *
+     * Every refusal path calls next(): a bad slug is the client's problem to
+     * report, not a 500. */
+    const gamePage = join(repoRoot, 'public', 'game.html');
+    app.get('/game.html', (req, res, next) => {
+        const slug = typeof req.query.slug === 'string' ? req.query.slug : '';
+        if (!slug || !isValidSlug(slug) || !existsSync(gamePage)) {
+            /* No slug, a bad one, or no such file: let express.static serve
+             * the page unchanged and let the client say "no such game". */
+            next();
+            return;
+        }
+
+        let detail = null;
+        try {
+            detail = readGameDetail({ repoRoot, slug, job: queue.job(slug) });
+        } catch {
+            next();
+            return;
+        }
+        if (!detail) {
+            next();
+            return;
+        }
+
+        let html;
+        try {
+            html = readFileSync(gamePage, 'utf8');
+        } catch {
+            next();
+            return;
+        }
+
+        const canonical =
+            `${req.protocol}://${req.get('host')}/game.html`
+            + `?slug=${encodeURIComponent(slug)}`;
+
+        res.type('html').send(injectUnfurl({ html, detail, canonical }));
+    });
+
+    /* The front end. Four pages as of Prompt 24; /about resolves through
+     * `extensions` without a route of its own. */
     app.use(express.static(join(repoRoot, 'public'), { extensions: ['html'] }));
 
     app.use((req, res) => {

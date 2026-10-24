@@ -31,19 +31,23 @@
       <p class="lede">Every game made here, newest first. Open any of them to play it or make
         your own version.</p>
       <div class="toolbar">
+        <!-- The options are filled in by gallery.js from the games that exist.
+             This one is the no-script fallback and the thing screen readers
+             announce before the fetch lands. -->
         <select id="f-template" aria-label="Show only one kind of game">
           <option value="">All kinds</option>
-          <option value="pointer-shooter">Pointer shooter</option>
-          <option value="platformer">Platformer</option>
-          <option value="top-down">Top-down</option>
         </select>
         <select id="f-sort" aria-label="Order">
           <option value="new">Newest first</option>
           <option value="remixed">Most versions made</option>
         </select>
         <span class="spacer"></span>
-        <a class="btn small" href="index.html">Make one</a>
+        <button class="btn small" id="surprise" type="button">Surprise me</button>
+        <a class="btn small quiet" href="index.html">Make one</a>
       </div>
+      <p class="note" id="surprise-note" hidden></p>
+      <p class="note">Surprise me picks a game at random, gives it a random twist, and
+        builds it. You get a new game; the one it came from is left alone.</p>
       <div class="grid" id="grid"></div>
       <p class="empty" id="empty" hidden>Nothing here yet. <a href="index.html">Make the first one.</a></p>
     </div>

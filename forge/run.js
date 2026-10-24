@@ -17,6 +17,7 @@ import { join } from 'node:path';
 import { GAME_JSON, STATUS_FAILED, STATUS_OK, writeGameJson } from './game-json.js';
 import { buildRepairInstructions } from './instructions.js';
 import { finishGame } from './finish.js';
+import { reconcileAndReport } from './lineage.js';
 import { fingerprint } from './scaffold.js';
 import { prepareFromParent, prepareFromTemplate } from './prepare.js';
 /* notRepairable only READS a result object -- importing exec.js spawns nothing.
@@ -119,23 +120,34 @@ function runPrepared({ prepared, prompt, repoRoot, options, deps, say, startedAt
         status = STATUS_OK;
         return result;
     } finally {
-        if (!wasDryRun) recordGameJson({
-            say,
-            deps,
-            dir: gameDir,
-            record: {
-                slug,
-                title,
-                prompt,
-                template,
-                parent,
-                /* The run's start, not the moment of writing: this is when the
-                 * game was created, and the write happens whenever the run
-                 * happens to end. */
-                createdAt: startedAt,
-                status,
-            },
-        });
+        if (!wasDryRun) {
+            recordGameJson({
+                say,
+                deps,
+                dir: gameDir,
+                record: {
+                    slug,
+                    title,
+                    prompt,
+                    template,
+                    parent,
+                    /* The run's start, not the moment of writing: this is when
+                     * the game was created, and the write happens whenever the
+                     * run happens to end. */
+                    createdAt: startedAt,
+                    status,
+                },
+            });
+            /*
+             * AFTER the record, and the order is load-bearing: the pass counts
+             * `parent` fields on disk, so a child whose record is not written
+             * yet does not exist and its parent stays one short. Unconditional
+             * rather than `if (parent)` -- a fresh forge bumps nobody, but the
+             * pass writes nothing when nothing is wrong, so running it anyway
+             * costs one directory listing and repairs a hand-edited tree.
+             */
+            reconcileAndReport({ repoRoot, deps, say });
+        }
     }
 }
 

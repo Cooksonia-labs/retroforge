@@ -184,3 +184,39 @@ export function reconcileRemixCounts({ repoRoot, deps = {} }) {
 
     return { written, skipped };
 }
+
+/**
+ * reconcileRemixCounts, narrated, and unable to throw.
+ *
+ * Both properties are for one caller: the `finally` in run.js that writes the
+ * record. A throw in a `finally` REPLACES whatever error was already
+ * propagating, so a full disk during a bookkeeping pass would hide the
+ * compiler error that actually mattered and send the reader after the wrong
+ * thing. Its own failure is reported and dropped -- the same rule, and the
+ * same reason, as recordGameJson next to it.
+ *
+ * It lives here rather than in run.js because run.js is at the repo's
+ * 500-line limit and because what to SAY about a reconcile is knowledge about
+ * reconciling, not about the pipeline.
+ */
+export function reconcileAndReport({ repoRoot, deps = {}, say }) {
+    try {
+        const reconcile = deps.reconcileRemixCounts ?? reconcileRemixCounts;
+        const { written, skipped } = reconcile({ repoRoot, deps });
+
+        for (const { slug, why } of skipped) {
+            say(`forge: WARNING -- cannot record a remix count for "${slug}": ${why}`);
+        }
+        /* Only the parents, and only when a number actually moved: a line per
+         * child being set to zero is noise on every single run. */
+        const bumped = written.filter((entry) => entry.to > 0);
+        if (bumped.length > 0) {
+            const detail = bumped.map((entry) => `${entry.slug} -> ${entry.to}`).join(', ');
+            say(`forge: remix count updated -- ${detail}`);
+        }
+        return { written, skipped };
+    } catch (cause) {
+        say(`forge: WARNING -- could not reconcile remix counts: ${cause.message}`);
+        return { written: [], skipped: [] };
+    }
+}

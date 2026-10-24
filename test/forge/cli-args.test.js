@@ -18,30 +18,18 @@
  * reason those two survived is the absence of this file rather than anything
  * specific to the new flags.
  *
- * `--dry-run` keeps every case free: it scaffolds and assembles instructions,
- * then stops before the first agent call. No credential, no Docker, no spend.
+ * EVERY CASE HERE IS A REFUSAL, which is what keeps this file fast and inert:
+ * parseArgs throws before anything is scaffolded, so no case reaches an agent,
+ * a Docker build, the filesystem, or -- the one that mattered -- Dolphin. See
+ * the note at the foot of this file.
  */
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { join } from 'node:path';
 
 import { VISIBILITY_LEVELS } from '../../forge/game-json.js';
-import { slugify } from '../../forge/slug.js';
-
-/*
- * The real-run test below needs Docker, and `make test` must not. Every route
- * test in test/server/ skips the same way when express is absent, for the
- * reason app.test.js states: "CI runs `make test` with no install step -- and
- * the rest of this suite must still run there". The probe is a real command
- * rather than an env var, so it cannot silently hide a broken path on a
- * machine that does have Docker.
- */
-const dockerAvailable = spawnSync('docker', ['info'], { stdio: 'ignore' }).status === 0;
 
 const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -118,75 +106,28 @@ test('--help lists both new flags, so the usage text cannot drift from the parse
     }
 });
 
-test('the CLI invents neither an owner nor a visibility', { skip: !dockerAvailable }, () => {
-    /*
-     * MUTATION SURVIVOR, and the load-bearing half of Prompt 26's legacy
-     * decision. A game forged from a terminal belongs to the filesystem it is
-     * on: there is no session to read an identity from, and stamping a
-     * made-up one would make the record claim something untrue. Null owner
-     * plus null visibility is how every pre-Prompt-26 record already reads,
-     * so `node forge/cli.js "..."` behaves exactly as it did.
-     *
-     * Asserted through a REAL RUN rather than by reading the defaults,
-     * because the defaults are three hand-offs away from the record: options
-     * -> runPrepared -> the `finally` that writes game.json.
-     */
-    const work = mkdtempSync(join(tmpdir(), 'retroforge-cliargs-'));
-    test.after(() => rmSync(work, { recursive: true, force: true }));
-
-    /*
-     * A --dry-run writes no record on purpose, so the record has to come from
-     * a real run -- which needs an agent. A stub agent, handed the same argv
-     * the real one gets, makes it free: the same approach scripts/smoke.sh
-     * uses, for the same reason.
-     */
-    const agent = join(work, 'claude');
-    mkdirSync(work, { recursive: true });
-    const stub = [
-        '#!/usr/bin/env bash',
-        'set -euo pipefail',
-        "printf '\\n/* cli-args test was here */\\n' >>source/main.c",
-        'cat >description.md <<DESC',
-        'A diver carries a lantern down a trench while the current pulls harder each',
-        'round. Keep the light alive, read the drift, and do not let the dark take it.',
-        'DESC',
-        `printf '{"type":"result","subtype":"success","is_error":false,'`,
-        `printf '"result":"ok","total_cost_usd":0,"num_turns":1,'`,
-        `printf '"session_id":"cliargs","permission_denials":[]}\\n'`,
-        '',
-    ].join('\n');
-    writeFileSync(agent, stub);
-    chmodSync(agent, 0o755);
-
-    const prompt = 'cli args test a diver carries a lantern';
-    /* Derived, never typed. slugify caps at 40 characters on a WORD boundary,
-     * so the answer is not something to guess -- the first version of this
-     * line guessed and lost a word. */
-    const slug = slugify(prompt);
-    const result = spawnSync(process.execPath, ['forge/cli.js', prompt, '--force', '--headless'], {
-        cwd: REPO_ROOT,
-        encoding: 'utf8',
-        env: { ...process.env, FORGE_HEADLESS: '1', FORGE_CLAUDE_CMD: agent },
-    });
-    test.after(() => {
-        rmSync(join(REPO_ROOT, 'games', slug), { recursive: true, force: true });
-        rmSync(join(REPO_ROOT, 'dist', slug), { recursive: true, force: true });
-        rmSync(join(REPO_ROOT, 'dist', `${slug}-sd.zip`), { force: true });
-    });
-
-    assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
-    const record = JSON.parse(
-        readFileSync(join(REPO_ROOT, 'games', slug, 'game.json'), 'utf8'));
-    assert.equal(record.owner, null, 'a terminal has no identity to stamp');
-    assert.equal(record.visibility, null, 'and makes no choice on somebody\'s behalf');
-
-    /*
-     * ONE real run, not two. The other direction -- flags given, flags
-     * recorded -- costs another Docker build for a claim already proved
-     * twice over: scripts/forge-smoke.sh asserts the same two fields on a
-     * CLI run, and the end-to-end check drives server -> argv -> cli ->
-     * record and reads back owner "test:alice". What only a real CLI run can
-     * show is the DEFAULT, because that is the half the legacy decision rests
-     * on, so that is the half that gets the build.
-     */
-});
+/*
+ * THE DEFAULT IS ASSERTED IN scripts/forge-smoke.sh, NOT HERE, and that is a
+ * correction rather than a preference.
+ *
+ * This file briefly drove a real `node forge/cli.js` run to prove the CLI
+ * stamps null for both fields. It worked, and it had a side effect nobody
+ * would predict from reading it: a finished run calls finish.js:169 ->
+ * scripts/preview.sh, which launches Dolphin -- and on this machine Dolphin
+ * READS THE DOL AND NEVER EXITS (CLAUDE.md: "the process stays alive and
+ * sleeping with its CPU decaying to ~1%"). So every `make test` left a GUI
+ * process behind, and scripts/mutate.py runs `make test` once per mutation:
+ * a 50-mutation run opened fifty Dolphins.
+ *
+ * A unit suite must not be able to do that. The assertion lives in
+ * forge-smoke.sh, which is the stage built for Docker-dependent end-to-end
+ * checks and already asserts both fields are null on a CLI forge:
+ *
+ *     [[ "$(read_field "$game_json" owner)" = "None" ]] || die ...
+ *     [[ "$(read_field "$game_json" visibility)" = "None" ]] || die ...
+ *
+ * The cost is honest: the mutation "the CLI invents a default visibility" is
+ * caught by an opt-in stage (SMOKE_DEEP=1) rather than by `make test`. That
+ * is the same bargain forge-smoke.sh already strikes for every other
+ * end-to-end property, and it beats a test suite that spawns windows.
+ */

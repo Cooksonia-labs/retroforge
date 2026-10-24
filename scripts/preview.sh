@@ -61,6 +61,36 @@
 #
 set -euo pipefail
 
+# OPT-IN, AND OFF BY DEFAULT SINCE PROMPT 26.
+#
+# This script launches Dolphin, and on this machine Dolphin READS THE DOL AND
+# NEVER EXITS -- CLAUDE.md records the diagnosis: "the process stays alive and
+# sleeping with its CPU decaying to ~1%", with the emulated machine never
+# started, so no frame is ever captured. It cannot succeed here, and it leaves
+# a GUI process behind every time it tries.
+#
+# forge calls it at the end of EVERY finished run (forge/finish.js), so the
+# cost landed on anything that forges: `make test`, smoke.sh stage 6,
+# forge-smoke.sh, and scripts/mutate.py which runs `make test` once per
+# mutation. A 50-mutation run opened fifty Dolphins and they all stayed open.
+#
+# So it now refuses unless somebody asks for it by name. Nothing is lost that
+# worked: the capture has never produced a screenshot on this machine, and
+# forge already treats "no preview" as a normal outcome rather than a failure
+# ("A PROVIDER FAILURE IS NEVER FATAL" is the same reasoning art.js uses).
+# Exit 3 is the documented "tried and could not" code, which is exactly what
+# this is, so every caller already handles it.
+#
+#     FORGE_PREVIEW=1 ./scripts/preview.sh <dol>   # really try it
+#
+# Remove this block the day Dolphin can be driven headless here.
+if [[ "${FORGE_PREVIEW:-0}" != "1" ]]; then
+    echo "preview.sh: not attempting a capture -- Dolphin never starts the emulated" >&2
+    echo "preview.sh: machine on this machine and the process it leaves behind does not" >&2
+    echo "preview.sh: exit. Set FORGE_PREVIEW=1 to try anyway." >&2
+    exit 3
+fi
+
 readonly SECONDS_TO_RUN="${PREVIEW_SECONDS:-12}"
 readonly SHOTS="${PREVIEW_SHOTS:-3}"
 readonly DOLPHIN="${DOLPHIN_BIN:-/Applications/Dolphin.app/Contents/MacOS/Dolphin}"

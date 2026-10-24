@@ -10,6 +10,7 @@ import {
     ago, api, displayTitle, drawShot, initChrome, initIntro, makeCard,
     postJson, stateWords, templateWords, toast,
 } from './app.js';
+import { appendLogLine } from './logview.js';
 
 initChrome();
 initIntro();
@@ -92,26 +93,15 @@ function markStage(index, mode = 'running') {
 }
 
 /*
- * One line of the build log.
+ * One line of the build log, plus the stage it implies.
  *
- * textContent, never innerHTML: forge echoes the prompt verbatim into
- * forge-log.md, so this string is whatever a stranger typed into the box.
+ * The rendering moved to logview.js in Prompt 24, because the game page shows
+ * the tail of a failed build and two implementations would colour the same
+ * compiler error two different ways. What stays here is the half that is only
+ * meaningful live: advancing the stage pills.
  */
 function logLine(text) {
-    const atBottom = els.console.scrollHeight - els.console.scrollTop - els.console.clientHeight < 40;
-    const line = document.createElement('div');
-    if (/\berror\b|\bError\b|^make: \*\*\*|undefined reference/.test(text)) {
-        line.className = 'err';
-    } else if (/BUILT|FORGED|verified|-> dist\/|ok in /.test(text)) {
-        line.className = 'ok';
-    } else if (/^(> |- \*\*|#|\s*$)/.test(text)) {
-        line.className = 'dim';
-    }
-    line.textContent = text;
-    els.console.append(line);
-    if (atBottom) {
-        els.console.scrollTop = els.console.scrollHeight;
-    }
+    appendLogLine(els.console, text);
 
     for (let i = STAGES.length - 1; i > 0; i -= 1) {
         if (STAGES[i].match?.test(text)) {

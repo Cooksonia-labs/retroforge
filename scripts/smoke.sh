@@ -225,15 +225,31 @@ syntax_checks() {
     [ "$count" -gt 0 ] || die "no JavaScript was found -- the enumeration is broken"
     [ "$failed" -eq 0 ] || die "JavaScript syntax errors above"
 
+    #
+    # The executable bit is checked BOTH ways, decided by the shebang.
+    #
+    # The rule was "every .sh is executable", which is right for a script and
+    # wrong for a sourced library: toolchain/sandbox.sh defines the container
+    # flags and is read with `.`, never run. Marking it executable to satisfy
+    # the gate would have been encoding the defect instead of the rule, and
+    # would advertise a file that does nothing when you run it.
+    #
+    # So: a file with a #! is meant to be executed and must be executable. A
+    # file without one is meant to be sourced and must not be -- which also
+    # catches the opposite mistake, a real script that lost its shebang.
     count=0; failed=0
     while IFS= read -r f; do
         count=$((count + 1))
         bash -n "$f" || failed=1
-        [ -x "$f" ] || { echo "  not executable: $f" >&2; failed=1; }
+        if head -1 "$f" | grep -q '^#!'; then
+            [ -x "$f" ] || { echo "  has a shebang but is not executable: $f" >&2; failed=1; }
+        else
+            [ -x "$f" ] && { echo "  no shebang but is executable: $f" >&2; failed=1; }
+        fi
     done < <(git ls-files '*.sh')
     say "shell scripts: $count"
     [ "$count" -gt 0 ] || die "no shell scripts were found -- the enumeration is broken"
-    [ "$failed" -eq 0 ] || die "shell syntax errors, or a script is not executable"
+    [ "$failed" -eq 0 ] || die "shell syntax errors, or an executable bit is wrong"
 
     count=0; failed=0
     while IFS= read -r f; do
@@ -261,11 +277,17 @@ head1 "4/8  Config constants and doc references"
 ./scripts/check-doc-references.sh
 
 # ---------------------------------------------------------------------------
-# 5. THE TOOLCHAIN BUILD -- wii-starter and all three templates.
+# 5. THE SANDBOX, THEN THE TOOLCHAIN BUILD -- wii-starter and all three
+#    templates.
 #
 # Moved here from ci.yml so CI carries no logic of its own. Unchanged in
 # substance, including the independent zip-layout assertion: package-sd.sh
 # self-checks, but a guard only the guarded thing runs is not a guard.
+#
+# The sandbox check runs FIRST, and in the same stage rather than its own,
+# because the two are one claim: these builds are confined AND they still
+# work. A green build under a sandbox nobody checked proves only the second
+# half, and check-sandbox.sh alone proves only the first.
 # ---------------------------------------------------------------------------
 
 toolchain_build() {
@@ -303,10 +325,11 @@ toolchain_build() {
     done
 }
 
-head1 "5/8  Build and package wii-starter + three templates"
+head1 "5/8  Sandbox, then build and package wii-starter + three templates"
 if ! command -v docker >/dev/null 2>&1; then
-    skip "the toolchain build (stage 5)" "docker is not on PATH"
+    skip "the sandbox check and toolchain build (stage 5)" "docker is not on PATH"
 else
+    ./scripts/check-sandbox.sh
     toolchain_build
 fi
 

@@ -21,25 +21,114 @@
  *                      out loud rather than a default they inherit
  *     FORGE_HEADLESS   1 to drive the agent with `claude -p` (see queue.js)
  *
+ *     GITHUB_CLIENT_ID      } all three together, or none of them. Set, and
+ *     GITHUB_CLIENT_SECRET  } strangers sign in with GitHub and every game
+ *     SESSION_SECRET        } has an owner. Unset, and this server has one
+ *                             user -- whoever is at the keyboard -- which it
+ *                             will only agree to be on loopback. See
+ *                             readAuth() below for why that refusal exists.
+ *
  * Everything forge itself reads -- FORGE_MODEL, FORGE_MAX_USD,
  * FORGE_CLAUDE_CMD, ANTHROPIC_API_KEY, RETROFORGE_IMAGE -- is inherited by
  * the child untouched, so the server adds no configuration of its own on
  * top of the CLI's.
+ *
+ * Prompt 26 looked like it would have to break that, and did not. "Max build
+ * minutes per run" from server/limits.json is enforced by this server killing
+ * its own child, not by a new knob passed down -- there is no whole-run
+ * ceiling in forge to configure, only four separate 30-minute ones. What DOES
+ * travel to the child is `--owner` and `--visibility`, as argv, because those
+ * are per-request values and this file's rule is about per-OPERATOR ones.
  */
 
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { createApp } from './app.js';
 import { createQueue } from './queue.js';
+import { createSessions, githubProvider } from './auth.js';
+import { loadLimits } from './limits.js';
 
 const REPO_ROOT = fileURLToPath(new URL('../', import.meta.url));
 const DEFAULT_PORT = 3000;
 const DEFAULT_HOST = '127.0.0.1';
+/* 32 hex characters is 128 bits. Short enough to type, long enough that
+ * guessing it is not a strategy. */
+const MIN_SESSION_SECRET = 32;
 /* Long enough for a build to notice SIGTERM, short enough that Ctrl-C feels
  * like Ctrl-C. */
 const SHUTDOWN_GRACE_MS = 2000;
 
 export class StartupError extends Error {}
+
+/* Loopback, by any of the three spellings a person might use. */
+const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1']);
+
+/**
+ * The identity provider, or none, and a refusal if "none" would be unsafe.
+ *
+ * THIS IS THE ONE DECISION THAT MAKES SINGLE-OPERATOR MODE DEFENSIBLE.
+ *
+ * With no GitHub credentials configured the server has exactly one user --
+ * whoever is at the keyboard -- and that is the right answer for a clean
+ * clone: `npm start` keeps working, smoke.sh keeps working, and nobody has to
+ * register an OAuth app to try the repository. On loopback the claim is
+ * simply true.
+ *
+ * Bound to anything else it is false, and dangerously so: every stranger on
+ * the network would arrive already holding the operator's identity, able to
+ * read every private game and spend from their allowance. So it is refused by
+ * name rather than written down as a footgun. This file's own header asked for
+ * exactly this -- "binding 0.0.0.0 should be a decision somebody makes out
+ * loud rather than a default they inherit" -- and a decision made out loud is
+ * one you have to configure a provider for.
+ */
+export function readAuth({ env = process.env, host = DEFAULT_HOST } = {}) {
+    const clientId = env.GITHUB_CLIENT_ID;
+    const clientSecret = env.GITHUB_CLIENT_SECRET;
+    const secret = env.SESSION_SECRET;
+
+    if (!clientId && !clientSecret) {
+        if (!LOOPBACK.has(host)) {
+            throw new StartupError(
+                `refusing to bind ${host} with no sign-in configured.\n`
+                + 'Without GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET this server has one '
+                + 'user -- whoever is at the keyboard -- so every request from the network '
+                + "would arrive holding that user's games and daily allowance.\n"
+                + 'Either set those two plus SESSION_SECRET, or leave HOST at 127.0.0.1.',
+            );
+        }
+        return {};
+    }
+
+    /* One without the other is a half-finished setup, and the failure it
+     * produces at the callback is far from the cause. */
+    if (!clientId || !clientSecret) {
+        throw new StartupError(
+            'GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET must both be set, or neither',
+        );
+    }
+    if (!secret || secret.length < MIN_SESSION_SECRET) {
+        throw new StartupError(
+            `SESSION_SECRET must be at least ${MIN_SESSION_SECRET} characters when a `
+            + 'sign-in provider is configured -- it is what signs session cookies, and a '
+            + 'guessable one lets anybody mint a session for anybody.\n'
+            + 'Generate one with: node -e "console.log(require(\'crypto\')'
+            + '.randomBytes(32).toString(\'hex\'))"',
+        );
+    }
+
+    return {
+        sessions: createSessions({ secret }),
+        provider: githubProvider({ clientId, clientSecret }),
+        /*
+         * Secure cookies off on loopback, on everywhere else. A Secure cookie
+         * is never stored over plain HTTP, so forcing it on would silently
+         * break sign-in for somebody running this locally with a provider --
+         * and leaving it off in production would put the session on the wire.
+         */
+        secure: !LOOPBACK.has(host),
+    };
+}
 
 function readPort(raw) {
     if (raw === undefined || raw === '') {
@@ -64,9 +153,19 @@ export async function start({
     port = readPort(process.env.PORT),
     host = process.env.HOST || DEFAULT_HOST,
     log = (line) => process.stdout.write(`${line}\n`),
+    env = process.env,
 } = {}) {
-    const queue = createQueue({ repoRoot });
-    const app = await createApp({ repoRoot, queue });
+    const limits = loadLimits({ repoRoot });
+    const auth = readAuth({ env, host });
+
+    const queue = createQueue({
+        repoRoot,
+        maxQueued: limits.maxQueued,
+        runsPerDay: limits.forgeRunsPerUserPerDay,
+        storedPerUser: limits.maxStoredGamesPerUser,
+        maxBuildMs: limits.maxBuildMinutesPerRun * 60_000,
+    });
+    const app = await createApp({ repoRoot, queue, auth });
     const server = app.listen(port, host);
 
     await new Promise((resolve, reject) => {

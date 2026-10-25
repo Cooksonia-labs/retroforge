@@ -10,6 +10,7 @@
  */
 
 import { ancestry, childCounts, parentMap } from '../forge/lineage.js';
+import { canReach, ownership } from './visibility.js';
 
 /*
  * How many games name each game as their parent.
@@ -50,8 +51,21 @@ export function withRemixCounts(games) {
  *
  * `title` is null for a recordless or deleted game. The client falls back to
  * the slug, the same way it does everywhere else.
+ *
+ * AN ANCESTOR THE VIEWER MAY NOT REACH IS REPORTED AS `known: false`, which
+ * is the same shape as an ancestor that has been deleted. That is the whole
+ * trick, and it is why no new flag was added: the client already renders an
+ * unknown hop as plain text with no link, so a private ancestor and a
+ * vanished one look identical on the page and neither offers a click that
+ * would 404. Its title is dropped with it -- a title is the one genuinely
+ * private thing in a lineage row, since the slug of a parent is already
+ * written in its public child's own record and cannot be unsaid.
+ *
+ * Reachability, not listability: an UNLISTED ancestor stays a working link,
+ * because that is what unlisted means. A chain through one is exactly the
+ * case the gallery must not show and a shared link must.
  */
-export function lineageOf(slug, onDisk, extraPointers = []) {
+export function lineageOf(slug, onDisk, extraPointers = [], viewer = null) {
     const pointers = parentMap(onDisk);
     for (const { slug: from, parent } of extraPointers) {
         /*
@@ -65,10 +79,18 @@ export function lineageOf(slug, onDisk, extraPointers = []) {
         }
     }
     const titles = new Map(onDisk.map((game) => [game.slug, game.record?.title ?? null]));
+    const reachable = new Map(onDisk.map((game) => [
+        game.slug,
+        canReach(ownership({ record: game.record }), viewer),
+    ]));
 
-    return ancestry(slug, pointers).map((ancestor) => ({
-        slug: ancestor,
-        title: titles.get(ancestor) ?? null,
-        known: titles.has(ancestor),
-    }));
+    return ancestry(slug, pointers).map((ancestor) => {
+        const exists = titles.has(ancestor);
+        const visible = exists && reachable.get(ancestor) === true;
+        return {
+            slug: ancestor,
+            title: visible ? (titles.get(ancestor) ?? null) : null,
+            known: visible,
+        };
+    });
 }

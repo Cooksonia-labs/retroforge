@@ -151,6 +151,49 @@
     </section>
 
     <section class="panel faq block">
+      <h2>Who can see what you make</h2>
+      <div>
+        <p>Every game you forge starts <b>private</b>. You choose when you make it and you
+          can change it any time from the game's own page.</p>
+        <dl class="kv">
+          <dt>Private</dt><dd>Only you. It is not in the gallery, and a link to it does
+            not work for anybody else.</dd>
+          <dt>Unlisted</dt><dd>Anyone with the link, and nobody else. It stays out of the
+            gallery — this is the one to use for showing somebody a game without
+            publishing it.</dd>
+          <dt>Public</dt><dd>Listed in the gallery for everybody.</dd>
+        </dl>
+        <p>Remixing somebody's public game gives you a game of your own, and it starts
+          private like anything else you make. The original stays theirs.</p>
+        <p><b>Two things worth knowing rather than finding out.</b> A game's address comes
+          from the words you typed, so two people who describe a game the same way want
+          the same address and the second one is asked to reword it — that happens whether
+          or not the first game is one you can see. And games made before Retro Forge
+          recorded an owner are public, because they already were: changing that
+          retroactively would hide work people had done, and one of them is in this
+          project's own source code.</p>
+      </div>
+    </section>
+
+    <section class="panel faq block">
+      <h2>Limits</h2>
+      <div>
+        <p>Forging a game runs a real AI agent and a real compiler, which costs real
+          money, so there are ceilings. They live in <code>server/limits.json</code> — one
+          file, four numbers, changeable by whoever runs the server:</p>
+        <ul>
+          <li>how many games one person may forge per day</li>
+          <li>how many games one person may keep</li>
+          <li>how many builds may be waiting at once, across everybody</li>
+          <li>how long a single build may run before it is stopped</li>
+        </ul>
+        <p>When you hit one, the page says which limit it was and what would clear it —
+          for the daily one, that it resets at midnight UTC. Your counts are your own:
+          another person's forging does not spend your allowance.</p>
+      </div>
+    </section>
+
+    <section class="panel faq block">
       <h2>Original content only</h2>
       <div>
         <p>Games made here use original characters, names and artwork. No existing
@@ -175,6 +218,11 @@
         <p><b>One console.</b> The Wii, today. Retro Forge is built to be
           console-neutral and more are planned, but only the Wii is finished — so it is
           the only one offered, instead of listing consoles that would not work.</p>
+        <p><b>Signing out does not expire a link you already shared.</b> Sessions are
+          signed tokens rather than rows in a database, which is why this needs no
+          database at all — and the cost of that is honest to state: signing out clears
+          the cookie in your browser, it does not reach out and cancel a session
+          elsewhere. Making a game private again does take effect immediately.</p>
       </div>
     </section>
 

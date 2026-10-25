@@ -114,6 +114,50 @@ test('a remix inherits the template and points at its parent', () => {
     assert.equal(record.title, 'MAKE SHARKS ELECTRIC', 'titled from the new prompt');
 });
 
+test('a remix belongs to the remixer and starts private, whatever the parent was', () => {
+    /*
+     * "A remix of someone's public game is the remixer's own and starts
+     * private too." The parent here is alice's and PUBLIC, which is the case
+     * that makes the bug possible: the tempting implementation inherits
+     * ownership the way it inherits the template, and then every remix of a
+     * popular game would belong to whoever wrote the original and be public on
+     * their behalf.
+     *
+     * Ownership is read from `options`, not from `prepared`, precisely so it
+     * cannot travel alongside `template` -- the one field that IS inherited.
+     */
+    const repoRoot = fakeRepo();
+    const parentDeps = harness({ repoRoot }).deps;
+    forge({
+        prompt: PARENT_PROMPT,
+        repoRoot,
+        options: { owner: 'test:alice', visibility: 'public' },
+        deps: parentDeps,
+    });
+
+    const { deps } = harness({ repoRoot });
+    remix({
+        parentSlug: PARENT_SLUG,
+        prompt: CHANGE,
+        repoRoot,
+        options: { owner: 'test:bob', visibility: 'private' },
+        deps,
+    });
+
+    const child = JSON.parse(
+        readFileSync(join(repoRoot, 'games', CHILD_SLUG, 'game.json'), 'utf8'));
+    assert.equal(child.owner, 'test:bob', 'the remixer owns it, not the original author');
+    assert.equal(child.visibility, 'private');
+
+    /* And the parent is untouched -- a remix must not quietly reclassify the
+     * game it descends from, even though a reconcile rewrites its record. */
+    const parent = JSON.parse(
+        readFileSync(join(repoRoot, 'games', PARENT_SLUG, 'game.json'), 'utf8'));
+    assert.equal(parent.owner, 'test:alice');
+    assert.equal(parent.visibility, 'public');
+    assert.equal(parent.remixCount, 1, 'the count still gets maintained across owners');
+});
+
 test('a remix inherits none of the parent\'s run artefacts', () => {
     /*
      * description.md is the dangerous one: Prompt 17 fails a run without one,

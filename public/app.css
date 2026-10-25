@@ -145,6 +145,17 @@ nav a:not([aria-current]):hover{color:var(--ink)}
 .chip{border:1px solid var(--line);background:var(--cloud);color:var(--ink-soft);font-family:var(--disp);
   border-radius:8px;padding:6px 12px;font-size:.85rem;font-weight:600;cursor:pointer}
 .chip:hover{color:var(--link);border-color:var(--blue)}
+/* The sign-in chip is an <a>, not a <button>: the OAuth flow is a 302 that
+   only the browser can follow. It has to sit level with its neighbours. */
+a.chip{text-decoration:none;display:inline-block;line-height:normal}
+
+/* ---- who can see this game (game.html) ----
+   `.row` is scoped to `.deck`, so the toggle beside the detail list needs its
+   own rule rather than borrowing one that would not apply. */
+.visrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:14px 0}
+.visrow select{min-width:0;flex:0 1 260px}
+.visrow .fieldlab{margin:0}
+.visrow .note{margin:0}
 
 /* ---- hero: form beside the cabinet screen ---- */
 .hero .shell{display:grid;gap:clamp(24px,4vw,56px);grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);

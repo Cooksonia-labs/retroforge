@@ -107,10 +107,28 @@ test('POST /api/forge accepts a prompt and hands back the slug', { skip: !expres
     assert.deepEqual(await response.json(), {
         slug: 'a-forged-game',
         position: 0,
+        /* Echoed back so the page can say what it just made without a second
+         * request, and so a caller cannot be wrong about what it chose. */
+        visibility: 'private',
         stream: '/api/forge/a-forged-game/stream',
         game: '/api/games/a-forged-game',
     });
-    assert.deepEqual(queue.calls, [{ prompt: 'pong but the paddles are sharks', template: null }]);
+    /*
+     * PRIVATE BY DEFAULT, and owned, with the caller having asked for
+     * neither. This assertion is the done-when's first half: the queue is
+     * what passes both to forge, so what it was handed is what will land in
+     * game.json twenty minutes later.
+     *
+     * `local:operator` because this app was built with no identity provider,
+     * which is single-operator mode -- see server/auth.js. A server with a
+     * provider puts a "github:<id>" here instead, and nothing else differs.
+     */
+    assert.deepEqual(queue.calls, [{
+        prompt: 'pong but the paddles are sharks',
+        template: null,
+        owner: 'local:operator',
+        visibility: 'private',
+    }]);
 });
 
 test('a refusal keeps the status the queue chose', { skip: !expressAvailable }, async () => {
@@ -336,8 +354,15 @@ test('POST /api/games/:slug/remix enqueues against the parent', { skip: !express
     assert.equal(body.stream, '/api/forge/a-forged-game/stream');
 
     /* The parent has to reach the queue, or the child is a fresh forge that
-     * merely looks like a remix. */
-    assert.deepEqual(queue.calls, [{ prompt: 'twice as fast', parent: 'shark-pong' }]);
+     * merely looks like a remix. The owner and visibility are the REMIXER'S,
+     * never the parent's -- "a remix of someone's public game is the
+     * remixer's own and starts private too". */
+    assert.deepEqual(queue.calls, [{
+        prompt: 'twice as fast',
+        parent: 'shark-pong',
+        owner: 'local:operator',
+        visibility: 'private',
+    }]);
 });
 
 test('a parent with no record is refused, in words somebody can act on', { skip: !expressAvailable }, async () => {

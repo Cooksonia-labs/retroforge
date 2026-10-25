@@ -22,10 +22,12 @@ import {
     GameJsonError,
     STATUS_FAILED,
     STATUS_OK,
+    VISIBILITY_LEVELS,
     listGames,
     readGameJson,
     writeGameJson,
 } from '../../forge/game-json.js';
+import { VISIBILITY } from '../../server/visibility.js';
 
 function scratch() {
     const dir = mkdtempSync(join(tmpdir(), 'retroforge-gamejson-'));
@@ -43,7 +45,7 @@ const SAMPLE = {
     status: STATUS_OK,
 };
 
-test('the record has exactly the eight specified keys, in order', () => {
+test('the record has exactly the ten specified keys, in order', () => {
     /*
      * The shape is specified, so it matches the specification rather than
      * helpfully adding things. Cost and tokens are Prompt 28's; a failure
@@ -52,9 +54,10 @@ test('the record has exactly the eight specified keys, in order', () => {
      * being a format.
      *
      * `remixCount` joined in Prompt 23, which asks for the count to be
-     * maintained on the parent. The literal list is spelled out a second time
-     * on purpose: comparing GAME_JSON_KEYS against itself would pass whatever
-     * anyone changed it to, so one side of this has to be written out by hand.
+     * maintained on the parent. `owner` and `visibility` joined in Prompt 26.
+     * The literal list is spelled out a second time on purpose: comparing
+     * GAME_JSON_KEYS against itself would pass whatever anyone changed it to,
+     * so one side of this has to be written out by hand.
      */
     const dir = scratch();
     writeGameJson({ dir, ...SAMPLE });
@@ -63,8 +66,60 @@ test('the record has exactly the eight specified keys, in order', () => {
     assert.deepEqual(Object.keys(JSON.parse(raw)), GAME_JSON_KEYS);
     assert.deepEqual(GAME_JSON_KEYS,
         ['slug', 'title', 'prompt', 'template', 'parent', 'createdAt', 'status',
-            'remixCount']);
+            'remixCount', 'owner', 'visibility']);
     assert.ok(raw.endsWith('\n'), 'it is a file people cat; it needs a trailing newline');
+});
+
+test('forge and the server agree on what the three visibility levels are', () => {
+    /*
+     * The list is duplicated because forge/ must not import from server/, so
+     * this is the only thing standing between the two copies and a drift that
+     * would let the CLI write a level the server reads as private.
+     */
+    assert.deepEqual(VISIBILITY_LEVELS, VISIBILITY);
+});
+
+test('owner and visibility are written as null rather than omitted', () => {
+    /*
+     * Self-describing to somebody who cats the file: "owner": null says this
+     * game has no owner, where a missing key leaves them guessing whether the
+     * field exists at all. Readers must treat the two the same.
+     */
+    const dir = scratch();
+    writeGameJson({ dir, ...SAMPLE });
+    const { record } = readGameJson(dir);
+    assert.equal(record.owner, null);
+    assert.equal(record.visibility, null);
+});
+
+test('a visibility that is not one of the three is refused', () => {
+    const dir = scratch();
+    for (const bad of ['friends', 'PUBLIC', 'Private', '', 'unlist', 0, true, {}]) {
+        assert.throws(
+            () => writeGameJson({ dir, ...SAMPLE, visibility: bad }),
+            /visibility must be one of private, unlisted, public/,
+            JSON.stringify(bad),
+        );
+    }
+    /* And every level that IS valid goes through, so the guard cannot be
+     * passing by refusing everything. */
+    for (const level of VISIBILITY_LEVELS) {
+        writeGameJson({ dir, ...SAMPLE, visibility: level });
+        assert.equal(readGameJson(dir).record.visibility, level);
+    }
+});
+
+test('an owner that is not a name is refused', () => {
+    const dir = scratch();
+    for (const bad of ['', '   ', 7, true, {}, []]) {
+        assert.throws(
+            () => writeGameJson({ dir, ...SAMPLE, owner: bad }),
+            /owner must be a non-empty string or absent/,
+            JSON.stringify(bad),
+        );
+    }
+    writeGameJson({ dir, ...SAMPLE, owner: 'github:583231' });
+    assert.equal(readGameJson(dir).record.owner, 'github:583231');
 });
 
 test('remixCount defaults to zero rather than being absent', () => {

@@ -173,6 +173,22 @@ function runPrepared({ prepared, prompt, repoRoot, options, deps, say, startedAt
                      * run happens to end. */
                     createdAt: startedAt,
                     status,
+                    /*
+                     * READ FROM options, NOT FROM `prepared`, and that is the
+                     * whole implementation of "a remix of someone's public
+                     * game is the remixer's own and starts private too".
+                     *
+                     * `template` and `parent` come through `prepared` because
+                     * a preparer DERIVES them -- prepareFromParent reads the
+                     * parent's record to inherit its template. Ownership is
+                     * not derived from anything: it is whoever asked for this
+                     * run. Routing it through `prepared` would put it next to
+                     * the one field that IS inherited from the parent, which
+                     * is exactly the mistake that would make a remix belong to
+                     * the person who wrote the original.
+                     */
+                    owner: options.owner ?? null,
+                    visibility: options.visibility ?? null,
                 },
             });
             /*

@@ -22,25 +22,22 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
-    DISC_SUFFIX,
-    DOWNLOAD_SUFFIX,
-    distDir,
-    downloadTarget,
+    createReach,
     gameDir,
     isValidSlug,
     listGameSummaries,
     logPath,
-    previewDir,
-    previewFileName,
     readGameDetail,
 } from './games.js';
-import { listGames, readGameJson } from '../forge/game-json.js';
+import { VISIBILITY_LEVELS, readGameJson, writeGameJson } from '../forge/game-json.js';
 import { loadMutations } from '../forge/mutations.js';
-import { noSurpriseReason, pickSurprise } from '../forge/surprise.js';
-import { QueueError } from './queue.js';
+import { createAuth } from './auth.js';
+import { registerCreateRoutes } from './create.js';
+import { registerFileRoutes } from './files.js';
 import { createStreamHandler } from './stream.js';
 import { createTail } from './tail.js';
 import { injectUnfurl } from './unfurl.js';
+import { canChange, canReach, ownership } from './visibility.js';
 
 export class ServerError extends Error {}
 
@@ -90,7 +87,7 @@ function tailSize(raw) {
 /**
  * @param {{
  *   repoRoot: string, queue: object, expressSpecifier?: string,
- *   streamOptions?: object,
+ *   streamOptions?: object, auth?: object,
  * }} input
  * @returns {Promise<object>} an Express app, not listening
  */
@@ -101,110 +98,42 @@ export async function createApp({
     /* Poll and heartbeat intervals, so a test does not have to wait out the
      * real ones. See server/stream.js for the defaults. */
     streamOptions = {},
+    /*
+     * The identity provider and the session signer, injected the way the
+     * queue is -- and there is deliberately NO environment variable that can
+     * select a stub in its place. server/index.js builds the real GitHub
+     * provider or none at all; a test passes a fake in here.
+     *
+     * Omitted means no provider configured, which is NOT "no checks": it is
+     * single-operator mode, and server/auth.js explains why that is safe
+     * (index.js will not bind anything but loopback without a provider).
+     */
+    auth = {},
 }) {
     const express = await loadExpress({ specifier: expressSpecifier });
     const app = express();
+    const authn = createAuth(auth);
 
     app.disable('x-powered-by');
     app.use(express.json({ limit: MAX_BODY_BYTES }));
 
-    /*
-     * POST /api/forge {prompt} -> {slug}
-     *
-     * Enqueues and returns immediately. A forge takes 5-25 minutes, so there
-     * is no version of this that waits for the answer -- the slug is the
-     * handle, and /api/forge/:slug/stream is where the answer arrives.
-     */
-    app.post('/api/forge', (req, res) => {
-        const { prompt, template = null } = req.body ?? {};
-        try {
-            const { slug, position } = queue.enqueue({ prompt, template });
-            res.status(201).json({
-                slug,
-                position,
-                stream: `/api/forge/${slug}/stream`,
-                game: `/api/games/${slug}`,
-            });
-        } catch (cause) {
-            if (cause instanceof QueueError) {
-                /* The queue knows whether this is the caller's fault, a
-                 * collision or back-pressure; app.js does not re-derive it. */
-                fail(res, cause.status, cause.message, cause.slug ? { slug: cause.slug } : {});
-                return;
-            }
-            throw cause;
-        }
-    });
+    /* Sign-in, the callback, sign-out and /api/me. Mounted from one line for
+     * the same reason the stream handler is. */
+    authn.register(app);
+
+    /* The three routes that spend money and stamp an owner. */
+    registerCreateRoutes({ app, repoRoot, queue, auth: authn, fail });
 
     /* GET /api/forge/:slug/stream -- forge-log.md, live. */
-    app.get('/api/forge/:slug/stream', createStreamHandler({ repoRoot, queue, ...streamOptions }));
+    app.get('/api/forge/:slug/stream', createStreamHandler({
+        repoRoot, queue, viewer: authn.viewer, ...streamOptions,
+    }));
 
-    /*
-     * POST /api/games/:slug/remix {prompt}
-     *
-     * The parent is checked HERE rather than left to forge. prepareFromParent
-     * refuses four ways, but it refuses inside the child twenty minutes
-     * later, where the refusal becomes a run that left no record -- reported
-     * as `interrupted`, which is a bad answer to "that game cannot be
-     * remixed". The checks below are the same four, run before anything is
-     * spawned, and they carry forge's own sentences so the two cannot drift
-     * into saying different things.
-     *
-     * Note what is NOT required: success. A failed parent is remixable, and
-     * one really was -- give-the-smoke-test-two-extra-lanes descends from the
-     * deliberate-failure game. All that is needed is a readable record naming
-     * a template.
-     */
-    app.post('/api/games/:slug/remix', (req, res) => {
-        const parent = req.params.slug;
-        const { prompt } = req.body ?? {};
+    /* One question, four routes, two files. See games.js for why it is there. */
+    const mayReach = createReach({ repoRoot, queue, viewer: authn.viewer });
 
-        if (!isValidSlug(parent)) {
-            fail(res, 404, 'no such game');
-            return;
-        }
-        const dir = gameDir(repoRoot, parent);
-        if (!existsSync(dir)) {
-            fail(res, 404, 'no such game');
-            return;
-        }
-
-        const { record, error } = readGameJson(dir);
-        if (error) {
-            fail(res, 409, `"${parent}" has a game.json that is ${error}`, { slug: parent });
-            return;
-        }
-        if (!record) {
-            fail(res, 409,
-                `"${parent}" was forged before games kept a record, so forge cannot tell `
-                + 'which template it came from. Forge it again from its own description '
-                + 'and remix the new one.',
-                { slug: parent });
-            return;
-        }
-        if (!record.template) {
-            fail(res, 409, `"${parent}" does not say which template it came from`,
-                { slug: parent });
-            return;
-        }
-
-        try {
-            const { slug, position } = queue.enqueue({ prompt, parent });
-            res.status(201).json({
-                slug,
-                parent,
-                position,
-                stream: `/api/forge/${slug}/stream`,
-                game: `/api/games/${slug}`,
-            });
-        } catch (cause) {
-            if (cause instanceof QueueError) {
-                fail(res, cause.status, cause.message, cause.slug ? { slug: cause.slug } : {});
-                return;
-            }
-            throw cause;
-        }
-    });
+    /* The two routes that hand over raw bytes rather than JSON. */
+    registerFileRoutes({ app, repoRoot, queue, viewer: authn.viewer, mayReach, fail });
 
     /*
      * GET /api/mutations -- the twist list, so a page can name what it rolled.
@@ -218,92 +147,18 @@ export async function createApp({
         res.json({ mutations: loadMutations({ repoRoot }) });
     });
 
-    /*
-     * POST /api/surprise -- a random game, a random twist, straight to a build.
-     *
-     * Everything here is a REUSE: the picker decides, and the enqueue is the
-     * same queue.enqueue({prompt, parent}) the remix route calls. There is no
-     * second build path, which is the only reason this is a small handler
-     * rather than a copy of the one above.
-     *
-     * The two no-pick cases are 409s with different sentences, because "there
-     * is nothing here that can be remixed" and "every twist has been tried"
-     * look identical from the outside -- a button that does nothing -- and
-     * need completely different things done about them.
-     */
-    app.post('/api/surprise', (req, res) => {
-        const games = listGames(repoRoot);
-        /* Taken = every directory, plus every live job: a pairing whose build
-         * is already queued has no directory yet and would 409 at the queue. */
-        const existingSlugs = [
-            ...games.map((game) => game.slug),
-            ...queue.activeJobs().map((job) => job.slug),
-        ];
-
-        const picked = pickSurprise({
-            games,
-            mutations: loadMutations({ repoRoot }),
-            existingSlugs,
-        });
-        if (!picked) {
-            fail(res, 409, noSurpriseReason(games));
-            return;
-        }
-
-        try {
-            const { slug, position } = queue.enqueue({
-                prompt: picked.prompt,
-                parent: picked.game.slug,
-            });
-            res.status(201).json({
-                slug,
-                parent: picked.game.slug,
-                /* The pairing in words, so the page can say what it rolled
-                 * before the log starts scrolling. */
-                parentTitle: picked.game.record?.title ?? null,
-                mutation: picked.mutation,
-                prompt: picked.prompt,
-                position,
-                stream: `/api/forge/${slug}/stream`,
-                game: `/api/games/${slug}`,
-            });
-        } catch (cause) {
-            if (cause instanceof QueueError) {
-                fail(res, cause.status, cause.message, cause.slug ? { slug: cause.slug } : {});
-                return;
-            }
-            throw cause;
-        }
-    });
-
-    /*
-     * GET /api/games/:slug/preview/:file -- a captured screenshot.
-     *
-     * 404s for every game today, and that is the truth rather than a bug:
-     * Dolphin never starts the emulated machine on this machine, so
-     * scripts/preview.sh captures nothing and the preview/ directories are
-     * empty. It is here so a frame appears the day one can be taken.
-     *
-     * Same discipline as /downloads: validate, REBUILD the name, and confine
-     * sendFile with a root. No byte the client sent reaches a path join.
-     */
-    app.get('/api/games/:slug/preview/:file', (req, res) => {
-        const { slug } = req.params;
-        const name = previewFileName(req.params.file);
-        if (!isValidSlug(slug) || !name) {
-            fail(res, 404, 'no such screenshot');
-            return;
-        }
-        res.sendFile(name, { root: previewDir(repoRoot, slug), dotfiles: 'deny' }, (cause) => {
-            if (cause && !res.headersSent) {
-                fail(res, 404, 'no such screenshot', { slug });
-            }
-        });
-    });
-
-    /* GET /api/games -- straight off the game.json files, newest first. */
+    /* GET /api/games -- straight off the game.json files, newest first, and
+     * only the ones this caller may list. The filter lives inside
+     * listGameSummaries because BOTH of its sources need it: the rows on disk
+     * and the rows for jobs that have no directory yet. */
     app.get('/api/games', (req, res) => {
-        res.json({ games: listGameSummaries({ repoRoot, jobs: queue.activeJobs() }) });
+        res.json({
+            games: listGameSummaries({
+                repoRoot,
+                jobs: queue.activeJobs(),
+                viewer: authn.viewer(req),
+            }),
+        });
     });
 
     /*
@@ -328,6 +183,18 @@ export async function createApp({
 
         const dir = gameDir(repoRoot, slug);
         if (!existsSync(dir)) {
+            fail(res, 404, 'no such game');
+            return;
+        }
+        /*
+         * The log is the most quotable thing a game has: forge writes the
+         * prompt into the header verbatim and the whole instruction payload
+         * into the body, so this route hands over up to 500 lines of what
+         * somebody typed. Note the 404 matches the one above exactly -- the
+         * `200 {hasLog: false}` answer further down is itself an existence
+         * oracle, and it must not be reachable for a game that is not yours.
+         */
+        if (!mayReach(slug, req)) {
             fail(res, 404, 'no such game');
             return;
         }
@@ -378,6 +245,10 @@ export async function createApp({
              * entirely. Passing only queue.job(slug) is how the listing and
              * the detail endpoint came to disagree in the first place. */
             jobs: queue.activeJobs(),
+            /* Null for a game this caller may not see, which every caller
+             * below already turns into a 404 -- the right answer, because a
+             * 403 would confirm the game exists. */
+            viewer: authn.viewer(req),
         });
         if (!detail) {
             fail(res, 404, 'no such game');
@@ -387,54 +258,6 @@ export async function createApp({
     });
 
     /*
-     * GET /downloads/<slug>-sd.zip   (the SD package, the normal way to play)
-     * GET /downloads/<slug>-disc.iso (the collector disc, modded consoles only)
-     *
-     * The route is :file rather than the prompt's literal ":slug-sd.zip",
-     * which is not a parameter Express 5 would read the way it looks --
-     * path-to-regexp@8 would take the name as `slug` and leave "-sd.zip" as
-     * a literal, which happens to work and is far too subtle to rely on.
-     *
-     * None of the client's bytes reach the filesystem. The name is matched
-     * against exactly what slugify can produce, the slug is extracted, and
-     * the filename is REBUILT from it -- so "../" cannot survive the round
-     * trip even in principle, and sendFile is additionally confined by root.
-     * Both artifacts go through the one resolver so that discipline exists
-     * once rather than in two copies that can drift apart.
-     */
-    app.get('/downloads/:file', (req, res) => {
-        const target = downloadTarget(req.params.file);
-        if (!target) {
-            fail(res, 404,
-                `not a package name: expected <game>${DOWNLOAD_SUFFIX} or <game>${DISC_SUFFIX}`);
-            return;
-        }
-
-        const { slug, name, kind } = target;
-        res.sendFile(name, { root: distDir(repoRoot), dotfiles: 'deny' }, (cause) => {
-            if (!cause || res.headersSent) {
-                return;
-            }
-            /*
-             * A game can exist and have no package: a failed run still
-             * leaves a .dol behind, and finish.js fails at the description
-             * check which is after the build. So this says which it is.
-             *
-             * A missing disc is the ordinary case rather than a fault -- most
-             * games never get pressed -- so the message names the script that
-             * would make one instead of implying something broke.
-             */
-            const detail = readGameDetail({ repoRoot, slug, job: queue.job(slug) });
-            if (!detail) {
-                fail(res, 404, 'no such game', { slug });
-                return;
-            }
-            fail(res, 404, kind === 'disc image'
-                ? `"${slug}" has no disc image -- run: ./scripts/make-disc.sh games/${slug}`
-                : `"${slug}" has no ${kind} -- its status is "${detail.status}"`, { slug });
-        });
-    });
-
     /*
      * GET /game.html?slug=... -- the same file, with per-game unfurl tags.
      *
@@ -454,9 +277,33 @@ export async function createApp({
             return;
         }
 
+        /*
+         * THE WORST LEAK ON THE LIST, AND THE QUIETEST FIX.
+         *
+         * This route server-renders the game's title and a description that
+         * falls back to the PROMPT into <head>, which is the one place game
+         * data reaches a client that never runs JavaScript -- every crawler,
+         * every chat link preview, every scraper. An unguarded version
+         * publishes a private game's prompt to anybody who shares the URL.
+         *
+         * The fix is one argument, and then the EXISTING next() does exactly
+         * the right thing. I expected to need an explicit 404 here and that
+         * would have been a mistake: next() serves the unchanged static page,
+         * whose client-side fetch then gets a 404 from /api/games/:slug and
+         * renders "no such game" -- which is byte-for-byte what a slug that
+         * never existed produces. A 404 from this route would instead make a
+         * private game DISTINGUISHABLE from a nonexistent one, turning the
+         * refusal into the existence oracle it was supposed to close.
+         *
+         * So: no injected tags, no og:type flip to `article`, no title. The
+         * page a stranger gets for somebody's private game is the page they
+         * get for a game nobody ever forged.
+         */
         let detail = null;
         try {
-            detail = readGameDetail({ repoRoot, slug, job: queue.job(slug) });
+            detail = readGameDetail({
+                repoRoot, slug, job: queue.job(slug), viewer: authn.viewer(req),
+            });
         } catch {
             next();
             return;
@@ -479,6 +326,86 @@ export async function createApp({
             + `?slug=${encodeURIComponent(slug)}`;
 
         res.type('html').send(injectUnfurl({ html, detail, canonical }));
+    });
+
+    /*
+     * PATCH /api/games/:slug/visibility {visibility} -- the only route in
+     * this repository that changes something already on disk.
+     *
+     * There was no PUT, PATCH or DELETE anywhere before this, and `forge
+     * recount` was the only code path that rewrote a record. Two consequences
+     * worth naming rather than discovering:
+     *
+     *   1. It is the first route where a forged cross-site request would
+     *      change stored state rather than spend money. What stops one is the
+     *      SameSite=Lax session cookie plus the fact that a browser cannot
+     *      send `content-type: application/json` cross-origin without a
+     *      preflight that has no CORS headers to satisfy it. See auth.js.
+     *   2. The read-modify-write is lineage.js's idiom exactly -- spread the
+     *      record off disk and override one key -- because writeGameJson
+     *      rewrites the whole file and a field it forgot to carry over would
+     *      be destroyed by a visibility toggle.
+     */
+    app.patch('/api/games/:slug/visibility', (req, res) => {
+        const { slug } = req.params;
+        const who = authn.requireUser(req, res);
+        if (!who) {
+            return;
+        }
+        if (!isValidSlug(slug)) {
+            fail(res, 404, 'no such game');
+            return;
+        }
+
+        const asked = req.body?.visibility;
+        if (!VISIBILITY_LEVELS.includes(asked)) {
+            fail(res, 400, `visibility must be one of ${VISIBILITY_LEVELS.join(', ')}`);
+            return;
+        }
+
+        const dir = gameDir(repoRoot, slug);
+        const { record, error } = readGameJson(dir);
+        const own = ownership({ record, job: queue.job(slug) });
+
+        /*
+         * 404, not 403, and the same one a missing game gets -- for a game
+         * this caller cannot even see. Below that, a game they CAN see but do
+         * not own is a 403, because its existence is not a secret from them.
+         */
+        if (!existsSync(dir) || !canReach(own, who)) {
+            fail(res, 404, 'no such game');
+            return;
+        }
+        if (!canChange(own, who)) {
+            fail(res, 403, own.owner === null
+                /*
+                 * The committed game is exactly this: no record at all, so
+                 * nothing to hold an owner, and nothing a reconcile will
+                 * invent for it. Said plainly rather than as a bare refusal,
+                 * because "you do not own this" would be misleading when the
+                 * truth is that nobody does.
+                 */
+                ? `"${slug}" has no owner -- it was forged before games recorded one, `
+                  + 'so its visibility cannot be changed. Forge it again to own it.'
+                : 'That is not your game.', { slug });
+            return;
+        }
+        if (error || !record) {
+            fail(res, 409,
+                `"${slug}" has no readable game.json, so there is nowhere to store this.`,
+                { slug });
+            return;
+        }
+
+        try {
+            const written = writeGameJson({ dir, ...record, visibility: asked });
+            res.json({ slug, visibility: written.visibility, mine: true });
+        } catch (cause) {
+            /* A record this cannot be stored in -- a hand-edited status, most
+             * likely. The same class whyNotWritable() refuses for, and worth
+             * the sentence rather than a 500. */
+            fail(res, 409, `"${slug}" cannot be updated: ${cause.message}`, { slug });
+        }
     });
 
     /* The front end. Four pages as of Prompt 24; /about resolves through

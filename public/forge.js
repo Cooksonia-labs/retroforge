@@ -37,6 +37,7 @@ const els = {
     form: $('forgeForm'),
     prompt: $('prompt'),
     template: $('template'),
+    visibility: $('visibility'),
     go: $('go'),
     theater: $('theater'),
     title: $('theater-title'),
@@ -222,6 +223,13 @@ els.form.addEventListener('submit', async (event) => {
         const body = await postJson('/api/forge', {
             prompt,
             template: els.template.value || null,
+            /*
+             * Sent explicitly even though the server defaults to the same
+             * thing. The select says "Private" and the request has to mean
+             * it: a page that showed a choice it did not transmit would be
+             * lying about something somebody cared enough to set.
+             */
+            visibility: els.visibility?.value || 'private',
         });
         watch(body.slug);
     } catch (error) {

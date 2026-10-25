@@ -32,6 +32,7 @@
 import {
     STATUS_FAILED,
     STATUS_OK,
+    VISIBILITY_LEVELS,
     listGames as listGamesOnDisk,
     writeGameJson as write,
 } from './game-json.js';
@@ -124,10 +125,18 @@ export function parentMap(games) {
 }
 
 /*
- * Why a record can be correct and still not be writable: `status` is the one
- * field writeGameJson validates, and it THROWS on anything that is not "ok" or
- * "failed". A record hand-edited to "building" would therefore turn a
- * bookkeeping pass into a crash, so it is skipped and reported instead.
+ * Why a record can be correct and still not be writable: `status` and, since
+ * Prompt 26, `visibility` and `owner` are the fields writeGameJson VALIDATES,
+ * and it throws on anything it does not recognise. A record hand-edited to
+ * `status: "building"` or `visibility: "friends"` would therefore turn a
+ * bookkeeping pass into a crash -- and this pass runs from the `finally` in
+ * run.js, where a throw REPLACES whatever error was already propagating, so
+ * the crash would hide the compiler output somebody actually needed. Skipped
+ * and reported instead.
+ *
+ * THIS LIST MUST NAME EVERY FIELD writeGameJson REFUSES. A validated field
+ * missing from here is not a missing feature, it is a crash waiting for
+ * somebody to edit a file by hand.
  */
 function whyNotWritable(game) {
     if (game.error) {
@@ -138,6 +147,16 @@ function whyNotWritable(game) {
     }
     if (game.record.status !== STATUS_OK && game.record.status !== STATUS_FAILED) {
         return `its status is ${JSON.stringify(game.record.status)}, which game.json cannot hold`;
+    }
+    const { visibility, owner } = game.record;
+    if (visibility !== null && visibility !== undefined
+        && !VISIBILITY_LEVELS.includes(visibility)) {
+        return `its visibility is ${JSON.stringify(visibility)}, `
+            + 'which game.json cannot hold';
+    }
+    if (owner !== null && owner !== undefined
+        && (typeof owner !== 'string' || owner.trim() === '')) {
+        return `its owner is ${JSON.stringify(owner)}, which game.json cannot hold`;
     }
     return null;
 }

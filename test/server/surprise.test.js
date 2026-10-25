@@ -135,8 +135,15 @@ test('a surprise enqueues a remix of the game it picked', { skip: !expressAvaila
     assert.equal(body.stream, `/api/forge/${body.slug}/stream`);
     assert.equal(body.game, `/api/games/${body.slug}`);
 
-    /* The point: it went through the SAME enqueue the remix route uses. */
-    assert.deepEqual(queue.calls, [{ prompt: body.prompt, parent: 'scrap-runner' }]);
+    /* The point: it went through the SAME enqueue the remix route uses, and
+     * carries the same ownership -- a surprise is a remix somebody did not
+     * have to word, not a different kind of thing. */
+    assert.deepEqual(queue.calls, [{
+        prompt: body.prompt,
+        parent: 'scrap-runner',
+        owner: 'local:operator',
+        visibility: 'private',
+    }]);
 });
 
 test('a recordless gallery is a 409 that says to make a game first', { skip: !expressAvailable }, async () => {

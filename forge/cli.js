@@ -11,6 +11,8 @@
  * its output lands in games/<slug>/forge-log.md.
  *
  *     --template <name>  skip keyword matching and use this template
+ *     --owner <name>     who the game belongs to, recorded in game.json
+ *     --visibility <l>   private | unlisted | public; omitted means unset
  *     --force            replace games/<slug>/ if it already exists
  *     --dry-run          scaffold and assemble the instructions, then stop
  *                        before the first claude call. Spends nothing and
@@ -66,7 +68,7 @@ import {
     runScript,
 } from './exec.js';
 import { reviewAndMaybeRevise } from './finish.js';
-import { readGameJson } from './game-json.js';
+import { VISIBILITY_LEVELS, readGameJson } from './game-json.js';
 import { runClaudeViaSdk } from './agent-sdk.js';
 import { listGames } from './game-json.js';
 import { reconcileRemixCounts } from './lineage.js';
@@ -88,6 +90,14 @@ const USAGE = `usage:
 
   --template <name>  use this template instead of keyword-matching the prompt
                      (ignored by remix, which inherits the parent's)
+  --owner <name>     who the game belongs to, recorded in game.json. The
+                     server passes the signed-in user; from the command line
+                     there is nobody to pass, so a game forged here is
+                     unowned unless you say otherwise.
+  --visibility <l>   private, unlisted or public. Omitted means unset, which
+                     the server reads as public -- the same as every game
+                     forged before this field existed. The server's own
+                     default for a forge somebody requests is private.
   --force            replace games/<slug>/ if it already exists
   --dry-run          scaffold and assemble instructions, then stop
   --headless         drive the agent with \`claude -p\` and Claude Code's own
@@ -121,7 +131,25 @@ const USAGE = `usage:
 const SUBCOMMANDS = ['remix', 'list', 'recount', 'review'];
 
 function parseArgs(argv) {
-    const options = { template: null, force: false, dryRun: false, headless: false, screenshots: [] };
+    const options = {
+        template: null, force: false, dryRun: false, headless: false, screenshots: [],
+        /*
+         * Both null, and the CLI invents neither.
+         *
+         * A game forged from the command line belongs to the filesystem it is
+         * on: there is no session to read an identity from, and stamping a
+         * made-up owner would make the record claim something untrue. Null
+         * owner plus null visibility is how every pre-Prompt-26 record already
+         * reads -- unowned and public -- so `node forge/cli.js "..."` keeps
+         * behaving exactly as it did.
+         *
+         * The server is the thing that has an identity to pass, and it always
+         * passes both. "Private by default" is a rule about a forge somebody
+         * requests over HTTP, which is where the default lives.
+         */
+        owner: null,
+        visibility: null,
+    };
     const positional = [];
 
     for (let i = 0; i < argv.length; i += 1) {
@@ -131,6 +159,26 @@ function parseArgs(argv) {
                 options.template = argv[i + 1] ?? null;
                 if (!options.template || options.template.startsWith('-')) {
                     throw new ForgeError('--template needs a template name');
+                }
+                i += 1;
+                break;
+            case '--owner':
+                options.owner = argv[i + 1] ?? null;
+                if (!options.owner || options.owner.startsWith('-')) {
+                    throw new ForgeError('--owner needs a name');
+                }
+                i += 1;
+                break;
+            case '--visibility':
+                options.visibility = argv[i + 1] ?? null;
+                if (!options.visibility || options.visibility.startsWith('-')) {
+                    throw new ForgeError('--visibility needs a level');
+                }
+                if (!VISIBILITY_LEVELS.includes(options.visibility)) {
+                    throw new ForgeError(
+                        `--visibility must be one of ${VISIBILITY_LEVELS.join(', ')}, `
+                        + `got "${options.visibility}"`,
+                    );
                 }
                 i += 1;
                 break;

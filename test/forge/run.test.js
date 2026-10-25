@@ -949,8 +949,50 @@ test('a successful run records every field accurately', () => {
          * this game yet, and a missing field would pin the gallery to the
          * derived fallback forever. */
         remixCount: 0,
+        /*
+         * Both null, because this run came through the CLI path with no flags.
+         * The CLI invents no identity -- there is no session to read one from
+         * -- so a game forged from a terminal is unowned and its visibility is
+         * unset, which readers take as public exactly as they do for every
+         * record written before these fields existed.
+         */
+        owner: null,
+        visibility: null,
     });
     assert.equal(result.ok, true);
+});
+
+test('an owner and a visibility reach the record when the caller supplies them', () => {
+    /* The server's path: it always passes both, and this is the only thing
+     * between that and a record that claims nobody owns the game. */
+    const repoRoot = fakeRepo();
+    run(repoRoot, { owner: 'test:alice', visibility: 'private' }, { builds: [true] });
+
+    const record = JSON.parse(readFileSync(join(repoRoot, 'games', SLUG, 'game.json'), 'utf8'));
+    assert.equal(record.owner, 'test:alice');
+    assert.equal(record.visibility, 'private');
+});
+
+test('a failed run still records who asked for it', () => {
+    /*
+     * A failed game keeps its folder, its log and its page -- and its page
+     * shows the prompt. If a failure dropped the owner, that page would be
+     * world-readable for a game somebody wanted private, which is the worst
+     * version of this bug because the build-failed state is the one people
+     * share when asking for help.
+     */
+    const repoRoot = fakeRepo();
+    /* A build that never succeeds throws; the record is written from the
+     * `finally` on the way out, which is the whole point of writing it there. */
+    assert.throws(
+        () => run(repoRoot, { owner: 'test:alice', visibility: 'private' }, { builds: [false] }),
+        /does not compile/,
+    );
+
+    const record = JSON.parse(readFileSync(join(repoRoot, 'games', SLUG, 'game.json'), 'utf8'));
+    assert.equal(record.status, 'failed');
+    assert.equal(record.owner, 'test:alice');
+    assert.equal(record.visibility, 'private');
 });
 
 test('every distinct failure path still leaves status "failed"', () => {

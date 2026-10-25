@@ -58,7 +58,22 @@
             <dt>Kind of game</dt><dd id="g-template">—</dd>
             <dt>Controls</dt><dd id="g-controls">—</dd>
             <dt>Made from</dt><dd id="g-prompt" style="font-style:italic">—</dd>
+            <dt>Who can see it</dt><dd id="g-seen">—</dd>
           </dl>
+
+          <!-- The toggle, shown only to the game's owner. Hidden rather than
+               disabled for everybody else: a control you cannot use is a
+               question about why, and for a game that is not yours the answer
+               is not interesting. -->
+          <p class="visrow" id="g-visrow" hidden>
+            <label class="fieldlab" for="g-vis">Change who can see it</label>
+            <select id="g-vis" aria-label="Who can see this game">
+              <option value="private">Private — only you</option>
+              <option value="unlisted">Unlisted — anyone with the link</option>
+              <option value="public">Public — shown in the gallery</option>
+            </select>
+            <span class="note" id="g-visstatus" role="status"></span>
+          </p>
           <p><a class="btn" id="g-dl" href="#" hidden>Download SD package</a></p>
           <p class="note" id="g-nodl" hidden></p>
 

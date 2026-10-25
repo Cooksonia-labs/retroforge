@@ -15,12 +15,15 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
 import { loadExpress } from '../../server/app.js';
-import { StartupError, start } from '../../server/index.js';
+import { StartupError, readAuth, start } from '../../server/index.js';
+
+const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
 let expressAvailable = true;
 try {
@@ -35,6 +38,16 @@ function scratch() {
     mkdirSync(join(dir, 'games'), { recursive: true });
     mkdirSync(join(dir, 'dist'), { recursive: true });
     mkdirSync(join(dir, 'public'), { recursive: true });
+    mkdirSync(join(dir, 'server'), { recursive: true });
+    /*
+     * The REAL limits file, copied rather than faked, for the reason
+     * surprise.test.js copies the real mutations.json: start() reads it from
+     * the repoRoot it was given, and a two-field fixture would mean these
+     * tests never exercise the numbers that actually ship. It also means a
+     * limits.json edited into an invalid state fails HERE, in a fast suite,
+     * rather than at somebody's `npm start`.
+     */
+    copyFileSync(join(REPO_ROOT, 'server', 'limits.json'), join(dir, 'server', 'limits.json'));
     return dir;
 }
 

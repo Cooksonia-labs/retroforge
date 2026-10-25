@@ -1,0 +1,308 @@
+/*
+ * create.js -- the three routes that spend money.
+ *
+ * Split out of app.js, which was at the repo's 500-line limit, on the seam
+ * Prompt 26 put there: POST /api/forge, POST /api/games/:slug/remix and
+ * POST /api/surprise are now the only routes that require a signed-in user,
+ * consume a quota, and stamp an owner onto something permanent. Everything
+ * left in app.js reads.
+ *
+ * The seam is not just about line count. These three share four things that
+ * no read route has, and having them in one file is what keeps them the same:
+ *
+ *   1. requireUser -- all three refuse an anonymous caller, because all three
+ *      cost real money and the record they write has to say whose it is.
+ *   2. The forge-time visibility default. PRIVATE, from the prompt's own
+ *      words, and defaulted HERE rather than in forge/ or game-json.js: a
+ *      record written without the field means "forged before this existed",
+ *      which is a different thing from "somebody chose private", and only
+ *      this layer knows which it is looking at.
+ *   3. Ownership is never inherited. A remix and a surprise both read a
+ *      parent, and neither takes anything from it but the template.
+ *   4. QueueError's status is passed through, never re-derived.
+ */
+
+import { existsSync } from 'node:fs';
+
+import { gameDir, isValidSlug } from './games.js';
+import { listGames, readGameJson } from '../forge/game-json.js';
+import { loadMutations } from '../forge/mutations.js';
+import { noSurpriseReason, pickSurprise } from '../forge/surprise.js';
+import { QueueError } from './queue.js';
+import {
+    DEFAULT_VISIBILITY, VISIBILITY, canList, canReach, isVisibility, ownership,
+} from './visibility.js';
+
+/**
+ * Registers the three creation routes.
+ *
+ * @param {{
+ *   app: object, repoRoot: string, queue: object, auth: object,
+ *   fail: Function,
+ * }} input
+ */
+export function registerCreateRoutes({ app, repoRoot, queue, auth, fail }) {
+    /* The queue knows whether a refusal is the caller's fault, a collision,
+     * a quota or back-pressure; this file does not re-derive it. */
+    const passThrough = (res, cause) => {
+        if (cause instanceof QueueError) {
+            fail(res, cause.status, cause.message, cause.slug ? { slug: cause.slug } : {});
+            return true;
+        }
+        return false;
+    };
+
+    /*
+     * The level this request asked for, or the default, or a refusal.
+     *
+     * Validated here as well as in the queue because this is the layer that
+     * can tell "absent" from "wrong": an absent field means take the default,
+     * a wrong one means say so. The queue sees only the resolved value.
+     */
+    function chosenVisibility(body) {
+        const asked = body?.visibility;
+        if (asked === undefined || asked === null) {
+            /*
+             * "chosen at forge time, PRIVATE BY DEFAULT". The constant lives
+             * in visibility.js beside LEGACY_VISIBILITY, because the pair is
+             * the point: one is a choice being made, the other is what an old
+             * record MEANS, and keeping them apart in two files is how they
+             * drift into one. game-json.js deliberately defaults neither --
+             * a missing field there predates the field.
+             */
+            return { visibility: DEFAULT_VISIBILITY };
+        }
+        if (!isVisibility(asked)) {
+            return {
+                error: `visibility must be one of ${VISIBILITY.join(', ')}`,
+            };
+        }
+        return { visibility: asked };
+    }
+
+    /*
+     * POST /api/forge {prompt, template?, visibility?} -> {slug}
+     *
+     * Enqueues and returns immediately. A forge takes 5-25 minutes, so there
+     * is no version of this that waits for the answer -- the slug is the
+     * handle, and /api/forge/:slug/stream is where the answer arrives.
+     */
+    app.post('/api/forge', (req, res) => {
+        const owner = auth.requireUser(req, res);
+        if (!owner) {
+            return;
+        }
+        const { prompt, template = null } = req.body ?? {};
+        const { visibility, error } = chosenVisibility(req.body);
+        if (error) {
+            fail(res, 400, error);
+            return;
+        }
+
+        try {
+            const { slug, position } = queue.enqueue({
+                prompt, template, owner, visibility,
+            });
+            res.status(201).json({
+                slug,
+                position,
+                visibility,
+                stream: `/api/forge/${slug}/stream`,
+                game: `/api/games/${slug}`,
+            });
+        } catch (cause) {
+            if (passThrough(res, cause)) {
+                return;
+            }
+            throw cause;
+        }
+    });
+
+    /*
+     * POST /api/games/:slug/remix {prompt, visibility?}
+     *
+     * The parent is checked HERE rather than left to forge. prepareFromParent
+     * refuses four ways, but it refuses inside the child twenty minutes
+     * later, where the refusal becomes a run that left no record -- reported
+     * as `interrupted`, which is a bad answer to "that game cannot be
+     * remixed". The checks below are the same four, run before anything is
+     * spawned, and they carry forge's own sentences so the two cannot drift
+     * into saying different things.
+     *
+     * Note what is NOT required: success. A failed parent is remixable, and
+     * one really was -- give-the-smoke-test-two-extra-lanes descends from the
+     * deliberate-failure game. All that is needed is a readable record naming
+     * a template.
+     *
+     * And note what the parent does NOT confer. "A remix of someone's public
+     * game is the remixer's own and starts private too", so the child's owner
+     * is the caller and its visibility is the caller's choice or the default.
+     * The parent's own level is read only to decide whether this caller may
+     * see it at all.
+     */
+    app.post('/api/games/:slug/remix', (req, res) => {
+        const owner = auth.requireUser(req, res);
+        if (!owner) {
+            return;
+        }
+        const parent = req.params.slug;
+        const { prompt } = req.body ?? {};
+        const { visibility, error: badLevel } = chosenVisibility(req.body);
+        if (badLevel) {
+            fail(res, 400, badLevel);
+            return;
+        }
+
+        if (!isValidSlug(parent)) {
+            fail(res, 404, 'no such game');
+            return;
+        }
+        const dir = gameDir(repoRoot, parent);
+        if (!existsSync(dir)) {
+            fail(res, 404, 'no such game');
+            return;
+        }
+
+        const { record, error } = readGameJson(dir);
+
+        /*
+         * BEFORE the four record checks below, and that order is the point.
+         * Those four answer with graded 409s that describe the parent's state
+         * -- unreadable, recordless, templateless -- which together make a
+         * precise oracle over a game the caller may not be allowed to know
+         * exists. The same 404 as a missing directory comes first.
+         *
+         * An UNLISTED parent is remixable: a link is all unlisted requires,
+         * and somebody who was given one can build on it.
+         */
+        if (!canReach(ownership({ record, job: queue.job(parent) }), owner)) {
+            fail(res, 404, 'no such game');
+            return;
+        }
+
+        if (error) {
+            fail(res, 409, `"${parent}" has a game.json that is ${error}`, { slug: parent });
+            return;
+        }
+        if (!record) {
+            fail(res, 409,
+                `"${parent}" was forged before games kept a record, so forge cannot tell `
+                + 'which template it came from. Forge it again from its own description '
+                + 'and remix the new one.',
+                { slug: parent });
+            return;
+        }
+        if (!record.template) {
+            fail(res, 409, `"${parent}" does not say which template it came from`,
+                { slug: parent });
+            return;
+        }
+
+        try {
+            const { slug, position } = queue.enqueue({ prompt, parent, owner, visibility });
+            res.status(201).json({
+                slug,
+                parent,
+                position,
+                visibility,
+                stream: `/api/forge/${slug}/stream`,
+                game: `/api/games/${slug}`,
+            });
+        } catch (cause) {
+            if (passThrough(res, cause)) {
+                return;
+            }
+            throw cause;
+        }
+    });
+
+    /*
+     * POST /api/surprise -- one random game, one random twist.
+     *
+     * The two no-pick cases are 409s with different sentences, because "there
+     * is nothing here that can be remixed" and "every twist has been tried"
+     * look identical from the outside -- a button that does nothing -- and
+     * need completely different things done about them. Prompt 26 adds a
+     * third: "the only games here are other people's".
+     */
+    app.post('/api/surprise', (req, res) => {
+        const owner = auth.requireUser(req, res);
+        if (!owner) {
+            return;
+        }
+        const { visibility, error } = chosenVisibility(req.body);
+        if (error) {
+            fail(res, 400, error);
+            return;
+        }
+
+        const games = listGames(repoRoot);
+
+        /*
+         * TWO DIFFERENT SETS OVER ONE LISTING, and conflating them is a real
+         * bug rather than a tidy-up.
+         *
+         * `candidates` must be filtered: the response names the parent's slug
+         * AND its title, so an unfiltered roll hands out the name of a random
+         * private game to anybody who presses the button.
+         *
+         * `existingSlugs` must NOT be. It is the taken-names set, and a name
+         * is taken whether or not this caller can see what took it -- two
+         * games cannot share a directory. Filtering it would have the picker
+         * confidently propose slugs that already exist, which the queue then
+         * refuses with a 409 that no sentence on the page can explain.
+         *
+         * Note `canList`, not `canReach`: a surprise is a roll over the games
+         * on offer, which is the gallery's question, so an unlisted game is
+         * not a candidate even though it could be remixed by link.
+         */
+        const candidates = games.filter(
+            (game) => canList(ownership({ record: game.record }), owner),
+        );
+        const existingSlugs = [
+            ...games.map((game) => game.slug),
+            ...queue.activeJobs().map((job) => job.slug),
+        ];
+
+        const picked = pickSurprise({
+            games: candidates,
+            mutations: loadMutations({ repoRoot }),
+            existingSlugs,
+        });
+        if (!picked) {
+            /* Asked about the candidates, not the whole tree: the reason has
+             * to describe the set that was actually rolled over, or it tells
+             * somebody their games predate the record format when the truth
+             * is that the games it skipped were not theirs. */
+            fail(res, 409, noSurpriseReason(candidates, { total: games.length }));
+            return;
+        }
+
+        try {
+            const { slug, position } = queue.enqueue({
+                prompt: picked.prompt,
+                parent: picked.game.slug,
+                owner,
+                visibility,
+            });
+            res.status(201).json({
+                slug,
+                parent: picked.game.slug,
+                /* The pairing in words, so the page can say what it rolled
+                 * before the log starts scrolling. */
+                parentTitle: picked.game.record?.title ?? null,
+                mutation: picked.mutation,
+                prompt: picked.prompt,
+                position,
+                visibility,
+                stream: `/api/forge/${slug}/stream`,
+                game: `/api/games/${slug}`,
+            });
+        } catch (cause) {
+            if (passThrough(res, cause)) {
+                return;
+            }
+            throw cause;
+        }
+    });
+}

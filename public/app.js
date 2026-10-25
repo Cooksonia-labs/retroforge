@@ -13,6 +13,8 @@
  * contract server/stream.js documents.
  */
 
+import { initAccount } from './auth.js';
+
 /* ------------------------------------------------------------------ */
 /* Theme                                                               */
 /* ------------------------------------------------------------------ */
@@ -419,4 +421,12 @@ export function initChrome() {
     if (year) {
         year.textContent = String(new Date().getFullYear());
     }
+    /*
+     * The account chip, injected rather than marked up: the header is copied
+     * verbatim into all four pages and a control pasted four times is three
+     * places to forget. Deliberately NOT awaited -- it is one fetch, and
+     * holding up the theme and the year for it would make every page wait on
+     * the network to render its own furniture.
+     */
+    initAccount();
 }

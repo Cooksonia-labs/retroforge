@@ -4,11 +4,11 @@
  * This is the file you edit to change how top-down plays. Each constant says
  * what moving it does.
  *
- * Deliberately free of any console dependency down to the CONTROLS section
- * at the bottom, which needs wiiuse/wpad.h and so sits behind #ifdef GEKKO.
- * That split is what lets the arena, the stage curve, the enemies and the
- * input maths be checked by `make test` on a laptop. Colours are plain
- * 0xRRGGBBAA literals for the same reason.
+ * Deliberately free of any console dependency down to the CONTROLS section at
+ * the bottom, which needs templates/common/controls.h and so sits behind
+ * #ifdef GEKKO. That split is what lets the arena, the stage curve, the
+ * enemies and the input maths be checked by `make test` on a laptop. Colours
+ * are plain 0xRRGGBBAA literals for the same reason.
  */
 
 #ifndef TOP_DOWN_CONFIG_H
@@ -175,6 +175,13 @@
  * Not optional. A worn stick rests slightly off-centre, and without a
  * deadzone the player drifts into an enemy while nobody is touching the
  * controller -- which reads as the game cheating.
+ *
+ * WII ONLY, because it is in wiiuse's units: js.mag runs 0..1, so this is a
+ * fraction. The GameCube stick reports raw bytes instead and gets the same
+ * treatment one layer down, as RF_GC_STICK_DEADZONE in
+ * templates/common/controls_math.h. Two numbers rather than one because they
+ * are not in the same units -- not because the two consoles should feel
+ * different.
  */
 #define STICK_DEADZONE 0.25f
 
@@ -220,22 +227,28 @@
 /* --------------------------------------------------------------- CONTROLS */
 
 #ifdef GEKKO
-#include <wiiuse/wpad.h>
+#include "controls.h"
 
 /*
- * The remote is held upright, D-pad under the thumb. A nunchuk, if one is
- * plugged in, moves the player with its stick instead -- see input.c, and
- * read the note there about the one thing on this machine that could not be
- * verified.
+ * On a Wii the remote is held UPRIGHT, D-pad under the thumb, so the D-pad
+ * needs no rotating and RF_UPRIGHT_* is the identity mapping. (The platformer
+ * is the one held sideways; it uses RF_SIDEWAYS_* for the same four
+ * directions.) A GameCube pad has no orientation, so both sets are its plain
+ * D-pad.
+ *
+ * A stick moves the player instead when there is one -- a nunchuk on a Wii,
+ * the pad's own stick on a GameCube. See input.c and main.c's read_move(),
+ * and read the note in input.c about the one thing on this machine that
+ * cannot be verified.
  */
-#define MOVE_UP_BUTTON WPAD_BUTTON_UP
-#define MOVE_DOWN_BUTTON WPAD_BUTTON_DOWN
-#define MOVE_LEFT_BUTTON WPAD_BUTTON_LEFT
-#define MOVE_RIGHT_BUTTON WPAD_BUTTON_RIGHT
-#define START_BUTTON WPAD_BUTTON_A
-#define PAUSE_BUTTON WPAD_BUTTON_HOME
-#define END_RUN_BUTTON WPAD_BUTTON_PLUS
-#define QUIT_BUTTON WPAD_BUTTON_HOME
+#define MOVE_UP_BUTTON RF_UPRIGHT_UP
+#define MOVE_DOWN_BUTTON RF_UPRIGHT_DOWN
+#define MOVE_LEFT_BUTTON RF_UPRIGHT_LEFT
+#define MOVE_RIGHT_BUTTON RF_UPRIGHT_RIGHT
+#define START_BUTTON RF_BTN_A
+#define PAUSE_BUTTON RF_BTN_HOME
+#define END_RUN_BUTTON RF_BTN_PLUS
+#define QUIT_BUTTON RF_BTN_HOME
 
 #endif /* GEKKO */
 

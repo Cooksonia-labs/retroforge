@@ -26,8 +26,8 @@
 #include <gccore.h>
 #include <grrlib.h>
 #include <ogc/lwp_watchdog.h> /* gettime(), ticks_to_millisecs() */
-#include <wiiuse/wpad.h>
 
+#include "controls.h"
 #include "game_state.h"
 #include "hiscore.h"
 #include "sound.h"
@@ -59,13 +59,23 @@ static void quit_to_loader(void)
 /* ------------------------------------------------------------ the input */
 
 /*
- * The stick if a nunchuk is plugged in, the D-pad otherwise -- and the
- * D-pad always, because it is checked first and only falls through to the
- * stick when no button is held.
+ * The stick if there is one, the D-pad otherwise -- and the D-pad always,
+ * because it is checked first and only falls through to the stick when no
+ * button is held.
  *
  * That ordering is the whole safety net for the one path on this template
- * that could not be verified anywhere (see input.c). If the stick's angle
- * convention turns out to be wrong on hardware, the D-pad still works.
+ * that could not be verified anywhere (see input.c), and the GameCube has
+ * not widened that risk: it has added a second unplayed stick path beside
+ * the first. If either convention is wrong on hardware, the D-pad works.
+ *
+ * THE #ifdef IS THE ONE PLACE THE TWO CONSOLES GENUINELY DIVERGE, and it is
+ * here rather than in the shim because the two report a stick in different
+ * shapes and neither shape is wrong. wiiuse gives a polar reading -- an
+ * angle and a magnitude -- and libogc's pad gives two raw bytes. Making the
+ * shim hand over one agreed form would mean a lossy round trip through an
+ * angle on the GameCube, and on the Wii it would mean feeding
+ * input_from_stick() something other than the exact floats it gets today,
+ * which is the one thing the GameCube port promised not to do.
  */
 static MoveInput read_move(void)
 {
@@ -77,10 +87,22 @@ static MoveInput read_move(void)
         return dpad;
     }
 
-    expansion_t exp;
-    WPAD_Expansion(WPAD_CHAN_0, &exp);
+#ifdef HW_RVL
+    /* The nunchuk, in wiiuse's own units. Unchanged from before the shim. */
+    return input_from_stick(controls()->stick_angle_deg,
+                            controls()->stick_magnitude);
+#else
+    /*
+     * The GameCube stick. rf_stick_from_raw does the deadzone and the
+     * normalising that input_from_stick does for the nunchuk -- including
+     * the flip from the stick's +Y-is-up to the screen's +Y-is-down -- and
+     * it is host-tested, which the nunchuk path cannot be.
+     */
+    const RfStick stick =
+        rf_stick_from_raw(controls()->stick_raw_x, controls()->stick_raw_y);
 
-    return input_from_stick(exp.nunchuk.js.ang, exp.nunchuk.js.mag);
+    return (MoveInput) {stick.x, stick.y, stick.active};
+#endif
 }
 
 /* ----------------------------------------------------------- stage setup */
@@ -366,12 +388,12 @@ int main(int argc, char **argv)
         exit(1);
     }
 
-    WPAD_Init();
-    /* BTNS_ACC rather than BTNS: the expansion port is only polled with a
-     * data format that includes more than buttons, and the nunchuk's stick
-     * arrives through WPAD_Expansion(). No IR is read -- the remote is held
-     * upright but never pointed at the sensor bar. */
-    WPAD_SetDataFormat(WPAD_CHAN_0, WPAD_FMT_BTNS_ACC);
+    /* A stick, and no aiming point -- the remote is held upright but never
+     * pointed at the sensor bar. On a Wii that flag is what makes the shim
+     * ask for a data format the expansion port is actually polled under,
+     * without which a plugged-in nunchuk reports as absent and nothing
+     * says so. */
+    controls_init(rmode->fbWidth, rmode->xfbHeight, RF_NEEDS_STICK);
 
     run.screen_w = rmode->fbWidth;
     run.screen_h = rmode->xfbHeight;
@@ -383,8 +405,8 @@ int main(int argc, char **argv)
     }
 
     /* None of these is worth refusing to run over: a silent game still
-     * plays, a game that cannot save still plays, and a missing nunchuk
-     * just means the D-pad. */
+     * plays, a game that cannot save still plays, and no stick at all just
+     * means the D-pad. */
     sound_init();
 
     hiscore_set_stage_limit(STAGE_COUNT);
@@ -402,20 +424,21 @@ int main(int argc, char **argv)
     gs_init(STATES, GS_TITLE);
 
     while (1) {
-        WPAD_ScanPads();
-        pressed = WPAD_ButtonsDown(WPAD_CHAN_0);
-        held = WPAD_ButtonsHeld(WPAD_CHAN_0);
+        controls_scan();
+        pressed = controls()->pressed;
+        held = controls()->held;
 
         /*
-         * Probed every frame rather than once at startup, so a nunchuk
-         * plugged in mid-game starts working and one pulled out stops
-         * being read. WPAD_Probe is cheap; a stale answer costs the player
-         * their controls until they restart the game.
+         * Answered every frame rather than once at startup, so a nunchuk
+         * plugged in mid-game starts working and one pulled out stops being
+         * read. The probe behind this is cheap; a stale answer costs the
+         * player their controls until they restart the game.
+         *
+         * "Is there a stick" is a different question on each console -- a
+         * probed nunchuk on a Wii, a connected pad on a GameCube -- which is
+         * why it is the shim's to answer and not this file's.
          */
-        u32 expansion = WPAD_EXP_NONE;
-        run.stick_present =
-            (WPAD_Probe(WPAD_CHAN_0, &expansion) == WPAD_ERR_NONE) &&
-            (expansion == WPAD_EXP_NUNCHUK);
+        run.stick_present = controls()->stick_present;
 
         gs_tick();
         gs_draw();

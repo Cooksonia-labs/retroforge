@@ -1,6 +1,9 @@
 #---------------------------------------------------------------------------------
-# wii-starter Makefile — standard devkitPPC/libogc Wii build
-# Requires devkitPro with the wii-dev package group installed.
+# Template Makefile — devkitPPC/libogc. Wii or GameCube, from one file.
+#
+# Requires devkitPro with both the wii-dev and gamecube-dev package groups; the
+# toolchain image has both. Which console this builds for is RETROFORGE_TARGET
+# below, and toolchain/build.sh sets it from its --target flag.
 #---------------------------------------------------------------------------------
 .SUFFIXES:
 #---------------------------------------------------------------------------------
@@ -8,7 +11,46 @@ ifeq ($(strip $(DEVKITPPC)),)
 $(error "Please set DEVKITPPC in your environment. export DEVKITPPC=<path to>devkitPPC")
 endif
 
+#---------------------------------------------------------------------------------
+# WHICH CONSOLE. One codebase, two targets, decided here and nowhere else.
+#
+# A make COMMAND-LINE variable is what toolchain/build.sh passes
+# (`make RETROFORGE_TARGET=gc`), and it has to be: the rules file arrives via
+# `include`, which runs at PARSE time, so an answer supplied any later than
+# this would be too late to pick one. A command-line override also reaches the
+# recursive `$(MAKE) -C $(BUILD)` pass below on its own through MAKEFLAGS; the
+# `export` is for the other case, so `RETROFORGE_TARGET=gc make` works from a
+# shell too.
+#
+# The two rules files differ in four things, all of them inside the file:
+# $(PORTLIBS), $(LIBOGC_LIB), $(MACHDEP) (-mrvl predefines HW_RVL, -mogc
+# predefines HW_DOL -- that pair is what templates/common/controls.h switches
+# on) and PATH. The elf2dol rule that turns the .elf into a .dol is identical
+# in both, which is why one .dol and one checker serve both targets.
+#
+# An unrecognised value is an $(error) and NOT a fallback to Wii. A typo like
+# `--target gamecube` would otherwise build a perfectly good Wii game, report
+# success, and not be noticed until it failed to boot on the console somebody
+# actually asked for.
+#---------------------------------------------------------------------------------
+RETROFORGE_TARGET ?= wii
+
+ifeq ($(strip $(RETROFORGE_TARGET)),wii)
 include $(DEVKITPPC)/wii_rules
+# wiiuse is the Wiimote, bte the Bluetooth stack underneath it. Neither exists
+# for the GameCube -- libogc/lib/cube contains no libwiiuse.a and no libbte.a
+# at all -- which is the whole reason this list is per-target.
+PLATFORM_LIBS := -lfat -lasnd -lwiiuse -lbte -logc -lm
+else ifeq ($(strip $(RETROFORGE_TARGET)),gc)
+include $(DEVKITPPC)/gamecube_rules
+# The GameCube pad lives in libogc proper (ogc/pad.h, PAD_*), so there is no
+# separate input library to link against here.
+PLATFORM_LIBS := -lfat -lasnd -logc -lm
+else
+$(error RETROFORGE_TARGET must be wii or gc, got "$(RETROFORGE_TARGET)")
+endif
+
+export RETROFORGE_TARGET
 
 #---------------------------------------------------------------------------------
 # TARGET is the name of the output (.elf / .dol)
@@ -43,21 +85,29 @@ CXXFLAGS    = $(CFLAGS)
 LDFLAGS     = -g $(MACHDEP) -Wl,-Map,$(notdir $@).map
 
 #---------------------------------------------------------------------------------
-# libraries to link with: wiiuse (Wiimote), bte (bluetooth), ogc (core), m (math)
+# libraries to link with
 #---------------------------------------------------------------------------------
 # GRRLIB first, then its own dependencies, then libogc's. The linker resolves
 # left to right, so a library must come after whatever references it. This
 # line is copied from GRRLIB's upstream examples/*/Makefile.
-# -lasnd ahead of -logc: libasnd pulls 12 symbols out of libogc, and the
-# linker resolves left to right.
+#
+# -lgrrlib is the same NAME for both targets but a different FILE: libgrrlib.a
+# is compiled once per target into portlibs/<target>/lib, and -L picks the
+# right one up through $(PORTLIBS). libpngu is genuinely shared -- it is built
+# against base_rules with no target at all and installed to portlibs/ppc,
+# which both targets' $(PORTLIBS) contains.
+#
+# $(PLATFORM_LIBS) carries the rest, including the -lasnd-ahead-of-logc
+# ordering that matters there: libasnd pulls 12 symbols out of libogc.
 LIBS        := -lgrrlib -lpngu \
                `$(PREFIX)pkg-config freetype2 libpng libjpeg --libs` \
-               -lfat -lasnd -lwiiuse -lbte -logc -lm
+               $(PLATFORM_LIBS)
 
 # Without this, #include <grrlib.h> does not resolve: devkitPro finds the
 # portlibs trees through the project Makefile, not via a default search path.
-# wii_rules expands PORTLIBS to portlibs/wii and portlibs/ppc, which the
-# rules below turn into -I<dir>/include and -L<dir>/lib.
+# Each rules file expands PORTLIBS to its own tree plus the shared ppc one --
+# portlibs/wii + portlibs/ppc, or portlibs/gamecube + portlibs/ppc -- which
+# the rules below turn into -I<dir>/include and -L<dir>/lib.
 LIBDIRS     := $(PORTLIBS)
 
 #---------------------------------------------------------------------------------

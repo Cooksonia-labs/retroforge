@@ -1,0 +1,59 @@
+# systemd unit for the compose stack.
+#
+# WHY A UNIT AT ALL, when compose already has `restart: unless-stopped`.
+# Those two answer different questions. The restart policy brings a CRASHED
+# container back; this brings the STACK back after the machine reboots, and
+# gives `systemctl status retroforge` as the one place to ask whether the site
+# is meant to be running. Without it a reboot leaves a VPS serving nothing
+# until somebody notices.
+#
+# Install:
+#   sudo cp deploy/retroforge.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now retroforge
+#
+# See docs/DEPLOY.md.
+
+[Unit]
+Description=Retro Forge (server + Caddy)
+Documentation=https://github.com/Clarke-inc/retroforge/blob/main/docs/DEPLOY.md
+# Docker must be up first: everything here is a compose call, and a build also
+# needs the daemon at request time for its own `docker run`.
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/srv/retroforge
+
+# The deployment directory IS the checkout, so .env sits beside the compose
+# file and compose reads it without being told. Named here anyway, because a
+# unit that depends on an implicit lookup is a unit that breaks when somebody
+# moves the file.
+EnvironmentFile=/srv/retroforge/.env
+
+# `up -d` rather than `up`: Type=oneshot with RemainAfterExit means systemd
+# tracks the unit's state rather than a foreground process, and compose's own
+# restart policy owns the containers. Pulling Caddy first keeps a first boot
+# from racing the network.
+ExecStartPre=/usr/bin/docker compose pull --quiet --ignore-buildable
+ExecStart=/usr/bin/docker compose up -d --build
+
+# `stop`, not `down`: `down` removes the network and would discard the Caddy
+# volumes on a `down -v` typo. Stopping leaves the certificates alone.
+ExecStop=/usr/bin/docker compose stop
+
+# A build is up to an hour and `up --build` may compile the toolchain image,
+# so the default 90-second start timeout is far too short. systemd would kill
+# the deploy mid-image otherwise.
+TimeoutStartSec=0
+# Long enough for an in-flight forge to notice SIGTERM. queue.js kills its
+# child and the record is written last and atomically, so a stopped build
+# leaves a folder with a log and no record -- reported as `interrupted`, which
+# is the truth.
+TimeoutStopSec=120
+
+[Install]
+WantedBy=multi-user.target

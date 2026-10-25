@@ -30,6 +30,10 @@ node_modules
 # Secrets
 .env
 .env.*
+# ...except the TEMPLATE, which is the opposite of a secret and is the file
+# docs/DEPLOY.md tells somebody to copy. `.env.*` matched it, so it was
+# silently un-committable -- a deploy doc referencing a file nobody has.
+!.env.example
 
 # Editor / OS noise
 .DS_Store

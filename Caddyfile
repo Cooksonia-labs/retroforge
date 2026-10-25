@@ -1,0 +1,54 @@
+# TLS and nothing else. Caddy gets a certificate, terminates it, and hands
+# every request to the server container unchanged.
+#
+# The domain comes from the environment so this file is deployment-agnostic
+# and committable; docker-compose.yml passes RETROFORGE_DOMAIN from .env.
+
+{$RETROFORGE_DOMAIN} {
+	# Automatic HTTPS. Caddy provisions and renews from Let's Encrypt on its
+	# own, which is the entire reason it is here rather than nginx plus certbot
+	# plus a cron job.
+	encode zstd gzip
+
+	reverse_proxy server:3000 {
+		# THE ONE SETTING THAT IS NOT OPTIONAL, AND THE REASON IT IS SO LARGE.
+		#
+		# GET /api/forge/:slug/stream is Server-Sent Events held open for the
+		# whole of a build. server/limits.json allows a run up to
+		# maxBuildMinutesPerRun (60), and server/queue.js:9 records measured
+		# runs of 770, 1379 and 1451 seconds. Caddy's default read timeout
+		# would cut the stream mid-build, and the symptom is the worst kind:
+		# the log pane stops, the build carries on, and the page looks broken
+		# while nothing is wrong.
+		#
+		# 0 means no timeout, which is the honest value for a stream whose
+		# length is bounded by the application rather than by the proxy. The
+		# server already defends itself -- a 15-second heartbeat, a 60-second
+		# idle end, and a 50-client ceiling (server/stream.js) -- so the proxy
+		# does not need to.
+		transport http {
+			read_timeout 0
+			write_timeout 0
+		}
+
+		# The server reads X-Forwarded-Proto to build its OAuth redirect_uri
+		# and its unfurl canonical URL. Caddy sets these by default; they are
+		# written out so that anybody swapping this proxy for another knows
+		# they are load-bearing rather than decoration. Without a correct
+		# proto the GitHub exchange is refused and sign-in breaks.
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Forwarded-Host {host}
+		header_up Host {host}
+
+		# Flush immediately rather than buffering. The SSE stream already
+		# sends X-Accel-Buffering: no for proxies that honour it; this is the
+		# same instruction in Caddy's own terms.
+		flush_interval -1
+	}
+
+	# A build is minutes long and a stream carries a whole log, so the access
+	# log is noise at the default level. Errors still appear.
+	log {
+		level ERROR
+	}
+}

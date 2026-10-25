@@ -247,3 +247,59 @@ test('a createdAt nobody can read is skipped, not counted as NaN', () => {
         assert.equal(Number.isFinite(month.cents), true, month.month);
     }
 });
+
+/* ------------------------------------------------- behind a proxy */
+
+test('trustProxy decides whether the OAuth redirect_uri gets an https scheme',
+    { skip: !expressAvailable }, async () => {
+        /*
+         * THE THING THAT BREAKS SIGN-IN BEHIND CADDY, and it is a code
+         * setting rather than a Caddyfile line.
+         *
+         * auth.js builds the redirect_uri from `req.protocol`, and Express
+         * only consults X-Forwarded-Proto when `trust proxy` is set. So
+         * behind a TLS-terminating proxy without it, the scheme is http --
+         * GitHub compares that against a registered https:// callback and
+         * refuses the exchange, surfacing as "sign-in failed" a long way from
+         * the cause.
+         *
+         * Asserted through the real /auth/signin redirect, because the
+         * redirect_uri is a query parameter on it and that is the same string
+         * the token exchange later sends.
+         */
+        const repoRoot = scratch();
+        const sessions = createSessions({ secret: SECRET });
+        const provider = {
+            name: 'test',
+            authorizeUrl: ({ redirectUri }) =>
+                `https://example.test/authorize?redirect_uri=${encodeURIComponent(redirectUri)}`,
+            exchange: async () => ADMIN,
+        };
+
+        const start = async (trustProxy) => {
+            const app = await createApp({
+                repoRoot,
+                queue: { enqueue: () => ({}), job: () => null, activeJobs: () => [] },
+                auth: { sessions, provider },
+                limits: LIMITS,
+                trustProxy,
+            });
+            const server = app.listen(0);
+            await new Promise((resolve) => server.once('listening', resolve));
+            test.after(() => new Promise((resolve) => server.close(resolve)));
+            const { port } = server.address();
+            /* Exactly what Caddy sends. */
+            const res = await fetch(`http://127.0.0.1:${port}/auth/signin`, {
+                redirect: 'manual',
+                headers: { 'x-forwarded-proto': 'https', 'x-forwarded-for': '203.0.113.9' },
+            });
+            const sent = new URL(res.headers.get('location'));
+            return sent.searchParams.get('redirect_uri');
+        };
+
+        assert.match(await start(true), /^https:\/\//,
+            'with trustProxy the forwarded scheme is believed');
+        assert.match(await start(false), /^http:\/\//,
+            'and without it the header is ignored -- which is why it must be opt-in, '
+            + 'since a direct client could otherwise claim https');
+    });

@@ -1,0 +1,119 @@
+# One VPS, two containers, one bind mount at a path that means the same thing
+# on both sides of it. See docs/DEPLOY.md for the walkthrough and Dockerfile
+# for why the paths look the way they do.
+#
+# NO SERVERLESS, as the prompt says: a forge run is 5-25 minutes of one
+# process, measured at 770, 1379 and 1451 seconds (server/queue.js:9). There
+# is no function platform that holds a request open that long, and the work
+# cannot be split -- the agent, the compiler and the packager are one
+# conversation with one working directory.
+
+name: retroforge
+
+services:
+  server:
+    build:
+      context: .
+    image: retroforge/server:dev
+    restart: unless-stopped
+
+    # THE ONE MOUNT THAT MATTERS, AND WHY IT IS A BIND RATHER THAN A NAMED
+    # VOLUME.
+    #
+    # Two separate reasons, either of which would be enough.
+    #
+    # 1. PATH IDENTITY. A forge run shells out to `docker run -v
+    #    "$REPO_ROOT":/work`, and that -v is resolved by the daemon against
+    #    the HOST. $REPO_ROOT is computed inside this container, so the only
+    #    way the daemon can resolve it is for the path to exist, identically,
+    #    on the host. Host /srv/retroforge mounted at container
+    #    /srv/retroforge is what makes that true. A named volume has no host
+    #    path to speak of and the inner mount would resolve to nothing.
+    #
+    # 2. THE COMMITTED GAME. games/ is TRACKED -- 21 files, the
+    #    pong-but-the-paddles-are-sharks directory -- so it is both source and
+    #    the runtime database. A named volume mounted over games/ starts empty
+    #    and hides it, which would be the first time anything here removed a
+    #    game from the gallery. That game is not incidental: it is the
+    #    recordless one every legacy-visibility decision was reasoned from,
+    #    and test/forge/surprise.test.js leans on it being there.
+    #
+    # The deployment directory IS the checkout, which is also what makes the
+    # backup story in DEPLOY.md a plain rsync of games/.
+    volumes:
+      - /srv/retroforge:/srv/retroforge
+
+      # The daemon the three `docker run` calls talk to. This is a real
+      # privilege -- access to the host's Docker socket is root-equivalent --
+      # and DEPLOY.md says so rather than leaving it implied. It is also
+      # unavoidable while builds happen in containers and the server is one:
+      # the alternative is running the server on the host, which the prompt
+      # rules out.
+      - /var/run/docker.sock:/var/run/docker.sock
+
+    environment:
+      # Reachable from the caddy container. index.js refuses a non-loopback
+      # bind unless a sign-in provider is configured, so this line commits the
+      # deployment to configuring GitHub -- which is Prompt 26's guard doing
+      # its job rather than an obstacle.
+      HOST: 0.0.0.0
+      PORT: 3000
+
+      # REQUIRED behind Caddy. Without it req.protocol is 'http', the OAuth
+      # redirect_uri is built with the wrong scheme, and GitHub refuses the
+      # exchange -- sign-in breaks with an error that points nowhere near the
+      # cause. Off by default in code, because trusting X-Forwarded-Proto is
+      # only correct when something is genuinely overwriting it.
+      TRUST_PROXY: "1"
+
+      # The toolchain tag to build with. Named here so the server and whoever
+      # pre-pulled the image agree; build.sh will build it on first use
+      # otherwise, inside the build timeout.
+      RETROFORGE_IMAGE: retroforge/wii-toolchain:dev
+
+      # Secrets come from .env, which is gitignored and always was. Nothing
+      # secret is written in this file.
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:?set it in .env -- see docs/DEPLOY.md}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:?set it in .env}
+      SESSION_SECRET: ${SESSION_SECRET:?set it in .env -- 32+ chars}
+      RETROFORGE_ADMINS: ${RETROFORGE_ADMINS:?set it in .env -- otherwise /admin is nobody's}
+
+      # Optional. Without a credential the site serves and the gallery works;
+      # forging fails at the first agent call. DEPLOY.md draws that line
+      # explicitly, because it is the difference between "the deploy worked"
+      # and "the deploy works".
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      FORGE_MAX_USD: ${FORGE_MAX_USD:-5}
+
+    # Not `curl`, which is not in the image. Node is, and `GET /api/games` is
+    # the endpoint that proves the server can read its own database rather
+    # than merely answer a socket.
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/games').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - server
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates and ACME account keys. A named volume is right here --
+      # nothing on the host needs to read these, and losing them means
+      # re-issuing rather than losing data.
+      - caddy-data:/data
+      - caddy-config:/config
+    environment:
+      RETROFORGE_DOMAIN: ${RETROFORGE_DOMAIN:?set it in .env -- Caddy needs it for TLS}
+
+volumes:
+  caddy-data:
+  caddy-config:

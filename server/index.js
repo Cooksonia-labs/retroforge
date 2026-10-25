@@ -21,6 +21,10 @@
  *                      out loud rather than a default they inherit
  *     FORGE_HEADLESS   1 to drive the agent with `claude -p` (see queue.js)
  *
+ *     TRUST_PROXY       1 when a reverse proxy terminates TLS in front of
+ *                      this, which makes X-Forwarded-Proto believed. Required
+ *                      behind Caddy or sign-in breaks; wrong without one.
+ *
  *     RETROFORGE_ADMINS     comma-separated identity strings ("github:583231")
  *                           allowed to open /admin. Unset means the local
  *                           operator only, which on a server with a sign-in
@@ -185,7 +189,15 @@ export async function start({
         maxBuildMs: limits.maxBuildMinutesPerRun * 60_000,
         monthlyCapCents: limits.monthlySpendCapUsdCents,
     });
-    const app = await createApp({ repoRoot, queue, auth, limits });
+    const app = await createApp({
+        repoRoot, queue, auth, limits,
+        /*
+         * Set by docker-compose.yml, where Caddy terminates TLS in front of
+         * this. Without it the OAuth redirect_uri is built with an http://
+         * scheme and GitHub refuses the exchange -- see createApp.
+         */
+        trustProxy: env.TRUST_PROXY === '1',
+    });
     const server = app.listen(port, host);
 
     await new Promise((resolve, reject) => {

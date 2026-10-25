@@ -1,5 +1,5 @@
 /*
- * limits.js -- the four numbers that bound what one stranger can cost.
+ * limits.js -- the five numbers that bound what strangers can cost.
  *
  * A data file read at runtime rather than four constants, because the prompt
  * names limits.json as the place to change them and because an operator
@@ -24,10 +24,24 @@
  *     here: a limits file is for limiting, and a limit of nothing is far more
  *     likely to be a mistake than an intention
  *
- * Deliberately NOT in here: the spend ceiling. FORGE_MAX_USD already bounds
- * money per run and is read by forge itself from the server's environment, and
- * a second number that also meant "how much may this cost" would be two
- * sources for one fact.
+ * ON THE SPEND CAP, which this comment used to say was deliberately absent.
+ *
+ * It said: "FORGE_MAX_USD already bounds money per run and is read by forge
+ * itself from the server's environment, and a second number that also meant
+ * 'how much may this cost' would be two sources for one fact." That reasoning
+ * was right and is preserved -- there is still no second PER-RUN number here.
+ *
+ * Prompt 28's cap is a different fact. FORGE_MAX_USD bounds one invocation;
+ * this bounds a MONTH, across everybody. Neither can be derived from the
+ * other: a hundred runs each inside their per-invocation ceiling is a hundred
+ * times the bill, which is the failure mode an operator opening this to
+ * strangers actually has.
+ *
+ * It is stored in CENTS, as an integer, for two reasons that agree.
+ * requirePositiveInteger below is the only validator here and would refuse
+ * `12.50` outright -- and loosening the one guard that makes this file
+ * trustworthy, so that money could be held as a float, would be the wrong
+ * trade twice over. Integer cents are exact.
  */
 
 import { existsSync, readFileSync } from 'node:fs';
@@ -50,6 +64,9 @@ export const LIMIT_FIELDS = [
     'maxStoredGamesPerUser',
     'maxQueued',
     'maxBuildMinutesPerRun',
+    /* Cents, not dollars. See the header: an integer the validator accepts,
+     * and exact arithmetic on money. */
+    'monthlySpendCapUsdCents',
 ];
 
 /* `version` is checked for exact equality, not >=, for the same reason

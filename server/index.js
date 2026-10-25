@@ -164,6 +164,7 @@ export async function start({
         runsPerDay: limits.forgeRunsPerUserPerDay,
         storedPerUser: limits.maxStoredGamesPerUser,
         maxBuildMs: limits.maxBuildMinutesPerRun * 60_000,
+        monthlyCapCents: limits.monthlySpendCapUsdCents,
     });
     const app = await createApp({ repoRoot, queue, auth });
     const server = app.listen(port, host);

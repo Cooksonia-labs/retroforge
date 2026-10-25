@@ -33,6 +33,7 @@ const GOOD = {
     maxStoredGamesPerUser: 20,
     maxQueued: 20,
     maxBuildMinutesPerRun: 60,
+    monthlySpendCapUsdCents: 5000,
 };
 
 const text = (value) => JSON.stringify(value);
@@ -52,7 +53,7 @@ test('the file that ships is the file the loader names, and it loads', () => {
     }
 });
 
-test('all four limits are named, and the list drives the parse', () => {
+test('all five limits are named, and the list drives the parse', () => {
     /* Written out by hand, because comparing LIMIT_FIELDS against itself
      * would pass whatever anybody changed it to. */
     assert.deepEqual(LIMIT_FIELDS, [
@@ -60,7 +61,26 @@ test('all four limits are named, and the list drives the parse', () => {
         'maxStoredGamesPerUser',
         'maxQueued',
         'maxBuildMinutesPerRun',
+        'monthlySpendCapUsdCents',
     ]);
+});
+
+test('the spend cap is in CENTS, so a dollars-and-cents value is refused', () => {
+    /*
+     * The reason the field is named the way it is. requirePositiveInteger is
+     * the only validator in this file, and loosening it so money could be
+     * held as a float would be the wrong trade twice -- it is the guard that
+     * makes the file trustworthy, and floats are the wrong type for money.
+     *
+     * So the obvious-looking value is refused, by name, and the message says
+     * what shape it wanted.
+     */
+    assert.throws(
+        () => parseLimits(text({ ...GOOD, monthlySpendCapUsdCents: 12.50 })),
+        /monthlySpendCapUsdCents must be a positive integer/,
+    );
+    assert.equal(parseLimits(text({ ...GOOD, monthlySpendCapUsdCents: 1250 }))
+        .monthlySpendCapUsdCents, 1250);
 });
 
 test('a missing limit is refused rather than defaulted', () => {

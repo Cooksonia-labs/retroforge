@@ -128,6 +128,25 @@ function runPrepared({ prepared, prompt, repoRoot, options, deps, say, startedAt
     const { slug, title, gameDir, template, parent } = prepared;
 
     /*
+     * WHAT THIS RUN SPENT, AND WHY IT IS DECLARED HERE RATHER THAN IN runLoop.
+     *
+     * Prompt 28 puts cost and tokens in game.json, and game.json is written
+     * by the `finally` below. runLoop's own `totalCostUsd` cannot reach it:
+     * it is a local, and on the EIGHT abort paths runLoop never returns at
+     * all. A cap fed only by runs that finished would under-report exactly
+     * when things are going wrong -- a failed run spent the money too.
+     *
+     * So it is a mutable object the `finally` closes over and runLoop adds to.
+     * That is a deliberate exception to this file's otherwise functional
+     * style, and the alternative was threading a return value out of eight
+     * throw sites, which is the shape of bug the `finally` exists to prevent.
+     *
+     * Null until something is actually measured. Zero is a measurement;
+     * null is the absence of one, and a dry run must record neither.
+     */
+    const spend = { costUsd: null, tokens: null };
+
+    /*
      * THE RECORD IS WRITTEN IN A `finally`, NOT AT EACH EXIT.
      *
      * There are ten throw sites below and more will be added. Writing
@@ -144,7 +163,9 @@ function runPrepared({ prepared, prompt, repoRoot, options, deps, say, startedAt
     let status = STATUS_FAILED;
     let wasDryRun = false;
     try {
-        const result = runLoop({ prepared, prompt, repoRoot, options, deps, say, startedAt });
+        const result = runLoop({
+            prepared, prompt, repoRoot, options, deps, say, startedAt, spend,
+        });
         /*
          * A --dry-run deliberately stops before forging anything, so it is not
          * a run that produced a game and must not leave a record claiming
@@ -189,6 +210,12 @@ function runPrepared({ prepared, prompt, repoRoot, options, deps, say, startedAt
                      */
                     owner: options.owner ?? null,
                     visibility: options.visibility ?? null,
+                    /*
+                     * Read off the accumulator, so a run that threw on its
+                     * fourth repair still records what it had spent by then.
+                     */
+                    costUsd: spend.costUsd,
+                    tokens: spend.tokens,
                 },
             });
             /*
@@ -210,7 +237,7 @@ function runPrepared({ prepared, prompt, repoRoot, options, deps, say, startedAt
  * made by the caller when this returns normally -- a closure that set it from
  * the inside could be made to lie by any early return added later.
  */
-function runLoop({ prepared, prompt, repoRoot, options, deps, say, startedAt }) {
+function runLoop({ prepared, prompt, repoRoot, options, deps, say, startedAt, spend }) {
     const {
         slug, title, gameDir, gameDirRelative, template, parent,
         copiedFiles, dirtyBefore, conduct, pick, systemPrompt,
@@ -261,7 +288,22 @@ function runLoop({ prepared, prompt, repoRoot, options, deps, say, startedAt }) 
 
     let claudeCalls = 0;
     let builds = 0;
+    /*
+     * A view onto runPrepared's accumulator rather than a local of its own.
+     * `totalCostUsd` stays a local name because eight log.finish() calls read
+     * it, but every write goes through add() so the `finally` that writes
+     * game.json sees the same number this function logs.
+     */
     let totalCostUsd = 0;
+    let totalTokensUsed = null;
+    const add = (result) => {
+        totalCostUsd += result?.costUsd ?? 0;
+        spend.costUsd = totalCostUsd;
+        if (typeof result?.tokens === 'number') {
+            totalTokensUsed = (totalTokensUsed ?? 0) + result.tokens;
+            spend.tokens = totalTokensUsed;
+        }
+    };
     let built = false;
     let lastBuildOutput = '';
     let failure = null;
@@ -315,7 +357,7 @@ function runLoop({ prepared, prompt, repoRoot, options, deps, say, startedAt }) 
             throw error;
         }
 
-        totalCostUsd += result.costUsd ?? 0;
+        add(result);
         log.claude({
             label,
             via: runner,
@@ -509,7 +551,15 @@ function runLoop({ prepared, prompt, repoRoot, options, deps, say, startedAt }) 
         throw new ForgeError(reason);
     };
 
-    const { zipPath } = finishGame({
+    /*
+     * `review` IS destructured now, and that is a bug fix rather than a
+     * tidy-up. finishGame can make three more paid calls -- a review, a
+     * revision through the full forger, and a second review -- and
+     * accumulates them into its own `outcome.costUsd`. This line used to take
+     * only `zipPath`, so every penny of that was dropped on the floor and the
+     * run's recorded cost under-reported every reviewed game.
+     */
+    const { zipPath, review } = finishGame({
         repoRoot,
         gameDir,
         gameDirRelative,
@@ -526,12 +576,20 @@ function runLoop({ prepared, prompt, repoRoot, options, deps, say, startedAt }) 
         fail,
     });
 
+    /*
+     * Folded in before the log and the record, so both report the run's whole
+     * spend rather than the build half of it. No single number in this repo
+     * equalled a run's real cost before this line.
+     */
+    add({ costUsd: review?.costUsd ?? 0, tokens: review?.tokens ?? null });
+
     log.finish({
         ok: true,
         zipPath: repoRelative(repoRoot, zipPath),
         claudeCalls,
         builds,
         totalCostUsd,
+        totalTokens: totalTokensUsed,
         durationMs: deps.now() - startedAt,
     });
 
@@ -548,5 +606,6 @@ function runLoop({ prepared, prompt, repoRoot, options, deps, say, startedAt }) 
         claudeCalls,
         builds,
         totalCostUsd,
+        totalTokens: totalTokensUsed,
     };
 }

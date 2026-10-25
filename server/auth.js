@@ -287,8 +287,28 @@ export function githubProvider({
  *
  * @param {{sessions?: object, provider?: object, secure?: boolean}} auth
  */
-export function createAuth({ sessions = null, provider = null, secure = false } = {}) {
+export function createAuth({
+    sessions = null, provider = null, secure = false, admins = [LOCAL_OWNER],
+} = {}) {
     const configured = Boolean(sessions && provider);
+    /*
+     * WHO MAY SEE THE WHOLE INSTANCE, as distinct from who owns a game.
+     *
+     * Prompt 28's /admin page is "owner-only" in the sense of the person who
+     * RUNS this, and nothing in the repo expressed that before: every
+     * authority check was `owner === viewer` over one game. LOCAL_OWNER looks
+     * like it would serve and does not -- it is a per-request viewer identity
+     * in unconfigured mode, and with a provider configured viewer() never
+     * returns it, so on a deployed server nobody is ever 'local:operator'.
+     *
+     * Hence an explicit allowlist, from the environment. The default is
+     * [LOCAL_OWNER], which makes a single-operator server work with no
+     * configuration and FAILS CLOSED on a deployed one: with GitHub
+     * configured the default matches nobody, so /admin is reachable by no one
+     * until somebody sets RETROFORGE_ADMINS. The failure mode of forgetting
+     * is "I cannot see my own spend page", never "strangers can".
+     */
+    const adminIds = new Set(admins.filter((id) => typeof id === 'string' && id !== ''));
 
     /**
      * Attaches `req.viewer`: the owner id for this request, or null.
@@ -417,5 +437,36 @@ export function createAuth({ sessions = null, provider = null, secure = false } 
         });
     }
 
-    return { configured, viewer, requireUser, register };
+    /**
+     * Is this request from somebody who runs this instance?
+     *
+     * Deliberately NOT folded into visibility.js's predicates. "May this
+     * person see the whole instance's spend" is a different question from
+     * "may they see this game", and a single is-this-person-allowed helper
+     * that answered both would be one edit away from making every game
+     * readable by an admin -- which is not what the prompt asks for and is
+     * not what anybody forging a private game would expect.
+     */
+    function isAdmin(req) {
+        const who = viewer(req);
+        return who !== null && adminIds.has(who);
+    }
+
+    /**
+     * The admin, or a refusal already sent.
+     *
+     * 404, NOT 403, and the same body a nonexistent endpoint gets. A 403
+     * confirms /admin exists and is worth attacking; a 404 says nothing. The
+     * page holds an instance's spend, so its existence is not a thing
+     * strangers need to learn.
+     */
+    function requireAdmin(req, res) {
+        if (isAdmin(req)) {
+            return viewer(req);
+        }
+        res.status(404).json({ error: `no such endpoint: ${req.method} ${req.path}` });
+        return null;
+    }
+
+    return { configured, viewer, requireUser, isAdmin, requireAdmin, register };
 }

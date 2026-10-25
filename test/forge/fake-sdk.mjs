@@ -62,6 +62,19 @@ function terminal() {
         is_error: false,
         num_turns: 7,
         total_cost_usd: 0.42,
+        /* THE SAME usage BOTH FAKES REPORT, and it has to be identical or the
+         * parity test cannot see the field at all. Before Prompt 28 neither
+         * fake carried one, so `tokens` was null on both sides and the
+         * game.json comparison passed without ever comparing it -- a vacuous
+         * pass of exactly the kind this suite exists to catch. */
+        usage: {
+            input_tokens: 2,
+            output_tokens: 4,
+            cache_read_input_tokens: 0,
+            cache_creation_input_tokens: 38924,
+            server_tool_use: { web_search_requests: 0 },
+            cache_creation: { ephemeral_1h_input_tokens: 38924 },
+        },
         session_id: 'fake-session',
         permission_denials: [],
         stop_reason: null,

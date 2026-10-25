@@ -31,6 +31,7 @@ import {
 } from './games.js';
 import { VISIBILITY_LEVELS, readGameJson, writeGameJson } from '../forge/game-json.js';
 import { loadMutations } from '../forge/mutations.js';
+import { registerAdminRoutes } from './admin.js';
 import { createAuth } from './auth.js';
 import { registerCreateRoutes } from './create.js';
 import { registerFileRoutes } from './files.js';
@@ -99,6 +100,31 @@ export async function createApp({
      * real ones. See server/stream.js for the defaults. */
     streamOptions = {},
     /*
+     * The loaded limits, for the admin page. Passed in rather than read here
+     * so that /admin and the queue's spend pause cannot disagree about the
+     * cap: index.js loads the file once and hands the same object to both.
+     */
+    limits = {},
+    /*
+     * Whether a reverse proxy in front of this is to be believed about the
+     * request's scheme.
+     *
+     * OFF BY DEFAULT, AND THAT IS THE SECURITY-RELEVANT HALF. With it on,
+     * Express trusts X-Forwarded-Proto -- so a client talking to this server
+     * DIRECTLY could claim https and get a Secure cookie set over plain HTTP.
+     * It is only correct when something that overwrites those headers is
+     * genuinely in front, which is a fact about the deployment and not about
+     * the code. docker-compose.yml turns it on because Caddy is there.
+     *
+     * With it OFF behind a TLS-terminating proxy, req.protocol is 'http' --
+     * and auth.js:redirectUriFor builds the OAuth redirect_uri from it, so
+     * GitHub would compare http://host/auth/callback against a registered
+     * https:// callback and refuse. SIGN-IN SIMPLY BREAKS, reported as
+     * "sign-in failed". The unfurl canonical in /game.html has the same bug
+     * with smaller consequences: an http:// URL published to crawlers.
+     */
+    trustProxy = false,
+    /*
      * The identity provider and the session signer, injected the way the
      * queue is -- and there is deliberately NO environment variable that can
      * select a stub in its place. server/index.js builds the real GitHub
@@ -115,6 +141,15 @@ export async function createApp({
     const authn = createAuth(auth);
 
     app.disable('x-powered-by');
+    if (trustProxy) {
+        /*
+         * 1, not `true`. `true` trusts the leftmost X-Forwarded-For entry,
+         * which the client itself can set; 1 trusts exactly one hop, which is
+         * the proxy we actually put there. Compose runs Caddy adjacent to
+         * this, so the hop count is known rather than guessed.
+         */
+        app.set('trust proxy', 1);
+    }
     app.use(express.json({ limit: MAX_BODY_BYTES }));
 
     /* Sign-in, the callback, sign-out and /api/me. Mounted from one line for
@@ -123,6 +158,26 @@ export async function createApp({
 
     /* The three routes that spend money and stamp an owner. */
     registerCreateRoutes({ app, repoRoot, queue, auth: authn, fail });
+
+    /*
+     * The admin page, mounted HERE -- well before express.static, which would
+     * otherwise serve public/admin.html at /admin to anybody at all. See
+     * server/admin.js.
+     */
+    registerAdminRoutes({
+        app,
+        repoRoot,
+        auth: authn,
+        limits,
+        sendPage: (res) => {
+            const page = join(repoRoot, 'public', 'admin.html');
+            if (!existsSync(page)) {
+                fail(res, 404, 'no such endpoint: GET /admin');
+                return;
+            }
+            res.type('html').send(readFileSync(page, 'utf8'));
+        },
+    });
 
     /* GET /api/forge/:slug/stream -- forge-log.md, live. */
     app.get('/api/forge/:slug/stream', createStreamHandler({

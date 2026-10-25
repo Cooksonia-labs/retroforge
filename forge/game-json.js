@@ -6,11 +6,11 @@
  * so, rather than leaving a directory nobody can tell apart from a working
  * game.
  *
- * TEN KEYS, AND NO MORE. The shape is specified, so this file matches the
+ * TWELVE KEYS, AND NO MORE. The shape is specified, so this file matches the
  * specification exactly rather than helpfully adding things:
  *
  *     {slug, title, prompt, template, parent, createdAt, status, remixCount,
- *      owner, visibility}
+ *      owner, visibility, costUsd, tokens}
  *
  * It was seven until Prompt 23, which asks for the remix count to be
  * maintained on the parent. `remixCount` is last-but-two because it is the
@@ -33,9 +33,27 @@
  * The temptation is to record the failure reason here too. It stays out:
  * forge-log.md holds the reason, in detail, next to the compiler output and
  * every instruction that was sent. game.json records only THAT a run failed,
- * which is what "marked" asks for. Cost and token counts are Prompt 28's, and
- * adding them early would mean two prompts' worth of schema in one file with
- * nothing to say which fields anyone may rely on.
+ * which is what "marked" asks for.
+ *
+ * `costUsd` and `tokens` arrived with Prompt 28, which is the prompt this file
+ * had been reserving them for since Prompt 18. They go LAST because they are
+ * the only two fields that are about the RUN rather than the game, and they
+ * are the only two that a reader should treat as approximate:
+ *
+ *   - `costUsd` is what the AGENT cost -- the creative call, every repair, the
+ *     self-review and any revision. It is NOT what the game cost. The art
+ *     providers in forge/art-providers.js can spend real money and report
+ *     none, so a game whose sprite came from a paid provider cost more than
+ *     this says and there is nothing here that could know by how much.
+ *   - `tokens` is every billed bucket summed, cache included. See
+ *     forge/usage.js: a measured reply had 2 input and 4 output tokens
+ *     against 38,924 of cache creation, so the naive sum would have been
+ *     wrong by four orders of magnitude.
+ *
+ * Both are null rather than zero when nothing was measured -- a dry run, an
+ * unparseable reply -- because zero is a measurement and null is the absence
+ * of one, and a monthly total that counted unknowns as zero would
+ * under-report.
  *
  * SINCE PROMPT 21 THE WRITE IS ATOMIC -- see writeAtomically() below. The
  * server can be killed in the middle of a twenty-minute run, and this file is
@@ -62,7 +80,7 @@ export const GAME_JSON = 'game.json';
  */
 export const GAME_JSON_KEYS = [
     'slug', 'title', 'prompt', 'template', 'parent', 'createdAt', 'status',
-    'remixCount', 'owner', 'visibility',
+    'remixCount', 'owner', 'visibility', 'costUsd', 'tokens',
 ];
 
 export const STATUS_OK = 'ok';
@@ -139,12 +157,14 @@ function writeAtomically(dir, name, body) {
  *   template: string, parent: string|null, createdAt: Date|string,
  *   status: 'ok'|'failed', remixCount?: number,
  *   owner?: string|null, visibility?: string|null,
+ *   costUsd?: number|null, tokens?: number|null,
  * }} game
  * @returns {object} the record as written
  */
 export function writeGameJson({
     dir, slug, title, prompt, template, parent = null, createdAt, status,
     remixCount = 0, owner = null, visibility = null,
+    costUsd = null, tokens = null,
 }) {
     if (status !== STATUS_OK && status !== STATUS_FAILED) {
         throw new GameJsonError(
@@ -197,6 +217,28 @@ export function writeGameJson({
         );
     }
 
+    /*
+     * Validated for the same reason `status` and `remixCount` are: these are
+     * fields a reader relies on the shape of. A string "0.42" would break any
+     * sum, and a negative cost would read as a bug in the adding rather than
+     * in whatever wrote it.
+     *
+     * `costUsd` is a FLOAT and `tokens` an INTEGER, deliberately: dollars come
+     * back from the API as fractions and rounding them here would lose money
+     * that a monthly total needs, while a fractional token does not exist.
+     */
+    if (costUsd !== null && !(typeof costUsd === 'number'
+        && Number.isFinite(costUsd) && costUsd >= 0)) {
+        throw new GameJsonError(
+            `costUsd must be a non-negative number or absent, got ${JSON.stringify(costUsd)}`,
+        );
+    }
+    if (tokens !== null && !(Number.isInteger(tokens) && tokens >= 0)) {
+        throw new GameJsonError(
+            `tokens must be a non-negative integer or absent, got ${JSON.stringify(tokens)}`,
+        );
+    }
+
     const record = {
         slug,
         title,
@@ -215,6 +257,8 @@ export function writeGameJson({
          */
         owner: owner ?? null,
         visibility: visibility ?? null,
+        costUsd: costUsd ?? null,
+        tokens: tokens ?? null,
     };
 
     /* Trailing newline: this is a file people will `cat`. */

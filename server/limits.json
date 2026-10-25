@@ -3,5 +3,6 @@
   "forgeRunsPerUserPerDay": 5,
   "maxStoredGamesPerUser": 20,
   "maxQueued": 20,
-  "maxBuildMinutesPerRun": 60
+  "maxBuildMinutesPerRun": 60,
+  "monthlySpendCapUsdCents": 5000
 }

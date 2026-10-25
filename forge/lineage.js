@@ -158,6 +158,15 @@ function whyNotWritable(game) {
         && (typeof owner !== 'string' || owner.trim() === '')) {
         return `its owner is ${JSON.stringify(owner)}, which game.json cannot hold`;
     }
+    const { costUsd, tokens } = game.record;
+    if (costUsd !== null && costUsd !== undefined
+        && !(typeof costUsd === 'number' && Number.isFinite(costUsd) && costUsd >= 0)) {
+        return `its costUsd is ${JSON.stringify(costUsd)}, which game.json cannot hold`;
+    }
+    if (tokens !== null && tokens !== undefined
+        && !(Number.isInteger(tokens) && tokens >= 0)) {
+        return `its tokens is ${JSON.stringify(tokens)}, which game.json cannot hold`;
+    }
     return null;
 }
 

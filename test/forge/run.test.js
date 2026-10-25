@@ -118,6 +118,9 @@ function harness({
                 text: `edited the game (call ${calls.claude.length})`,
                 stderr: '',
                 costUsd: 0.25,
+                /* A real reply carries these; a fake that omitted them would
+                 * be a fake of the unparseable case. See forge/usage.js. */
+                tokens: 60,
                 turns: 7,
                 sessionId: 'fake-session',
                 permissionDenials: [],
@@ -958,6 +961,15 @@ test('a successful run records every field accurately', () => {
          */
         owner: null,
         visibility: null,
+        /*
+         * The harness's fake agent returns costUsd 0.25 and tokens 60 per
+         * invocation, and this run made one call -- so these are the agent's
+         * numbers arriving in the record, which is the whole of Prompt 28's
+         * first half. The accumulation across a repair loop, and the fact
+         * that a FAILED run still records what it spent, get their own tests.
+         */
+        costUsd: 0.25,
+        tokens: 60,
     });
     assert.equal(result.ok, true);
 });
@@ -1129,4 +1141,57 @@ test('the icon is made from the title, not the slug', () => {
     const repoRoot = fakeRepo();
     const { calls } = run(repoRoot, {}, { builds: [true] });
     assert.equal(calls.icon[0].title, 'PONG PADDLES SHARKS');
+});
+
+test('a FAILED run still records what it spent', () => {
+    /*
+     * THE REASON THE ACCUMULATOR MOVED, and the assertion that makes the move
+     * worth making.
+     *
+     * Cost used to be a local inside runLoop. game.json is written by a
+     * `finally` in runPrepared, which could not see it -- and on the eight
+     * abort paths runLoop never returns at all. So the only runs that could
+     * have recorded a cost were the ones that finished.
+     *
+     * That is the wrong half. A run that failed spent the money too, and a
+     * monthly spend cap fed only by successful runs under-reports exactly
+     * when things are going wrong: four failed repairs cost four invocations
+     * and would have registered as nothing at all.
+     */
+    const repoRoot = fakeRepo();
+    assert.throws(
+        () => run(repoRoot, {}, { builds: [false] }),
+        /does not compile/,
+    );
+
+    const record = JSON.parse(readFileSync(join(repoRoot, 'games', SLUG, 'game.json'), 'utf8'));
+    assert.equal(record.status, 'failed');
+    /*
+     * Four invocations at 0.25 and 60 -- one creative call plus
+     * MAX_REPAIR_ATTEMPTS repairs, every one of them paid for.
+     */
+    assert.equal(record.costUsd, 0.25 * (MAX_REPAIR_ATTEMPTS + 1));
+    assert.equal(record.tokens, 60 * (MAX_REPAIR_ATTEMPTS + 1));
+});
+
+test('cost accumulates across the repair loop rather than reporting the last call', () => {
+    /* One repair, so two invocations. A record showing 0.25 would mean the
+     * accumulator was being overwritten instead of added to -- which looks
+     * identical on a run that needed no repairs. */
+    const repoRoot = fakeRepo();
+    run(repoRoot, {}, { builds: [false, true] });
+
+    const record = JSON.parse(readFileSync(join(repoRoot, 'games', SLUG, 'game.json'), 'utf8'));
+    assert.equal(record.status, 'ok');
+    assert.equal(record.costUsd, 0.5);
+    assert.equal(record.tokens, 120);
+});
+
+test('a dry run records no cost, because it is not a run', () => {
+    /* It stops before the first agent call, so there is nothing to measure --
+     * and null is the absence of a measurement rather than a zero. A dry run
+     * leaves no record at all, so the assertion is that nothing appeared. */
+    const repoRoot = fakeRepo();
+    run(repoRoot, { dryRun: true }, { builds: [true] });
+    assert.equal(existsSync(join(repoRoot, 'games', SLUG, 'game.json')), false);
 });

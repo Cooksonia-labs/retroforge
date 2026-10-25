@@ -16,6 +16,8 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+import { totalTokens } from './usage.js';
+
 /*
  * forge/system-prompt.md -- the agent's standing knowledge: its role, what it
  * may touch, the libogc/GRRLIB/common cheatsheet, the hardware rules and the
@@ -174,7 +176,8 @@ export function claudeArgv({
  *
  * @returns {{
  *   argv: string[], exitCode: number, text: string, stderr: string,
- *   costUsd: number|null, turns: number|null, sessionId: string|null,
+ *   costUsd: number|null, tokens: number|null, turns: number|null,
+ *   sessionId: string|null,
  *   permissionDenials: object[], isError: boolean, raw: string,
  * }}
  */
@@ -237,6 +240,9 @@ export function runClaude({
         text: claudeText(parsed, stdout),
         stderr: proc.stderr ?? '',
         costUsd: typeof parsed?.total_cost_usd === 'number' ? parsed.total_cost_usd : null,
+        /* Prompt 28. One reader for both paths -- see forge/usage.js on why
+         * the cache buckets are in the total. */
+        tokens: totalTokens(parsed?.usage),
         turns: typeof parsed?.num_turns === 'number' ? parsed.num_turns : null,
         sessionId: parsed?.session_id ?? null,
         permissionDenials: Array.isArray(parsed?.permission_denials)

@@ -35,7 +35,10 @@ function fail(message) {
 
 async function main() {
     const request = JSON.parse(readFileSync(requestPath, 'utf8'));
-    const { gameDir, repoRoot, instructions, readRoots, buildBudget, maxUsd, model, systemPromptPath } = request;
+    const {
+        gameDir, repoRoot, instructions, readRoots, buildBudget, maxUsd, model,
+        systemPromptPath, target = null,
+    } = request;
 
     const [sdk, zod] = await Promise.all([
         loadSdk({ specifier: process.env.FORGE_SDK_MODULE || undefined }),
@@ -64,7 +67,7 @@ async function main() {
          * business, not the agent's.
          */
         runBuild: () => {
-            const build = buildGame({ gameDir, repoRoot });
+            const build = buildGame({ gameDir, repoRoot, target });
             return { ok: build.ok, output: build.output };
         },
         /*

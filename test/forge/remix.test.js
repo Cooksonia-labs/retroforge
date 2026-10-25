@@ -332,7 +332,13 @@ test('list renders a row per game, newest first', () => {
     const table = renderList(listGames(repoRoot));
     const lines = table.split('\n');
 
-    assert.match(lines[0], /SLUG\s+TITLE\s+TEMPLATE\s+PARENT\s+STATUS\s+CREATED/);
+    assert.match(lines[0],
+        /SLUG\s+TITLE\s+TEMPLATE\s+TARGET\s+PARENT\s+STATUS\s+CREATED/);
+    /* A remix inherits its parent's console, so both rows say the same
+     * thing -- and both say it rather than showing a dash, because a
+     * record with no target is a Wii game and not an unknown one. */
+    assert.match(lines[2], /\bwii\b/);
+    assert.match(lines[3], /\bwii\b/);
     /* The remix is newer, so it comes first. */
     assert.ok(lines[2].startsWith(CHILD_SLUG), `row 1 was: ${lines[2]}`);
     assert.ok(lines[3].startsWith(PARENT_SLUG), `row 2 was: ${lines[3]}`);

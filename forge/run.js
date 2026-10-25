@@ -125,7 +125,7 @@ function recordGameJson({ say, deps, dir, record }) {
  */
 function runPrepared({ prepared, prompt, repoRoot, options, deps, say, startedAt }) {
     /* Only what the record needs; the other six were never read here. */
-    const { slug, title, gameDir, template, parent } = prepared;
+    const { slug, title, gameDir, template, target, parent } = prepared;
 
     /*
      * THE RECORD IS WRITTEN IN A `finally`, NOT AT EACH EXIT.
@@ -167,6 +167,12 @@ function runPrepared({ prepared, prompt, repoRoot, options, deps, say, startedAt
                     title,
                     prompt,
                     template,
+                    /* From `prepared`, not from options: a remix inherits
+                     * its parent's console, and prepare.js is where that is
+                     * decided. The opposite of `visibility` below, and for
+                     * the opposite reason -- a console is a fact about the
+                     * game, an owner is a fact about the request. */
+                    target,
                     parent,
                     /* The run's start, not the moment of writing: this is when
                      * the game was created, and the write happens whenever the
@@ -212,7 +218,7 @@ function runPrepared({ prepared, prompt, repoRoot, options, deps, say, startedAt
  */
 function runLoop({ prepared, prompt, repoRoot, options, deps, say, startedAt }) {
     const {
-        slug, title, gameDir, gameDirRelative, template, parent,
+        slug, title, gameDir, gameDirRelative, template, target, parent,
         copiedFiles, dirtyBefore, conduct, pick, systemPrompt,
     } = prepared;
 
@@ -291,7 +297,7 @@ function runLoop({ prepared, prompt, repoRoot, options, deps, say, startedAt }) 
         const claudeStarted = deps.now();
         let result;
         try {
-            result = deps.runClaude({ cwd: gameDir, instructions, repoRoot });
+            result = deps.runClaude({ cwd: gameDir, instructions, repoRoot, target });
         } catch (error) {
             /* Logged before rethrowing: a killed invocation is exactly the case
              * where forge-log.md is the only evidence there is. */
@@ -417,7 +423,7 @@ function runLoop({ prepared, prompt, repoRoot, options, deps, say, startedAt }) 
         say('forge: toolchain/build.sh');
         builds += 1;
         const buildStarted = deps.now();
-        const build = deps.runBuild({ gameDir, repoRoot });
+        const build = deps.runBuild({ gameDir, repoRoot, target });
         lastBuildOutput = build.output;
         log.build({
             attempt: builds,
@@ -515,6 +521,9 @@ function runLoop({ prepared, prompt, repoRoot, options, deps, say, startedAt }) 
         gameDirRelative,
         slug,
         title,
+        /* The revision inside this rebuilds the game, and it has to rebuild
+         * it for the console it was built for. */
+        target,
         logPath: repoRelative(repoRoot, log.path),
         lastResultWasError,
         /* The self-review needs the request; a revision needs the rules. */

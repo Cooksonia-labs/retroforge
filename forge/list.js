@@ -9,6 +9,8 @@
  * parse, and an absent games/ are all rendered rather than thrown.
  */
 
+import { targetOf } from './game-json.js';
+
 /*
  * `forge list` -- a table from the game.json files.
  *
@@ -27,6 +29,10 @@ export function renderList(games) {
             slug: game.slug,
             title: r?.title ?? '-',
             template: r?.template ?? '-',
+            /* targetOf, not `r?.target ?? '-'`: a record without one is not
+             * missing information, it is a Wii game from before there was a
+             * choice. A dash here would read as "nobody knows". */
+            target: targetOf(r),
             parent: r?.parent ?? '-',
             /* A game with no record is neither ok nor failed. Calling it either
              * would be a guess about a run nobody observed. */
@@ -37,7 +43,8 @@ export function renderList(games) {
 
     const columns = [
         ['SLUG', 'slug'], ['TITLE', 'title'], ['TEMPLATE', 'template'],
-        ['PARENT', 'parent'], ['STATUS', 'status'], ['CREATED', 'created'],
+        ['TARGET', 'target'], ['PARENT', 'parent'], ['STATUS', 'status'],
+        ['CREATED', 'created'],
     ];
     const width = (header, key) =>
         Math.max(header.length, ...rows.map((row) => String(row[key]).length));

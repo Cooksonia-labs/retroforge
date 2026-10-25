@@ -6,11 +6,11 @@
  * so, rather than leaving a directory nobody can tell apart from a working
  * game.
  *
- * TEN KEYS, AND NO MORE. The shape is specified, so this file matches the
+ * ELEVEN KEYS, AND NO MORE. The shape is specified, so this file matches the
  * specification exactly rather than helpfully adding things:
  *
- *     {slug, title, prompt, template, parent, createdAt, status, remixCount,
- *      owner, visibility}
+ *     {slug, title, prompt, template, target, parent, createdAt, status,
+ *      remixCount, owner, visibility}
  *
  * It was seven until Prompt 23, which asks for the remix count to be
  * maintained on the parent. `remixCount` is last-but-two because it is the
@@ -18,6 +18,13 @@
  * a later pass rewrites -- see reconcileRemixCounts() in lineage.js, which
  * recomputes it from the children's `parent` fields rather than incrementing
  * it, so the stored copy cannot drift from the thing it counts.
+ *
+ * `target` arrived with Prompt 29, which adds the GameCube, and sits beside
+ * `template` because the two answer the same kind of question: what this game
+ * IS. Unlike every other field it has a DEFAULT ON READ rather than being
+ * nullable -- a record without one is from before there was a choice, and
+ * every game forged before Prompt 29 was a Wii game. Absent therefore means
+ * 'wii', which is a fact about those records and not a guess.
  *
  * `owner` and `visibility` arrived with Prompt 26 and sit at the end because
  * they are the only two fields that are about a PERSON rather than a game.
@@ -61,12 +68,28 @@ export const GAME_JSON = 'game.json';
  * the first step of adding one at all, not a tidy-up afterwards.
  */
 export const GAME_JSON_KEYS = [
-    'slug', 'title', 'prompt', 'template', 'parent', 'createdAt', 'status',
-    'remixCount', 'owner', 'visibility',
+    'slug', 'title', 'prompt', 'template', 'target', 'parent', 'createdAt',
+    'status', 'remixCount', 'owner', 'visibility',
 ];
 
 export const STATUS_OK = 'ok';
 export const STATUS_FAILED = 'failed';
+
+/*
+ * The consoles a game can be built for, and the one a record without a
+ * `target` means.
+ *
+ * These strings are the SAME ones toolchain/build.sh takes as --target and the
+ * same ones a template's Makefile accepts as RETROFORGE_TARGET, deliberately:
+ * the value travels from an HTTP request through the CLI into make without
+ * being translated anywhere, so a new console is one entry in three lists and
+ * not a mapping table.
+ *
+ * TARGET_DEFAULT is not a policy choice. It is what every record written
+ * before Prompt 29 actually is.
+ */
+export const TARGETS = ['wii', 'gc'];
+export const TARGET_DEFAULT = 'wii';
 
 /*
  * The three levels, duplicated from server/visibility.js on purpose.
@@ -136,15 +159,15 @@ function writeAtomically(dir, name, body) {
  *
  * @param {{
  *   dir: string, slug: string, title: string, prompt: string,
- *   template: string, parent: string|null, createdAt: Date|string,
- *   status: 'ok'|'failed', remixCount?: number,
+ *   template: string, target?: string|null, parent: string|null,
+ *   createdAt: Date|string, status: 'ok'|'failed', remixCount?: number,
  *   owner?: string|null, visibility?: string|null,
  * }} game
  * @returns {object} the record as written
  */
 export function writeGameJson({
-    dir, slug, title, prompt, template, parent = null, createdAt, status,
-    remixCount = 0, owner = null, visibility = null,
+    dir, slug, title, prompt, template, target = TARGET_DEFAULT, parent = null,
+    createdAt, status, remixCount = 0, owner = null, visibility = null,
 }) {
     if (status !== STATUS_OK && status !== STATUS_FAILED) {
         throw new GameJsonError(
@@ -197,11 +220,31 @@ export function writeGameJson({
         );
     }
 
+    /*
+     * Validated on the `visibility` model above, and a bad value is refused
+     * rather than defaulted for the same reason: this is the backstop for
+     * everything that does not arrive through an HTTP request, and quietly
+     * turning a typo into 'wii' would build the wrong console's game and
+     * report success.
+     *
+     * UNLIKE visibility, there is no `!== null` escape. A null target is not
+     * a statement about an unowned game, it is an absent answer to a question
+     * the pipeline has to have answered -- so the DEFAULT is applied in the
+     * parameter list, where every caller gets it, and by the time the check
+     * runs a target is always a real one.
+     */
+    if (!TARGETS.includes(target)) {
+        throw new GameJsonError(
+            `target must be one of ${TARGETS.join(', ')}, got ${JSON.stringify(target)}`,
+        );
+    }
+
     const record = {
         slug,
         title,
         prompt,
         template,
+        target,
         parent: parent ?? null,
         createdAt: createdAt instanceof Date ? createdAt.toISOString() : String(createdAt),
         status,
@@ -252,6 +295,32 @@ export function readGameJson(dir) {
          */
         return { record: null, error: `unreadable: ${cause.message}` };
     }
+}
+
+/**
+ * Which console a record is for, including records that never said.
+ *
+ * The read-side half of `target`, in one place so every consumer agrees. There
+ * are three ways a record can fail to name a console and all three mean the
+ * same thing:
+ *
+ *   - forged before Prompt 29, when there was only one console
+ *   - no record at all, which is every game forged before Prompt 18
+ *   - a `target` that is not a target, from a hand-edited file
+ *
+ * All read as 'wii'. The first two are statements of fact about those games.
+ * The third is a judgement call, and it goes this way because this function's
+ * callers are READERS -- a gallery row, a listing column, an API response --
+ * and refusing to describe a game at all because one field is malformed would
+ * take the whole listing down with it. writeGameJson is where a bad target is
+ * refused, which is the place that can still do something about it.
+ *
+ * @param {object|null} record a game.json record, or null
+ * @returns {string} one of TARGETS
+ */
+export function targetOf(record) {
+    const target = record?.target;
+    return TARGETS.includes(target) ? target : TARGET_DEFAULT;
 }
 
 /**

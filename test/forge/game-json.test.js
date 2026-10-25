@@ -45,7 +45,7 @@ const SAMPLE = {
     status: STATUS_OK,
 };
 
-test('the record has exactly the ten specified keys, in order', () => {
+test('the record has exactly the eleven specified keys, in order', () => {
     /*
      * The shape is specified, so it matches the specification rather than
      * helpfully adding things. Cost and tokens are Prompt 28's; a failure
@@ -54,7 +54,10 @@ test('the record has exactly the ten specified keys, in order', () => {
      * being a format.
      *
      * `remixCount` joined in Prompt 23, which asks for the count to be
-     * maintained on the parent. `owner` and `visibility` joined in Prompt 26.
+     * maintained on the parent. `owner` and `visibility` joined in Prompt 26,
+     * and `target` in Prompt 29 -- beside `template`, because the two answer
+     * the same kind of question about a game.
+     *
      * The literal list is spelled out a second time on purpose: comparing
      * GAME_JSON_KEYS against itself would pass whatever anyone changed it to,
      * so one side of this has to be written out by hand.
@@ -65,8 +68,8 @@ test('the record has exactly the ten specified keys, in order', () => {
 
     assert.deepEqual(Object.keys(JSON.parse(raw)), GAME_JSON_KEYS);
     assert.deepEqual(GAME_JSON_KEYS,
-        ['slug', 'title', 'prompt', 'template', 'parent', 'createdAt', 'status',
-            'remixCount', 'owner', 'visibility']);
+        ['slug', 'title', 'prompt', 'template', 'target', 'parent', 'createdAt',
+            'status', 'remixCount', 'owner', 'visibility']);
     assert.ok(raw.endsWith('\n'), 'it is a file people cat; it needs a trailing newline');
 });
 

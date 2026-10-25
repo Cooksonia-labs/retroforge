@@ -48,7 +48,7 @@ jobs:
         with:
           context: toolchain
           load: true
-          tags: retroforge/wii-toolchain:ci
+          tags: retroforge/toolchain:ci
           # mode=min, not max: the base image is 607 MB and a max-mode export
           # would churn through the repo's 10 GB Actions cache and start
           # evicting everything else. ignore-error keeps a cache hiccup from
@@ -60,10 +60,19 @@ jobs:
 
       - name: Show the toolchain the image actually provides
         run: |
-          docker run --rm retroforge/wii-toolchain:ci \
+          docker run --rm retroforge/toolchain:ci \
             powerpc-eabi-gcc --version | head -1
-          docker run --rm retroforge/wii-toolchain:ci \
+          docker run --rm retroforge/toolchain:ci \
             sh -c 'echo "DEVKITPRO=$DEVKITPRO DEVKITPPC=$DEVKITPPC"; elf2dol -h 2>&1 | head -1'
+          # Both targets, because a game is built for either. The Dockerfile
+          # already asserts all of this, so this step adds no gate -- it puts
+          # the answer in the log, where someone reading a red run can see at a
+          # glance whether the image or the code is at fault.
+          docker run --rm retroforge/toolchain:ci \
+            sh -c 'ls -1 "$DEVKITPPC"/*_rules; \
+                   ls -l "$DEVKITPRO"/portlibs/wii/lib/libgrrlib.a \
+                         "$DEVKITPRO"/portlibs/gamecube/lib/libgrrlib.a; \
+                   ls -1 "$DEVKITPRO"/libogc/lib/wii "$DEVKITPRO"/libogc/lib/cube'
 
       # THE one check. There is deliberately NO `npm install` step: every
       # dependency is imported lazily and the suite passes with no
@@ -77,5 +86,5 @@ jobs:
       # done-when and is done locally, with its output in the merge commit.
       - name: scripts/smoke.sh
         env:
-          RETROFORGE_IMAGE: retroforge/wii-toolchain:ci
+          RETROFORGE_IMAGE: retroforge/toolchain:ci
         run: ./scripts/smoke.sh

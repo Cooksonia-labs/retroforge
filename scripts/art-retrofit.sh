@@ -33,7 +33,7 @@
 #   ./scripts/art-retrofit.sh /tmp/from-provider.png games/x/data/player.png 32 32
 set -euo pipefail
 
-readonly DEFAULT_IMAGE="retroforge/wii-toolchain:dev"
+readonly DEFAULT_IMAGE="retroforge/toolchain:dev"
 readonly DEFAULT_COLOURS=16
 
 readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"

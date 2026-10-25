@@ -16,7 +16,7 @@ set -euo pipefail
 
 readonly ICON_W=128
 readonly ICON_H=48
-readonly DEFAULT_IMAGE="retroforge/wii-toolchain:dev"
+readonly DEFAULT_IMAGE="retroforge/toolchain:dev"
 
 readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"

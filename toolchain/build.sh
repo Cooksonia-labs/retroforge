@@ -8,7 +8,7 @@
 # Nothing needs to be installed but Docker.
 #
 #   ./toolchain/build.sh wii-starter
-#   RETROFORGE_IMAGE=retroforge/wii-toolchain:ci ./toolchain/build.sh games/foo
+#   RETROFORGE_IMAGE=retroforge/toolchain:ci ./toolchain/build.sh games/foo
 #
 set -euo pipefail
 
@@ -21,7 +21,7 @@ set -euo pipefail
 # fix the build -- and `tail` keeps the LAST n lines, so a long error cascade
 # pushes the FIRST error, the one that actually caused it, off the top.
 readonly LOG_TAIL_LINES="${LOG_TAIL_LINES:-80}"
-readonly DEFAULT_IMAGE="retroforge/wii-toolchain:dev"
+readonly DEFAULT_IMAGE="retroforge/toolchain:dev"
 
 readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"

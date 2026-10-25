@@ -22,7 +22,7 @@ readonly WII_PORT=4299
 # How long to wait for the console to answer before giving up. Short on
 # purpose: a mistyped address should fail in seconds, not hang.
 readonly PREFLIGHT_TIMEOUT=5
-readonly DEFAULT_IMAGE="retroforge/wii-toolchain:dev"
+readonly DEFAULT_IMAGE="retroforge/toolchain:dev"
 
 readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"

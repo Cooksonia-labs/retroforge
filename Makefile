@@ -43,8 +43,15 @@ BIN_DIR   := $(BUILD_DIR)/bin
 # behind #ifdef GEKKO. art.c compiles to just its power-of-two predicate on
 # the host, which is the only part of it a laptop can reach -- and the part
 # whose failure is silent on hardware.
+#
+# controls_math.c is the arithmetic half of the input shim and needs NOTHING
+# from either console -- that is the whole reason it is a separate file from
+# controls.c, which is all libogc and is deliberately NOT listed here. The
+# GameCube stick conversion is the only input path in the repo that no
+# emulator here can reach, so the host is the only place it gets checked at
+# all.
 COMMON_SRC := $(COMMON)/collide.c $(COMMON)/sprite.c $(COMMON)/hiscore.c \
-              $(COMMON)/art.c
+              $(COMMON)/art.c $(COMMON)/controls_math.c
 
 # One group per template: where its sources are, and which of them are
 # host-buildable. main.c and hud.c are the only files in a template that

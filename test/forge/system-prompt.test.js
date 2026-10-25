@@ -57,8 +57,13 @@ const VERIFIED_IN_HEADERS = {
     GRRLIB_Plot: 'portlibs/wii/include/grrlib/GRRLIB_fbSimple.h',
     SYS_GetArena1Size: 'libogc/include/ogc/system.h',
     SYS_GetArena2Size: 'libogc/include/ogc/system.h',
-    WPAD_BUTTON_B: 'libogc/include/wiiuse/wpad.h',
-    WPAD_BUTTON_MINUS: 'libogc/include/wiiuse/wpad.h',
+    /*
+     * WPAD_BUTTON_B and WPAD_BUTTON_MINUS left this list in Prompt 29 and the
+     * list shrinking is the point: templates/common/controls.h now names every
+     * Wiimote button as an RF_BTN_* alias, so the compiler vouches for all of
+     * them and a hand-verified exception would be a weaker claim than the one
+     * the build already makes. The test below is what noticed.
+     */
     WPAD_NUNCHUK_BUTTON_C: 'libogc/include/wiiuse/wpad.h',
     WPAD_NUNCHUK_BUTTON_Z: 'libogc/include/wiiuse/wpad.h',
 };

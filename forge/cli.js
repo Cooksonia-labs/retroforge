@@ -42,8 +42,13 @@
  *     FORGE_MAX_USD              spend ceiling per invocation (default 5)
  *     FORGE_CLAUDE_TIMEOUT_MS    per invocation (default 30 min)
  *     FORGE_CLAUDE_CMD           the claude binary, for testing with a stub
+ *     FORGE_GATE_MODEL           the content gate's model (default haiku)
+ *     FORGE_GATE_MAX_USD         the gate's own ceiling (default 0.25)
+ *     FORGE_GATE_TIMEOUT_MS      the gate's own timeout (default 3 min)
  *     ANTHROPIC_API_KEY          optional; the SDK uses your CLI login without it
  *     RETROFORGE_IMAGE           passed through to toolchain/build.sh
+ *     RETROFORGE_BUILD_MEM       build container memory cap (default 2g)
+ *     RETROFORGE_BUILD_CPUS      build container CPU cap (default 2)
  *
  * Needs: node 20+, docker, zip, and `claude` on PATH -- both paths go through
  * it in the end. The SDK path also needs `npm install`.
@@ -58,6 +63,7 @@ import {
     buildGame,
     gitStatusPaths,
     runClaude,
+    runClaudeGate,
     runClaudeReadOnly,
     runScript,
 } from './exec.js';
@@ -318,6 +324,13 @@ function makeDeps({ headless }) {
          * jail that justifies the SDK path has nothing to protect here.
          */
         runReview: ({ cwd, instructions }) => runClaudeReadOnly({ cwd, instructions }),
+
+        /*
+         * The content gate. cwd is the REPO, not a game directory, because at
+         * the moment this runs the game directory does not exist -- refusing
+         * before it does is the whole point of where the gate sits.
+         */
+        runGate: ({ instructions }) => runClaudeGate({ cwd: REPO_ROOT, instructions }),
 
         /* preview.sh, for the self-review's screenshots. */
         runScript,

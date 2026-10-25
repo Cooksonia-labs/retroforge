@@ -25,11 +25,46 @@ import { prepareFromParent, prepareFromTemplate } from './prepare.js';
 import { ForgeError } from './errors.js';
 import { changesOutside, repoRelative } from './guards.js';
 import { notRepairable } from './exec.js';
+import { checkPrompt } from './gate.js';
 
 export const MAX_REPAIR_ATTEMPTS = 3;
 
 /* Re-exported so `import { ForgeError } from './run.js'` keeps working. */
 export { ForgeError };
+
+/*
+ * The content gate, run before anything touches the disk.
+ *
+ * PLACED HERE, not inside prepare*(), because the slug is derived from the
+ * prompt: prepareFromTemplate() creates games/<slug>/, and for a prompt we are
+ * about to refuse that would mean naming a directory after it. Refusing first
+ * means a rejected prompt leaves nothing behind but a line in the rejection
+ * log.
+ *
+ * One gate covers both entry points. server/queue.js always spawns
+ * `node forge/cli.js`, so the web form and a direct CLI invocation arrive at
+ * the same function -- there is no second path to gate and no second copy of
+ * the rule to drift.
+ *
+ * Skipped entirely when the caller supplied no runGate. That is how the
+ * existing tests, which construct `deps` by hand, keep working without each
+ * growing a stub for a question they are not asking.
+ */
+function gateOrThrow({ prompt, repoRoot, deps, say }) {
+    if (typeof deps.runGate !== 'function') {
+        return;
+    }
+    const { allowed, reason } = checkPrompt({
+        prompt,
+        repoRoot,
+        runGate: deps.runGate,
+        now: deps.now(),
+    });
+    if (!allowed) {
+        throw new ForgeError(reason);
+    }
+    say('forge: the request passed the content gate');
+}
 
 /**
  * A fresh game from a template.
@@ -42,6 +77,7 @@ export { ForgeError };
  */
 export function forge({ prompt, repoRoot, options = {}, deps }) {
     const say = deps.stdout ?? ((line) => process.stdout.write(`${line}\n`));
+    gateOrThrow({ prompt, repoRoot, deps, say });
     const startedAt = deps.now();
     return runPrepared({
         prepared: prepareFromTemplate({ prompt, repoRoot, options, deps, say }),
@@ -57,6 +93,7 @@ export function forge({ prompt, repoRoot, options = {}, deps }) {
  */
 export function remix({ parentSlug, prompt, repoRoot, options = {}, deps }) {
     const say = deps.stdout ?? ((line) => process.stdout.write(`${line}\n`));
+    gateOrThrow({ prompt, repoRoot, deps, say });
     const startedAt = deps.now();
     return runPrepared({
         prepared: prepareFromParent({ parentSlug, prompt, repoRoot, options, deps, say }),

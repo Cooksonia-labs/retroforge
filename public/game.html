@@ -77,6 +77,18 @@
           <p><a class="btn" id="g-dl" href="#" hidden>Download SD package</a></p>
           <p class="note" id="g-nodl" hidden></p>
 
+          <!-- The collector disc. Both the link and its caveat stay hidden
+               unless dist/<slug>-disc.iso is really on disk, because almost
+               no game has one: scripts/make-disc.sh is run by hand, one game
+               at a time. The standing explanation of what a disc even is
+               lives on /about, which is reachable whether or not any disc
+               exists. -->
+          <p><a class="btn quiet" id="g-disc" href="#" hidden>Download disc image</a></p>
+          <!-- Kept on one line: the sentence is the label this page is
+               required to carry, and a line break mid-phrase makes it
+               invisible to a grep for it. -->
+          <p class="note" id="g-discnote" hidden>Modded consoles only; most Wiis cannot boot burned DVD-Rs; SD is the normal way to play.</p>
+
           <!-- Shown only when a build did not finish. index.html's failure
                card has linked here promising "Read the full log" since
                Prompt 22; this is where that promise is kept. -->

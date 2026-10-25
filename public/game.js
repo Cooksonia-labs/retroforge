@@ -317,6 +317,21 @@ function render(game) {
     $('g-prompt').textContent = game.prompt ? `“${game.prompt}”` : 'Not recorded';
     renderVisibility(game);
 
+    /*
+     * The disc is offered only when the server found the file, never derived
+     * from status: a finished game has an SD zip but almost certainly no
+     * disc, and a button that 404s is worse than no button. Its caveat is
+     * revealed with it rather than standing alone, which would be a warning
+     * about a download the page is not offering.
+     */
+    if (game.discDownload) {
+        const disc = $('g-disc');
+        disc.hidden = false;
+        disc.href = game.discDownload;
+        disc.setAttribute('download', '');
+        $('g-discnote').hidden = false;
+    }
+
     if (game.download) {
         const dl = $('g-dl');
         dl.hidden = false;

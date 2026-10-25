@@ -40,6 +40,11 @@ readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
 readonly IMAGE="${RETROFORGE_IMAGE:-$DEFAULT_IMAGE}"
 
+# RETROFORGE_SANDBOX / RETROFORGE_NO_NETWORK -- the container restrictions,
+# kept in one file so five scripts cannot drift apart. See toolchain/sandbox.sh.
+# shellcheck source=toolchain/sandbox.sh
+. "${REPO_ROOT}/toolchain/sandbox.sh"
+
 die() { echo "art-retrofit.sh: $*" >&2; exit 1; }
 
 usage() {
@@ -87,6 +92,8 @@ out_name="$(basename "$out_arg")"
 echo "art-retrofit.sh: ${width}x${height}, ${colours} colours, nearest-neighbour"
 
 docker run --rm \
+    "${RETROFORGE_SANDBOX[@]}" \
+    "${RETROFORGE_NO_NETWORK[@]}" \
     -v "$in_path":/in/source:ro \
     -v "$out_dir":/out \
     -e WIDTH="$width" \

@@ -148,3 +148,24 @@ The Wii's native homebrew medium is the SD card — every softmodded Wii can run
 this .dol with zero extra steps. Burned DVD-Rs only work on older, drive-modded
 consoles (post-2009 Wiis can't read DVD-R at all), so treat disc releases as a
 collector's edition for modded-console owners, not your main channel.
+
+You can still press one:
+
+```bash
+./scripts/make-disc.sh wii-starter      # -> dist/wii-starter-disc.iso
+```
+
+**Modded consoles only; most Wiis cannot boot burned DVD-Rs; SD is the normal
+way to play.** The image is a real Wii-format disc — encrypted partition,
+fakesigned ticket — built around the open-source apploader HackMii published in
+2008 so that redistributable homebrew ISOs could exist. The script downloads
+that template (checksum-pinned) the first time you run it; no Nintendo file is
+downloaded and no retail disc is dumped.
+
+Two things to know before you burn one. It needs a drive-modded console *and*
+either IOS 3.2-or-earlier or GeckoOS, because the ticket is fakesigned rather
+than signed. And **booting has not been verified on hardware** — the image is
+checked structurally and by extracting it back and comparing the recovered
+`main.dol` byte-for-byte, which proves the disc is well-formed and contains
+your game, not that a console will accept it. `docs/DISC-FINDINGS.md` has the
+full picture, including what was tried and rejected.

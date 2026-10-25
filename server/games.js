@@ -36,6 +36,14 @@ export const FORGE_LOG = 'forge-log.md';
 export const DESCRIPTION = 'description.md';
 export const META_XML = 'meta.xml';
 export const DOWNLOAD_SUFFIX = '-sd.zip';
+/*
+ * The collector disc, written by scripts/make-disc.sh. Separate from the SD
+ * zip because it is a separate promise: the zip is produced by every finished
+ * forge run, while a disc is made by hand for one game at a time. Most games
+ * will never have one, which is why every reference to it is gated on the file
+ * being there rather than on the game having succeeded.
+ */
+export const DISC_SUFFIX = '-disc.iso';
 
 /* The two forge records, re-exported so a caller never needs both modules. */
 export { STATUS_OK, STATUS_FAILED };
@@ -90,6 +98,33 @@ export function slugFromDownloadName(name) {
     return isValidSlug(slug) ? slug : null;
 }
 
+/**
+ * What a /downloads name refers to, or null if it is not one of ours.
+ *
+ * One resolver for both artifacts so the validate-then-REBUILD discipline
+ * cannot be implemented twice and drift. The returned `name` is reassembled
+ * from the extracted slug and never contains a byte the client sent; `kind`
+ * exists only to word the 404.
+ *
+ * @returns {{slug: string, name: string, kind: string}|null}
+ */
+export function downloadTarget(name) {
+    if (typeof name !== 'string') {
+        return null;
+    }
+    for (const [suffix, build, kind] of [
+        [DOWNLOAD_SUFFIX, zipName, 'SD package'],
+        [DISC_SUFFIX, discName, 'disc image'],
+    ]) {
+        if (!name.endsWith(suffix)) {
+            continue;
+        }
+        const slug = name.slice(0, -suffix.length);
+        return isValidSlug(slug) ? { slug, name: build(slug), kind } : null;
+    }
+    return null;
+}
+
 export function gameDir(repoRoot, slug) {
     return join(repoRoot, 'games', slug);
 }
@@ -97,6 +132,11 @@ export function gameDir(repoRoot, slug) {
 /** `dist/<slug>-sd.zip`, which scripts/package-sd.sh writes and nothing else. */
 export function zipName(slug) {
     return `${slug}${DOWNLOAD_SUFFIX}`;
+}
+
+/** `dist/<slug>-disc.iso`, which scripts/make-disc.sh writes and nothing else. */
+export function discName(slug) {
+    return `${slug}${DISC_SUFFIX}`;
 }
 
 export function distDir(repoRoot) {
@@ -236,6 +276,12 @@ export function deriveStatus({ dir, record, error, job }) {
  */
 export function gameSummary({ repoRoot, slug, dir, record, error, job = null }) {
     const hasZip = existsSync(join(distDir(repoRoot), zipName(slug)));
+    /*
+     * Discs are made one at a time by hand, so the file on disk is the only
+     * thing that can say whether this game has one. Deriving it from status
+     * would offer a link to 404 for every game that was never pressed.
+     */
+    const hasDisc = existsSync(join(distDir(repoRoot), discName(slug)));
     return {
         slug,
         title: record?.title ?? null,
@@ -255,6 +301,7 @@ export function gameSummary({ repoRoot, slug, dir, record, error, job = null }) 
          * honest signal.
          */
         download: hasZip ? `/downloads/${zipName(slug)}` : null,
+        discDownload: hasDisc ? `/downloads/${discName(slug)}` : null,
         /*
          * Record first then job, like the four above, and for the sharpest
          * version of that reason: these two decide who may SEE the row.
@@ -280,6 +327,7 @@ function pendingSummary(job) {
         createdAt: job.enqueuedAt ?? null,
         status: job.state === 'running' ? STATUS_BUILDING : STATUS_QUEUED,
         download: null,
+        discDownload: null,
         /*
          * THE SEAM THE CHANGELOG ALREADY HAS A SCAR ON. Threading `parent`
          * took five edits and this function was the one that got missed --

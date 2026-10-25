@@ -77,7 +77,7 @@ async function serve(repoRoot, queue) {
 }
 
 function writeGame(repoRoot, slug, {
-    status = 'ok', zip = null, parent = null, template = 'top-down', record = true,
+    status = 'ok', zip = null, disc = null, parent = null, template = 'top-down', record = true,
 } = {}) {
     const dir = join(repoRoot, 'games', slug);
     mkdirSync(dir, { recursive: true });
@@ -90,6 +90,9 @@ function writeGame(repoRoot, slug, {
     writeFileSync(join(dir, 'forge-log.md'), '# Forge log\n\n## Result: FORGED\n');
     if (zip !== null) {
         writeFileSync(join(repoRoot, 'dist', `${slug}-sd.zip`), zip);
+    }
+    if (disc !== null) {
+        writeFileSync(join(repoRoot, 'dist', `${slug}-disc.iso`), disc);
     }
 }
 
@@ -251,6 +254,66 @@ test('a game with no package says so, and says what state it is in', { skip: !ex
     assert.match(body.error, /has no SD package/);
     assert.match(body.error, /"failed"/);
     assert.equal(body.slug, 'failed-game');
+});
+
+test('a disc image downloads byte for byte', { skip: !expressAvailable }, async () => {
+    const repoRoot = scratch();
+    /* An ISO begins with a disc header full of bytes that are not valid
+     * UTF-8, so a text round trip would corrupt it. */
+    const bytes = Buffer.from([0x52, 0x46, 0x00, 0xff, 0x5d, 0x1c, 0x9e, 0xa3, 0x80]);
+    writeGame(repoRoot, 'pressed-game', { zip: 'zip bytes', disc: bytes });
+    const http = await serve(repoRoot, fakeQueue());
+
+    const response = await http.get('/downloads/pressed-game-disc.iso');
+    assert.equal(response.status, 200);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
+});
+
+test('a disc path cannot escape dist/ either', { skip: !expressAvailable }, async () => {
+    /* The disc suffix went through the same resolver as the zip, so this is
+     * asserted rather than assumed: a second artifact is exactly where a
+     * validate-then-rebuild rule gets half-applied. */
+    const repoRoot = scratch();
+    writeFileSync(join(repoRoot, 'secret.txt'), 'not yours');
+    writeGame(repoRoot, 'pressed-game', { disc: 'iso bytes' });
+    const http = await serve(repoRoot, fakeQueue());
+
+    for (const attempt of [
+        '/downloads/..%2f..%2fsecret.txt',
+        '/downloads/..%2Fsecret.txt-disc.iso',
+        '/downloads/%2e%2e%2fpressed-game-disc.iso',
+        '/downloads/pressed-game-disc.iso%00.txt',
+        '/downloads/pressed-game.iso',
+        '/downloads/.hidden-disc.iso',
+    ]) {
+        const response = await http.get(attempt);
+        assert.equal(response.status, 404, `${attempt} returned ${response.status}`);
+        const body = await response.text();
+        assert.ok(!body.includes('not yours'), `${attempt} served the secret`);
+    }
+});
+
+test('a game with no disc is told how to press one', { skip: !expressAvailable }, async () => {
+    /*
+     * Having no disc is the ordinary case -- almost no game is ever pressed --
+     * so the 404 must not read like a fault. It names the script instead,
+     * which is the same "say the fixing command" discipline the scripts use.
+     */
+    const repoRoot = scratch();
+    writeGame(repoRoot, 'unpressed-game', { zip: 'zip bytes' });
+    const http = await serve(repoRoot, fakeQueue());
+
+    const response = await http.get('/downloads/unpressed-game-disc.iso');
+    assert.equal(response.status, 404);
+    const body = await response.json();
+    assert.match(body.error, /has no disc image/);
+    assert.match(body.error, /make-disc\.sh games\/unpressed-game/);
+    assert.equal(body.slug, 'unpressed-game');
+
+    /* A name that is neither artifact still says what the two are. */
+    const neither = await http.get('/downloads/unpressed-game.tar');
+    assert.equal(neither.status, 404);
+    assert.match((await neither.json()).error, /-sd\.zip or <game>-disc\.iso/);
 });
 
 test('public/ is served, and an unknown page is a plain 404', { skip: !expressAvailable }, async () => {

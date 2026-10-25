@@ -75,7 +75,7 @@ function scratch() {
  */
 function writeGame(repoRoot, slug, {
     owner = null, visibility = null, status = 'ok', parent = null,
-    template = 'top-down', zip = null, record = true, log = true,
+    template = 'top-down', zip = null, disc = null, record = true, log = true,
 } = {}) {
     const dir = join(repoRoot, 'games', slug);
     mkdirSync(dir, { recursive: true });
@@ -92,6 +92,9 @@ function writeGame(repoRoot, slug, {
     }
     if (zip !== null) {
         writeFileSync(join(repoRoot, 'dist', `${slug}-sd.zip`), zip);
+    }
+    if (disc !== null) {
+        writeFileSync(join(repoRoot, 'dist', `${slug}-disc.iso`), disc);
     }
     return dir;
 }
@@ -172,7 +175,8 @@ async function serve(repoRoot, queue, { now } = {}) {
 function alicesSecret() {
     const repoRoot = scratch();
     writeGame(repoRoot, 'alices-secret', {
-        owner: ALICE, visibility: 'private', zip: 'PK-pretend-a-zip',
+        owner: ALICE, visibility: 'private',
+        zip: 'PK-pretend-a-zip', disc: 'ISO-pretend-a-disc',
     });
     mkdirSync(join(repoRoot, 'games', 'alices-secret', 'preview'), { recursive: true });
     writeFileSync(join(repoRoot, 'games', 'alices-secret', 'preview', 'shot-1.png'), 'PNG');
@@ -247,6 +251,32 @@ test('surface 6/9: the SD package is a 404', { skip: !expressAvailable }, async 
         assert.equal(res.status, 404, label);
         assert.ok(!(await res.text()).includes('PK-pretend'), `${label}: no bytes`);
     }
+});
+
+test('surface 6b/9: the collector DISC is a 404 too', { skip: !expressAvailable }, async () => {
+    /*
+     * THE ONE THIS MERGE WAS ABOUT.
+     *
+     * Prompt 25 added GET /downloads/<slug>-disc.iso as a SECOND artifact
+     * through the same route, on main, while Prompt 26 was on a branch. So
+     * whichever side won the merge decided whether a private game's disc
+     * image was downloadable by anyone who could guess the name -- and
+     * neither branch's tests could have noticed: Prompt 25's predate
+     * ownership, Prompt 26's predate the disc.
+     *
+     * It passes because the gate is keyed on the SLUG and sits ahead of
+     * sendFile, so it covered the new artifact the moment the resolver landed.
+     * That is the property worth pinning, not the 404 itself: the next
+     * artifact through this route gets it for free, and this test says so.
+     */
+    const http = await serve(alicesSecret(), fakeQueue());
+    for (const [who, label] of OUTSIDERS) {
+        const res = await http.get('/downloads/alices-secret-disc.iso', who);
+        assert.equal(res.status, 404, label);
+        assert.ok(!(await res.text()).includes('ISO-pretend'), `${label}: no bytes`);
+    }
+    /* And the owner still gets it, so this is not passing by refusing all. */
+    assert.equal((await http.get('/downloads/alices-secret-disc.iso', ALICE)).status, 200);
 });
 
 test('surface 7/9: the unfurled page carries no game data',

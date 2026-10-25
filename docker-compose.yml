@@ -43,6 +43,19 @@ services:
     volumes:
       - /srv/retroforge:/srv/retroforge
 
+      # AN ANONYMOUS VOLUME, SO THE MOUNT ABOVE DOES NOT SHADOW THE IMAGE'S
+      # DEPENDENCIES. This looks like a line you could delete and it is not.
+      #
+      # The bind mount replaces the whole of /srv/retroforge, node_modules
+      # included -- and on a VPS that directory is a fresh `git clone` with no
+      # node_modules in it at all. So the server starts, cannot resolve
+      # express, and dies with "Cannot find package 'express'". Found by
+      # running the stack rather than by reading it.
+      #
+      # A volume mounted at the deeper path wins over the bind mount that
+      # contains it, so the image's installed tree shows through the hole.
+      - /srv/retroforge/node_modules
+
       # The daemon the three `docker run` calls talk to. This is a real
       # privilege -- access to the host's Docker socket is root-equivalent --
       # and DEPLOY.md says so rather than leaving it implied. It is also

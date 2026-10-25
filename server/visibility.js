@@ -32,7 +32,9 @@ export const VISIBILITY = ['private', 'unlisted', 'public'];
  *
  * The prompt's words are "chosen at forge time, PRIVATE BY DEFAULT", so this
  * is the forge-time default and deliberately NOT what a record missing the
- * field reads as.
+ * field reads as. Read by server/create.js, the one place a forge is
+ * requested; it lives here so it sits beside the value it must not be
+ * confused with.
  */
 export const DEFAULT_VISIBILITY = 'private';
 
@@ -132,17 +134,4 @@ export function canList(game, viewer) {
 export function canChange(game, viewer) {
     const { owner } = game;
     return owner !== null && viewer !== null && owner === viewer;
-}
-
-/**
- * Filter rows for a listing.
- *
- * Takes rows that still carry `record`/`job` so the normalisation happens here
- * rather than at four call sites that could each get it subtly different.
- *
- * @param {Array<{record?: object|null, job?: object|null}>} rows
- * @param {string|null} viewer
- */
-export function visibleTo(rows, viewer) {
-    return rows.filter((row) => canList(ownership(row), viewer));
 }

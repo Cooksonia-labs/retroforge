@@ -29,18 +29,9 @@ import { listGames, readGameJson } from '../forge/game-json.js';
 import { loadMutations } from '../forge/mutations.js';
 import { noSurpriseReason, pickSurprise } from '../forge/surprise.js';
 import { QueueError } from './queue.js';
-import { VISIBILITY, canList, canReach, isVisibility, ownership } from './visibility.js';
-
-/*
- * What a forge gets when the caller does not say.
- *
- * "chosen at forge time, PRIVATE BY DEFAULT" -- so the default is here, at the
- * one place a forge is requested, and nowhere else. game-json.js deliberately
- * does NOT default it: a missing field there means a record that predates the
- * field, and conflating the two would retroactively hide every game anybody
- * had already made.
- */
-export const DEFAULT_FORGE_VISIBILITY = 'private';
+import {
+    DEFAULT_VISIBILITY, VISIBILITY, canList, canReach, isVisibility, ownership,
+} from './visibility.js';
 
 /**
  * Registers the three creation routes.
@@ -71,7 +62,15 @@ export function registerCreateRoutes({ app, repoRoot, queue, auth, fail }) {
     function chosenVisibility(body) {
         const asked = body?.visibility;
         if (asked === undefined || asked === null) {
-            return { visibility: DEFAULT_FORGE_VISIBILITY };
+            /*
+             * "chosen at forge time, PRIVATE BY DEFAULT". The constant lives
+             * in visibility.js beside LEGACY_VISIBILITY, because the pair is
+             * the point: one is a choice being made, the other is what an old
+             * record MEANS, and keeping them apart in two files is how they
+             * drift into one. game-json.js deliberately defaults neither --
+             * a missing field there predates the field.
+             */
+            return { visibility: DEFAULT_VISIBILITY };
         }
         if (!isVisibility(asked)) {
             return {

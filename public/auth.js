@@ -28,17 +28,6 @@
 /** What /api/me last said. Null until it has answered. */
 let me = null;
 
-/**
- * The current user, for pages that need to decide something.
- *
- * Deliberately NOT a source of truth about permissions. Every rule is
- * enforced by the server -- the gallery filters server-side, not here -- and
- * anything this says is a hint for what to SHOW, never what to allow.
- */
-export function currentUser() {
-    return me?.user ?? null;
-}
-
 export async function loadMe() {
     try {
         const response = await fetch('/api/me');
@@ -122,12 +111,3 @@ export async function initAccount() {
 
     return answer;
 }
-
-/**
- * The sentence a page shows where a signed-out visitor cannot act.
- *
- * One wording, in one place, because it appears on the forge form, the remix
- * box and the Surprise me button -- and three slightly different versions of
- * "you need to sign in" reads as three different problems.
- */
-export const SIGN_IN_PROMPT = 'Sign in to forge a game. Everything you make starts private.';

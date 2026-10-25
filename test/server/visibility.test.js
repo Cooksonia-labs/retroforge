@@ -25,7 +25,6 @@ import {
     canReach,
     isVisibility,
     ownership,
-    visibleTo,
 } from '../../server/visibility.js';
 
 const ALICE = 'test:alice';
@@ -122,6 +121,12 @@ test('the forge-time default and the legacy reading are different values', () =>
      * constants being "tidied up" into one. They answer different questions:
      * what a new forge chooses, and what an old record means. Collapsing them
      * either hides every existing game or makes every new one public.
+     *
+     * And it is now an assertion about the constant PRODUCTION reads.
+     * server/create.js briefly had its own DEFAULT_FORGE_VISIBILITY, which
+     * meant this test guarded a value nothing consulted -- two constants for
+     * one decision, which is the exact fault the test was written to prevent.
+     * create.js imports this one.
      */
     assert.equal(DEFAULT_VISIBILITY, 'private');
     assert.equal(LEGACY_VISIBILITY, 'public');
@@ -187,7 +192,17 @@ test('isVisibility accepts the three and nothing else', () => {
     }
 });
 
-test('visibleTo filters rows of every origin by one rule', () => {
+test('the rule composes over rows of every origin, which is what the listing does', () => {
+    /*
+     * `ownership()` then `canList()` is literally what listGameSummaries does
+     * to each row, so this is the listing's filter with the HTTP taken away.
+     *
+     * It replaces a `visibleTo()` helper that did the same composition and
+     * that nothing in production ever called -- games.js filters flat,
+     * already-normalised summary rows, so the helper's shape never fitted.
+     * A convenience wrapper whose only caller is its own test is a thing to
+     * delete, not a thing to keep green.
+     */
     const rows = [
         { slug: 'a-public', record: { owner: ALICE, visibility: 'public' } },
         { slug: 'a-unlisted', record: { owner: ALICE, visibility: 'unlisted' } },
@@ -196,11 +211,11 @@ test('visibleTo filters rows of every origin by one rule', () => {
         { slug: 'legacy', record: null },
         { slug: 'building-for-b', record: null, job: { owner: BOB, visibility: 'private' } },
     ];
+    const listedTo = (viewer) => rows
+        .filter((row) => canList(ownership(row), viewer))
+        .map((row) => row.slug);
 
-    assert.deepEqual(visibleTo(rows, ALICE).map((row) => row.slug),
-        ['a-public', 'a-unlisted', 'a-private', 'legacy']);
-    assert.deepEqual(visibleTo(rows, BOB).map((row) => row.slug),
-        ['a-public', 'b-private', 'legacy', 'building-for-b']);
-    assert.deepEqual(visibleTo(rows, null).map((row) => row.slug),
-        ['a-public', 'legacy']);
+    assert.deepEqual(listedTo(ALICE), ['a-public', 'a-unlisted', 'a-private', 'legacy']);
+    assert.deepEqual(listedTo(BOB), ['a-public', 'b-private', 'legacy', 'building-for-b']);
+    assert.deepEqual(listedTo(null), ['a-public', 'legacy']);
 });

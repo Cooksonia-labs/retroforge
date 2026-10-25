@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Admin — Retro Forge</title>
+<meta name="description" content="Every game made with Retro Forge. Open one to play it or make your own version.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,600;0,700;1,400&family=Press+Start+2P&display=swap">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<!-- Two, because the band colour differs by theme and a browser picks the
+     matching one; app.css's --band in each case. -->
+<meta name="theme-color" content="#eae7df" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f0d12" media="(prefers-color-scheme: dark)">
+<!-- Unfurl tags. A game page's are REPLACED per game by the server before
+     this file is sent (server/app.js) -- a scraper does not run the fetch
+     that sets document.title, so static tags alone would unfurl every game
+     as the same card. These are the fallback. -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Retro Forge">
+<meta property="og:title" content="Admin — Retro Forge">
+<meta property="og:description" content="Every game made with Retro Forge. Open one to play it or make your own version.">
+<meta property="og:image" content="favicon.svg">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Admin — Retro Forge">
+<meta name="twitter:description" content="Every game made with Retro Forge. Open one to play it or make your own version.">
+<!-- Never indexed, never previewed. This page is one instance's spending,
+     reachable only by whoever runs it, so an unfurl card for it would be a
+     leak with a thumbnail. -->
+<meta name="robots" content="noindex, nofollow">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+  <div class="shell">
+    <a class="logo" href="index.html" aria-label="Retro Forge home"><svg class="mark" viewBox="0 0 14 16" aria-hidden="true"><rect x="2" y="0" width="10" height="4"/><rect x="0" y="4" width="14" height="11"/><rect class="o" x="4" y="1" width="6" height="1"/><rect class="o" x="4" y="3" width="6" height="1"/><rect class="o" x="2" y="6" width="10" height="7"/><rect x="3" y="7" width="8" height="3"/><rect x="3" y="11" width="6" height="1"/><rect x="2" y="15" width="2" height="1"/><rect x="6" y="15" width="2" height="1"/><rect x="10" y="15" width="2" height="1"/></svg><b>RETRO&nbsp;<span>FORGE</span></b></a>
+    <nav id="nav" aria-label="Site">
+      <a href="index.html">Make a game</a>
+      <a href="gallery.html">Gallery</a>
+      <a href="about.html">About</a>
+    </nav>
+    <div class="headctl">
+      <button class="chip" id="themeBtn" type="button" aria-label="Switch between light and dark">Light mode</button>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <div class="shell">
+
+    <h1>What this instance has spent</h1>
+    <p class="lede">Forging runs a real AI agent and a real compiler. These are the
+      numbers behind that, read straight from the games on disk.</p>
+
+    <section class="panel block" id="a-capcard">
+      <h2 id="a-month">This month</h2>
+      <p id="a-headline" class="lede" style="margin-bottom:8px">Loading…</p>
+      <!-- A plain progress element rather than a drawn bar: it is announced to a
+           screen reader without any extra markup, and the number beside it is the
+           real answer anyway. -->
+      <progress id="a-bar" max="100" value="0" style="width:100%"></progress>
+      <p class="note" id="a-note"></p>
+      <p class="note" id="a-unmeasured" hidden></p>
+    </section>
+
+    <section class="panel block">
+      <h2>Every month</h2>
+      <div style="overflow-x:auto">
+        <table class="kvtable" id="a-table">
+          <thead>
+            <tr><th>Month</th><th>Spent</th><th>Games</th><th>Tokens</th></tr>
+          </thead>
+          <tbody id="a-rows"></tbody>
+        </table>
+      </div>
+      <p class="note" id="a-empty" hidden>Nothing has been forged yet.</p>
+    </section>
+
+    <section class="panel faq block">
+      <h2>What these numbers are, and are not</h2>
+      <div>
+        <p><b>This is what the agent cost.</b> The creative call, every repair, the
+          self-review and any revision. It is read from each game's own record, so it
+          counts runs that failed as well as runs that worked — a failed run spent the
+          money too.</p>
+        <p><b>It is not everything.</b> If a game's artwork came from a paid image
+          provider, that spending is not reported anywhere and cannot be counted here.
+          Out of the box the artwork is drawn locally and costs nothing.</p>
+        <p><b>Runs with no recorded cost are shown separately.</b> Games forged before
+          this was recorded, and runs whose reply could not be read, have no number. The
+          cap cannot see them either, so they are counted and named rather than quietly
+          dropped.</p>
+      </div>
+    </section>
+
+  </div>
+</main>
+<footer class="foot">
+  <div class="shell">
+    <div class="cols">
+      <div class="brandcol">
+        <div class="flogo"><svg viewBox="0 0 14 16" aria-hidden="true"><rect x="2" y="0" width="10" height="4"/><rect x="0" y="4" width="14" height="11"/><rect class="o" x="4" y="1" width="6" height="1"/><rect class="o" x="4" y="3" width="6" height="1"/><rect class="o" x="2" y="6" width="10" height="7"/><rect x="3" y="7" width="8" height="3"/><rect x="3" y="11" width="6" height="1"/><rect x="2" y="15" width="2" height="1"/><rect x="6" y="15" width="2" height="1"/><rect x="10" y="15" width="2" height="1"/></svg><b>RETRO&nbsp;FORGE</b></div>
+        <p>New games for classic consoles — written and compiled by AI, played on real hardware.</p>
+      </div>
+      <div><h4>Make</h4>
+        <a href="index.html">Make a game</a><a href="gallery.html">Gallery</a></div>
+      <div><h4>Playing</h4>
+        <a href="about.html#main">Putting a game on an SD card</a><a href="about.html#main">What you need</a></div>
+      <div><h4>About</h4>
+        <a href="about.html#main">How it works</a><a href="about.html#main">Original content only</a></div>
+    </div>
+    <div class="base">© <span id="year">2026</span> Retro Forge. A fan-made homebrew project built with open-source tools. Not affiliated with Nintendo, Sony, Sega or any console manufacturer.</div>
+  </div>
+</footer>
+
+<div id="toast" role="status"></div>
+
+<script type="module" src="admin.js"></script>
+</body>
+</html>

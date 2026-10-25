@@ -31,6 +31,7 @@ import {
 } from './games.js';
 import { VISIBILITY_LEVELS, readGameJson, writeGameJson } from '../forge/game-json.js';
 import { loadMutations } from '../forge/mutations.js';
+import { registerAdminRoutes } from './admin.js';
 import { createAuth } from './auth.js';
 import { registerCreateRoutes } from './create.js';
 import { registerFileRoutes } from './files.js';
@@ -99,6 +100,12 @@ export async function createApp({
      * real ones. See server/stream.js for the defaults. */
     streamOptions = {},
     /*
+     * The loaded limits, for the admin page. Passed in rather than read here
+     * so that /admin and the queue's spend pause cannot disagree about the
+     * cap: index.js loads the file once and hands the same object to both.
+     */
+    limits = {},
+    /*
      * The identity provider and the session signer, injected the way the
      * queue is -- and there is deliberately NO environment variable that can
      * select a stub in its place. server/index.js builds the real GitHub
@@ -123,6 +130,26 @@ export async function createApp({
 
     /* The three routes that spend money and stamp an owner. */
     registerCreateRoutes({ app, repoRoot, queue, auth: authn, fail });
+
+    /*
+     * The admin page, mounted HERE -- well before express.static, which would
+     * otherwise serve public/admin.html at /admin to anybody at all. See
+     * server/admin.js.
+     */
+    registerAdminRoutes({
+        app,
+        repoRoot,
+        auth: authn,
+        limits,
+        sendPage: (res) => {
+            const page = join(repoRoot, 'public', 'admin.html');
+            if (!existsSync(page)) {
+                fail(res, 404, 'no such endpoint: GET /admin');
+                return;
+            }
+            res.type('html').send(readFileSync(page, 'utf8'));
+        },
+    });
 
     /* GET /api/forge/:slug/stream -- forge-log.md, live. */
     app.get('/api/forge/:slug/stream', createStreamHandler({

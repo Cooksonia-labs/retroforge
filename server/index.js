@@ -21,6 +21,11 @@
  *                      out loud rather than a default they inherit
  *     FORGE_HEADLESS   1 to drive the agent with `claude -p` (see queue.js)
  *
+ *     RETROFORGE_ADMINS     comma-separated identity strings ("github:583231")
+ *                           allowed to open /admin. Unset means the local
+ *                           operator only, which on a server with a sign-in
+ *                           provider means NOBODY -- see readAuth().
+ *
  *     GITHUB_CLIENT_ID      } all three together, or none of them. Set, and
  *     GITHUB_CLIENT_SECRET  } strangers sign in with GitHub and every game
  *     SESSION_SECRET        } has an owner. Unset, and this server has one
@@ -84,6 +89,19 @@ const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1']);
  */
 export function readAuth({ env = process.env, host = DEFAULT_HOST } = {}) {
     const clientId = env.GITHUB_CLIENT_ID;
+    /*
+     * Who may open /admin. Comma-separated identity strings, exactly as they
+     * appear in a game's `owner` field -- "github:583231", not a login.
+     *
+     * Unset means the default in createAuth, [LOCAL_OWNER], which is right in
+     * both directions: a single-operator server needs no configuration, and a
+     * server with a provider matches nobody until this is set, so forgetting
+     * it locks the operator out rather than letting strangers in.
+     */
+    const admins = (env.RETROFORGE_ADMINS ?? '')
+        .split(',')
+        .map((id) => id.trim())
+        .filter((id) => id !== '');
     const clientSecret = env.GITHUB_CLIENT_SECRET;
     const secret = env.SESSION_SECRET;
 
@@ -97,7 +115,7 @@ export function readAuth({ env = process.env, host = DEFAULT_HOST } = {}) {
                 + 'Either set those two plus SESSION_SECRET, or leave HOST at 127.0.0.1.',
             );
         }
-        return {};
+        return admins.length > 0 ? { admins } : {};
     }
 
     /* One without the other is a half-finished setup, and the failure it
@@ -120,6 +138,7 @@ export function readAuth({ env = process.env, host = DEFAULT_HOST } = {}) {
     return {
         sessions: createSessions({ secret }),
         provider: githubProvider({ clientId, clientSecret }),
+        ...(admins.length > 0 ? { admins } : {}),
         /*
          * Secure cookies off on loopback, on everywhere else. A Secure cookie
          * is never stored over plain HTTP, so forcing it on would silently
@@ -166,7 +185,7 @@ export async function start({
         maxBuildMs: limits.maxBuildMinutesPerRun * 60_000,
         monthlyCapCents: limits.monthlySpendCapUsdCents,
     });
-    const app = await createApp({ repoRoot, queue, auth });
+    const app = await createApp({ repoRoot, queue, auth, limits });
     const server = app.listen(port, host);
 
     await new Promise((resolve, reject) => {

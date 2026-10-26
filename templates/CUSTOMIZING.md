@@ -75,18 +75,28 @@ jump carries, and `levels.h` was authored for three-tile gaps.
 | | |
 |---|---|
 | **The mapping** | the `#ifdef GEKKO` block at the foot of `templates/<t>/source/config.h` |
+| **Both consoles** | `templates/common/controls.h` — the `RF_*` names, and which native button each is |
 | **Analogue stick** | `templates/top-down/source/input.c` — `input_from_dpad()` and `input_from_stick()` |
-| **Caught by** | `test/top-down/test_input.c` — eight directions, sign conventions, diagonal normalisation, deadzone |
+| **GameCube stick** | `templates/common/controls_math.c` — `rf_stick_from_raw()` |
+| **Caught by** | `test/top-down/test_input.c` and `test/common/test_controls_math.c` |
 
-Every button is named once in `config.h` rather than appearing as a raw
-`WPAD_BUTTON_*` in `main.c`, so swapping two controls is two lines. To invert
+Every button is named once in `config.h` rather than appearing as a raw console
+constant in `main.c`, so swapping two controls is two lines. To invert
 `top-down` vertically, exchange `MOVE_UP_BUTTON` and `MOVE_DOWN_BUTTON`.
 
-**`platformer` is the one to be careful with.** Its remote is held sideways, so
-the D-pad axes are already rotated: `RUN_LEFT_BUTTON` is `WPAD_BUTTON_UP` and
-`RUN_RIGHT_BUTTON` is `WPAD_BUTTON_DOWN`. That is correct, not a typo — the
-comment in `config.h` explains it. Hold the remote upright and every direction
-is wrong.
+Since Prompt 29 those names are the target-neutral `RF_*` set from
+`templates/common/controls.h`, not `WPAD_BUTTON_*`. That is what lets one
+`config.h` serve both consoles, and `controls.h` is where you look to see which
+physical button an `RF_` name is on each one.
+
+**`platformer` is the one to be careful with, and the shim now says why in its
+own name.** Its remote is held sideways, so the D-pad axes are rotated a
+quarter turn — and it uses the `RF_SIDEWAYS_*` family to say so. Before the
+shim this read `RUN_LEFT_BUTTON` is `WPAD_BUTTON_UP`, which looked so much like
+a typo that this paragraph existed to insist it was not. On a GameCube there is
+no orientation to correct for, so `RF_SIDEWAYS_LEFT` is simply that pad's left.
+`top-down` is held upright and uses `RF_UPRIGHT_*`, which is the identity
+mapping on both consoles.
 
 If you change `input_from_dpad()` itself, keep the diagonal normalisation. Two
 directions held gives a vector of length 1.41 unless it is scaled, and the

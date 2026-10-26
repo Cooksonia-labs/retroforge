@@ -205,18 +205,19 @@ read_field() { python3 -c "import json,sys;print(json.load(open(sys.argv[1]))[sy
 [[ "$(read_field "$game_json" slug)" = "$SLUG" ]] || die "slug is wrong"
 [[ "$(read_field "$game_json" prompt)" = "$PROMPT" ]] || die "prompt is wrong"
 [[ "$(read_field "$game_json" parent)" = "None" ]] || die "parent should be null for a forge"
-# Exactly the ten specified keys, in order.
+# Exactly the eleven specified keys, in order.
 #
 # This list has gone stale once already: it still said seven after Prompt 23
 # added remixCount, and nothing noticed because this whole stage is opt-in
 # (SMOKE_DEEP=1) and had not run since Prompt 20. A pin nobody runs is not a
 # pin. It is written out by hand on purpose -- reading GAME_JSON_KEYS would
 # make it agree with whatever anybody changed it to -- so the price is this
-# comment, addressed to whoever adds the eleventh key.
+# comment, addressed to whoever adds the twelfth key. Prompt 29 added
+# `target`, beside `template`, and this comment is what caught it.
 python3 - "$game_json" <<'PY'
 import json, sys
-want = ["slug", "title", "prompt", "template", "parent", "createdAt", "status",
-        "remixCount", "owner", "visibility"]
+want = ["slug", "title", "prompt", "template", "target", "parent", "createdAt",
+        "status", "remixCount", "owner", "visibility"]
 got = list(json.load(open(sys.argv[1])).keys())
 if got != want:
     sys.exit(f"game.json keys are {got}, expected {want}")
@@ -231,6 +232,21 @@ PY
     || die "owner is $(read_field "$game_json" owner), expected null for a CLI forge"
 [[ "$(read_field "$game_json" visibility)" = "None" ]] \
     || die "visibility is $(read_field "$game_json" visibility), expected null"
+
+# THE DEFAULT TARGET, ASSERTED HERE AND NOT IN test/forge/cli-args.test.js.
+#
+# That file tests the flag's REFUSALS, which are cheap because parseArgs
+# throws before anything is scaffolded. A case asserting --target ACCEPTS a
+# console was briefly added there with --dry-run, on the assumption that a dry
+# run stops before anything expensive. It does not: run.js calls gateOrThrow()
+# BEFORE the dryRun short-circuit, so each case made a real content-gate model
+# call -- 58 seconds, real money, and a guaranteed failure in CI, which has no
+# credential. This stage already drives the whole pipeline through a stub, so
+# it is where a positive case belongs. The same bargain the owner and
+# visibility defaults above already strike.
+[[ "$(read_field "$game_json" target)" = "wii" ]] \
+    || die "target is $(read_field "$game_json" target), expected wii by default"
+say "game.json: target defaults to wii"
 
 # A remix of it, through the same stub.
 readonly REMIX_PROMPT="give the smoke test two extra lanes"

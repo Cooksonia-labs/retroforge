@@ -40,7 +40,7 @@ server so Claude Code itself can drive Retro Forge as tools.
 ## Consoles
 
 - **Launch five:** Wii (built FIRST — easiest toolchain, cresting nostalgia),
-  GameCube (same toolchain, nearly free), PS1 (PSn00bSDK), GBA (devkitARM +
+  GameCube (same toolchain, nearly free — **DONE, Prompt 29**), PS1 (PSn00bSDK), GBA (devkitARM +
   libtonc), PSP (pspdev — possibly the widest real-hardware audience: CFW
   PSPs are everywhere and installing is drag-and-drop).
 - **Wave 2:** Genesis/Mega Drive (SGDK), Game Boy/Color (GBDK-2020 — the most

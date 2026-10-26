@@ -290,42 +290,101 @@ head1 "4/8  Config constants and doc references"
 # half, and check-sandbox.sh alone proves only the first.
 # ---------------------------------------------------------------------------
 
+# One game, one console: build it, header-check the DOL, package it, and
+# assert the archive's exact contents. Called once per target per game.
+#
+# THE ASSERTION HAPPENS HERE, IMMEDIATELY, and not in a pass at the end,
+# because both targets write the same dist/<name>-sd.zip -- see the note in
+# scripts/package-sd.sh. Checking later would only ever see whichever console
+# was packaged last.
+build_and_package() {
+    local dir="$1" title="$2" target="$3"
+    local name actual expected boot_rel
+    name="$(basename "$dir")"
+
+    if [ "$target" = wii ]; then
+        boot_rel="dist/$name/boot.dol"
+    else
+        boot_rel="dist/$name/$target/boot.dol"
+    fi
+
+    say "building $name for $target"
+    ./toolchain/build.sh --target "$target" "$dir"
+    ls -l "$dir/$name.dol" "$dir/$name.elf" "$boot_rel"
+
+    # `make` exits 0 just as happily having written nothing, so the DOL header
+    # is parsed rather than trusted. The format is shared between the two
+    # consoles, so one checker serves both.
+    python3 scripts/check-dol.py "$dir/$name.dol" "$boot_rel"
+
+    if [ "$target" = wii ]; then
+        ./scripts/make-icon.sh "$dir" "$title"
+        ./scripts/package-sd.sh --target wii "$dir"
+        expected="$(printf '%s\n' \
+            "apps/$name/boot.dol" \
+            "apps/$name/icon.png" \
+            "apps/$name/meta.xml" | sort)"
+    else
+        # No icon and no meta.xml: both are Homebrew Channel artefacts and a
+        # GameCube has no Homebrew Channel. An EXACT set, so one leaking in is
+        # a failure rather than a harmless extra.
+        ./scripts/package-sd.sh --target "$target" "$dir"
+        expected="$(printf '%s\n' \
+            "$name/boot.dol" \
+            "$name/README.txt" | sort)"
+    fi
+
+    actual="$(unzip -Z1 "dist/$name-sd.zip" | grep -v '/$' | sort)"
+    if [ "$actual" != "$expected" ]; then
+        echo "SD zip layout is wrong for $name ($target)." >&2
+        diff <(echo "$expected") <(echo "$actual") >&2 || true
+        exit 1
+    fi
+    say "$name ($target): SD zip layout verified"
+}
+
 toolchain_build() {
-    local entry dir title name actual expected
-    for entry in "wii-starter|Wii Starter" \
-                 "templates/pointer-shooter|Star Sweeper" \
+    local entry dir title name wii_sum gc_sum
+
+    # wii-starter is Wii-only ON PURPOSE. It is not a forge template -- it is
+    # the hardware reference for the Wii dev loop, with wiiload, the IR cursor
+    # and the five-point on-console checklist in its README. Making it
+    # dual-target would mean porting a file whose whole job is to document one
+    # console's specifics.
+    build_and_package "wii-starter" "Wii Starter" wii
+
+    for entry in "templates/pointer-shooter|Star Sweeper" \
                  "templates/platformer|Cavern Run" \
                  "templates/top-down|Scrap Runner"; do
         dir="${entry%%|*}"
         title="${entry##*|}"
         name="$(basename "$dir")"
 
-        say "building $name"
-        ./toolchain/build.sh "$dir"
-        ls -l "$dir/$name.dol" "$dir/$name.elf" "dist/$name/boot.dol"
+        build_and_package "$dir" "$title" wii
+        wii_sum="$(shasum -a 256 <"dist/$name/boot.dol" | cut -d' ' -f1)"
 
-        # `make` exits 0 just as happily having written nothing, so the DOL
-        # header is parsed rather than trusted.
-        python3 scripts/check-dol.py "$dir/$name.dol" "dist/$name/boot.dol"
+        build_and_package "$dir" "$title" gc
+        gc_sum="$(shasum -a 256 <"dist/$name/gc/boot.dol" | cut -d' ' -f1)"
 
-        ./scripts/make-icon.sh "$dir" "$title"
-        ./scripts/package-sd.sh "$dir"
-
-        actual="$(unzip -Z1 "dist/$name-sd.zip" | grep -v '/$' | sort)"
-        expected="$(printf '%s\n' \
-            "apps/$name/boot.dol" \
-            "apps/$name/icon.png" \
-            "apps/$name/meta.xml" | sort)"
-        if [ "$actual" != "$expected" ]; then
-            echo "SD zip layout is wrong for $name." >&2
-            diff <(echo "$expected") <(echo "$actual") >&2 || true
+        # THE DONE-WHEN, AND A GUARD AGAINST A SILENT FAILURE THAT REALLY
+        # HAPPENS. Two targets must produce two DIFFERENT binaries. Switching
+        # target in a directory that has already been built once used to relink
+        # the previous console's objects and report success -- make sees
+        # unchanged sources and decides there is nothing to do, so a Wii binary
+        # lands in the GameCube's output path with exit 0 and no warning.
+        # build.sh stamps build/ with its target to prevent it; this is what
+        # would notice if that stamp ever stopped working.
+        if [ "$wii_sum" = "$gc_sum" ]; then
+            echo "$name: the wii and gc binaries are IDENTICAL ($wii_sum)." >&2
+            echo "One console's objects were relinked for the other -- check" >&2
+            echo "build.sh's build/.retroforge-target stamp." >&2
             exit 1
         fi
-        say "$name: SD zip layout verified"
+        say "$name: wii and gc are different binaries, as they must be"
     done
 }
 
-head1 "5/8  Sandbox, then build and package wii-starter + three templates"
+head1 "5/8  Sandbox, then build and package wii-starter (wii) + three templates (wii and gc)"
 if ! command -v docker >/dev/null 2>&1; then
     skip "the sandbox check and toolchain build (stage 5)" "docker is not on PATH"
 else

@@ -117,13 +117,20 @@ levels stop being clearable.
 
 Read this before trusting anything above about how a game *feels*.
 
-**No template has been played.** Not in Dolphin, not on hardware. Dolphin
-cannot be driven from a shell on the machine these were written on — the
-emulation core will not sustain headless, and Screen Recording and
-Accessibility are both denied to a shell process, so there are no screenshots
-and no input injection. `CLAUDE.md` records the detail. What *is* verified is
-that all three build with zero warnings, produce a valid DOL, package into the
-layout the Homebrew Channel wants, and pass 28,934 host checks.
+**No template has been played.** Not in Dolphin, not on hardware, on either
+console. Dolphin cannot be driven from a shell on the machine these were
+written on — it reads the DOL and the emulated machine never starts, so there
+are no screenshots. `CLAUDE.md` records the detail. What *is* verified is that
+all three build with zero warnings **for both the Wii and the GameCube**,
+produce a valid DOL each way, package into the layout that console's loader
+expects, and pass the host checks.
+
+**The GameCube is newer and less travelled than the Wii.** Two of its
+behaviours cannot be reached from here at all and are called out where they
+live: the `carda:`/`cardb:` save path needs an SD Gecko, and the stick-driven
+cursor in `pointer-shooter` — which exists because a GameCube has no pointer —
+has a speed constant (`RF_GC_CURSOR_SPEED` in `templates/common/controls.c`)
+that can only be judged with a controller in hand.
 
 **`top-down`'s nunchuk stick is unverified even in principle.** There is no
 nunchuk and no Wii here. `wiiuse.h` documents `js.ang` only as "angle the

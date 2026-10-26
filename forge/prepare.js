@@ -23,6 +23,14 @@ import { ForgeError } from './errors.js';
 import { repoRelative } from './guards.js';
 import { SYSTEM_PROMPT_PATH } from './exec.js';
 import { GAME_JSON, TARGET_DEFAULT, readGameJson, targetOf } from './game-json.js';
+
+/*
+ * How each console is NAMED to the agent, which is not how it is named on a
+ * command line. The instructions say "a complete, compiling GameCube game";
+ * "a complete, compiling gc game" would read as a typo and invite the agent
+ * to treat it as one.
+ */
+const TARGET_NAMES = { wii: 'Wii', gc: 'GameCube' };
 import {
     buildInstructions,
     buildRemixInstructions,
@@ -165,6 +173,7 @@ export function prepareFromTemplate({ prompt, repoRoot, options = {}, deps, say 
             slug,
             title,
             templateName: pick.name,
+            targetName: TARGET_NAMES[target] ?? target,
             catalogColumn: catalogColumnMarkdown(template),
             customizing,
             conduct,
@@ -311,6 +320,7 @@ export function prepareFromParent({ parentSlug, prompt, repoRoot, options = {}, 
             parentTitle: record.title ?? null,
             parentDescription,
             templateName: record.template,
+            targetName: TARGET_NAMES[target] ?? target,
             catalogColumn: catalogColumnMarkdown(templateByName(catalog, record.template)),
             customizing,
             conduct,

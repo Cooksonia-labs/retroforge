@@ -114,8 +114,8 @@ void controls_scan(void)
         u32 expansion = WPAD_EXP_NONE;
 
         state.stick_present =
-            (WPAD_Probe(RF_CHAN, &expansion) == WPAD_ERR_NONE)
-            && (expansion == WPAD_EXP_NUNCHUK);
+            (WPAD_Probe(RF_CHAN, &expansion) == WPAD_ERR_NONE) &&
+            (expansion == WPAD_EXP_NUNCHUK);
 
         if (state.stick_present) {
             expansion_t exp;
@@ -157,13 +157,12 @@ void controls_scan(void)
          * moment the player let go of the stick would blink out of existence
          * between movements.
          */
-        const RfStick dir = rf_stick_from_raw(state.stick_raw_x,
-                                              state.stick_raw_y);
+        const RfStick dir =
+            rf_stick_from_raw(state.stick_raw_x, state.stick_raw_y);
         const RfPoint at = rf_cursor_step(
             state.pointer_x, state.pointer_y,
             dir.active ? dir.x * RF_GC_CURSOR_SPEED : 0.0f,
-            dir.active ? dir.y * RF_GC_CURSOR_SPEED : 0.0f,
-            screen_w, screen_h);
+            dir.active ? dir.y * RF_GC_CURSOR_SPEED : 0.0f, screen_w, screen_h);
 
         state.pointer_x = at.x;
         state.pointer_y = at.y;

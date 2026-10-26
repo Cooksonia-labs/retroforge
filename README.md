@@ -39,6 +39,39 @@ Output: `wii-starter.dol` — this IS the game.
 **Fastest (no console needed):** open `wii-starter.dol` in the
 [Dolphin emulator](https://dolphin-emu.org). File → Open. Done.
 
+## Building for the GameCube
+
+Since Prompt 29 the three templates build for a GameCube too, from the same
+sources and the same container:
+
+```bash
+./toolchain/build.sh --target gc templates/platformer
+./scripts/package-sd.sh --target gc templates/platformer
+```
+
+The Wii is the default, so every command in this file without `--target` is a
+Wii build and the paths below are unchanged. A GameCube build lands in
+`dist/<game>/gc/boot.dol`.
+
+**It is a genuinely different machine, in four places.** The rules file the
+Makefile includes (`gamecube_rules`, selected by `RETROFORGE_TARGET`); the
+controller, which is a wired pad with no infrared pointer — so
+`templates/common/controls.h` is the one API over both and a template never
+calls `WPAD_*` or `PAD_*` itself; libfat's device names, so a save goes to
+`carda:` rather than `sd:`; and how the `.dol` is loaded. There is **no
+Homebrew Channel on a GameCube**: the card goes into an SD Gecko in a memory
+card slot (or an SD2SP2 in serial port 2) and Swiss launches the `.dol`. That
+is why the GameCube package carries no `meta.xml` and no icon — both are
+Homebrew Channel files.
+
+**Nothing below this line has been run on a GameCube**, and nothing in this
+repository has been run on a Wii either. See *A note on "discs"* and
+`CLAUDE.md`.
+
+> This section is the one place `README.md` and `wii-starter/README.md`
+> deliberately differ. `wii-starter/` is the Wii hardware reference and stays
+> Wii-only on purpose, so it does not carry this.
+
 ## On real hardware
 
 Dolphin is convenient; the console is the point. You need a Wii that has

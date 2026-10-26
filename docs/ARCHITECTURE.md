@@ -2,8 +2,24 @@
 
 Written for someone who can read C but has never built for a console. Every
 API claim here was read out of the real headers in the real toolchain
-(`devkitpro/devkitppc`, which installs the `wii-dev` package group), not from
-memory. Header paths are given so you can check any of it yourself.
+(`devkitpro/devkitppc`), not from memory. Header paths are given so you can
+check any of it yourself.
+
+**On the base image's package groups**, since this line was wrong until Prompt
+29: it installs `gamecube-dev`, `wii-dev` and `wiiu-dev`, plus the matching
+portlibs groups — not `wii-dev` alone. That is why a GameCube target cost
+almost nothing: `$DEVKITPPC/gamecube_rules`, `libogc/lib/cube` and
+`portlibs/gamecube` were all already there. The one thing that was not is
+GRRLIB, which no package owns and which `toolchain/Dockerfile` therefore
+builds from source — now once per target.
+
+**This document is still about the Wii specifically.** The GameCube differs in
+four places, all of them small and all of them named where they arise: the
+rules file a Makefile includes, the input API (`PAD_*` instead of `WPAD_*`,
+behind `templates/common/controls.h`), libfat's device names (`carda:` rather
+than `sd:`), and how a `.dol` is loaded (Swiss from an SD Gecko, not the
+Homebrew Channel). The `.dol` container, the GX graphics core, the compiler and
+`elf2dol` are shared.
 
 Everything below refers to `wii-starter/`, the seed game in this repo.
 

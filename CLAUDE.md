@@ -10,6 +10,12 @@ easiest, not because the product is about the Wii. **Name nothing "Wii
 Forge."** No name, directory, class, package, env var, UI string or commit
 message treats the Wii as the product.
 
+**Two consoles ship as of Prompt 29**: Wii and GameCube, from one codebase.
+`toolchain/build.sh --target wii|gc`, selected per game and recorded as
+`target` in its `game.json`. The Wii is the default, so every path that
+existed before is unchanged. That rule above is why the build image is
+`retroforge/toolchain` and not `retroforge/wii-toolchain` any more.
+
 Read this file before touching anything. It is the memory every session
 starts from.
 
@@ -73,9 +79,13 @@ on **code in this repo**, not on dependencies.
 
 ## Hard rules
 
-- **The SD package is the default output.** SD card is the medium every
-  softmodded Wii can already run. Disc images are a collector's edition for
-  drive-modded consoles, never the main path.
+- **The SD package is the default output, on every console.** An SD card is the
+  medium a softmodded Wii already reads, and the medium a GameCube reads
+  through an SD Gecko — so the zip is the main path either way. What differs is
+  the shape inside it and the loader: `apps/<game>/` for the Homebrew Channel on
+  a Wii, `<game>/boot.dol` for Swiss on a GameCube, which has no Homebrew
+  Channel and therefore gets no `meta.xml` and no icon. Disc images are a
+  collector's edition for drive-modded consoles, never the main path.
 - **Original content only.** No Nintendo (or Sony, Sega, anyone's) characters,
   names, assets or SDK files, ever. Open-source toolchains only. This is a
   legal boundary, not a style preference — it holds in generated games, in

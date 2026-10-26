@@ -79,7 +79,13 @@ const DELIBERATELY_ABSENT = ['WPAD_BUTTON_C', 'WPAD_BUTTON_Z'];
 const REQUIRED_SECTIONS = ['Role', 'Scope', 'Cheatsheet', 'Hardware rules', 'Content rules'];
 
 function platformSymbols() {
-    const found = PROMPT.match(/\b(?:WPAD|GRRLIB|SYS|VIDEO|ASND)_[A-Za-z0-9_]+/g) ?? [];
+    /* PAD_ and RF_ joined in Prompt 29. PAD_ is the GameCube's own input API and
+     * RF_ is templates/common/controls.h's wrapper over both consoles; a
+     * cheatsheet that named an RF_ macro the shim does not define would send
+     * the agent to a symbol the compiler rejects, which is exactly what this
+     * gate is for. PAD before WPAD would never match -- \b anchors, and there
+     * is no word boundary inside "WPAD" -- so the order here is cosmetic. */
+    const found = PROMPT.match(/\b(?:WPAD|PAD|RF|GRRLIB|SYS|VIDEO|ASND)_[A-Za-z0-9_]+/g) ?? [];
     return [...new Set(found)]
         /* `WPAD_CLASSIC_BUTTON_*` is a glob in prose, not a symbol. */
         .filter((s) => !s.endsWith('_'))

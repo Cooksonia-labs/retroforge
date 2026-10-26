@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Retro Forge — describe a game, get a real console game</title>
-<meta name="description" content="Describe a game. Retro Forge writes and compiles real Wii code and hands you a package that runs on actual hardware.">
+<meta name="description" content="Describe a game. Retro Forge writes and compiles real Wii and GameCube code and hands you a package that runs on actual hardware.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,600;0,700;1,400&family=Press+Start+2P&display=swap">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <!-- Two, because the band colour differs by theme and a browser picks the
@@ -18,11 +18,11 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Retro Forge">
 <meta property="og:title" content="Retro Forge — describe a game, get a real console game">
-<meta property="og:description" content="Describe a game. Retro Forge writes and compiles real Wii code and hands you a package that runs on actual hardware.">
+<meta property="og:description" content="Describe a game. Retro Forge writes and compiles real Wii and GameCube code and hands you a package that runs on actual hardware.">
 <meta property="og:image" content="favicon.svg">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="Retro Forge — describe a game, get a real console game">
-<meta name="twitter:description" content="Describe a game. Retro Forge writes and compiles real Wii code and hands you a package that runs on actual hardware.">
+<meta name="twitter:description" content="Describe a game. Retro Forge writes and compiles real Wii and GameCube code and hands you a package that runs on actual hardware.">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -51,9 +51,10 @@
         <section class="intro" id="intro" hidden aria-labelledby="intro-h">
           <h2 id="intro-h">New here? It takes about twenty seconds to explain.</h2>
           <ol>
-            <li><b>Pick what it runs on.</b> Wii today — more consoles are being added.</li>
+            <li><b>Pick what it runs on.</b> Wii or GameCube — more are being added.</li>
             <li><b>Describe your game.</b> One sentence is enough.</li>
-            <li><b>Download it and play on real hardware.</b> Unzip onto an SD card.</li>
+            <li><b>Download it and play on real hardware.</b> Unzip onto an SD card.
+              Which slot it goes in depends on the console.</li>
           </ol>
           <p class="close">
             <button class="btn small" type="button" data-dismiss>Got it — let me type</button>
@@ -63,7 +64,7 @@
 
         <h1>Describe a game. Get a real console game.</h1>
         <p class="lede">The forge writes and compiles real code, then hands you a package that
-          runs on an actual Wii.</p>
+          runs on an actual console.</p>
 
         <form class="deck" id="forgeForm">
           <label class="fieldlab" for="prompt">Your game idea</label>
@@ -76,6 +77,10 @@
               <option value="platformer">Platformer — run and jump</option>
               <option value="top-down">Top-down — move and collect</option>
             </select>
+            <select id="target" aria-label="Which console to build for">
+              <option value="wii" selected>Wii — SD card, Homebrew Channel</option>
+              <option value="gc">GameCube — SD Gecko, Swiss</option>
+            </select>
             <select id="visibility" aria-label="Who can see this game">
               <option value="private" selected>Private — only you</option>
               <option value="unlisted">Unlisted — anyone with the link</option>
@@ -83,8 +88,8 @@
             </select>
             <button class="btn" id="go" type="submit">Forge it</button>
           </div>
-          <p class="meta" style="margin:0">Runs on: Wii · free · nothing to install ·
-            you can change who sees it later</p>
+          <p class="meta" style="margin:0" id="runs-on">Runs on: Wii · free ·
+            nothing to install · you can change who sees it later</p>
         </form>
 
         <div class="tries" id="tries"></div>
@@ -108,7 +113,7 @@
       <div><b id="statGames">—</b><span>games made</span></div>
       <div><b id="statPlayable">—</b><span>ready to play</span></div>
       <div><b>3</b><span>kinds of game</span></div>
-      <div><b>WII</b><span>console supported</span></div>
+      <div><b>2</b><span>consoles supported</span></div>
     </div>
   </section>
 
@@ -142,9 +147,9 @@
       <h2>Common questions</h2>
       <div>
         <details><summary>Are these real games or little toys?</summary><p>Real games. Each one gets a title screen, levels or waves that get harder, a boss or a climax, win and lose endings, lives, looping music and a high score that survives the console being switched off.</p></details>
-        <details><summary>Do I need to change anything on my Wii?</summary><p>Yes — a one-time softmod, which is free and community-documented and takes about twenty minutes. After that every game you make here runs from an SD card through the Homebrew Channel. Everything also runs in the usual Wii emulators if you would rather play on a computer.</p></details>
-        <details><summary>How do I actually play one?</summary><p>Download the package and unzip it onto a FAT32 SD card so the card contains a folder called <code>apps</code>. Put the card in the Wii, open the Homebrew Channel, and your game is in the list.</p></details>
-        <details><summary>Which consoles can I make games for?</summary><p>The Wii, today. Retro Forge is built to be console-neutral and more are planned, but only the Wii is finished, so it is the only one offered — rather than listing consoles that would not work.</p></details>
+        <details><summary>Do I need to change anything on my console?</summary><p>On a <b>Wii</b>, yes — a one-time softmod, which is free and community-documented and takes about twenty minutes. After that every game you make here runs from an SD card through the Homebrew Channel. On a <b>GameCube</b> there is nothing to modify, but you do need an <b>SD Gecko</b> adapter (or an SD2SP2) to get an SD card into it, and <b>Swiss</b> to launch the game. Everything also runs in the usual emulators if you would rather play on a computer.</p></details>
+        <details><summary>How do I actually play one?</summary><p>Either way you unzip the package onto a FAT32 SD card. On a <b>Wii</b> the card ends up with a folder called <code>apps</code> at its top level; put it in the slot on the front, open the Homebrew Channel, and your game is in the list. On a <b>GameCube</b> the card goes into an SD Gecko in a memory card slot, and you launch the <code>.dol</code> from Swiss — there is no Homebrew Channel on that console.</p></details>
+        <details><summary>Which consoles can I make games for?</summary><p>The Wii and the GameCube. Both are built from one codebase by the same compiler, which is why the second one arrived cheaply. More are planned, and the list here only ever names consoles that are finished — rather than ones that would not work.</p><p>The GameCube is <b>newer and less travelled</b>: every game builds for it and the binaries are verified, but no GameCube game has been played on real hardware yet, and the same is true of the Wii. See <a href="about.html#main">what you need</a>.</p></details>
         <details><summary>How long does one take?</summary><p>Usually a few minutes. The page shows the build as it happens, including the compiler's own output, so you can watch rather than guess. One game is built at a time; if someone is ahead of you, you are told where you are in the queue.</p></details>
         <details><summary>What can I do with the games I make?</summary><p>They are yours. The source code is written into the game's folder and is always readable and rebuildable — nothing is hidden. Games must use original characters and names, not existing ones.</p></details>
       </div>

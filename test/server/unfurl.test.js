@@ -172,5 +172,14 @@ test('a failed game does not claim to be playable', () => {
 
 test('an ok game with nothing written about it still says something true', () => {
     const text = unfurlDescription({ slug: 'bare', title: 'BARE', prompt: null, status: 'ok' });
-    assert.match(text, /play it on a real Wii/);
+    assert.match(text, /play it on real hardware/);
+    /*
+     * "real hardware" and not "a real Wii" since Prompt 29. An unfurl is one
+     * sentence shown next to a link, with no room to branch on a console --
+     * and naming the wrong one would be worse than naming neither. The
+     * per-console instructions live on the game's page, where there is room
+     * to be specific; public/install.js holds them.
+     */
+    assert.doesNotMatch(text, /\bWii\b/,
+        'an unfurl cannot know which console, so it must not claim one');
 });

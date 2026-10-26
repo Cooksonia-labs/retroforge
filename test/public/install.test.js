@@ -1,0 +1,106 @@
+/*
+ * install.test.js -- the per-console install copy.
+ *
+ * THIS FILE EXISTS BECAUSE NOTHING ELSE CAN CATCH A LYING SENTENCE. A wrong
+ * install note compiles, lints, typechecks and passes every other test in the
+ * repo; it fails only when somebody follows it and their console does not do
+ * what the page said. So the assertions here are about the CONTENT of the
+ * copy, not just its shape.
+ *
+ * The sharpest of them is the one that forbids "Homebrew Channel" in the
+ * GameCube note. That console has no Homebrew Channel -- it is a Wii thing --
+ * and the single most likely way this file goes wrong in future is somebody
+ * copying the Wii note as a starting point and editing only half of it.
+ */
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+    DEFAULT_TARGET, TARGETS, consoleLabel, installNote, normaliseTarget,
+} from '../../public/install.js';
+import { TARGET_DEFAULT, TARGETS as FORGE_TARGETS } from '../../forge/game-json.js';
+
+test('the browser copy of the target list matches forge/game-json.js', () => {
+    /*
+     * public/ cannot import from forge/, so the list is in two files. That is
+     * the same bargain forge/game-json.js already strikes with
+     * server/visibility.js, and it is only safe with this assertion: a third
+     * console added to one list and not the other would give the picker an
+     * option with no install note, or an install note nothing can select.
+     */
+    assert.deepEqual(TARGETS, FORGE_TARGETS);
+    assert.equal(DEFAULT_TARGET, TARGET_DEFAULT);
+});
+
+test('every target has complete copy', () => {
+    /* No empty strings: each of these goes straight into textContent, and a
+     * blank install note is a download with no instructions. */
+    for (const target of TARGETS) {
+        const note = installNote(target);
+        for (const field of ['label', 'note', 'button', 'needs']) {
+            assert.equal(typeof note[field], 'string', `${target}.${field}`);
+            assert.ok(note[field].trim().length > 0, `${target}.${field} is empty`);
+        }
+    }
+});
+
+test('the GameCube note never mentions the Homebrew Channel', () => {
+    /*
+     * The assertion this file is for. The Homebrew Channel is a Wii
+     * application; a GameCube has no such thing and no SD slot either, so
+     * telling its owner to open it names something that does not exist on
+     * their console.
+     */
+    const gc = installNote('gc');
+    for (const field of ['note', 'needs', 'button']) {
+        assert.doesNotMatch(gc[field], /homebrew channel/i,
+            `gc.${field} promises a Wii application on a GameCube`);
+        assert.doesNotMatch(gc[field], /\bWii\b/,
+            `gc.${field} mentions the wrong console`);
+    }
+});
+
+test('the GameCube note names the two things somebody has to go and find', () => {
+    /*
+     * Positive control for the test above: forbidding the wrong words would be
+     * satisfied by copy that says nothing at all. A GameCube cannot load this
+     * without an adapter and a loader, and the player has no way to guess
+     * either name.
+     */
+    const gc = installNote('gc');
+    assert.match(gc.note, /SD Gecko/, 'the adapter the card goes into');
+    assert.match(gc.note, /Swiss/, 'the loader that reads the .dol');
+});
+
+test('the Wii note still says what it always said', () => {
+    /* The GameCube arriving must not quietly reword the console that works. */
+    const wii = installNote('wii');
+    assert.equal(wii.note, 'Unzip onto an SD card and open the Homebrew Channel.');
+    assert.match(wii.needs, /softmod/);
+});
+
+test('the two consoles do not share a sentence', () => {
+    /*
+     * A real failure mode rather than a style rule: if both notes were equal,
+     * every assertion above about the GameCube's wording would still pass as
+     * long as the shared sentence happened to avoid the forbidden words, and
+     * the page would be giving one console's instructions to both.
+     */
+    assert.notEqual(installNote('wii').note, installNote('gc').note);
+    assert.notEqual(installNote('wii').needs, installNote('gc').needs);
+    assert.notEqual(consoleLabel('wii'), consoleLabel('gc'));
+});
+
+test('anything that is not a target reads as the default', () => {
+    /*
+     * installNote feeds textContent, so returning undefined would put the
+     * literal word "undefined" on the page -- or throw inside a render and
+     * leave the card half-built. A targetless record is a Wii game, so that
+     * is what an unknown value reads as.
+     */
+    for (const bad of [null, undefined, '', 'gamecube', 'GC', 'ps1', 7, {}]) {
+        assert.equal(normaliseTarget(bad), DEFAULT_TARGET, JSON.stringify(bad));
+        assert.equal(installNote(bad), installNote(DEFAULT_TARGET), JSON.stringify(bad));
+    }
+});

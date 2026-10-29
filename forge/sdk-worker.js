@@ -63,7 +63,7 @@ async function main() {
         /*
          * The agent's own compiler, and the same function forge's repair loop
          * calls -- one build entry point, one set of flags, one shape of
-         * output. run_build keeps only {ok, output}; the dolPath is forge's
+         * output. run_build keeps only {ok, output}; the artifactPath is forge's
          * business, not the agent's.
          */
         runBuild: () => {

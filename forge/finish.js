@@ -303,7 +303,7 @@ export function reviewAndMaybeRevise({
         ok: rebuild.ok,
         durationMs: deps.now() - rebuildStarted,
         output: rebuild.output,
-        dolPath: rebuild.dolPath,
+        artifactPath: rebuild.artifactPath,
     });
 
     if (!rebuild.ok) {

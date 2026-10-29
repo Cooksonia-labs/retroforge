@@ -137,7 +137,7 @@ function harness({
                 output: ok
                     ? `linking ... ${SLUG}.elf\noutput ... ${SLUG}.dol\n-> dist/${SLUG}/boot.dol`
                     : 'main.c:142:5: error: expected \';\' before \'}\' token',
-                dolPath: ok ? `dist/${SLUG}/boot.dol` : null,
+                artifactPath: ok ? `dist/${SLUG}/boot.dol` : null,
             };
         },
 

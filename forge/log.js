@@ -210,14 +210,14 @@ export function createLog({ path, now = () => new Date() }) {
          * because that tail is also what the next repair invocation is handed --
          * so this records the actual input to the next step, not a paraphrase.
          */
-        build({ attempt, ok, durationMs, output, dolPath }) {
+        build({ attempt, ok, durationMs, output, artifactPath }) {
             step += 1;
             append(`\n---\n`);
             append(`## ${step}. toolchain/build.sh -- attempt ${attempt}\n`);
             append(`- **At:** ${iso(now())}`);
             append(`- **Result:** ${ok ? 'BUILT' : 'FAILED'} in ${seconds(durationMs)}`);
-            if (ok && dolPath) {
-                append(`- **Output:** \`${dolPath}\``);
+            if (ok && artifactPath) {
+                append(`- **Output:** \`${artifactPath}\``);
             }
             append('');
             append(fenced(output, 'text'));

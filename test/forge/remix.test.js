@@ -70,7 +70,7 @@ function harness({ repoRoot, builds = [true], writesDescription = true, gitAfter
             runBuild: ({ gameDir }) => {
                 const ok = builds[Math.min(calls.builds.length, builds.length - 1)];
                 calls.builds.push({ gameDir, ok });
-                return { ok, output: ok ? 'built' : 'error: nope', dolPath: ok ? 'x' : null };
+                return { ok, output: ok ? 'built' : 'error: nope', artifactPath: ok ? 'x' : null };
             },
             runIcon: ({ title }) => {
                 calls.icon.push({ title });

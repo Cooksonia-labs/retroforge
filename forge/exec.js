@@ -520,7 +520,7 @@ export function runClaudeGate({
  * the one place that would show up is a game that builds for the agent and
  * fails for forge.
  *
- * @returns {{argv: string[], ok: boolean, exitCode: number, output: string, dolPath: string|null}}
+ * @returns {{argv: string[], ok: boolean, exitCode: number, output: string, artifactPath: string|null}}
  */
 export function buildGame({
     gameDir, repoRoot, target = null, env = process.env,
@@ -552,8 +552,20 @@ export function buildGame({
         env: { ...env, LOG_TAIL_LINES: env.LOG_TAIL_LINES ?? '400' },
     });
 
-    const dol = result.output.match(/-> (dist\/\S+\/boot\.dol)/);
-    return { ...result, dolPath: dol ? dol[1] : null };
+    /*
+     * THE BUILT ARTIFACT, whatever shape this console's is.
+     *
+     * Named `artifactPath` and not `dolPath` since Prompt 30: a PlayStation 1
+     * build produces a .cue (beside a .bin), and a field called `dolPath`
+     * holding a path to a .cue is a lie in a field name. The two consoles
+     * that do produce a .dol are unaffected.
+     *
+     * The alternation is anchored on the `-> ` that build.sh prints, so this
+     * reads the ONE line build.sh commits to rather than scanning the whole
+     * compiler log for anything that looks like a path.
+     */
+    const found = result.output.match(/-> (dist\/\S+\.(?:dol|cue))/);
+    return { ...result, artifactPath: found ? found[1] : null };
 }
 
 /**

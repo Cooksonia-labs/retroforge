@@ -166,7 +166,7 @@ function harness({ verdicts = ['matches'], rebuildOk = true, withRunClaude = tru
         },
         runBuild: () => {
             calls.rebuild.push(1);
-            return { ok: rebuildOk, output: rebuildOk ? 'linking ... ok' : 'main.c:1: error', dolPath: null };
+            return { ok: rebuildOk, output: rebuildOk ? 'linking ... ok' : 'main.c:1: error', artifactPath: null };
         },
     };
     if (withRunClaude) {

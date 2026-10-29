@@ -69,7 +69,9 @@ import {
     runScript,
 } from './exec.js';
 import { reviewAndMaybeRevise } from './finish.js';
-import { TARGETS, VISIBILITY_LEVELS, readGameJson, targetOf } from './game-json.js';
+import {
+    TARGET_DEFAULT, TARGETS, VISIBILITY_LEVELS, readGameJson, targetOf,
+} from './game-json.js';
 import { runClaudeViaSdk } from './agent-sdk.js';
 import { listGames } from './game-json.js';
 import { reconcileRemixCounts } from './lineage.js';
@@ -381,10 +383,30 @@ function makeDeps({ headless }) {
             cwd: REPO_ROOT,
         }),
 
-        runPackage: ({ gameDir }) => {
+        /*
+         * THE TARGET HAS TO REACH HERE, and until Prompt 30 it did not.
+         *
+         * Prompt 29 threaded `target` as far as the BUILD and stopped. This
+         * function took only `{ gameDir }`, so package-sd.sh fell back to its
+         * own `wii` default and looked for dist/<slug>/boot.dol -- while a
+         * GameCube build had written dist/<slug>/gc/boot.dol. Every
+         * `--target gc` forge therefore died at the packaging step:
+         *
+         *     package-sd.sh: missing dist/platformer/boot.dol
+         *
+         * Nothing caught it because nothing exercises this seam: smoke stage 5
+         * calls package-sd.sh DIRECTLY with --target, stage 6 forges only a
+         * wii game, and every test's runPackage is a stub that ignores its
+         * arguments. The flag is omitted when it is the default, the same
+         * discipline forgeArgv and buildGame use, so a wii run's argv is
+         * unchanged.
+         */
+        runPackage: ({ gameDir, target }) => {
             const result = runScript({
                 command: './scripts/package-sd.sh',
-                args: [gameDir],
+                args: target && target !== TARGET_DEFAULT
+                    ? ['--target', target, gameDir]
+                    : [gameDir],
                 cwd: REPO_ROOT,
             });
             const zip = result.output.match(/(dist\/\S+-sd\.zip)/);

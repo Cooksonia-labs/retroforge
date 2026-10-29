@@ -463,41 +463,69 @@ STUB
 
     # --force so a leftover directory cannot fail the run; --headless because
     # the SDK path additionally needs `npm install`, which CI does not do.
+    #
+    # THE TARGET IS AN ARGUMENT, AND THAT IS THE POINT OF THIS STAGE NOW.
+    #
+    # Until Prompt 30 this stage always forged at the DEFAULT target, and the
+    # second console's forge->package seam was therefore untested by anything:
+    # stage 5 calls package-sd.sh directly with --target, and every unit test's
+    # runPackage is a stub that ignores its arguments. The gap was real --
+    # forge/cli.js's runPackage dropped the target, so package-sd.sh looked for
+    # dist/<slug>/boot.dol while the build had written dist/<slug>/gc/boot.dol,
+    # and every non-default forge died at packaging.
+    local target="$1" expect_root="$2"
+
     if [ -n "$agent" ]; then
         FORGE_CLAUDE_CMD="$agent" \
-            node forge/cli.js "$SMOKE_PROMPT" --force --headless
+            node forge/cli.js "$SMOKE_PROMPT" --target "$target" --force --headless
     else
-        node forge/cli.js "$SMOKE_PROMPT" --force --headless
+        node forge/cli.js "$SMOKE_PROMPT" --target "$target" --force --headless
     fi
 
     local zip="dist/$SMOKE_SLUG-sd.zip"
-    [ -f "$zip" ] || die "no $zip -- the forge produced no SD package"
+    [ -f "$zip" ] || die "no $zip -- the forge produced no package for $target"
+
+    # Where the build puts the binary differs per console; see toolchain/build.sh.
+    local boot_rel="dist/$SMOKE_SLUG/boot.dol"
+    [ "$target" = wii ] || boot_rel="dist/$SMOKE_SLUG/$target/boot.dol"
 
     python3 scripts/check-dol.py \
-        "games/$SMOKE_SLUG/$SMOKE_SLUG.dol" "dist/$SMOKE_SLUG/boot.dol"
+        "games/$SMOKE_SLUG/$SMOKE_SLUG.dol" "$boot_rel"
 
+    # And so does what belongs in the package: meta.xml and the icon are
+    # Homebrew Channel artefacts, so only the Wii carries them.
     local actual expected
     actual="$(unzip -Z1 "$zip" | grep -v '/$' | sort)"
-    expected="$(printf '%s\n' \
-        "apps/$SMOKE_SLUG/boot.dol" \
-        "apps/$SMOKE_SLUG/icon.png" \
-        "apps/$SMOKE_SLUG/meta.xml" | sort)"
+    if [ "$target" = wii ]; then
+        expected="$(printf '%s\n' \
+            "apps/$SMOKE_SLUG/boot.dol" \
+            "apps/$SMOKE_SLUG/icon.png" \
+            "apps/$SMOKE_SLUG/meta.xml" | sort)"
+    else
+        expected="$(printf '%s\n' \
+            "$expect_root/boot.dol" \
+            "$expect_root/README.txt" | sort)"
+    fi
     [ "$actual" = "$expected" ] || {
-        echo "SD zip layout is wrong for the forged game." >&2
+        echo "package layout is wrong for the forged game ($target)." >&2
         diff <(echo "$expected") <(echo "$actual") >&2 || true
         exit 1
     }
 
-    say "forged $SMOKE_SLUG and verified $(wc -c <"$zip" | tr -d ' ') bytes of SD zip"
+    say "forged $SMOKE_SLUG for $target and verified $(wc -c <"$zip" | tr -d ' ') bytes"
 }
 
-head1 "6/9  Forge one game and assert the zip"
+head1 "6/9  Forge a game for each console and assert its package"
 if [ "${SMOKE_FORGE:-stub}" = "skip" ]; then
     skip "the forge stage (stage 6)" "SMOKE_FORGE=skip was set"
 elif ! command -v docker >/dev/null 2>&1; then
     skip "the forge stage (stage 6)" "docker is not on PATH"
 else
-    forge_one_game
+    # Both, and the second is the one that was broken: a default-target forge
+    # exercises none of the per-console packaging. The runs are sequential and
+    # share a slug, so each is asserted before the next overwrites the zip.
+    forge_one_game wii "apps/$SMOKE_SLUG"
+    forge_one_game gc "$SMOKE_SLUG"
 fi
 
 # ---------------------------------------------------------------------------

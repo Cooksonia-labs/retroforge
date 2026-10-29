@@ -112,7 +112,9 @@ export function finishGame({
 
     say('forge: scripts/package-sd.sh');
     const packageStarted = deps.now();
-    const packaged = deps.runPackage({ gameDir, repoRoot });
+    /* `target` as well as the directory: the packager has to look in the
+     * path the BUILD wrote to, and those differ per console. */
+    const packaged = deps.runPackage({ gameDir, repoRoot, target });
     log.script({
         name: 'scripts/package-sd.sh',
         argv: packaged.argv,

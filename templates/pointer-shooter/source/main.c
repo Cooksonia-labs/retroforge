@@ -25,8 +25,8 @@
 #include <gccore.h>
 #include <grrlib.h>
 #include <ogc/lwp_watchdog.h> /* gettime(), ticks_to_millisecs() */
-#include <wiiuse/wpad.h>
 
+#include "controls.h"
 #include "game_state.h"
 #include "sound.h"
 #include "text.h"
@@ -198,10 +198,10 @@ static void title_enter(void)
 
 static void title_update(void)
 {
-    if (pressed & WPAD_BUTTON_A) {
+    if (pressed & RF_BTN_A) {
         gs_request(GS_PLAYING);
     }
-    if (pressed & WPAD_BUTTON_HOME) {
+    if (pressed & RF_BTN_HOME) {
         quit_to_loader();
     }
 }
@@ -228,7 +228,7 @@ static void playing_enter(void)
 
 static void playing_update(void)
 {
-    if (pressed & WPAD_BUTTON_HOME) {
+    if (pressed & RF_BTN_HOME) {
         gs_request(GS_PAUSED);
         return;
     }
@@ -243,7 +243,7 @@ static void playing_update(void)
         run.banner_timer--;
     }
 
-    if (pressed & WPAD_BUTTON_A) {
+    if (pressed & RF_BTN_A) {
         fire();
     }
 
@@ -296,10 +296,10 @@ static void playing_draw(void)
 
 static void paused_update(void)
 {
-    if (pressed & WPAD_BUTTON_HOME) {
+    if (pressed & RF_BTN_HOME) {
         gs_request(GS_PLAYING);
     }
-    if (pressed & WPAD_BUTTON_PLUS) {
+    if (pressed & RF_BTN_PLUS) {
         end_run(false);
     }
 }
@@ -324,10 +324,10 @@ static void ending_enter(void)
 
 static void ending_update(void)
 {
-    if (pressed & WPAD_BUTTON_A) {
+    if (pressed & RF_BTN_A) {
         gs_request(GS_TITLE);
     }
-    if (pressed & WPAD_BUTTON_HOME) {
+    if (pressed & RF_BTN_HOME) {
         quit_to_loader();
     }
 }
@@ -355,15 +355,20 @@ int main(int argc, char **argv)
         exit(1);
     }
 
-    WPAD_Init();
-    WPAD_SetDataFormat(WPAD_CHAN_0, WPAD_FMT_BTNS_ACC_IR);
-
-    /* rmode is GRRLIB's global, valid once GRRLIB_Init() has run. Giving
-     * WPAD the same resolution means ir.x / ir.y arrive in screen pixels,
-     * which is what lets shot_resolve() compare them with target boxes. */
+    /*
+     * rmode is GRRLIB's global, valid once GRRLIB_Init() has run, and the
+     * screen size is what makes the aiming point arrive in SCREEN PIXELS --
+     * which is what lets shot_resolve() compare it with target boxes.
+     *
+     * On a Wii the aiming point is the remote's infrared pointer, told this
+     * resolution so it reports pixels. ON A GAMECUBE THERE IS NO POINTER AT
+     * ALL, so the shim drives a cursor with the analogue stick and clamps it
+     * to this same rectangle. Either way this file reads one aiming point and
+     * cannot tell which it was handed -- see templates/common/controls.h.
+     */
     run.screen_w = rmode->fbWidth;
     run.screen_h = rmode->xfbHeight;
-    WPAD_SetVRes(WPAD_CHAN_0, rmode->fbWidth, rmode->xfbHeight);
+    controls_init(run.screen_w, run.screen_h, RF_NEEDS_POINTER);
 
     run.arena = arena_make(run.screen_w, run.screen_h);
 
@@ -393,15 +398,14 @@ int main(int argc, char **argv)
     gs_init(STATES, GS_TITLE);
 
     while (1) {
-        ir_t ir;
+        controls_scan();
 
-        WPAD_ScanPads();
-        pressed = WPAD_ButtonsDown(WPAD_CHAN_0);
-        WPAD_IR(WPAD_CHAN_0, &ir);
+        const Controls *in = controls();
 
-        run.pointer_valid = ir.valid;
-        run.pointer_x = ir.x;
-        run.pointer_y = ir.y;
+        pressed = in->pressed;
+        run.pointer_valid = in->pointer_valid;
+        run.pointer_x = in->pointer_x;
+        run.pointer_y = in->pointer_y;
 
         gs_tick();
         gs_draw();

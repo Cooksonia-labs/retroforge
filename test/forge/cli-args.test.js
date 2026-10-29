@@ -22,6 +22,16 @@
  * parseArgs throws before anything is scaffolded, so no case reaches an agent,
  * a Docker build, the filesystem, or -- the one that mattered -- Dolphin. See
  * the note at the foot of this file.
+ *
+ * PROMPT 29 TESTED THAT RULE BY BREAKING IT. A case asserting that --target
+ * ACCEPTS wii and gc was added here with --dry-run, on the assumption that a
+ * dry run stops before anything expensive. It does not: run.js calls
+ * gateOrThrow() BEFORE the dryRun short-circuit, so each of the two cases made
+ * a real content-gate model call. The pair took 58 seconds and spent money,
+ * and in CI -- which has no credential -- it would simply fail. The positive
+ * case now lives in scripts/forge-smoke.sh with the rest of the end-to-end
+ * assertions, exactly as the footnote below already prescribes for the
+ * visibility default.
  */
 
 import test from 'node:test';
@@ -29,7 +39,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-import { VISIBILITY_LEVELS } from '../../forge/game-json.js';
+import { TARGETS, VISIBILITY_LEVELS } from '../../forge/game-json.js';
 
 const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -70,17 +80,38 @@ test('--visibility and --owner refuse a missing value rather than eating the nex
      * would silently consume the flag after it -- turning a typo into a run
      * with a visibility of "--dry-run" and no dry run.
      */
-    for (const flag of ['--visibility', '--owner']) {
+    for (const flag of ['--visibility', '--owner', '--target']) {
         const { code, out } = cli('a game', flag, '--dry-run');
         assert.equal(code, 1, out);
         assert.match(out, new RegExp(`${flag} needs a`), flag);
     }
 
     /* And at the end of the line, with nothing after it at all. */
-    for (const flag of ['--visibility', '--owner']) {
+    for (const flag of ['--visibility', '--owner', '--target']) {
         const { code, out } = cli('a game', flag);
         assert.equal(code, 1, out);
         assert.match(out, new RegExp(`${flag} needs a`), flag);
+    }
+});
+
+test('--target refuses a console that is not one of the two', () => {
+    /*
+     * The same shape as --visibility above, and here for a sharper reason: a
+     * target that got past the parser would reach toolchain/build.sh, which
+     * refuses it again, and then a template Makefile, which refuses it a third
+     * time. Three refusals sounds like belt and braces until you notice what
+     * the failure looks like without the first one -- a Docker container
+     * starting up to tell you that you typed "gamecube".
+     *
+     * "wii " with a trailing space is in the list on purpose: the Makefile
+     * $(strip)s its copy, so that one WOULD build, and the CLI being stricter
+     * than the thing it drives is the right way round.
+     */
+    for (const bad of ['gamecube', 'GC', 'Wii', 'gc2', 'wii ', 'ps1', '']) {
+        const { code, out } = cli('a game', '--target', bad, '--dry-run');
+        assert.equal(code, 1, `${JSON.stringify(bad)}: ${out}`);
+        assert.match(out, /--target (must be one of wii, gc|needs a console)/,
+            JSON.stringify(bad));
     }
 });
 
@@ -101,8 +132,12 @@ test('--help lists both new flags, so the usage text cannot drift from the parse
     assert.equal(code, 0);
     assert.match(out, /--owner <name>/);
     assert.match(out, /--visibility <l>/);
+    assert.match(out, /--target <t>/);
     for (const level of VISIBILITY_LEVELS) {
         assert.match(out, new RegExp(level), level);
+    }
+    for (const target of TARGETS) {
+        assert.match(out, new RegExp(`\\b${target}\\b`), target);
     }
 });
 

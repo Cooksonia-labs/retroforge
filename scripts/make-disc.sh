@@ -25,7 +25,7 @@ set -euo pipefail
 
 readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
-readonly IMAGE="${RETROFORGE_IMAGE:-retroforge/wii-toolchain:dev}"
+readonly IMAGE="${RETROFORGE_IMAGE:-retroforge/toolchain:dev}"
 
 # RETROFORGE_SANDBOX / RETROFORGE_NO_NETWORK -- the container restrictions,
 # kept in one file so five scripts cannot drift apart. See toolchain/sandbox.sh.

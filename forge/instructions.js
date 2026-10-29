@@ -168,7 +168,7 @@ function assertSize(text, what) {
  *   prompt: string,
  *   slug: string,
  *   title: string,
- *   templateName: string,
+ *   templateName: string, targetName?: string,
  *   catalogColumn: string,
  *   customizing: string,
  *   conduct: {lead: string, sections: Array<{heading: string, body: string}>},
@@ -181,6 +181,10 @@ export function buildInstructions({
     slug,
     title,
     templateName,
+    /* The console's NAME, not the flag value: "a complete, compiling
+     * GameCube game" reads as a sentence where "gc" would not. Defaulted so
+     * the existing tests, which construct this by hand, keep working. */
+    targetName = 'Wii',
     catalogColumn,
     customizing,
     conduct,
@@ -201,13 +205,14 @@ still meeting every bar the template meets.
 
 ## Where you are
 
-The current directory IS the game. It is a complete, compiling Wii game copied
+The current directory IS the game. It is a complete, compiling ${targetName} game copied
 from the \`${templateName}\` template and already renamed:
 
 - \`source/\` -- the game's C. Edit these.
 - \`Makefile\` -- already points at this game. **Do not edit it.** Its \`TARGET\`
   and its \`COMMON\` line are what let the build find the shared engine.
-- \`meta.xml\` -- the Homebrew Channel entry. Name and descriptions are done;
+- \`meta.xml\` -- the Homebrew Channel entry, which is a Wii file. Name and
+  descriptions are done;
   improve the descriptions if you can say something truer about the new game.
 - \`../../templates/common/\` -- the shared engine: sprite, collide, sound,
   hiscore, text, font. **Read these headers for every signature you use.**
@@ -431,7 +436,7 @@ export function buildRepairInstructions({
 
     const text = `# This game does not compile
 
-You just edited the Wii game in this directory, to make it into:
+You just edited the game in this directory, to make it into:
 
 ${untrusted(prompt)}
 

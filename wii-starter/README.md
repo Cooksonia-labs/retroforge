@@ -39,6 +39,13 @@ Output: `wii-starter.dol` — this IS the game.
 **Fastest (no console needed):** open `wii-starter.dol` in the
 [Dolphin emulator](https://dolphin-emu.org). File → Open. Done.
 
+> **This file is Wii-only on purpose, and no longer a copy of the root
+> `README.md`.** `wii-starter/` is the hardware reference for the Wii dev loop
+> — `wiiload`, the IR cursor, the on-console checklist below — so it is the one
+> thing in the repo that is deliberately not dual-target. The three templates
+> in `templates/` build for a GameCube as well; the root `README.md` has that
+> section.
+
 ## On real hardware
 
 Dolphin is convenient; the console is the point. You need a Wii that has

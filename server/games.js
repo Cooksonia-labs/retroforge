@@ -25,7 +25,9 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { STATUS_FAILED, STATUS_OK, listGames, readGameJson } from '../forge/game-json.js';
+import {
+    STATUS_FAILED, STATUS_OK, TARGET_DEFAULT, listGames, readGameJson, targetOf,
+} from '../forge/game-json.js';
 import { childCounts } from '../forge/lineage.js';
 import { lineageOf, withRemixCounts } from './lineage.js';
 import { parseCatalog, templateByName } from '../forge/catalog.js';
@@ -287,6 +289,19 @@ export function gameSummary({ repoRoot, slug, dir, record, error, job = null }) 
         title: record?.title ?? null,
         prompt: record?.prompt ?? job?.prompt ?? null,
         template: record?.template ?? job?.template ?? null,
+        /*
+         * targetOf, and NOT `record?.target ?? job?.target ?? null`. Every
+         * other field here falls back to null because it genuinely can be
+         * unknown; a console cannot. A record without one is a Wii game from
+         * before there was a choice, so null would make the page say "we do
+         * not know what this runs on" about a game that definitely runs on a
+         * Wii -- and the install instructions are chosen from this value.
+         *
+         * The job is still consulted first-ish: game.json is written LAST, so
+         * for the whole of a build the only place the chosen console exists is
+         * the job.
+         */
+        target: record ? targetOf(record) : (job?.target ?? TARGET_DEFAULT),
         parent: record?.parent ?? job?.parent ?? null,
         /* The job's enqueue time rather than null, so a game being built now
          * sorts with the newest instead of falling to the bottom next to the
@@ -320,6 +335,18 @@ function pendingSummary(job) {
         title: null,
         prompt: job.prompt,
         template: job.template ?? null,
+        /*
+         * THE FUNCTION THE COMMENT BELOW SAYS GETS MISSED. `target` is the
+         * fourth field to be threaded through this seam and this is the
+         * fourth time this line has had to be remembered.
+         *
+         * TARGET_DEFAULT and not null, unlike every neighbour: a queued job
+         * always has a console, because create.js resolves one before
+         * enqueueing. A null here would make the page say it does not know
+         * what a game runs on while it is being built for a console somebody
+         * explicitly picked.
+         */
+        target: job.target ?? TARGET_DEFAULT,
         /* A queued REMIX knows its parent before it has a directory. Reading
          * it from the job rather than hard-coding null is what stops an
          * in-flight remix being listed as a fresh forge. */

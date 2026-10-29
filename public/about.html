@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>About — Retro Forge</title>
-<meta name="description" content="What Retro Forge is, and how to put a game you made onto a Wii from an SD card.">
+<meta name="description" content="What Retro Forge is, and how to put a game you made onto a Wii or a GameCube from an SD card.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,600;0,700;1,400&family=Press+Start+2P&display=swap">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#eae7df" media="(prefers-color-scheme: light)">
@@ -12,11 +12,11 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Retro Forge">
 <meta property="og:title" content="About — Retro Forge">
-<meta property="og:description" content="What Retro Forge is, and how to put a game you made onto a Wii from an SD card.">
+<meta property="og:description" content="What Retro Forge is, and how to put a game you made onto a Wii or a GameCube from an SD card.">
 <meta property="og:image" content="favicon.svg">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="About — Retro Forge">
-<meta name="twitter:description" content="What Retro Forge is, and how to put a game you made onto a Wii from an SD card.">
+<meta name="twitter:description" content="What Retro Forge is, and how to put a game you made onto a Wii or a GameCube from an SD card.">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -42,7 +42,7 @@
     <div class="block">
       <h1>What this is</h1>
       <p class="lede">You describe a game. An AI writes real C, compiles it in a real
-        toolchain, and hands you a package that runs on an actual Wii.</p>
+        toolchain, and hands you a package that runs on an actual console.</p>
       <p>Not a simulation of a game and not a web toy: the output is a
         <code>boot.dol</code> — the same kind of executable any Wii homebrew ships as —
         built with devkitPPC, libogc and GRRLIB. Every game gets a title screen, levels
@@ -54,9 +54,11 @@
     </div>
 
     <section class="panel faq block">
-      <h2>Putting a game on an SD card</h2>
+      <h2>Putting a game on an SD card — Wii</h2>
       <div>
-        <p>Three steps, and the middle one is the only one that needs care.</p>
+        <p>Three steps, and the middle one is the only one that needs care.
+          For a GameCube game, see the next section: the card is the same, the
+          slot and the loader are not.</p>
         <ol class="steps">
           <li><b>Download the package.</b> Every finished game has a
             <b>Download SD package</b> button on its page. It is a zip.</li>
@@ -107,17 +109,60 @@
     </section>
 
     <section class="panel faq block">
+      <h2>Putting a game on an SD card — GameCube</h2>
+      <div>
+        <p>Same idea, different hardware, and two differences that matter:
+          <b>a GameCube has no SD slot</b>, and <b>there is no Homebrew Channel on
+          it</b>. The card goes in through an adapter and the game is launched by a
+          program called Swiss.</p>
+        <ol class="steps">
+          <li><b>Download the package.</b> The same <b>Download SD package</b> button
+            on the game's page. It is a zip.</li>
+          <li><b>Unzip it to the root of a FAT32 SD card.</b> The card gets a folder
+            named after your game, holding <code>boot.dol</code> and a
+            <code>README.txt</code>. There is no <code>apps/</code> folder and no
+            <code>meta.xml</code> — those are Homebrew Channel things and this console
+            has no Homebrew Channel.</li>
+          <li><b>Put the card in an SD Gecko and launch the <code>.dol</code> from
+            Swiss.</b> An SD Gecko is an adapter that fits a memory card slot; an
+            SD2SP2 is the same idea in the serial port underneath.</li>
+        </ol>
+        <dl class="kv">
+          <dt>Card format</dt><dd>FAT32, exactly as for the Wii.</dd>
+          <dt>Where it goes</dt><dd>An SD Gecko in memory card slot A or B, or an
+            SD2SP2 in serial port 2. Not the front of the console — a GameCube has
+            nothing there to take it.</dd>
+          <dt>What loads it</dt><dd><b>Swiss</b>, the GameCube's homebrew loader. It
+            reads a <code>.dol</code> from the card directly, which is why the package
+            is simpler than the Wii's.</dd>
+          <dt>High scores</dt><dd>Saved to the same card the game was loaded from.</dd>
+          <dt>Discs</dt><dd>A GameCube can boot a burned mini-DVD, but only with a
+            drive mod. The card is the normal way.</dd>
+        </dl>
+        <p class="note"><b>Not yet played on real hardware.</b> Every template builds
+          for the GameCube and the binaries are verified, but nothing here has been run
+          on a console — and that is equally true of the Wii. The steps above describe
+          what the hardware does, not a session somebody has had.</p>
+      </div>
+    </section>
+
+    <section class="panel faq block">
       <h2>What you need</h2>
       <div>
-        <p>A Wii that has been <b>softmodded</b> — that is the one-off part. It is free,
-          community-documented, takes about twenty minutes, and is covered thoroughly at
+        <p><b>On a Wii:</b> a console that has been <b>softmodded</b> — that is the
+          one-off part. It is free, community-documented, takes about twenty minutes, and
+          is covered thoroughly at
           <a href="https://wiibrew.org" rel="noopener noreferrer">wiibrew.org</a>. After
           that every game you make here runs from an SD card through the Homebrew
           Channel, with nothing else to install.</p>
-        <p>You also need an SD card formatted FAT32. Any size; these games are about
-          1.5&nbsp;MB.</p>
+        <p><b>On a GameCube:</b> nothing to modify, but two things to buy and one to
+          copy. An <b>SD Gecko</b> adapter (or an SD2SP2) to get a card into the
+          machine, and <b>Swiss</b> on the card to launch the game. No softmod, no
+          system menu, no Homebrew Channel.</p>
+        <p>Either way you need an SD card formatted FAT32. Any size; these games are
+          about 1.5&nbsp;MB.</p>
         <p>If you would rather not touch the console at all, everything also runs in the
-          usual Wii emulators on a computer.</p>
+          usual emulators on a computer.</p>
         <p class="note">On discs, since people ask: the Wii's homebrew medium is the SD
           card, and every softmodded Wii can run one with no extra steps. Burned DVD-Rs
           only work on older, drive-modded consoles — Wiis made after 2009 cannot read
@@ -221,9 +266,15 @@
           of the game running. Capturing a real frame needs an emulator the build machine
           cannot drive, so rather than show you a mock-up that looks like gameplay, the
           placeholder is plainly not one.</p>
-        <p><b>One console.</b> The Wii, today. Retro Forge is built to be
-          console-neutral and more are planned, but only the Wii is finished — so it is
-          the only one offered, instead of listing consoles that would not work.</p>
+        <p><b>Two consoles.</b> The Wii and the GameCube. They share a compiler, a
+          graphics core and a codebase, which is why the second one was cheap; the next
+          console will not be. More are planned, and this list only ever names the ones
+          that are finished, instead of ones that would not work.</p>
+        <p><b>Nothing here has been played on real hardware.</b> Not on a Wii, not on a
+          GameCube. Every template compiles for both and every binary is checked, and
+          that is a different claim from "it works" — the emulator on the machine these
+          were built on reads the executable and then stops, so no game made here has
+          run anywhere yet.</p>
         <p><b>Signing out does not expire a link you already shared.</b> Sessions are
           signed tokens rather than rows in a database, which is why this needs no
           database at all — and the cost of that is honest to state: signing out clears

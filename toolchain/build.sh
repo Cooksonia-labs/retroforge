@@ -1,15 +1,27 @@
 #!/usr/bin/env bash
 #
-# build.sh <game-dir>
+# build.sh [--target wii|gc] <game-dir>
 #
 # Compiles a game in the Retro Forge toolchain container and copies the result
-# to dist/<game-name>/boot.dol -- the filename the Homebrew Channel expects.
+# where the console's loader expects it:
+#
+#     wii   dist/<game-name>/boot.dol        the Homebrew Channel's filename
+#     gc    dist/<game-name>/gc/boot.dol     loaded by Swiss from an SD Gecko
 #
 # Nothing needs to be installed but Docker.
 #
 #   ./toolchain/build.sh wii-starter
-#   RETROFORGE_IMAGE=retroforge/wii-toolchain:ci ./toolchain/build.sh games/foo
+#   ./toolchain/build.sh --target gc templates/platformer
+#   RETROFORGE_IMAGE=retroforge/toolchain:ci ./toolchain/build.sh games/foo
 #
+# WHY THE WII PATH IS THE BARE ONE AND THE GAMECUBE GETS A SUBDIRECTORY. It is
+# not symmetry and it is not an accident: dist/<game>/boot.dol is read by
+# scripts/package-sd.sh, scripts/make-disc.sh, scripts/deploy-wii.sh,
+# scripts/check-art-build.sh and server/games.js's download route, and the Wii
+# is the default target. Leaving its path exactly where it has always been
+# means a second console costs those five callers nothing. forge/exec.js
+# recovers the path by matching `-> dist/.../boot.dol` on this script's own
+# output, which spans the extra directory on its own.
 set -euo pipefail
 
 # How much of the compiler log to show when a build fails. 80 lines is right
@@ -21,7 +33,7 @@ set -euo pipefail
 # fix the build -- and `tail` keeps the LAST n lines, so a long error cascade
 # pushes the FIRST error, the one that actually caused it, off the top.
 readonly LOG_TAIL_LINES="${LOG_TAIL_LINES:-80}"
-readonly DEFAULT_IMAGE="retroforge/wii-toolchain:dev"
+readonly DEFAULT_IMAGE="retroforge/toolchain:dev"
 
 readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
@@ -35,15 +47,48 @@ readonly IMAGE="${RETROFORGE_IMAGE:-$DEFAULT_IMAGE}"
 die() { echo "build.sh: $*" >&2; exit 1; }
 
 usage() {
-    echo "usage: build.sh <game-dir>" >&2
-    echo "  compiles <game-dir> and writes dist/<game-name>/boot.dol" >&2
+    echo "usage: build.sh [--target wii|gc] <game-dir>" >&2
+    echo "  compiles <game-dir> and writes dist/<game-name>[/gc]/boot.dol" >&2
+    echo "  --target defaults to wii" >&2
     exit 2
 }
 
-[[ $# -eq 1 ]] || usage
-[[ -n "${1:-}" ]] || usage
+# Default wii, so every existing caller -- forge/exec.js, scripts/smoke.sh,
+# scripts/check-art-build.sh -- keeps working untouched.
+target=wii
+game_arg=""
 
-game_arg="$1"
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --target)
+            # Refuse a missing value rather than eating the next argument: a
+            # bare `--target games/foo` would otherwise read the game as the
+            # target and then complain there is no game.
+            [[ $# -ge 2 ]] || die "--target needs wii or gc"
+            target="$2"
+            shift 2
+            ;;
+        -h|--help) usage ;;
+        -*) die "unknown option $1" ;;
+        *)
+            [[ -z "$game_arg" ]] || die "expected one game directory, got '$game_arg' and '$1'"
+            game_arg="$1"
+            shift
+            ;;
+    esac
+done
+
+[[ -n "$game_arg" ]] || usage
+
+# Checked here as well as in the Makefile. The Makefile's $(error) is the real
+# gate -- it is what a bare `make` hits too -- but failing at the argument
+# rather than inside a container gives the typo back in one line instead of
+# buried in a build log.
+case "$target" in
+    wii|gc) ;;
+    *) die "--target must be wii or gc, got '$target'" ;;
+esac
+
 [[ -d "$game_arg" ]] || die "no such directory: $game_arg"
 
 # pwd -P rather than realpath: realpath is not guaranteed on macOS, and this
@@ -92,7 +137,22 @@ case "$game_dir" in
         ;;
 esac
 
-echo "build.sh: compiling $game_name in $IMAGE"
+echo "build.sh: compiling $game_name for $target in $IMAGE"
+
+# SWITCHING TARGET IN A DIRECTORY THAT HAS ALREADY BEEN BUILT MUST START CLEAN.
+# The objects in build/ are for whichever console was asked for last, and make
+# cannot tell: the sources have not changed and neither have their timestamps,
+# so it would relink -mrvl objects into a GameCube binary and succeed. The .d
+# files also bake absolute paths (see toolchain/NOTES.md), so there is nothing
+# in the tree that records which target produced them.
+#
+# A stamp file rather than always cleaning, so repeat builds of the SAME target
+# stay incremental -- which is what makes forge's build-repair loop quick.
+stamp="$game_dir/build/.retroforge-target"
+if [[ -d "$game_dir/build" && "$(cat "$stamp" 2>/dev/null || true)" != "$target" ]]; then
+    echo "build.sh: build/ was made for a different target, cleaning it first"
+    rm -rf "$game_dir/build"
+fi
 
 # The mount is split in two, and the pair is the whole point: the repo goes in
 # READ-ONLY so a build cannot reach back and edit templates/, toolchain/ or
@@ -109,6 +169,11 @@ echo "build.sh: compiling $game_name in $IMAGE"
 # toolchain/NOTES.md explains why that matters: the .d files devkitPPC leaves
 # in build/ bake absolute paths, so moving the mount point silently invalidates
 # every cached object without telling anyone.
+#
+# RETROFORGE_TARGET is passed as a make COMMAND-LINE variable, which is the
+# only form that works: the game's Makefile chooses its rules file with
+# `include`, and that runs at parse time. A command-line override also reaches
+# the Makefile's recursive `-C build` pass on its own, through MAKEFLAGS.
 set +e
 docker run --rm \
     "${RETROFORGE_SANDBOX[@]}" \
@@ -116,7 +181,7 @@ docker run --rm \
     "${mount_args[@]}" \
     -w "$workdir" \
     --user "$(id -u):$(id -g)" \
-    "$IMAGE" make >"$log" 2>&1
+    "$IMAGE" make "RETROFORGE_TARGET=$target" >"$log" 2>&1
 make_status=$?
 set -e
 
@@ -134,6 +199,11 @@ fi
 
 cat "$log"
 
+# Record which console these objects are for, so the next run can tell. Written
+# only on success: a stamp left by a failed build would let a later run of the
+# other target reuse half-built objects from this one.
+echo "$target" >"$stamp"
+
 # Prefer <game-name>.dol; otherwise accept a single .dol. Never guess between
 # several -- picking the wrong one would ship the wrong game.
 dol="$game_dir/$game_name.dol"
@@ -148,8 +218,16 @@ if [[ ! -f "$dol" ]]; then
     esac
 fi
 
-out_dir="$REPO_ROOT/dist/$game_name"
+# The Wii keeps dist/<game>/boot.dol -- see the note at the top of this file
+# for why the default target's path is the one that does not move.
+if [[ "$target" == wii ]]; then
+    out_rel="dist/$game_name"
+else
+    out_rel="dist/$game_name/$target"
+fi
+
+out_dir="$REPO_ROOT/$out_rel"
 mkdir -p "$out_dir"
 cp -f "$dol" "$out_dir/boot.dol"
 
-echo "build.sh: $(basename "$dol") -> dist/$game_name/boot.dol ($(wc -c <"$out_dir/boot.dol" | tr -d ' ') bytes)"
+echo "build.sh: $(basename "$dol") -> $out_rel/boot.dol ($(wc -c <"$out_dir/boot.dol" | tr -d ' ') bytes)"

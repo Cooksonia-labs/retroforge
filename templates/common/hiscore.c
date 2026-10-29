@@ -12,11 +12,33 @@
 /*
  * Where a save goes. A platform fact rather than a per-game setting: the
  * first root that accepts a write wins, and the module remembers it.
- * "sd:/retroforge" is the front SD slot; the bare relative path works when
- * libfat has already put us in the launching device's app directory, so a
- * game started from USB, or sent over wiiload, still saves.
+ *
+ * THE DEVICE NAMES ARE PER-CONSOLE, because libfat's are. fatInitDefault()
+ * mounts whatever it finds under the names the target's own libfat knows, and
+ * those sets barely overlap -- checked by listing the io interfaces each
+ * libfat.a actually references:
+ *
+ *     Wii       sd:   (__io_wiisd)  usb:  (__io_usbstorage)  carda:  cardb:
+ *     GameCube  carda:  cardb:  (__io_gcsda / __io_gcsdb)
+ *
+ * So "sd:" IS NOT A GAMECUBE PATH -- __io_wiisd does not exist in
+ * libogc/lib/cube at all, and a GameCube build using it would mount nothing,
+ * fail every write probe, and tell the player their save is unavailable while
+ * a perfectly good card sat in the slot.
+ *
+ * carda:/cardb: are the memory card slots, which is where a GameCube's
+ * storage lives: an SD Gecko (or an SD2SP2 in the serial port) puts an SD
+ * card there, and that is the same card Swiss loads the .dol from.
+ *
+ * The bare relative path is last on both, and works when libfat has already
+ * put us in the launching device's app directory -- so a game started from
+ * USB, or sent over wiiload, still saves.
  */
+#ifdef HW_RVL
 #define SAVE_ROOTS {"sd:/retroforge", "retroforge"}
+#else /* HW_DOL -- GameCube */
+#define SAVE_ROOTS {"carda:/retroforge", "cardb:/retroforge", "retroforge"}
+#endif
 
 static int stage_limit = HISCORE_STAGE_MAX;
 
@@ -200,9 +222,10 @@ bool hiscore_mount(const char *game_name)
         return false;
     }
 
-    /* Mounts whatever devices are present as sd:/ and usb:/ and, when the
-     * game was launched from a loader that says so, puts us in the app's
-     * own directory. */
+    /* Mounts whatever devices are present, under this console's own device
+     * names -- sd:/ and usb:/ on a Wii, carda:/ and cardb:/ on a GameCube,
+     * see SAVE_ROOTS above -- and, when the game was launched from a loader
+     * that says so, puts us in the app's own directory. */
     if (!fatInitDefault()) {
         return false;
     }

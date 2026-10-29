@@ -25,8 +25,8 @@
 #include <gccore.h>
 #include <grrlib.h>
 #include <ogc/lwp_watchdog.h> /* gettime(), ticks_to_millisecs() */
-#include <wiiuse/wpad.h>
 
+#include "controls.h"
 #include "game_state.h"
 #include "hiscore.h"
 #include "sound.h"
@@ -248,7 +248,7 @@ static void paused_update(void)
     if (pressed & PAUSE_BUTTON) {
         gs_request(GS_PLAYING);
     }
-    if (pressed & WPAD_BUTTON_PLUS) {
+    if (pressed & RF_BTN_PLUS) {
         end_run(false);
     }
 }
@@ -304,10 +304,11 @@ int main(int argc, char **argv)
         exit(1);
     }
 
-    WPAD_Init();
-    /* Buttons only: this template never reads the IR pointer, because the
-     * remote is held sideways and is not pointing at the sensor bar. */
-    WPAD_SetDataFormat(WPAD_CHAN_0, WPAD_FMT_BTNS);
+    /* Buttons only: this template never reads a pointer or a stick, because
+     * the remote is held sideways and is not aimed at the sensor bar. On a
+     * Wii that choice is the WPAD data format, which controls_init picks from
+     * this flag; on a GameCube there is nothing to configure. */
+    controls_init(rmode->fbWidth, rmode->xfbHeight, RF_NEEDS_BUTTONS);
 
     run.screen_w = rmode->fbWidth;
     run.screen_h = rmode->xfbHeight;
@@ -339,9 +340,9 @@ int main(int argc, char **argv)
     gs_init(STATES, GS_TITLE);
 
     while (1) {
-        WPAD_ScanPads();
-        pressed = WPAD_ButtonsDown(WPAD_CHAN_0);
-        held = WPAD_ButtonsHeld(WPAD_CHAN_0);
+        controls_scan();
+        pressed = controls()->pressed;
+        held = controls()->held;
 
         gs_tick();
         gs_draw();

@@ -25,7 +25,9 @@
 import { existsSync } from 'node:fs';
 
 import { gameDir, isValidSlug } from './games.js';
-import { listGames, readGameJson } from '../forge/game-json.js';
+import {
+    TARGET_DEFAULT, TARGETS, listGames, readGameJson,
+} from '../forge/game-json.js';
 import { loadMutations } from '../forge/mutations.js';
 import { noSurpriseReason, pickSurprise } from '../forge/surprise.js';
 import { QueueError } from './queue.js';
@@ -81,7 +83,30 @@ export function registerCreateRoutes({ app, repoRoot, queue, auth, fail }) {
     }
 
     /*
-     * POST /api/forge {prompt, template?, visibility?} -> {slug}
+     * The console this request asked for, or the default, or a refusal.
+     *
+     * The same shape as chosenVisibility above and for the same reason -- this
+     * is the layer that can tell "absent" from "wrong" -- but the default
+     * comes from game-json.js rather than from a server-side policy constant,
+     * and that difference is the whole distinction between these two fields.
+     * "Private by default" is a RULE about what a forge over HTTP should
+     * choose, so it lives here. "Absent means wii" is a FACT about records
+     * written before there was a second console, so it lives with the record.
+     * A second DEFAULT_TARGET here would be a policy where there is none.
+     */
+    function chosenTarget(body) {
+        const asked = body?.target;
+        if (asked === undefined || asked === null) {
+            return { target: TARGET_DEFAULT };
+        }
+        if (!TARGETS.includes(asked)) {
+            return { error: `target must be one of ${TARGETS.join(', ')}` };
+        }
+        return { target: asked };
+    }
+
+    /*
+     * POST /api/forge {prompt, template?, target?, visibility?} -> {slug}
      *
      * Enqueues and returns immediately. A forge takes 5-25 minutes, so there
      * is no version of this that waits for the answer -- the slug is the
@@ -98,15 +123,21 @@ export function registerCreateRoutes({ app, repoRoot, queue, auth, fail }) {
             fail(res, 400, error);
             return;
         }
+        const { target, error: badTarget } = chosenTarget(req.body);
+        if (badTarget) {
+            fail(res, 400, badTarget);
+            return;
+        }
 
         try {
             const { slug, position } = queue.enqueue({
-                prompt, template, owner, visibility,
+                prompt, template, target, owner, visibility,
             });
             res.status(201).json({
                 slug,
                 position,
                 visibility,
+                target,
                 stream: `/api/forge/${slug}/stream`,
                 game: `/api/games/${slug}`,
             });

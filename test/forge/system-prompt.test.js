@@ -57,8 +57,13 @@ const VERIFIED_IN_HEADERS = {
     GRRLIB_Plot: 'portlibs/wii/include/grrlib/GRRLIB_fbSimple.h',
     SYS_GetArena1Size: 'libogc/include/ogc/system.h',
     SYS_GetArena2Size: 'libogc/include/ogc/system.h',
-    WPAD_BUTTON_B: 'libogc/include/wiiuse/wpad.h',
-    WPAD_BUTTON_MINUS: 'libogc/include/wiiuse/wpad.h',
+    /*
+     * WPAD_BUTTON_B and WPAD_BUTTON_MINUS left this list in Prompt 29 and the
+     * list shrinking is the point: templates/common/controls.h now names every
+     * Wiimote button as an RF_BTN_* alias, so the compiler vouches for all of
+     * them and a hand-verified exception would be a weaker claim than the one
+     * the build already makes. The test below is what noticed.
+     */
     WPAD_NUNCHUK_BUTTON_C: 'libogc/include/wiiuse/wpad.h',
     WPAD_NUNCHUK_BUTTON_Z: 'libogc/include/wiiuse/wpad.h',
 };
@@ -74,7 +79,13 @@ const DELIBERATELY_ABSENT = ['WPAD_BUTTON_C', 'WPAD_BUTTON_Z'];
 const REQUIRED_SECTIONS = ['Role', 'Scope', 'Cheatsheet', 'Hardware rules', 'Content rules'];
 
 function platformSymbols() {
-    const found = PROMPT.match(/\b(?:WPAD|GRRLIB|SYS|VIDEO|ASND)_[A-Za-z0-9_]+/g) ?? [];
+    /* PAD_ and RF_ joined in Prompt 29. PAD_ is the GameCube's own input API and
+     * RF_ is templates/common/controls.h's wrapper over both consoles; a
+     * cheatsheet that named an RF_ macro the shim does not define would send
+     * the agent to a symbol the compiler rejects, which is exactly what this
+     * gate is for. PAD before WPAD would never match -- \b anchors, and there
+     * is no word boundary inside "WPAD" -- so the order here is cosmetic. */
+    const found = PROMPT.match(/\b(?:WPAD|PAD|RF|GRRLIB|SYS|VIDEO|ASND)_[A-Za-z0-9_]+/g) ?? [];
     return [...new Set(found)]
         /* `WPAD_CLASSIC_BUTTON_*` is a glob in prose, not a symbol. */
         .filter((s) => !s.endsWith('_'))

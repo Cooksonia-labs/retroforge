@@ -22,7 +22,15 @@ import { catalogColumnMarkdown, parseCatalog, templateByName } from './catalog.j
 import { ForgeError } from './errors.js';
 import { repoRelative } from './guards.js';
 import { SYSTEM_PROMPT_PATH } from './exec.js';
-import { GAME_JSON, readGameJson } from './game-json.js';
+import { GAME_JSON, TARGET_DEFAULT, readGameJson, targetOf } from './game-json.js';
+
+/*
+ * How each console is NAMED to the agent, which is not how it is named on a
+ * command line. The instructions say "a complete, compiling GameCube game";
+ * "a complete, compiling gc game" would read as a typo and invite the agent
+ * to treat it as one.
+ */
+const TARGET_NAMES = { wii: 'Wii', gc: 'GameCube' };
 import {
     buildInstructions,
     buildRemixInstructions,
@@ -95,7 +103,7 @@ function finishPreparing({ repoRoot, deps, gameDir, slug, title, prompt, templat
  *
  * @returns {{
  *   slug: string, title: string, gameDir: string, gameDirRelative: string,
- *   template: string, parent: null, copiedFiles: string[],
+ *   template: string, target: string, parent: null, copiedFiles: string[],
  *   instructions: string, conduct: object, pick: object,
  * }}
  */
@@ -109,10 +117,18 @@ export function prepareFromTemplate({ prompt, repoRoot, options = {}, deps, say 
     const pick = pickTemplate(prompt, catalog, { override: options.template ?? null });
     const template = templateByName(catalog, pick.name);
 
+    /*
+     * Which console. Unlike the template there is nothing to match on -- a
+     * prompt does not imply a console -- so an unspecified target is simply
+     * the default rather than a guess with a warning attached.
+     */
+    const target = options.target ?? TARGET_DEFAULT;
+
     const gameDir = join(repoRoot, 'games', slug);
 
     say(`forge: "${prompt}"`);
     say(`forge: template ${pick.name} -- ${pick.reason}`);
+    say(`forge: target ${target}${options.target ? '' : ' (the default)'}`);
     if (!pick.earned) {
         /* Loud, and on stdout rather than only in the log. An unmatched pick is
          * the common case and the person who typed the prompt should not have
@@ -145,6 +161,7 @@ export function prepareFromTemplate({ prompt, repoRoot, options = {}, deps, say 
         gameDir,
         gameDirRelative: repoRelative(repoRoot, gameDir),
         template: pick.name,
+        target,
         parent: null,
         copiedFiles,
         dirtyBefore,
@@ -156,6 +173,7 @@ export function prepareFromTemplate({ prompt, repoRoot, options = {}, deps, say 
             slug,
             title,
             templateName: pick.name,
+            targetName: TARGET_NAMES[target] ?? target,
             catalogColumn: catalogColumnMarkdown(template),
             customizing,
             conduct,
@@ -207,6 +225,20 @@ export function prepareFromParent({ parentSlug, prompt, repoRoot, options = {}, 
         );
     }
 
+    /*
+     * A variant of a GameCube game is a GameCube game. Inherited rather than
+     * taken from --target for the same reason the template is: a remix is the
+     * same game changed, and re-deciding its console would quietly rebuild it
+     * for different hardware than the thing it is a variant of.
+     *
+     * targetOf rather than record.target, so a parent forged before Prompt 29
+     * -- which has no target at all -- yields 'wii' instead of undefined.
+     * Unlike the template above this is NOT a hard error when missing: a
+     * recordless or targetless parent is an ordinary pre-Prompt-29 game, and
+     * there is a correct answer for it.
+     */
+    const target = targetOf(record);
+
     const slug = slugify(prompt);
     const title = deriveTitle(prompt);
     if (slug === parentSlug) {
@@ -225,6 +257,7 @@ export function prepareFromParent({ parentSlug, prompt, repoRoot, options = {}, 
 
     say(`forge: remix of ${parentSlug} -- "${prompt}"`);
     say(`forge: template ${record.template} (inherited from the parent, not re-matched)`);
+    say(`forge: target ${target} (inherited from the parent)`);
     say(`forge: game ${repoRelative(repoRoot, gameDir)}`);
 
     /*
@@ -264,6 +297,7 @@ export function prepareFromParent({ parentSlug, prompt, repoRoot, options = {}, 
         gameDir,
         gameDirRelative: repoRelative(repoRoot, gameDir),
         template: record.template,
+        target,
         parent: parentSlug,
         copiedFiles,
         dirtyBefore,
@@ -286,6 +320,7 @@ export function prepareFromParent({ parentSlug, prompt, repoRoot, options = {}, 
             parentTitle: record.title ?? null,
             parentDescription,
             templateName: record.template,
+            targetName: TARGET_NAMES[target] ?? target,
             catalogColumn: catalogColumnMarkdown(templateByName(catalog, record.template)),
             customizing,
             conduct,

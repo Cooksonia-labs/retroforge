@@ -107,63 +107,96 @@ while (1) {
 `GRRLIB_Render()` ends the frame. **Do not add `VIDEO_WaitVSync()` after it**
 — see §4.
 
-### Wiimote buttons — `wiiuse/wpad.h`
+### Input — `controls.h` in `common/`, and nothing below it
+
+**Never call `WPAD_*` or `PAD_*` yourself.** A game here builds for a Wii AND
+for a GameCube from one `main.c`, and those two have different controllers:
+a Wiimote on a Bluetooth stack with an infrared pointer and an optional
+nunchuk, versus a wired pad with two analogue sticks and no pointer at all.
+`common/controls.h` is the single API over both. Calling a console's own
+functions directly compiles for one target and breaks the other.
+
+Set up once, after `GRRLIB_Init()` so `rmode` is valid, declaring what the
+game needs:
+
+```c
+controls_init(rmode->fbWidth, rmode->xfbHeight, RF_NEEDS_POINTER);
+```
+
+`RF_NEEDS_BUTTONS`, `RF_NEEDS_POINTER` or `RF_NEEDS_STICK`. **Asking for too
+little fails silently on the Wii** — the expansion port is only polled under a
+data format that wants more than buttons, so a nunchuk read as BUTTONS reports
+no nunchuk rather than an error. Then once per frame, before anything reads
+state:
+
+```c
+controls_scan();
+const Controls *in = controls();
+```
+
+`in->pressed` is what became held this frame, `in->held` what is down now.
+Test with `if (in->pressed & RF_BTN_A)`.
 
 ```
-WPAD_BUTTON_A      WPAD_BUTTON_B      WPAD_BUTTON_1     WPAD_BUTTON_2
-WPAD_BUTTON_PLUS   WPAD_BUTTON_MINUS  WPAD_BUTTON_HOME
-WPAD_BUTTON_UP     WPAD_BUTTON_DOWN   WPAD_BUTTON_LEFT  WPAD_BUTTON_RIGHT
+RF_BTN_A      RF_BTN_B      RF_BTN_1      RF_BTN_2
+RF_BTN_PLUS   RF_BTN_MINUS  RF_BTN_HOME
 ```
 
-Test with `if (pressed & WPAD_BUTTON_A)`. Channel is `WPAD_CHAN_0` for player one.
+**The D-pad is named by GRIP, not by direction, and the names are
+screen-relative.** How a Wiimote's D-pad maps to the screen depends on how the
+player holds it, which is a fact about the game and not the console:
+
+```
+RF_UPRIGHT_UP    RF_UPRIGHT_DOWN    RF_UPRIGHT_LEFT    RF_UPRIGHT_RIGHT
+RF_SIDEWAYS_UP   RF_SIDEWAYS_DOWN   RF_SIDEWAYS_LEFT   RF_SIDEWAYS_RIGHT
+```
+
+Held sideways, NES-style, the remote is rotated a quarter turn and so is its
+D-pad — `RF_SIDEWAYS_LEFT` is the physical UP button. A GameCube pad has no
+orientation, so both families are simply its D-pad. Pick ONE family per game
+and name it once in `config.h`; raw constants must never appear in `main.c`.
+
+**The aiming point works on both consoles and the game cannot tell which it
+got.** On a Wii it is the infrared pointer; a GameCube has no pointer, so the
+shim drives a cursor with the analogue stick and clamps it to the screen:
+
+```c
+if (in->pointer_valid) { /* in->pointer_x, in->pointer_y are pixels */ }
+```
+
+**Always gate on `pointer_valid`** — a Wii player can point away from the
+sensor bar, and stale coordinates look like a frozen crosshair.
+
+`in->stick_present` says whether there is a stick to read at all: a probed
+nunchuk on a Wii, a connected pad on a GameCube. It is answered every frame,
+so one plugged in mid-game starts working. **Keep a D-pad path live for the
+false case** — a game that only works with a stick is unplayable without one.
+
+The stick itself is reported in whichever form its console natively gives, so
+reading it is the one place a `#ifdef HW_RVL` / `#else` belongs. See
+`top-down/source/main.c`'s `read_move()` for the shape, and use
+`rf_stick_from_raw()` from `common/controls_math.h` on the GameCube side
+rather than converting raw bytes by hand.
+
+**`HW_RVL` and `HW_DOL` are the defines that distinguish the consoles.**
+`GEKKO` is defined for BOTH — it names the PowerPC core, not the machine — so
+`#ifdef GEKKO` means "building for a console at all" and never "building for
+a Wii".
+
+#### If you must go below the shim — Wii only
+
+`controls.h` covers everything the templates need. If a game genuinely needs a
+button it does not expose, read the real header
+(`libogc/include/wiiuse/wpad.h`) rather than guessing, and understand that the
+code is then Wii-only and must sit behind `#ifdef HW_RVL`.
 
 **There is no `WPAD_BUTTON_C` or `WPAD_BUTTON_Z`.** The nunchuk's two buttons
-are `WPAD_NUNCHUK_BUTTON_C` and `WPAD_NUNCHUK_BUTTON_Z`, and they are defined
-shifted `<< 16`, so they live in the high half of the same `u32` and cannot be
-confused with the remote's own bits. Classic-controller buttons
-(`WPAD_CLASSIC_BUTTON_*`) are also `<< 16`.
-
-Note the D-pad is **not** rotated for you. Held sideways, NES-style, the
-remote's `WPAD_BUTTON_UP` is the player's **left** and `WPAD_BUTTON_DOWN` is
-their right (that is `RUN_LEFT_BUTTON` / `RUN_RIGHT_BUTTON` in the sideways
-template's `config.h`). Hold the remote upright and every direction is wrong.
-The mapping is named once in `config.h` precisely so raw button constants never
-appear in `main.c` — change the mapping there, not the button names at the call
-site.
-
-A nunchuk may be unplugged mid-game, so probe every frame rather than at
-startup:
-
-```c
-u32 expansion = WPAD_EXP_NONE;
-bool stick = (WPAD_Probe(WPAD_CHAN_0, &expansion) == WPAD_ERR_NONE)
-             && (expansion == WPAD_EXP_NUNCHUK);
-```
-
-### The IR pointer — `ir_t` in `wiiuse/wiiuse.h`
-
-Set up once, after `GRRLIB_Init()` so `rmode` is valid:
-
-```c
-WPAD_SetDataFormat(WPAD_CHAN_0, WPAD_FMT_BTNS_ACC_IR);
-WPAD_SetVRes(WPAD_CHAN_0, rmode->fbWidth, rmode->xfbHeight);
-```
-
-**`WPAD_SetVRes` is what makes `ir.x`/`ir.y` arrive in screen pixels.** Without
-it they are in a different space and every hit test is silently wrong.
-
-Then per frame:
-
-```c
-ir_t ir;
-WPAD_IR(WPAD_CHAN_0, &ir);
-if (ir.valid) { /* ir.x, ir.y are pixels */ }
-```
-
-Fields that exist: `valid`, `x`, `y` (bounded — **use these**), `smooth_valid`,
-`sx`, `sy` (smoothed), `raw_valid`, `ax`, `ay` (raw), `num_dots`, `angle`, `z`,
-`distance`, `sensorbar`. **Always gate on `ir.valid`** — the player can point
-away from the sensor bar, and stale coordinates look like a frozen crosshair.
+are `WPAD_NUNCHUK_BUTTON_C` and `WPAD_NUNCHUK_BUTTON_Z`, defined shifted
+`<< 16` so they live in the high half of the same `u32` and cannot be confused
+with the remote's own bits. Classic-controller buttons
+(`WPAD_CLASSIC_BUTTON_*`) are also `<< 16`. This is the single most common
+invented symbol in Wii homebrew, which is why it is called out even though the
+shim means you should not need it.
 
 ### GRRLIB draw calls — exact signatures
 

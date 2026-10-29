@@ -5,11 +5,11 @@
  * constant says what moving it does; nothing below is referenced from only
  * one place by accident.
  *
- * Deliberately free of any console dependency down to the CONTROLS section
- * at the bottom, which needs wiiuse/wpad.h and so sits behind #ifdef GEKKO.
- * That split is what lets the physics, the levels and the boss be checked by
- * `make test` on a laptop. Colours are plain 0xRRGGBBAA literals for the
- * same reason; the packing is identical to GRRLIB's RGBA() macro.
+ * Deliberately free of any console dependency down to the CONTROLS section at
+ * the bottom, which needs templates/common/controls.h and so sits behind
+ * #ifdef GEKKO. That split is what lets the physics, the levels and the boss
+ * be checked by `make test` on a laptop. Colours are plain 0xRRGGBBAA
+ * literals for the same reason; the packing is identical to GRRLIB's RGBA().
  */
 
 #ifndef PLATFORMER_CONFIG_H
@@ -183,24 +183,32 @@
 /* --------------------------------------------------------------- CONTROLS */
 
 #ifdef GEKKO
-#include <wiiuse/wpad.h>
+#include "controls.h"
 
 /*
- * The Wiimote is held SIDEWAYS, NES-style: D-pad under the left thumb, the
- * 1 and 2 buttons under the right. That rotates the remote 90 degrees
- * anticlockwise, which rotates the D-pad with it -- so the button libogc
- * calls UP now points LEFT, and the one it calls DOWN now points RIGHT.
+ * On a Wii this game is played with the remote held SIDEWAYS, NES-style:
+ * D-pad under the left thumb, the 1 and 2 buttons under the right. That
+ * rotates the remote 90 degrees anticlockwise and rotates the D-pad with it,
+ * so the button libogc calls UP now points LEFT.
  *
- * This is the single most confusing thing in the template, which is why the
- * mapping is named once here instead of appearing as raw button constants
- * in main.c. Hold the remote upright and every direction is wrong.
+ * RF_SIDEWAYS_* is that rotation, applied once in templates/common/controls.h
+ * rather than spelled out here. It used to read `RUN_LEFT_BUTTON
+ * WPAD_BUTTON_UP`, which looked so much like a typo that CUSTOMIZING.md
+ * carried a note insisting it was not; naming the grip says the same thing
+ * out loud. It is also what makes the GameCube build work, because a
+ * GameCube pad has no orientation to correct for and RF_SIDEWAYS_LEFT is
+ * simply its D-pad's left.
+ *
+ * Everything below is a direction on the SCREEN. Hold a remote upright and
+ * the controls are a quarter turn out -- that is the grip being wrong, not
+ * this mapping.
  */
-#define RUN_LEFT_BUTTON WPAD_BUTTON_UP
-#define RUN_RIGHT_BUTTON WPAD_BUTTON_DOWN
-#define JUMP_BUTTON WPAD_BUTTON_2
-#define PAUSE_BUTTON WPAD_BUTTON_1
-#define START_BUTTON WPAD_BUTTON_2
-#define QUIT_BUTTON WPAD_BUTTON_HOME
+#define RUN_LEFT_BUTTON RF_SIDEWAYS_LEFT
+#define RUN_RIGHT_BUTTON RF_SIDEWAYS_RIGHT
+#define JUMP_BUTTON RF_BTN_2
+#define PAUSE_BUTTON RF_BTN_1
+#define START_BUTTON RF_BTN_2
+#define QUIT_BUTTON RF_BTN_HOME
 
 #endif /* GEKKO */
 

@@ -60,7 +60,7 @@ export function unfurlDescription(detail) {
 
     if (!source) {
         return detail.status === 'ok'
-            ? 'A game made with Retro Forge — download it and play it on a real Wii.'
+            ? 'A game made with Retro Forge — download it and play it on real hardware.'
             : 'A game made with Retro Forge. This one did not finish building.';
     }
 

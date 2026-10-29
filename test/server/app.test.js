@@ -110,6 +110,10 @@ test('POST /api/forge accepts a prompt and hands back the slug', { skip: !expres
         /* Echoed back so the page can say what it just made without a second
          * request, and so a caller cannot be wrong about what it chose. */
         visibility: 'private',
+        /* Echoed for the same reason, and the page uses it: the install note
+         * on the success card is chosen from this, and a GameCube game told to
+         * open the Homebrew Channel would be instructions to nowhere. */
+        target: 'wii',
         stream: '/api/forge/a-forged-game/stream',
         game: '/api/games/a-forged-game',
     });
@@ -126,6 +130,10 @@ test('POST /api/forge accepts a prompt and hands back the slug', { skip: !expres
     assert.deepEqual(queue.calls, [{
         prompt: 'pong but the paddles are sharks',
         template: null,
+        /* Resolved at the request, not left for the queue or forge to default.
+         * 'wii' here is not a policy the way 'private' above is -- it is what
+         * every game forged before there was a second console actually is. */
+        target: 'wii',
         owner: 'local:operator',
         visibility: 'private',
     }]);

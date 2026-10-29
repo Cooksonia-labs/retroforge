@@ -13,6 +13,7 @@
  *     --template <name>  skip keyword matching and use this template
  *     --owner <name>     who the game belongs to, recorded in game.json
  *     --visibility <l>   private | unlisted | public; omitted means unset
+ *     --target <t>       wii | gc; which console to build for
  *     --force            replace games/<slug>/ if it already exists
  *     --dry-run          scaffold and assemble the instructions, then stop
  *                        before the first claude call. Spends nothing and
@@ -68,7 +69,7 @@ import {
     runScript,
 } from './exec.js';
 import { reviewAndMaybeRevise } from './finish.js';
-import { VISIBILITY_LEVELS, readGameJson } from './game-json.js';
+import { TARGETS, VISIBILITY_LEVELS, readGameJson, targetOf } from './game-json.js';
 import { runClaudeViaSdk } from './agent-sdk.js';
 import { listGames } from './game-json.js';
 import { reconcileRemixCounts } from './lineage.js';
@@ -90,6 +91,11 @@ const USAGE = `usage:
 
   --template <name>  use this template instead of keyword-matching the prompt
                      (ignored by remix, which inherits the parent's)
+  --target <t>       which console: wii or gc. Defaults to wii, which is what
+                     every game forged before this flag existed is. Ignored
+                     by remix, which inherits the parent's console the same
+                     way it inherits the template -- a variant of a GameCube
+                     game is a GameCube game.
   --owner <name>     who the game belongs to, recorded in game.json. The
                      server passes the signed-in user; from the command line
                      there is nobody to pass, so a game forged here is
@@ -149,6 +155,21 @@ function parseArgs(argv) {
          */
         owner: null,
         visibility: null,
+        /*
+         * Null, not 'wii', and the difference matters one layer down.
+         *
+         * Null here means "nobody asked", which is what lets a REMIX inherit
+         * its parent's console: prepare.js can tell an unspecified target from
+         * a deliberate one, and only an unspecified one gets replaced by the
+         * parent's. Defaulting to 'wii' at the parser would turn every remix
+         * of a GameCube game into a Wii game and look like a deliberate
+         * choice while doing it.
+         *
+         * A fresh forge with nothing asked for does become 'wii', in
+         * writeGameJson's parameter list -- one default, in the one place that
+         * writes the record.
+         */
+        target: null,
     };
     const positional = [];
 
@@ -178,6 +199,19 @@ function parseArgs(argv) {
                     throw new ForgeError(
                         `--visibility must be one of ${VISIBILITY_LEVELS.join(', ')}, `
                         + `got "${options.visibility}"`,
+                    );
+                }
+                i += 1;
+                break;
+            case '--target':
+                options.target = argv[i + 1] ?? null;
+                if (!options.target || options.target.startsWith('-')) {
+                    throw new ForgeError('--target needs a console');
+                }
+                if (!TARGETS.includes(options.target)) {
+                    throw new ForgeError(
+                        `--target must be one of ${TARGETS.join(', ')}, `
+                        + `got "${options.target}"`,
                     );
                 }
                 i += 1;
@@ -292,9 +326,15 @@ function makeDeps({ headless }) {
                 instructions,
                 templatesDir: join(REPO_ROOT, 'templates'),
             })
-            : ({ cwd, instructions }) => runClaudeViaSdk({
+            /* target reaches the SDK path because the agent compiles its own
+             * work mid-session through run_build, and it has to compile for
+             * the console the game is for. The headless path does not build
+             * at all -- Claude Code's own tools do the editing and forge's
+             * repair loop does the compiling -- so it needs nothing. */
+            : ({ cwd, instructions, target }) => runClaudeViaSdk({
                 cwd,
                 instructions,
+                target,
                 repoRoot: REPO_ROOT,
                 /*
                  * READ-ONLY, and only this one directory. The shared engine's
@@ -316,7 +356,7 @@ function makeDeps({ headless }) {
          * identical on a laptop and in CI. The same function backs the agent's
          * own `run_build` tool on the SDK path.
          */
-        runBuild: ({ gameDir }) => buildGame({ gameDir, repoRoot: REPO_ROOT }),
+        runBuild: ({ gameDir, target }) => buildGame({ gameDir, repoRoot: REPO_ROOT, target }),
 
         /*
          * The reviewer, read-only on BOTH agent paths. It reads PNGs, which
@@ -401,6 +441,11 @@ function reviewCommand(options) {
         slug: options.slug,
         title: record.title ?? options.slug,
         prompt: record.prompt ?? '',
+        /* From the record, because `forge review` is handed a slug and not a
+         * console -- and a revision rebuilds the game, so it has to rebuild it
+         * for whatever it was built for. targetOf covers a pre-Prompt-29
+         * record, which has no target and means wii. */
+        target: targetOf(record),
         /* A review invoked by hand does not revise: the conduct rules are only
          * needed by a revision, and `forge review` is for looking. Passing an
          * empty string would silently drop them from a revision prompt, so a

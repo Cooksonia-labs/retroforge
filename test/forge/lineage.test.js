@@ -337,7 +337,50 @@ test('reconcile preserves every other field of the record', () => {
     assert.deepEqual(readGameJson(join(root, 'games', 'parent')).record, {
         ...original,
         remixCount: 1,
+        /* Gained, for the same reason owner and visibility are gained by the
+         * test below: the rewrite goes through writeGameJson, which fills in
+         * the field a pre-Prompt-29 record never had. 'wii' is not a default
+         * being guessed -- it is what that record is. */
+        target: 'wii',
     });
+});
+
+test('reconcile normalises a pre-Prompt-29 record to the console it actually is', () => {
+    /*
+     * The owner/visibility case below, for `target`. A record from before the
+     * GameCube existed has no target key, and the rewrite gives it an explicit
+     * 'wii' -- which is a statement of fact about a game that could not have
+     * been built for anything else, not a default standing in for an unknown.
+     */
+    const root = scratch();
+    const legacy = record('parent');
+    assert.ok(!('target' in legacy), 'the fixture is pre-29');
+    game(root, 'parent', legacy);
+    game(root, 'one', record('one', { parent: 'parent' }));
+
+    reconcileRemixCounts({ repoRoot: root });
+
+    assert.equal(readGameJson(join(root, 'games', 'parent')).record.target, 'wii');
+});
+
+test('a target game.json cannot hold is skipped rather than crashing the pass', () => {
+    /*
+     * The same trap as `status` and `visibility`. whyNotWritable has to name
+     * every field writeGameJson validates, and `target` is now one of them: a
+     * record hand-edited to `target: "gamecube"` would otherwise throw from
+     * inside run.js's `finally` and replace the error already propagating.
+     */
+    const root = scratch();
+    game(root, 'odd', record('odd', { target: 'gamecube' }));
+    game(root, 'one', record('one', { parent: 'odd' }));
+
+    const { written, skipped } = reconcileRemixCounts({ repoRoot: root });
+
+    assert.equal(skipped.length, 1);
+    assert.equal(skipped[0].slug, 'odd');
+    assert.match(skipped[0].why, /"gamecube"/);
+    assert.deepEqual(written.map((w) => w.slug), ['one'],
+        'the rest of the tree still gets done');
 });
 
 test('reconcile normalises a pre-Prompt-26 record rather than dropping the new fields', () => {

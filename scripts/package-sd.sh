@@ -1,17 +1,27 @@
 #!/usr/bin/env bash
 #
-# package-sd.sh <game-dir>
+# package-sd.sh [--target wii|gc] <game-dir>
 #
-# Builds dist/<game-name>-sd.zip, laid out exactly as the Homebrew Channel
-# wants it on an SD card:
+# Builds dist/<game-name>-sd.zip, laid out the way the console's own loader
+# wants it on an SD card. BOTH consoles load from an SD card, so the suffix is
+# accurate for both -- what differs is the shape inside, and where the card
+# goes.
 #
-#     apps/<game-name>/boot.dol
-#     apps/<game-name>/meta.xml
-#     apps/<game-name>/icon.png
+#   wii   apps/<game-name>/boot.dol        scanned by the Homebrew Channel
+#         apps/<game-name>/meta.xml        what HBC displays
+#         apps/<game-name>/icon.png        its tile, 128x48
 #
-# Unzip it to the root of a FAT32 SD card and the game appears in HBC.
+#   gc    <game-name>/boot.dol             launched from Swiss
+#         <game-name>/README.txt           where the card goes, in words
+#
+# THE GAMECUBE PACKAGE CARRIES NO meta.xml AND NO ICON, and that is the point
+# rather than an omission. meta.xml is a Homebrew Channel manifest and the
+# icon is the tile HBC draws; a GameCube has no Homebrew Channel at all, so
+# shipping either would imply a loader that does not exist on that machine.
+# Swiss reads the .dol from the card directly and has no manifest format.
 #
 #   ./scripts/package-sd.sh wii-starter
+#   ./scripts/package-sd.sh --target gc templates/platformer
 #
 set -euo pipefail
 
@@ -21,15 +31,42 @@ readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
 die() { echo "package-sd.sh: $*" >&2; exit 1; }
 
 usage() {
-    echo "usage: package-sd.sh <game-dir>" >&2
-    echo "  writes dist/<game-name>-sd.zip containing apps/<game-name>/" >&2
+    echo "usage: package-sd.sh [--target wii|gc] <game-dir>" >&2
+    echo "  writes dist/<game-name>-sd.zip" >&2
+    echo "  wii: apps/<game-name>/{boot.dol,meta.xml,icon.png}" >&2
+    echo "  gc:  <game-name>/{boot.dol,README.txt}" >&2
     exit 2
 }
 
-[[ $# -eq 1 ]] || usage
-[[ -n "${1:-}" ]] || usage
+# Default wii, so scripts/smoke.sh, forge/finish.js and anyone's muscle memory
+# keep working with the one-argument form.
+target=wii
+game_arg=""
 
-game_arg="$1"
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --target)
+            [[ $# -ge 2 ]] || die "--target needs wii or gc"
+            target="$2"
+            shift 2
+            ;;
+        -h|--help) usage ;;
+        -*) die "unknown option $1" ;;
+        *)
+            [[ -z "$game_arg" ]] || die "expected one game directory, got '$game_arg' and '$1'"
+            game_arg="$1"
+            shift
+            ;;
+    esac
+done
+
+[[ -n "$game_arg" ]] || usage
+
+case "$target" in
+    wii|gc) ;;
+    *) die "--target must be wii or gc, got '$target'" ;;
+esac
+
 [[ -d "$game_arg" ]] || die "no such directory: $game_arg"
 
 game_dir="$(cd "$game_arg" && pwd -P)"
@@ -38,52 +75,105 @@ game_name="$(basename "$game_dir")"
 
 command -v zip >/dev/null 2>&1 || die "zip is not installed or not on PATH"
 
-boot_dol="$REPO_ROOT/dist/$game_name/boot.dol"
+# Matches toolchain/build.sh's output paths: the Wii keeps the bare one, and a
+# second console gets a subdirectory rather than moving the default's path.
+if [[ "$target" == wii ]]; then
+    boot_rel="dist/$game_name/boot.dol"
+    build_cmd="./toolchain/build.sh $game_arg"
+else
+    boot_rel="dist/$game_name/$target/boot.dol"
+    build_cmd="./toolchain/build.sh --target $target $game_arg"
+fi
+boot_dol="$REPO_ROOT/$boot_rel"
 meta_xml="$game_dir/meta.xml"
 icon_png="$game_dir/icon.png"
 
 # Name the fixing command. "No such file" on its own sends people hunting.
-[[ -f "$boot_dol" ]] || die "missing dist/$game_name/boot.dol -- run: ./toolchain/build.sh $game_arg"
-[[ -f "$meta_xml" ]] || die "missing $game_arg/meta.xml -- every HBC app needs one"
-[[ -f "$icon_png" ]] || die "missing $game_arg/icon.png -- run: ./scripts/make-icon.sh $game_arg \"<Title>\""
+[[ -f "$boot_dol" ]] || die "missing $boot_rel -- run: $build_cmd"
+if [[ "$target" == wii ]]; then
+    [[ -f "$meta_xml" ]] || die "missing $game_arg/meta.xml -- every HBC app needs one"
+    [[ -f "$icon_png" ]] || die "missing $game_arg/icon.png -- run: ./scripts/make-icon.sh $game_arg \"<Title>\""
+fi
 
 zip_path="$REPO_ROOT/dist/$game_name-sd.zip"
 
 stage="$(mktemp -d -t retroforge-sd.XXXXXX)"
 trap 'rm -rf "$stage"' EXIT
 
-app_dir="$stage/apps/$game_name"
-mkdir -p "$app_dir"
-cp -f "$boot_dol" "$app_dir/boot.dol"
-cp -f "$meta_xml" "$app_dir/meta.xml"
-cp -f "$icon_png" "$app_dir/icon.png"
+if [[ "$target" == wii ]]; then
+    app_dir="$stage/apps/$game_name"
+    mkdir -p "$app_dir"
+    cp -f "$boot_dol" "$app_dir/boot.dol"
+    cp -f "$meta_xml" "$app_dir/meta.xml"
+    cp -f "$icon_png" "$app_dir/icon.png"
+    zip_root=apps
+else
+    app_dir="$stage/$game_name"
+    mkdir -p "$app_dir"
+    cp -f "$boot_dol" "$app_dir/boot.dol"
+    # The only instructions that travel WITH the file. Somebody who finds this
+    # card in a drawer in a year has no page to read, and "boot.dol" on its own
+    # does not say which machine it is for or what loads it.
+    cat >"$app_dir/README.txt" <<EOF
+$game_name -- a GameCube game made with Retro Forge.
 
-# zip APPENDS to an existing archive. Without this, re-packaging a game would
-# quietly accumulate stale entries from previous runs and the zip would still
-# look fine at a glance.
+Put this folder on a FAT32 SD card, put the card in an SD Gecko (a memory
+card slot adapter) or an SD2SP2 (serial port 2), and launch boot.dol from
+Swiss.
+
+There is no Homebrew Channel on a GameCube -- that is a Wii application --
+so there is no meta.xml and no icon here. Swiss reads the .dol directly.
+
+High scores are saved back to this card.
+EOF
+    zip_root="$game_name"
+fi
+
+# ONE ZIP NAME FOR BOTH TARGETS, and the second call overwrites the first.
+#
+# That is correct rather than a limitation: a game has exactly one console --
+# it is in its game.json -- so only one package is ever wanted, and keeping the
+# path stable means server/games.js's download route needs no notion of a
+# target at all. The only thing that builds one directory for BOTH consoles is
+# the gate in scripts/smoke.sh, which is why it asserts each archive's contents
+# immediately after producing it rather than at the end.
+#
+# zip also APPENDS to an existing archive. Without the rm below, re-packaging
+# would quietly accumulate stale entries -- including, across a target switch,
+# the other console's meta.xml -- and the zip would still look fine at a
+# glance. The exact-set verification at the foot of this file is the backstop.
 rm -f "$zip_path"
 mkdir -p "$(dirname "$zip_path")"
 
 # Zipping from inside the staging dir is what keeps the archive paths
 # relative -- otherwise the host's directory layout ends up baked in.
-( cd "$stage" && zip -q -r "$zip_path" apps )
+( cd "$stage" && zip -q -r "$zip_path" "$zip_root" )
 
 [[ -f "$zip_path" ]] || die "zip reported success but produced no archive"
 
 # Verify the archive actually contains the three expected entries and nothing
 # unexpected, rather than trusting that the staging step did its job.
-python3 - "$zip_path" "$game_name" <<'PY'
+python3 - "$zip_path" "$game_name" "$target" <<'PY'
 import sys, zipfile
 
-path, game = sys.argv[1], sys.argv[2]
+path, game, target = sys.argv[1], sys.argv[2], sys.argv[3]
 with zipfile.ZipFile(path) as z:
     names = sorted(n for n in z.namelist() if not n.endswith("/"))
 
-expected = sorted([
-    f"apps/{game}/boot.dol",
-    f"apps/{game}/meta.xml",
-    f"apps/{game}/icon.png",
-])
+if target == "wii":
+    expected = sorted([
+        f"apps/{game}/boot.dol",
+        f"apps/{game}/meta.xml",
+        f"apps/{game}/icon.png",
+    ])
+else:
+    # An EXACT set, so a meta.xml leaking into a GameCube package is a failure
+    # and not a harmless extra: it would tell its owner to look for a Homebrew
+    # Channel their console does not have.
+    expected = sorted([
+        f"{game}/boot.dol",
+        f"{game}/README.txt",
+    ])
 
 if names != expected:
     print(f"package-sd.sh: unexpected archive contents in {path}", file=sys.stderr)
@@ -96,4 +186,4 @@ if names != expected:
 print(f"package-sd.sh: verified {len(names)} entries in {path}")
 PY
 
-echo "package-sd.sh: dist/$game_name-sd.zip ($(wc -c <"$zip_path" | tr -d ' ') bytes)"
+echo "package-sd.sh: dist/$game_name-sd.zip for $target ($(wc -c <"$zip_path" | tr -d ' ') bytes)"

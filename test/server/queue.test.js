@@ -364,6 +364,83 @@ test('stop kills the running build and drops the queue', () => {
     assert.equal(queue.waitingCount, 0);
 });
 
+test('--target is emitted only when it is a real choice', () => {
+    /*
+     * Three rules, and each one would be invisible if it broke.
+     *
+     * A GameCube forge MUST carry the flag, or the child builds a Wii game
+     * and the only sign is a record that says 'gc' next to a .dol that is not.
+     */
+    assert.deepEqual(
+        forgeArgv({ prompt: 'shark pong', target: 'gc', env: {} }),
+        ['forge/cli.js', 'shark pong', '--target', 'gc'],
+    );
+
+    /*
+     * A WII forge must NOT, because build.sh already defaults to wii and the
+     * argv is what the log shows: a flag that appears only when somebody chose
+     * it carries information a constant one does not. null means nobody asked
+     * and must behave the same way.
+     */
+    for (const target of ['wii', null, undefined]) {
+        assert.deepEqual(
+            forgeArgv({ prompt: 'shark pong', target, env: {} }),
+            ['forge/cli.js', 'shark pong'],
+            String(target),
+        );
+    }
+
+    /*
+     * A REMIX must not, even for a GameCube parent, because it inherits the
+     * console from the parent's record in forge/prepare.js. Passing one here
+     * would read as a choice that has no effect -- and if prepare.js ever
+     * stopped inheriting, a flag here would hide it.
+     */
+    assert.deepEqual(
+        forgeArgv({ prompt: 'twice as fast', parent: 'shark-pong', target: 'gc', env: {} }),
+        ['forge/cli.js', 'remix', 'shark-pong', 'twice as fast'],
+    );
+
+    /* And it composes with the flags that are passed on every run. */
+    assert.deepEqual(
+        forgeArgv({
+            prompt: 'shark pong', target: 'gc', template: 'top-down',
+            owner: 'github:1', visibility: 'public', env: {},
+        }),
+        ['forge/cli.js', 'shark pong', '--template', 'top-down', '--target', 'gc',
+            '--owner', 'github:1', '--visibility', 'public'],
+    );
+});
+
+test('a target is passed through to forge, and a nonsense one is refused', () => {
+    /*
+     * Refused HERE and not left to forge, for the reason the visibility check
+     * beside it gives: writeGameJson does validate the field, but run.js calls
+     * that write from a `finally` and downgrades its refusal to a warning, so
+     * a bad console twenty minutes in becomes a run with no record at all --
+     * reported as `interrupted`, which is a terrible answer to "that is not a
+     * console".
+     */
+    const repoRoot = scratch();
+    const forge = fakeForge();
+    const queue = createQueue({ repoRoot, spawnForge: forge.spawnForge });
+
+    queue.enqueue({ prompt: 'a game for the little purple box', target: 'gc' });
+    assert.equal(forge.spawned[0].target, 'gc');
+
+    /* A closed set, so case and near-misses are all refusals. */
+    for (const bad of ['gamecube', 'GC', 'Wii', 'wii ', 'ps1', '', 7, {}]) {
+        assert.throws(
+            () => queue.enqueue({ prompt: `a game ${JSON.stringify(bad)}`, target: bad }),
+            (error) => error.status === 400 && /target must be one of wii, gc/.test(error.message),
+            JSON.stringify(bad),
+        );
+    }
+
+    /* And absent is not a refusal -- it is the default. */
+    assert.doesNotThrow(() => queue.enqueue({ prompt: 'another game' }));
+});
+
 /* ------------------------------------------------------------ remix */
 
 test('a remix spawns the remix subcommand, and no --template', () => {

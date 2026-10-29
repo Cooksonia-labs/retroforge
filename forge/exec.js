@@ -522,14 +522,22 @@ export function runClaudeGate({
  *
  * @returns {{argv: string[], ok: boolean, exitCode: number, output: string, dolPath: string|null}}
  */
-export function buildGame({ gameDir, repoRoot, env = process.env, timeoutMs = DEFAULT_BUILD_TIMEOUT_MS }) {
+export function buildGame({
+    gameDir, repoRoot, target = null, env = process.env,
+    timeoutMs = DEFAULT_BUILD_TIMEOUT_MS,
+}) {
     const result = runScript({
         /* CLAUDE.md's first convention is one build entry point, so that a
          * build is identical on a laptop and in CI. The game is passed as a
          * path relative to the repo root because build.sh derives the game's
-         * name from the directory's basename. */
+         * name from the directory's basename.
+         *
+         * --target is OMITTED when nothing asked for one, rather than passed
+         * as 'wii'. build.sh already defaults to wii, and the argv is what
+         * the log shows an agent: a flag that appears only when somebody
+         * chose it says more than one that is always there. */
         command: './toolchain/build.sh',
-        args: [gameDir],
+        args: target ? ['--target', target, gameDir] : [gameDir],
         cwd: repoRoot,
         timeoutMs,
         /*

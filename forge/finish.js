@@ -43,7 +43,7 @@ import {
  */
 export function finishGame({
     repoRoot, gameDir, gameDirRelative, slug, title, logPath,
-    lastResultWasError, prompt, conduct, deps, say, log, fail,
+    lastResultWasError, prompt, conduct, deps, say, log, fail, target = null,
 }) {
     /*
      * The player-facing paragraph, required rather than nice-to-have.
@@ -91,7 +91,7 @@ export function finishGame({
      * if it ran later.
      */
     const review = reviewAndMaybeRevise({
-        repoRoot, gameDir, slug, title, prompt, conduct, deps, say, log,
+        repoRoot, gameDir, slug, title, prompt, conduct, deps, say, log, target,
     });
 
     /* The icon is generated from the TITLE, which is why the template's own
@@ -151,7 +151,7 @@ export function finishGame({
  */
 export function reviewAndMaybeRevise({
     repoRoot, gameDir, slug, title, prompt, conduct, deps, say, log,
-    frames: givenFrames = null,
+    frames: givenFrames = null, target = null,
 }) {
     const outcome = {
         verdict: 'none', paragraph: '', frames: [], captured: false, revised: false,
@@ -295,7 +295,7 @@ export function reviewAndMaybeRevise({
 
     say('forge: toolchain/build.sh (after revision)');
     const rebuildStarted = deps.now();
-    const rebuild = deps.runBuild({ gameDir, repoRoot });
+    const rebuild = deps.runBuild({ gameDir, repoRoot, target });
     log.build({
         attempt: 'after revision',
         ok: rebuild.ok,

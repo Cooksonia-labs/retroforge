@@ -10,6 +10,7 @@ import {
     ago, api, displayTitle, drawShot, initChrome, initIntro, makeCard,
     postJson, stateWords, templateWords, toast,
 } from './app.js';
+import { DEFAULT_TARGET, installNote } from './install.js';
 import { appendLogLine } from './logview.js';
 
 initChrome();
@@ -38,6 +39,14 @@ const els = {
     prompt: $('prompt'),
     template: $('template'),
     visibility: $('visibility'),
+    /*
+     * `target`, not `console`. index.html already has id="console" on the
+     * build log div, and getElementById returns the FIRST match in document
+     * order -- so a picker called "console" would take over this very map's
+     * `console` handle below and appendLogLine would write build output into a
+     * dropdown. It matches the field name the rest of the stack uses anyway.
+     */
+    target: $('target'),
     go: $('go'),
     theater: $('theater'),
     title: $('theater-title'),
@@ -48,6 +57,14 @@ const els = {
 };
 
 let watching = null;
+/*
+ * The console the run in flight is for. Kept because the success card's
+ * install sentence depends on it and the `done` event carries only the status
+ * and the download URL -- and because the SELECT may have been changed since
+ * the request was sent, so reading it back at the end could describe a
+ * different console than the one that was built.
+ */
+let watchingTarget = DEFAULT_TARGET;
 
 /* ------------------------------------------------------------------ */
 /* The build theatre                                                   */
@@ -183,7 +200,9 @@ function finish(slug, status, download) {
         $('dl').href = download;
         $('dl').setAttribute('download', '');
         $('openGame').href = gameUrl;
-        $('zipname').textContent = 'Unzip onto an SD card and open the Homebrew Channel.';
+        const note = installNote(watchingTarget);
+        $('dl').textContent = note.button;
+        $('zipname').textContent = note.note;
         els.donecard.classList.add('on');
         loadGames();
         return;
@@ -204,6 +223,26 @@ function finish(slug, status, download) {
 /* ------------------------------------------------------------------ */
 /* Starting one                                                        */
 /* ------------------------------------------------------------------ */
+
+/*
+ * The "Runs on:" line follows the picker.
+ *
+ * Not decoration: the two consoles need different hardware, and somebody
+ * choosing GameCube should see the SD Gecko named before they spend twenty
+ * minutes forging rather than after. public/install.js holds the wording.
+ */
+function showRunsOn() {
+    const line = $('runs-on');
+    if (!line || !els.target) {
+        return;
+    }
+    const note = installNote(els.target.value);
+    line.textContent = `Runs on: ${note.label} — needs ${note.needs}. `
+        + 'Free, nothing to install, and you can change who sees it later.';
+}
+
+els.target?.addEventListener('change', showRunsOn);
+showRunsOn();
 
 els.form.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -230,7 +269,14 @@ els.form.addEventListener('submit', async (event) => {
              * lying about something somebody cared enough to set.
              */
             visibility: els.visibility?.value || 'private',
+            /* Same rule, and the stakes are the install instructions: a page
+             * that showed "GameCube" and forged a Wii game would hand over a
+             * binary for the wrong machine. */
+            target: els.target?.value || 'wii',
         });
+        /* The server's echo rather than the select, so the card describes
+         * what was actually enqueued. */
+        watchingTarget = body.target ?? DEFAULT_TARGET;
         watch(body.slug);
     } catch (error) {
         els.theater.classList.remove('on');

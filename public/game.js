@@ -7,6 +7,7 @@ import {
     api, displayTitle, drawShot, initChrome, postJson, remixWords,
     stateKind, stateWords, templateWords, toast,
 } from './app.js';
+import { installNote } from './install.js';
 import { renderLog } from './logview.js';
 import { namesTheOriginal } from './order.js';
 import { qrElement } from './qr.js';
@@ -282,8 +283,13 @@ function renderVisibility(game) {
 }
 
 function render(game) {
+    /* Looked up once: the console decides the Console row, the download
+     * button's label and the install sentence, and all three have to agree. */
+    const note = installNote(game.target);
+
     document.title = `${displayTitle(game)} — Retro Forge`;
     $('g-title').textContent = displayTitle(game);
+    $('g-console').textContent = note.label;
     showPicture(game);
 
     const state = $('g-state');
@@ -337,6 +343,15 @@ function render(game) {
         dl.hidden = false;
         dl.href = game.download;
         dl.setAttribute('download', '');
+        dl.textContent = note.button;
+
+        /* Beside the button rather than on /about, because this is the moment
+         * somebody has the zip and needs to know where the card goes -- and
+         * the two consoles answer that differently enough that a single
+         * sentence would be wrong for one of them. */
+        const how = $('g-installnote');
+        how.hidden = false;
+        how.textContent = note.note;
     } else {
         const no = $('g-nodl');
         no.hidden = false;

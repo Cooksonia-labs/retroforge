@@ -1,7 +1,17 @@
-# Retro Forge build box — Wii target (devkitPPC + libogc).
+# Retro Forge build box — Wii and GameCube targets (devkitPPC + libogc).
 #
 # This image is the only thing that compiles console code. Nothing needs to be
 # installed on a developer machine except Docker.
+#
+# ONE IMAGE, TWO TARGETS. devkitPPC ships both `wii_rules` and `gamecube_rules`
+# and the base image installs both the `wii-dev` and `gamecube-dev` package
+# groups, so the compiler, libogc and elf2dol are shared. The targets differ in
+# four things only, all of them inside the rules file the game's Makefile picks:
+# `$(PORTLIBS)` (portlibs/wii vs portlibs/gamecube, both plus portlibs/ppc),
+# `$(LIBOGC_LIB)` (libogc/lib/wii vs libogc/lib/cube), `$(MACHDEP)` (-mrvl vs
+# -mogc, which is what predefines HW_RVL vs HW_DOL), and PATH. The `%.dol:
+# %.elf` elf2dol rule is byte-identical in both, which is why one .dol checker
+# serves both targets. See toolchain/NOTES.md.
 #
 # Pinned by digest rather than :latest on purpose. Development here happens on
 # arm64 (Apple Silicon) while CI runs on amd64, and a floating tag lets those
@@ -47,9 +57,19 @@ RUN set -eux; \
       || { echo "FATAL: ImageMagick cannot see the DejaVu-Sans font." >&2; exit 1; }
 
 # ---------------------------------------------------------------------------
-# GRRLIB -- the friendly wrapper over the Wii's GX core (sprites, PNG/JPEG,
+# GRRLIB -- the friendly wrapper over the GX core (sprites, PNG/JPEG,
 # TrueType). Pinned to a release tag AND verified by commit, because a tag can
 # be moved and a commit cannot.
+#
+# BUILT TWICE, ONCE PER TARGET. GRRLIB is the only dependency here that is not
+# a package: nothing in dkp-pacman owns `libgrrlib.a`, so it is compiled from
+# source, and a compiled library is per-target. Upstream supports GameCube
+# itself -- GRRLIB/GRRLIB/Makefile switches to `gamecube_rules` and installs to
+# `portlibs/gamecube` when PLATFORM=cube -- so this is two invocations of the
+# prescribed command, not a patch. Its one Wii-only call, CONF_GetAspectRatio
+# (which does not exist in libogc/lib/cube), sits inside `#if defined(HW_RVL)`
+# in GRRLIB_core.c, and there is an `#ifdef HW_DOL` component-cable branch
+# beside it: the GameCube path is upstream's, deliberate and maintained.
 # ---------------------------------------------------------------------------
 ARG GRRLIB_TAG=v4.6.1
 ARG GRRLIB_COMMIT=8feae891610ccd08ea2d2cb5d987fc74c47ad57c
@@ -59,8 +79,15 @@ ARG GRRLIB_COMMIT=8feae891610ccd08ea2d2cb5d987fc74c47ad57c
 # already ship all four, so installing them would mean a network package sync
 # for no gain. Assert instead: if a future base-image bump drops one, this
 # fails here with a clear message rather than halfway through GRRLIB's build.
+#
+# gamecube-pkg-config is asserted for the same reason and is NOT cosmetic: a
+# template's link line calls `$(PREFIX)pkg-config freetype2 libpng libjpeg
+# --libs`, and on a GameCube build $(PREFIX) resolves through
+# portlibs/gamecube/bin. Without that package the GC link fails with a
+# pkg-config-not-found error that reads like a broken Makefile.
 RUN set -eux; \
-    for pkg in libfat-ogc ppc-libpng ppc-freetype ppc-libjpeg-turbo; do \
+    for pkg in libfat-ogc ppc-libpng ppc-freetype ppc-libjpeg-turbo \
+               gamecube-pkg-config wii-pkg-config; do \
         dkp-pacman -Q "$pkg" \
           || { echo "FATAL: GRRLIB dependency '$pkg' is missing from the base image." >&2; exit 1; }; \
     done
@@ -72,23 +99,59 @@ RUN set -eux; \
     actual="$(git rev-parse HEAD)"; \
     [ "$actual" = "${GRRLIB_COMMIT}" ] \
       || { echo "FATAL: ${GRRLIB_TAG} resolved to $actual, expected ${GRRLIB_COMMIT}." >&2; exit 1; }; \
-    # Exactly the command GRRLIB's README prescribes. The outer Makefile is an
-    # aggregator over depth-2 Makefiles, so this builds libpngu and libgrrlib
-    # in one pass.
+    # Exactly the command GRRLIB's README prescribes, once per target. The
+    # outer Makefile is an aggregator over depth-2 Makefiles, so each pass
+    # builds libpngu and libgrrlib together.
+    #
+    # The `clean` in the second pass is load-bearing, not copied boilerplate:
+    # both passes compile into the SAME object directory, so without it the
+    # GameCube link would pick up -mrvl objects left by the Wii pass. Wii runs
+    # first and GameCube second only so that a failure in the newer, less
+    # travelled path cannot be mistaken for a broken Wii build.
     make -C GRRLIB clean all install; \
+    make -C GRRLIB PLATFORM=cube clean all install; \
     rm -rf /tmp/grrlib
 
 # GRRLIB's install target is a loop of `@cp` with silenced output; a partial
 # install would otherwise produce a perfectly green image that cannot compile
 # anything. Fail the build here instead.
+#
+# Both targets are asserted. libpngu is checked once and only once because it
+# is genuinely shared: GRRLIB/lib/pngu/Makefile includes `base_rules` rather
+# than either target's rules and installs to portlibs/ppc, which both
+# $(PORTLIBS) expansions contain. That is also why the second pass reinstalling
+# it is harmless rather than a Wii/GameCube collision.
 RUN set -eux; \
-    test -f "${DEVKITPRO}/portlibs/wii/include/grrlib.h"; \
-    test -d "${DEVKITPRO}/portlibs/wii/include/grrlib"; \
-    test -f "${DEVKITPRO}/portlibs/wii/lib/libgrrlib.a"; \
+    for target in wii gamecube; do \
+        test -f "${DEVKITPRO}/portlibs/$target/include/grrlib.h"; \
+        test -d "${DEVKITPRO}/portlibs/$target/include/grrlib"; \
+        test -f "${DEVKITPRO}/portlibs/$target/lib/libgrrlib.a"; \
+    done; \
     test -f "${DEVKITPRO}/portlibs/ppc/include/pngu.h"; \
     test -f "${DEVKITPRO}/portlibs/ppc/lib/libpngu.a"; \
     echo "GRRLIB ${GRRLIB_TAG} installed:"; \
-    ls -l "${DEVKITPRO}/portlibs/wii/lib/libgrrlib.a" "${DEVKITPRO}/portlibs/ppc/lib/libpngu.a"
+    ls -l "${DEVKITPRO}/portlibs/wii/lib/libgrrlib.a" \
+          "${DEVKITPRO}/portlibs/gamecube/lib/libgrrlib.a" \
+          "${DEVKITPRO}/portlibs/ppc/lib/libpngu.a"
+
+# The two archives must be built for DIFFERENT machines, and `test -f` cannot
+# see that. A PLATFORM=cube pass that silently fell back to wii_rules would
+# install a second Wii archive under portlibs/gamecube and pass every check
+# above, then fail much later as an unintelligible link error in a game.
+#
+# CONF_GetAspectRatio is the probe because it is exactly the symbol that
+# divides them: GRRLIB_core.o references it on Wii and must NOT reference it on
+# GameCube, where libogc does not define it.
+RUN set -eux; \
+    rvl="$(powerpc-eabi-nm --undefined-only \
+        "${DEVKITPRO}/portlibs/wii/lib/libgrrlib.a" | grep -c CONF_GetAspectRatio || true)"; \
+    dol="$(powerpc-eabi-nm --undefined-only \
+        "${DEVKITPRO}/portlibs/gamecube/lib/libgrrlib.a" | grep -c CONF_GetAspectRatio || true)"; \
+    echo "CONF_GetAspectRatio references -- wii: $rvl, gamecube: $dol"; \
+    [ "$rvl" -ge 1 ] \
+      || { echo "FATAL: the wii GRRLIB does not reference CONF_GetAspectRatio; it was not built with -mrvl." >&2; exit 1; }; \
+    [ "$dol" -eq 0 ] \
+      || { echo "FATAL: the gamecube GRRLIB references CONF_GetAspectRatio; PLATFORM=cube did not take effect." >&2; exit 1; }
 
 # ---------------------------------------------------------------------------
 # wit (Wiimms ISO Tools) -- authors the collector disc image
@@ -150,8 +213,8 @@ RUN set -eux; \
 # Games are bind-mounted here.
 WORKDIR /game
 
-LABEL org.opencontainers.image.title="retroforge-wii-toolchain" \
-      org.opencontainers.image.description="devkitPPC + libogc build box for the Retro Forge Wii target" \
+LABEL org.opencontainers.image.title="retroforge-toolchain" \
+      org.opencontainers.image.description="devkitPPC + libogc build box for the Retro Forge Wii and GameCube targets" \
       org.opencontainers.image.source="https://github.com/Clarke-inc/retroforge"
 
 CMD ["make"]

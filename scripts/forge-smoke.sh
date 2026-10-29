@@ -44,26 +44,60 @@ trap 'rm -rf "$work"' EXIT
 #
 # Call 1 inserts an #error, which no compiler can get past. Call 2 removes it.
 # The counter lives in a file because each call is a fresh process.
+#
+# THE CONTENT GATE SHARES THIS SEAM AND MUST NOT CONSUME A TURN. Prompt 27
+# added forge/gate.js, which runs one tool-less `claude -p` BEFORE anything
+# touches disk -- and gate.js:28 says it "lands on FORGE_CLAUDE_CMD, the stub
+# seam every existing test uses". True, and the stub COUNTS its calls, so the
+# gate silently became call 1: the agent then got call 2, took the repair
+# branch, removed a marker that was never inserted, and forge correctly
+# reported that the agent wrote nothing. The stage went red at
+# "forge exited 1; expected it to recover and succeed" with no hint as to why.
+#
+# It stayed broken from Prompt 27 to Prompt 29 because this whole stage is
+# opt-in (SMOKE_DEEP=1) and nobody ran it -- the same way the game.json key
+# list below went stale. A pin nobody runs is not a pin.
+#
+# So the gate is answered by its CONTENT, before the counter is touched. Keyed
+# on the gate prompt's own first heading, and if that heading ever changes this
+# branch stops matching and the stage goes red again rather than passing
+# wrongly.
 cat >"$work/claude" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
 
 state="${FORGE_SMOKE_STATE:?FORGE_SMOKE_STATE is not set}"
+
+# The instructions arrive as the argument after -p.
+asked=""
+prev=""
+for arg in "$@"; do
+    if [ "$prev" = "-p" ]; then
+        asked="$arg"
+        break
+    fi
+    prev="$arg"
+done
+
+# The content gate, answered without spending a turn. Its contract is one
+# VERDICT: line, last match wins -- see parseGateVerdict() in forge/gate.js.
+case "$asked" in
+    "# Is this request something we can build?"*)
+        echo "VERDICT: allow"
+        echo "REASON: a smoke test prompt, allowed by the stub"
+        exit 0
+        ;;
+esac
+
 count=$(( $(cat "$state" 2>/dev/null || echo 0) + 1 ))
 echo "$count" >"$state"
 
 marker='#error forge-smoke.sh broke this on purpose'
 
-# The instructions arrive as the argument after -p. Saved so the test can check
-# that the repair call was actually told what the compiler said.
-prev=""
-for arg in "$@"; do
-    if [ "$prev" = "-p" ]; then
-        printf '%s' "$arg" >"${state}.instructions.${count}"
-        break
-    fi
-    prev="$arg"
-done
+# Saved so the test can check that the repair call was actually told what the
+# compiler said. Numbered by AGENT call, which is what the assertions mean --
+# the gate exited above without incrementing anything.
+printf '%s' "$asked" >"${state}.instructions.${count}"
 
 if [ "$count" -eq 1 ]; then
     # Break it. Prepending puts the #error before any include, so the failure is
@@ -205,18 +239,19 @@ read_field() { python3 -c "import json,sys;print(json.load(open(sys.argv[1]))[sy
 [[ "$(read_field "$game_json" slug)" = "$SLUG" ]] || die "slug is wrong"
 [[ "$(read_field "$game_json" prompt)" = "$PROMPT" ]] || die "prompt is wrong"
 [[ "$(read_field "$game_json" parent)" = "None" ]] || die "parent should be null for a forge"
-# Exactly the ten specified keys, in order.
+# Exactly the eleven specified keys, in order.
 #
 # This list has gone stale once already: it still said seven after Prompt 23
 # added remixCount, and nothing noticed because this whole stage is opt-in
 # (SMOKE_DEEP=1) and had not run since Prompt 20. A pin nobody runs is not a
 # pin. It is written out by hand on purpose -- reading GAME_JSON_KEYS would
 # make it agree with whatever anybody changed it to -- so the price is this
-# comment, addressed to whoever adds the eleventh key.
+# comment, addressed to whoever adds the twelfth key. Prompt 29 added
+# `target`, beside `template`, and this comment is what caught it.
 python3 - "$game_json" <<'PY'
 import json, sys
-want = ["slug", "title", "prompt", "template", "parent", "createdAt", "status",
-        "remixCount", "owner", "visibility"]
+want = ["slug", "title", "prompt", "template", "target", "parent", "createdAt",
+        "status", "remixCount", "owner", "visibility"]
 got = list(json.load(open(sys.argv[1])).keys())
 if got != want:
     sys.exit(f"game.json keys are {got}, expected {want}")
@@ -231,6 +266,21 @@ PY
     || die "owner is $(read_field "$game_json" owner), expected null for a CLI forge"
 [[ "$(read_field "$game_json" visibility)" = "None" ]] \
     || die "visibility is $(read_field "$game_json" visibility), expected null"
+
+# THE DEFAULT TARGET, ASSERTED HERE AND NOT IN test/forge/cli-args.test.js.
+#
+# That file tests the flag's REFUSALS, which are cheap because parseArgs
+# throws before anything is scaffolded. A case asserting --target ACCEPTS a
+# console was briefly added there with --dry-run, on the assumption that a dry
+# run stops before anything expensive. It does not: run.js calls gateOrThrow()
+# BEFORE the dryRun short-circuit, so each case made a real content-gate model
+# call -- 58 seconds, real money, and a guaranteed failure in CI, which has no
+# credential. This stage already drives the whole pipeline through a stub, so
+# it is where a positive case belongs. The same bargain the owner and
+# visibility defaults above already strike.
+[[ "$(read_field "$game_json" target)" = "wii" ]] \
+    || die "target is $(read_field "$game_json" target), expected wii by default"
+say "game.json: target defaults to wii"
 
 # A remix of it, through the same stub.
 readonly REMIX_PROMPT="give the smoke test two extra lanes"
@@ -350,9 +400,38 @@ readonly PARITY_DESC='Two hungry sharks patrol a narrow pool and the ball betwee
 
 # The headless half: the same stub shape as above, but one fixed edit and no
 # deliberate failure -- the loop's repair path is already covered.
+#
+# IT NEEDS THE GATE BRANCH TOO, and this was the SECOND copy of that bug. The
+# stub above counts turns, so the gate eating one made the run fail loudly.
+# This one does not count anything -- it just writes -- so the gate calling it
+# wrote `description.md` and `source/parity.c` into the REPOSITORY ROOT, where
+# the gate runs because no game directory exists yet. Untracked, silent, and
+# against CLAUDE.md's rule about writing to the repo root. Found by `git
+# status` after the stage finally went green, which is why it is worth saying
+# out loud: fixing the first copy of a shared-seam bug is not fixing the bug.
 cat >"$work/claude-parity" <<STUB
 #!/usr/bin/env bash
 set -euo pipefail
+
+# Answer the content gate without writing anything. See the long note on the
+# stub above for why this is here and what it costs to leave out.
+asked=""
+prev=""
+for arg in "\$@"; do
+    if [ "\$prev" = "-p" ]; then
+        asked="\$arg"
+        break
+    fi
+    prev="\$arg"
+done
+case "\$asked" in
+    "# Is this request something we can build?"*)
+        echo "VERDICT: allow"
+        echo "REASON: a parity check prompt, allowed by the stub"
+        exit 0
+        ;;
+esac
+
 mkdir -p "\$(dirname "$PARITY_FILE")"
 printf '%s' '$PARITY_BODY' >"$PARITY_FILE"
 printf '%s\n' '$PARITY_DESC' >description.md
@@ -531,13 +610,34 @@ case "$preview_status" in
         say "every printed path exists"
         ;;
     3)
-        # The documented state. The log tail must be there, because a bare
-        # "it didn't work" is what this whole script exists to replace.
-        grep -q "the emulator's own log" "$work/preview.err" \
-            || die "exit 3 without the emulator's log; the failure is undiagnosable"
-        grep -q 'review <slug>' "$work/preview.err" \
-            || die "exit 3 without naming the fallback"
-        say "exit 3 as documented, with the emulator's log and the fallback named"
+        # Exit 3 now has TWO documented shapes, and this accepts either --
+        # but never a bare "it didn't work", which is what this whole script
+        # exists to replace.
+        #
+        #   DECLINED  preview.sh did not launch Dolphin at all. Added by
+        #             `fix(preview): stop launching an emulator that cannot
+        #             succeed and will not exit`, because the process it leaves
+        #             behind never exits and `make test` once left fifty of
+        #             them. It must still say so, and say how to override.
+        #   TRIED     it launched Dolphin and got no frames. Then the
+        #             emulator's own log has to be on the record, or the
+        #             failure is undiagnosable.
+        #
+        # This assertion asked only for TRIED and so went red for two prompts
+        # after the decline landed -- found in Prompt 29, which is the first
+        # time this opt-in stage was run since. The same reason the game.json
+        # key list above went stale: a pin nobody runs is not a pin.
+        if grep -q 'FORGE_PREVIEW=1' "$work/preview.err"; then
+            grep -q 'not attempting a capture' "$work/preview.err" \
+                || die "exit 3 declined without saying it declined"
+            say "exit 3 as documented: preview.sh declined to launch Dolphin, and said why"
+        else
+            grep -q "the emulator's own log" "$work/preview.err" \
+                || die "exit 3 without the emulator's log; the failure is undiagnosable"
+            grep -q 'review <slug>' "$work/preview.err" \
+                || die "exit 3 without naming the fallback"
+            say "exit 3 as documented, with the emulator's log and the fallback named"
+        fi
         ;;
     *)
         cat "$work/preview.err" >&2

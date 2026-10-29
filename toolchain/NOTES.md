@@ -22,21 +22,64 @@ and `libgrrlib`. There is no separate pngu step to remember.
 
 | Artifact | Path |
 |---|---|
-| `grrlib.h` | `$DEVKITPRO/portlibs/wii/include/` |
-| inline headers | `$DEVKITPRO/portlibs/wii/include/grrlib/` |
+| `grrlib.h` | `$DEVKITPRO/portlibs/<target>/include/` |
+| inline headers | `$DEVKITPRO/portlibs/<target>/include/grrlib/` |
 | `libgrrlib.a` | `$DEVKITPRO/portlibs/wii/lib/` (385 KB) |
+| `libgrrlib.a` | `$DEVKITPRO/portlibs/gamecube/lib/` (383 KB) |
 | `pngu.h`, `libpngu.a` | `$DEVKITPRO/portlibs/ppc/` (79 KB) |
+
+### Built TWICE, once per target (Prompt 29)
+
+`make -C GRRLIB clean all install` then
+`make -C GRRLIB PLATFORM=cube clean all install`. Upstream supports the
+GameCube itself — `GRRLIB/GRRLIB/Makefile` switches to `gamecube_rules` and
+retargets `DESTDIR` on `PLATFORM=cube` — so this is two invocations of the
+prescribed command, not a patch.
+
+**The `clean` between them is load-bearing.** Both passes compile into the same
+object directory, so without it the GameCube link picks up `-mrvl` objects from
+the Wii pass.
+
+**`libpngu` is genuinely shared and is installed once.**
+`GRRLIB/lib/pngu/Makefile` includes `base_rules` rather than either target's
+rules and installs to `portlibs/ppc`, which both `$(PORTLIBS)` expansions
+contain. The second pass reinstalling it is harmless rather than a collision.
+
+**`test -f` on both trees is NOT enough**, which is why the Dockerfile also
+diffs the two archives by symbol. A `PLATFORM=cube` pass that silently fell
+back to `wii_rules` would install a second *Wii* archive under
+`portlibs/gamecube` and pass every file check, then fail much later as an
+unintelligible link error inside somebody's game. `CONF_GetAspectRatio` is the
+probe because it is exactly what divides them — `GRRLIB_core.o` references it
+on the Wii and must not on the GameCube, where `libogc/lib/cube` does not
+define it at all:
+
+```
+CONF_GetAspectRatio references -- wii: 1, gamecube: 0
+```
+
+The `1` is what makes the `0` mean something.
 
 ### The dependencies are already in the base image
 
 GRRLIB's README says to install `libfat-ogc ppc-libpng ppc-freetype
 ppc-libjpeg-turbo` with `dkp-pacman` first. **Do not.** The base image's
-`ppc-portlibs` and `wii-portlibs` groups already ship all four:
+`ppc-portlibs`, `wii-portlibs` and `gamecube-portlibs` groups already ship all
+four — it installs `gamecube-dev wii-dev wiiu-dev` and the matching portlibs,
+not `wii-dev` alone:
 
 ```
-libfat-ogc 2.1.0-4   ppc-libpng 1.6.55-1
-ppc-freetype 2.14.1-1   ppc-libjpeg-turbo 3.1.4.1-1
+libfat-ogc 2.1.0-4        ppc-libpng 1.6.55-1
+ppc-freetype 2.14.1-1     ppc-libjpeg-turbo 3.1.4.1-1
+wii-pkg-config 0.28-5     gamecube-pkg-config 0.28-5
 ```
+
+The two `pkg-config` packages joined the assertion in Prompt 29 and are not
+cosmetic: a template's link line calls
+`` `$(PREFIX)pkg-config freetype2 libpng libjpeg --libs` ``, and `$(PREFIX)`
+resolves through `portlibs/<target>/bin`. Without the GameCube one a GameCube
+link fails with a pkg-config-not-found error that reads like a broken
+Makefile.
 
 Installing them again would mean a package-database sync at image build time —
 a network dependency and a source of nondeterminism for no gain. The

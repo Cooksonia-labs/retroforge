@@ -44,6 +44,8 @@ import { existsSync } from 'node:fs';
 import {
     STATUS_FAILED,
     STATUS_OK,
+    TARGET_DEFAULT,
+    TARGETS,
     VISIBILITY_LEVELS,
     listGames as listGamesOnDisk,
     readGameJson,
@@ -102,11 +104,12 @@ const TEMPLATE_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
  *
  * @param {{
  *   prompt: string, template?: string|null, parent?: string|null,
- *   owner?: string|null, visibility?: string|null, env?: object,
+ *   target?: string|null, owner?: string|null, visibility?: string|null,
+ *   env?: object,
  * }} input
  */
 export function forgeArgv({
-    prompt, template = null, parent = null,
+    prompt, template = null, parent = null, target = null,
     owner = null, visibility = null, env = process.env,
 }) {
     /*
@@ -122,6 +125,19 @@ export function forgeArgv({
         : ['forge/cli.js', prompt];
     if (template && !parent) {
         args.push('--template', template);
+    }
+    /*
+     * --target follows --template exactly, including the `!parent` guard: a
+     * remix inherits its parent's console for the same reason it inherits the
+     * parent's template, and passing one anyway would read as a choice that
+     * has no effect. forge/prepare.js is where the inheritance happens.
+     *
+     * Also skipped when the target is the default, so the argv only ever says
+     * `--target gc`. The argv is what the log shows, and a flag that appears
+     * only when somebody chose it carries information a constant one does not.
+     */
+    if (target && target !== TARGET_DEFAULT && !parent) {
+        args.push('--target', target);
     }
     /*
      * FLAGS, NOT ENVIRONMENT, and unlike --headless below these two are
@@ -159,9 +175,12 @@ export function forgeArgv({
 }
 
 export function defaultSpawnForge({
-    repoRoot, prompt, template, parent = null, owner = null, visibility = null,
+    repoRoot, prompt, template, parent = null, target = null,
+    owner = null, visibility = null,
 }) {
-    return spawn(process.execPath, forgeArgv({ prompt, template, parent, owner, visibility }), {
+    const argv = forgeArgv({ prompt, template, parent, target, owner, visibility });
+
+    return spawn(process.execPath, argv, {
         cwd: repoRoot,
         env: process.env,
         /*
@@ -399,6 +418,10 @@ export function createQueue({
             slug: job.slug,
             prompt: job.prompt,
             template: job.template,
+            /* Exposed for the same reason as `template`: games.js builds a row
+             * for a job with no directory yet, and that row says which console
+             * the game being watched is for. */
+            target: job.target,
             /* Exposed because games.js builds a row for a job that has no
              * directory yet; without it an in-flight remix would report
              * parent: null and the gallery would call it a fresh forge. */
@@ -547,6 +570,7 @@ export function createQueue({
                 repoRoot,
                 prompt: job.prompt,
                 template: job.template,
+                target: job.target,
                 parent: job.parent,
                 owner: job.owner,
                 visibility: job.visibility,
@@ -579,7 +603,8 @@ export function createQueue({
          * @returns {{slug: string, position: number}}
          */
         enqueue({
-            prompt, template = null, parent = null, owner = null, visibility = null,
+            prompt, template = null, parent = null, target = null,
+            owner = null, visibility = null,
         } = {}) {
             if (typeof prompt !== 'string' || prompt.trim() === '') {
                 throw new QueueError('a prompt is required: say what game you want', { status: 400 });
@@ -603,6 +628,22 @@ export function createQueue({
                 && !VISIBILITY_LEVELS.includes(visibility)) {
                 throw new QueueError(
                     `visibility must be one of ${VISIBILITY_LEVELS.join(', ')}`,
+                    { status: 400 },
+                );
+            }
+            /*
+             * Checked here for the same reason, and this one is a CLOSED SET
+             * rather than the shape check `template` gets. That is not
+             * inconsistency: a template name is matched against
+             * templates/README.md by forge, which does it properly and says so
+             * in the log, so re-parsing the catalogue on every POST would be a
+             * second, worse copy of forge/catalog.js. A console is a fixed list
+             * of two, and this file can hold the whole truth about it.
+             */
+            if (target !== null && target !== undefined
+                && !TARGETS.includes(target)) {
+                throw new QueueError(
+                    `target must be one of ${TARGETS.join(', ')}`,
                     { status: 400 },
                 );
             }
@@ -715,6 +756,7 @@ export function createQueue({
                 slug,
                 prompt,
                 template: template ?? null,
+                target: target ?? null,
                 parent,
                 owner: owner ?? null,
                 visibility: visibility ?? null,

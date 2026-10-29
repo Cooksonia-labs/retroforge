@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Retro Forge</title>
-<meta name="description" content="A game made with Retro Forge — download it and play it on a real Wii.">
+<meta name="description" content="A game made with Retro Forge — download it and play it on real hardware.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,600;0,700;1,400&family=Press+Start+2P&display=swap">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <!-- Two, because the band colour differs by theme and a browser picks the
@@ -18,11 +18,11 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Retro Forge">
 <meta property="og:title" content="Retro Forge">
-<meta property="og:description" content="A game made with Retro Forge — download it and play it on a real Wii.">
+<meta property="og:description" content="A game made with Retro Forge — download it and play it on real hardware.">
 <meta property="og:image" content="favicon.svg">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="Retro Forge">
-<meta name="twitter:description" content="A game made with Retro Forge — download it and play it on a real Wii.">
+<meta name="twitter:description" content="A game made with Retro Forge — download it and play it on real hardware.">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -54,7 +54,7 @@
           <p class="lineage" id="g-lineage" hidden></p>
           <p id="g-desc"></p>
           <dl class="kv">
-            <dt>Console</dt><dd>Wii</dd>
+            <dt>Console</dt><dd id="g-console">—</dd>
             <dt>Kind of game</dt><dd id="g-template">—</dd>
             <dt>Controls</dt><dd id="g-controls">—</dd>
             <dt>Made from</dt><dd id="g-prompt" style="font-style:italic">—</dd>
@@ -75,6 +75,12 @@
             <span class="note" id="g-visstatus" role="status"></span>
           </p>
           <p><a class="btn" id="g-dl" href="#" hidden>Download SD package</a></p>
+          <!-- Filled by game.js from the game's own console, not written here:
+               a GameCube has no Homebrew Channel and no SD slot, so one static
+               sentence cannot serve both. public/install.js holds the copy and
+               test/public/install.test.js is what stops the GameCube note from
+               drifting back into Wii wording. -->
+          <p class="note" id="g-installnote" hidden></p>
           <p class="note" id="g-nodl" hidden></p>
 
           <!-- The collector disc. Both the link and its caveat stay hidden

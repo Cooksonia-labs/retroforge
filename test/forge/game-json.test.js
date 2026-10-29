@@ -45,21 +45,25 @@ const SAMPLE = {
     status: STATUS_OK,
 };
 
-test('the record has exactly the twelve specified keys, in order', () => {
+test('the record has exactly the thirteen specified keys, in order', () => {
     /*
      * The shape is specified, so it matches the specification rather than
-     * helpfully adding things. Cost and tokens are Prompt 28's; a failure
-     * reason stays in forge-log.md. Two prompts' worth of schema in one file,
-     * with nothing saying which fields may be relied on, is how a format stops
-     * being a format.
+     * helpfully adding things. A failure reason stays in forge-log.md. Two
+     * prompts' worth of schema in one file, with nothing saying which fields
+     * may be relied on, is how a format stops being a format.
      *
      * `remixCount` joined in Prompt 23, which asks for the count to be
      * maintained on the parent. `owner` and `visibility` joined in Prompt 26,
-     * `costUsd` and `tokens` in Prompt 28 -- which this file's header had
-     * been reserving them for since Prompt 18. The literal list is spelled
-     * out a second time on purpose: comparing GAME_JSON_KEYS against itself
-     * would pass whatever anyone changed it to, so one side of this has to be
-     * written out by hand.
+     * `costUsd` and `tokens` in Prompt 28 -- which this file's header had been
+     * reserving them for since Prompt 18 -- and `target` in Prompt 29, beside
+     * `template`, because the two answer the same kind of question about a
+     * game. Prompts 28 and 29 ran in parallel and added to opposite ends of
+     * the list, which is why the merged order is template/target first and
+     * costUsd/tokens last.
+     *
+     * The literal list is spelled out a second time on purpose: comparing
+     * GAME_JSON_KEYS against itself would pass whatever anyone changed it to,
+     * so one side of this has to be written out by hand.
      */
     const dir = scratch();
     writeGameJson({ dir, ...SAMPLE });
@@ -67,8 +71,8 @@ test('the record has exactly the twelve specified keys, in order', () => {
 
     assert.deepEqual(Object.keys(JSON.parse(raw)), GAME_JSON_KEYS);
     assert.deepEqual(GAME_JSON_KEYS,
-        ['slug', 'title', 'prompt', 'template', 'parent', 'createdAt', 'status',
-            'remixCount', 'owner', 'visibility', 'costUsd', 'tokens']);
+        ['slug', 'title', 'prompt', 'template', 'target', 'parent', 'createdAt',
+            'status', 'remixCount', 'owner', 'visibility', 'costUsd', 'tokens']);
     assert.ok(raw.endsWith('\n'), 'it is a file people cat; it needs a trailing newline');
 });
 

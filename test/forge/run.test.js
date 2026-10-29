@@ -943,6 +943,12 @@ test('a successful run records every field accurately', () => {
         title: 'PONG PADDLES SHARKS',
         prompt: DONE_WHEN,
         template: 'top-down',
+        /* 'wii' with nothing asked for, and that default lives in exactly one
+         * place -- writeGameJson's parameter list. The CLI's own --target
+         * default is null rather than 'wii' so that a REMIX can tell "nobody
+         * asked" from "somebody chose", which is what lets it inherit its
+         * parent's console. */
+        target: 'wii',
         parent: null,
         /* The harness clock starts at 12:00:00 and ticks a second per call, so
          * createdAt is the RUN'S START rather than the moment of writing. */

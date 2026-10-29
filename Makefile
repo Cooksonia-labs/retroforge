@@ -37,12 +37,21 @@ BUILD_DIR := build/test
 OBJ_DIR   := $(BUILD_DIR)/obj
 BIN_DIR   := $(BUILD_DIR)/bin
 
-# Only the console-independent shared sources. game_state.c, text.c and
-# sound.c need libogc or GRRLIB and are not host-buildable; sprite.c,
-# hiscore.c and art.c are, because what they need from the console sits
-# behind #ifdef GEKKO. art.c compiles to just its power-of-two predicate on
-# the host, which is the only part of it a laptop can reach -- and the part
-# whose failure is silent on hardware.
+# Only the console-independent shared sources. text.c and sound.c need GRRLIB
+# or libogc and are not host-buildable; sprite.c, hiscore.c and art.c are,
+# because what they need from the console sits behind #ifdef GEKKO. art.c
+# compiles to just its power-of-two predicate on the host, which is the only
+# part of it a laptop can reach -- and the part whose failure is silent on
+# hardware.
+#
+# game_state.c JOINED THIS LIST IN PROMPT 30, and compiling it here is what
+# ENFORCES the claim rather than just stating it. It was always console-free in
+# substance -- it includes nothing but its own header and <stddef.h> -- and the
+# single thing keeping it out was a <grrlib.h> in game_state.h used only for
+# `bool`. Now that the header asks for <stdbool.h> instead, a future edit that
+# reaches for a console API breaks `make test` on a laptop instead of breaking
+# the PS1 port silently. The host build is also stricter than the device one:
+# -Wextra -Werror here against -Wall there.
 #
 # controls_math.c is the arithmetic half of the input shim and needs NOTHING
 # from either console -- that is the whole reason it is a separate file from
@@ -51,7 +60,8 @@ BIN_DIR   := $(BUILD_DIR)/bin
 # emulator here can reach, so the host is the only place it gets checked at
 # all.
 COMMON_SRC := $(COMMON)/collide.c $(COMMON)/sprite.c $(COMMON)/hiscore.c \
-              $(COMMON)/art.c $(COMMON)/controls_math.c
+              $(COMMON)/art.c $(COMMON)/controls_math.c \
+              $(COMMON)/game_state.c
 
 # One group per template: where its sources are, and which of them are
 # host-buildable. main.c and hud.c are the only files in a template that

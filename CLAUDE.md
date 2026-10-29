@@ -193,13 +193,31 @@ on **code in this repo**, not on dependencies.
   DumpPath tree on boot. Always pass `-u <dir>`: `-C` writes into whichever user
   folder is active, so without it a script rewrites your own settings.
 
-  **An open lead, not a conclusion:** the last thing Dolphin says before halting
-  is `DolReader: Text section 0 size is not aligned to 32 bytes and can cause
-  issues when loaded`, and our DOLs are indeed unaligned (text 24 mod 32, data
-  16 mod 32). It is a *warning*, plenty of homebrew is unaligned, and nothing
-  links it to the halt — but **no game built here has ever run on anything**, so
-  it is the first thing to check if one does not. `scripts/check-dol.py` does
-  not look at alignment yet.
+  **The alignment lead is now much WEAKER, and Prompt 29 is what weakened it.**
+  The standing hypothesis was that the halt might be explained by the last thing
+  Dolphin says before it stops — `DolReader: Text section 0 size is not aligned
+  to 32 bytes and can cause issues when loaded`. The GameCube target produced a
+  binary that is **text-aligned**, measured from the DOL header rather than
+  assumed:
+
+  | | text section 0 | data section 0 |
+  |---|---|---|
+  | Wii `boot.dol` | 1073168 (**16** mod 32) | 497776 (16 mod 32) |
+  | GameCube `boot.dol` | 946528 (**0** mod 32) | 468904 (8 mod 32) |
+
+  Dolphin logs only the *Data* warning for the GameCube binary, exactly as that
+  table predicts — and then **behaves identically**: three backends tried, zero
+  `CORE`, `OSREPORT` or `VIDEO` lines, no frames, exit 3. So a 32-byte-aligned
+  text section does not make the emulated machine start, which is the first
+  real evidence against text alignment being the blocker. Data alignment
+  remains untested. It is still a *warning*, plenty of homebrew is unaligned,
+  and **no game built here has ever run on anything** — but this is no longer
+  the first thing to check. `scripts/check-dol.py` still does not look at
+  alignment.
+
+  (Reading those logs needs `grep -a`. They contain control bytes, so plain
+  `grep` treats them as binary and silently matches nothing — which looked
+  exactly like "Dolphin logged nothing" until `file` reported `data`.)
 
   What a session CAN check without the GUI: that the DOL loads, anything
   `scripts/check-dol.py` covers, and — on a screenshot a human captured —

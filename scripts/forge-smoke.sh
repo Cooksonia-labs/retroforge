@@ -44,26 +44,60 @@ trap 'rm -rf "$work"' EXIT
 #
 # Call 1 inserts an #error, which no compiler can get past. Call 2 removes it.
 # The counter lives in a file because each call is a fresh process.
+#
+# THE CONTENT GATE SHARES THIS SEAM AND MUST NOT CONSUME A TURN. Prompt 27
+# added forge/gate.js, which runs one tool-less `claude -p` BEFORE anything
+# touches disk -- and gate.js:28 says it "lands on FORGE_CLAUDE_CMD, the stub
+# seam every existing test uses". True, and the stub COUNTS its calls, so the
+# gate silently became call 1: the agent then got call 2, took the repair
+# branch, removed a marker that was never inserted, and forge correctly
+# reported that the agent wrote nothing. The stage went red at
+# "forge exited 1; expected it to recover and succeed" with no hint as to why.
+#
+# It stayed broken from Prompt 27 to Prompt 29 because this whole stage is
+# opt-in (SMOKE_DEEP=1) and nobody ran it -- the same way the game.json key
+# list below went stale. A pin nobody runs is not a pin.
+#
+# So the gate is answered by its CONTENT, before the counter is touched. Keyed
+# on the gate prompt's own first heading, and if that heading ever changes this
+# branch stops matching and the stage goes red again rather than passing
+# wrongly.
 cat >"$work/claude" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
 
 state="${FORGE_SMOKE_STATE:?FORGE_SMOKE_STATE is not set}"
+
+# The instructions arrive as the argument after -p.
+asked=""
+prev=""
+for arg in "$@"; do
+    if [ "$prev" = "-p" ]; then
+        asked="$arg"
+        break
+    fi
+    prev="$arg"
+done
+
+# The content gate, answered without spending a turn. Its contract is one
+# VERDICT: line, last match wins -- see parseGateVerdict() in forge/gate.js.
+case "$asked" in
+    "# Is this request something we can build?"*)
+        echo "VERDICT: allow"
+        echo "REASON: a smoke test prompt, allowed by the stub"
+        exit 0
+        ;;
+esac
+
 count=$(( $(cat "$state" 2>/dev/null || echo 0) + 1 ))
 echo "$count" >"$state"
 
 marker='#error forge-smoke.sh broke this on purpose'
 
-# The instructions arrive as the argument after -p. Saved so the test can check
-# that the repair call was actually told what the compiler said.
-prev=""
-for arg in "$@"; do
-    if [ "$prev" = "-p" ]; then
-        printf '%s' "$arg" >"${state}.instructions.${count}"
-        break
-    fi
-    prev="$arg"
-done
+# Saved so the test can check that the repair call was actually told what the
+# compiler said. Numbered by AGENT call, which is what the assertions mean --
+# the gate exited above without incrementing anything.
+printf '%s' "$asked" >"${state}.instructions.${count}"
 
 if [ "$count" -eq 1 ]; then
     # Break it. Prepending puts the #error before any include, so the failure is
@@ -547,13 +581,34 @@ case "$preview_status" in
         say "every printed path exists"
         ;;
     3)
-        # The documented state. The log tail must be there, because a bare
-        # "it didn't work" is what this whole script exists to replace.
-        grep -q "the emulator's own log" "$work/preview.err" \
-            || die "exit 3 without the emulator's log; the failure is undiagnosable"
-        grep -q 'review <slug>' "$work/preview.err" \
-            || die "exit 3 without naming the fallback"
-        say "exit 3 as documented, with the emulator's log and the fallback named"
+        # Exit 3 now has TWO documented shapes, and this accepts either --
+        # but never a bare "it didn't work", which is what this whole script
+        # exists to replace.
+        #
+        #   DECLINED  preview.sh did not launch Dolphin at all. Added by
+        #             `fix(preview): stop launching an emulator that cannot
+        #             succeed and will not exit`, because the process it leaves
+        #             behind never exits and `make test` once left fifty of
+        #             them. It must still say so, and say how to override.
+        #   TRIED     it launched Dolphin and got no frames. Then the
+        #             emulator's own log has to be on the record, or the
+        #             failure is undiagnosable.
+        #
+        # This assertion asked only for TRIED and so went red for two prompts
+        # after the decline landed -- found in Prompt 29, which is the first
+        # time this opt-in stage was run since. The same reason the game.json
+        # key list above went stale: a pin nobody runs is not a pin.
+        if grep -q 'FORGE_PREVIEW=1' "$work/preview.err"; then
+            grep -q 'not attempting a capture' "$work/preview.err" \
+                || die "exit 3 declined without saying it declined"
+            say "exit 3 as documented: preview.sh declined to launch Dolphin, and said why"
+        else
+            grep -q "the emulator's own log" "$work/preview.err" \
+                || die "exit 3 without the emulator's log; the failure is undiagnosable"
+            grep -q 'review <slug>' "$work/preview.err" \
+                || die "exit 3 without naming the fallback"
+            say "exit 3 as documented, with the emulator's log and the fallback named"
+        fi
         ;;
     *)
         cat "$work/preview.err" >&2

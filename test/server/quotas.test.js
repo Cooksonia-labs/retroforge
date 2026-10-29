@@ -26,7 +26,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
@@ -894,4 +894,146 @@ test('the taken-names set is NOT filtered, or the picker proposes slugs that exi
         assert.match(body.error, /Every twist has already been tried/);
         assert.ok(!/already exists|is taken/.test(body.error),
             'a collision refusal here means the picker proposed a slug it should have skipped');
+    });
+
+/* ------------------------------------------------- the monthly spend cap */
+
+/*
+ * A real queue with a pinned clock, records written by hand, and no child ever
+ * started. `spawnForge` returns an inert handle so the forge route can answer
+ * 201 without a process.
+ */
+function cappedQueue(repoRoot, { capCents, day = 18, month = 9 } = {}) {
+    return createQueue({
+        repoRoot,
+        spawnForge: () => ({ on() {}, once() {}, kill() {}, stdout: null, stderr: null }),
+        monthlyCapCents: capCents,
+        now: () => new Date(Date.UTC(2026, month, day, 9, 0, 0)),
+    });
+}
+
+/** A game of Alice's that cost `usd`, dated in the given month. */
+function spentGame(repoRoot, slug, usd, { month = '2026-10', day = '05' } = {}) {
+    writeGame(repoRoot, slug, { owner: ALICE, visibility: 'private' });
+    const path = join(repoRoot, 'games', slug, 'game.json');
+    const record = JSON.parse(readFileSync(path, 'utf8'));
+    record.costUsd = usd;
+    record.createdAt = `${month}-${day}T12:00:00.000Z`;
+    writeFileSync(path, `${JSON.stringify(record, null, 2)}\n`);
+}
+
+test('under the cap, forging works', { skip: !expressAvailable }, async () => {
+    /*
+     * The positive control, and it goes first. A cap that refused everything
+     * would pass every test below while being completely broken.
+     */
+    const repoRoot = scratch();
+    spentGame(repoRoot, 'cheap-one', 1.50);
+    const http = await serve(repoRoot, cappedQueue(repoRoot, { capCents: 5000 }));
+
+    assert.equal((await http.send('POST', '/api/forge', { prompt: 'one more game' }, ALICE))
+        .status, 201);
+});
+
+test('at the cap, forging pauses for EVERYBODY', { skip: !expressAvailable }, async () => {
+    /*
+     * THE DONE-WHEN's second half: "the spend cap demonstrably pauses
+     * forging".
+     *
+     * Note who is refused. This is not a quota -- it is not about the caller
+     * -- so Bob, who has spent nothing, is paused too. That is the point of a
+     * cap: the bill is the instance's, not a user's, and a cap that only
+     * stopped the big spender would not stop the bill.
+     */
+    const repoRoot = scratch();
+    spentGame(repoRoot, 'alices-expensive-game', 30.00);
+    spentGame(repoRoot, 'alices-other-game', 20.50);
+    const http = await serve(repoRoot, cappedQueue(repoRoot, { capCents: 5000 }));
+
+    for (const who of [ALICE, BOB]) {
+        const res = await http.send('POST', '/api/forge', { prompt: `a game for ${who}` }, who);
+        assert.equal(res.status, 503, `${who} must be paused too`);
+        const { error } = await res.json();
+        assert.match(error, /Forging is paused/, who);
+        assert.match(error, /\$50\.50/, 'it says what was spent');
+        assert.match(error, /cap of \$50\.00/, 'and what the cap is');
+        /*
+         * It must NOT read like a per-user quota. "You have forged..." would
+         * tell Bob he had spent fifty dollars, which is false and would send
+         * him looking at his own games.
+         */
+        assert.ok(!/You have/.test(error), `${who}: not phrased as a personal limit`);
+        assert.ok(!/midnight/.test(error), 'and not the daily wording');
+    }
+});
+
+test('the cap counts only THIS month, and lifts when the month turns',
+    { skip: !expressAvailable }, async () => {
+        /*
+         * The month boundary, moved with the injected clock. Same records,
+         * same cap -- only the date differs, which is what makes this a test
+         * of the bucketing rather than of the arithmetic.
+         */
+        const repoRoot = scratch();
+        spentGame(repoRoot, 'octobers-spend', 60.00, { month: '2026-10' });
+
+        /* In October, that is over a $50 cap. */
+        const october = await serve(repoRoot, cappedQueue(repoRoot, { capCents: 5000, month: 9 }));
+        assert.equal((await october.send('POST', '/api/forge', { prompt: 'in october' }, ALICE))
+            .status, 503);
+
+        /* In November, October's spend is not this month's. */
+        const november = await serve(repoRoot, cappedQueue(repoRoot, { capCents: 5000, month: 10 }));
+        assert.equal((await november.send('POST', '/api/forge', { prompt: 'in november' }, ALICE))
+            .status, 201);
+    });
+
+test('a record with no cost contributes nothing rather than breaking the sum',
+    { skip: !expressAvailable }, async () => {
+        /*
+         * Runs that predate Prompt 28, and runs whose reply could not be
+         * parsed, have costUsd null. They are invisible to the cap -- the one
+         * blind spot, named in queue.js rather than papered over, because
+         * inventing a number for an unmeasured run would be worse than
+         * admitting the gap.
+         *
+         * What must NOT happen is NaN. A single null poisoning the total
+         * would pause the instance forever, since NaN >= cap is false but
+         * every comparison downstream is wrong.
+         */
+        const repoRoot = scratch();
+        writeGame(repoRoot, 'legacy-no-cost', { owner: ALICE });     // costUsd null
+        writeGame(repoRoot, 'ancient-no-record', { record: false }); // no record at all
+        spentGame(repoRoot, 'a-measured-one', 10.00);
+        const http = await serve(repoRoot, cappedQueue(repoRoot, { capCents: 5000 }));
+
+        /* $10 of $50 -- so still forging, which proves the nulls summed to
+         * nothing rather than to NaN. */
+        assert.equal((await http.send('POST', '/api/forge', { prompt: 'still fine' }, ALICE))
+            .status, 201);
+    });
+
+test('the cap is checked before the per-user quotas, so the reason is the real one',
+    { skip: !expressAvailable }, async () => {
+        /*
+         * Ordering, and it is a usability property rather than a security
+         * one. Somebody who is BOTH out of daily runs and on a paused
+         * instance should be told the instance is paused -- raising their own
+         * allowance would not help, and the daily message would send them to
+         * wait for midnight for nothing.
+         */
+        const repoRoot = scratch();
+        spentGame(repoRoot, 'expensive', 60.00);
+        const queue = createQueue({
+            repoRoot,
+            spawnForge: () => ({ on() {}, once() {}, kill() {}, stdout: null, stderr: null }),
+            monthlyCapCents: 5000,
+            runsPerDay: 1,
+            now: () => new Date(Date.UTC(2026, 9, 18, 9, 0, 0)),
+        });
+        const http = await serve(repoRoot, queue);
+
+        const res = await http.send('POST', '/api/forge', { prompt: 'blocked twice over' }, ALICE);
+        assert.equal(res.status, 503, 'the cap, not the 429');
+        assert.match((await res.json()).error, /Forging is paused/);
     });

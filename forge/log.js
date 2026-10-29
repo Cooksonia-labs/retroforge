@@ -294,7 +294,9 @@ export function createLog({ path, now = () => new Date() }) {
             append(fenced(output, 'text'));
         },
 
-        finish({ ok, zipPath, claudeCalls, builds, totalCostUsd, durationMs, reason }) {
+        finish({
+            ok, zipPath, claudeCalls, builds, totalCostUsd, totalTokens, durationMs, reason,
+        }) {
             append(`\n---\n`);
             append(`## Result: ${ok ? 'FORGED' : 'FAILED'}\n`);
             append(`- **At:** ${iso(now())}`);
@@ -303,6 +305,21 @@ export function createLog({ path, now = () => new Date() }) {
             append(`- **build attempts:** ${builds}`);
             if (typeof totalCostUsd === 'number' && totalCostUsd > 0) {
                 append(`- **Cost:** $${totalCostUsd.toFixed(4)}`);
+            }
+            /*
+             * Beside the cost, because the two only make sense together: a
+             * reply can bill 38,924 cache-creation tokens against 2 input
+             * ones, so a cost with no token count beside it looks like a
+             * mistake. See forge/usage.js.
+             *
+             * Since Prompt 28 the cost on this line is the run's WHOLE spend
+             * -- the creative call, every repair, the self-review and any
+             * revision. It used to be the build half only, with the review's
+             * dollars visible under their own heading further up and in no
+             * total anywhere.
+             */
+            if (typeof totalTokens === 'number' && totalTokens > 0) {
+                append(`- **Tokens:** ${totalTokens.toLocaleString('en-US')}`);
             }
             if (ok) {
                 append(`- **Package:** \`${zipPath}\``);

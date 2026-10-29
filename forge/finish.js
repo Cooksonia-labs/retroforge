@@ -147,14 +147,18 @@ export function finishGame({
  * report it, rather than leaving the log as the only record.
  *
  * @returns {{verdict: string, paragraph: string, frames: string[], captured: boolean,
- *            revised: boolean, costUsd: number}}
+ *            revised: boolean, costUsd: number, tokens: number|null}}
  */
 export function reviewAndMaybeRevise({
     repoRoot, gameDir, slug, title, prompt, conduct, deps, say, log,
     frames: givenFrames = null, target = null,
 }) {
     const outcome = {
-        verdict: 'none', paragraph: '', frames: [], captured: false, revised: false, costUsd: 0,
+        verdict: 'none', paragraph: '', frames: [], captured: false, revised: false,
+        costUsd: 0,
+        /* Null until measured, like everywhere else: zero tokens is a
+         * measurement, and a review that could not be run made none. */
+        tokens: null,
     };
 
     /*
@@ -202,6 +206,9 @@ export function reviewAndMaybeRevise({
 
     const first = askReviewer({ gameDir, prompt, title, frames, deps, say, log });
     outcome.costUsd += first.costUsd;
+    if (typeof first?.tokens === 'number') {
+        outcome.tokens = (outcome.tokens ?? 0) + first.tokens;
+    }
     outcome.verdict = first.verdict;
     outcome.paragraph = first.paragraph;
     log.review({
@@ -273,6 +280,9 @@ export function reviewAndMaybeRevise({
         return outcome;
     }
     outcome.costUsd += revision.costUsd ?? 0;
+    if (typeof revision?.tokens === 'number') {
+        outcome.tokens = (outcome.tokens ?? 0) + revision.tokens;
+    }
     log.claude({
         label: 'revision after self-review',
         via: deps.runnerLabel ?? 'claude -p',
@@ -326,6 +336,9 @@ export function reviewAndMaybeRevise({
         gameDir, prompt, title, frames, deps, say, log, label: 'self-review (after revision)',
     });
     outcome.costUsd += second.costUsd;
+    if (typeof second?.tokens === 'number') {
+        outcome.tokens = (outcome.tokens ?? 0) + second.tokens;
+    }
     outcome.verdict = second.verdict;
     outcome.paragraph = second.paragraph;
     log.review({
@@ -354,6 +367,7 @@ function askReviewer({ gameDir, prompt, title, frames, deps, say, label = 'self-
             verdict: parseVerdict(result.text),
             paragraph: extractParagraph(result.text),
             costUsd: result.costUsd ?? 0,
+            tokens: typeof result.tokens === 'number' ? result.tokens : null,
             durationMs: deps.now() - started,
         };
     } catch (error) {
@@ -366,6 +380,7 @@ function askReviewer({ gameDir, prompt, title, frames, deps, say, label = 'self-
             verdict: VERDICT_INCONCLUSIVE,
             paragraph: `The reviewer could not be run: ${error.message}`,
             costUsd: 0,
+            tokens: null,
             durationMs: deps.now() - started,
         };
     }

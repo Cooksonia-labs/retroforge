@@ -126,8 +126,9 @@ export function parentMap(games) {
 }
 
 /*
- * Why a record can be correct and still not be writable: `status` and, since
- * Prompt 26, `visibility` and `owner` are the fields writeGameJson VALIDATES,
+ * Why a record can be correct and still not be writable: `status`, plus
+ * `visibility` and `owner` (Prompt 26), `target` (Prompt 29) and `costUsd` and
+ * `tokens` (Prompt 28) are the fields writeGameJson VALIDATES,
  * and it throws on anything it does not recognise. A record hand-edited to
  * `status: "building"` or `visibility: "friends"` would therefore turn a
  * bookkeeping pass into a crash -- and this pass runs from the `finally` in
@@ -162,14 +163,27 @@ function whyNotWritable(game) {
     /*
      * `target` arrived in Prompt 29 and has to be here for the reason the
      * comment above gives. Note the test is NOT the `!== null && !== undefined`
-     * shape the two above use: writeGameJson applies its default for an ABSENT
+     * shape its neighbours use: writeGameJson applies its default for an ABSENT
      * target only -- a parameter default does not fire for an explicit null --
      * so `"target": null` in a hand-edited file is a refusal, and this has to
      * agree with it exactly or the crash it exists to prevent comes back.
+     *
+     * That asymmetry is the whole difference between the two kinds of field
+     * here. A game can genuinely have no owner, no visibility and no measured
+     * cost; it cannot have no console.
      */
     const { target } = game.record;
     if (target !== undefined && !TARGETS.includes(target)) {
         return `its target is ${JSON.stringify(target)}, which game.json cannot hold`;
+    }
+    const { costUsd, tokens } = game.record;
+    if (costUsd !== null && costUsd !== undefined
+        && !(typeof costUsd === 'number' && Number.isFinite(costUsd) && costUsd >= 0)) {
+        return `its costUsd is ${JSON.stringify(costUsd)}, which game.json cannot hold`;
+    }
+    if (tokens !== null && tokens !== undefined
+        && !(Number.isInteger(tokens) && tokens >= 0)) {
+        return `its tokens is ${JSON.stringify(tokens)}, which game.json cannot hold`;
     }
     return null;
 }

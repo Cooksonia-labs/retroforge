@@ -221,6 +221,7 @@ export function createQueue({
     runsPerDay = null,
     storedPerUser = null,
     maxBuildMs = null,
+    monthlyCapCents = null,
     /* Injected for the same reason lineage.js injects it: a quota test should
      * not have to build a games/ tree to exercise a refusal. */
     listGames = listGamesOnDisk,
@@ -306,8 +307,74 @@ export function createQueue({
      * failure direction that does not lock a user out.
      */
     const dayOf = (iso8601) => (typeof iso8601 === 'string' ? iso8601.slice(0, 10) : '');
+    /* The same trick one field shorter: "2026-10". A malformed createdAt
+     * cannot throw here either, it simply matches no month -- and a value
+     * nobody can read counting toward nothing is the failure direction that
+     * does not pause the instance by accident. */
+    const monthOf = (iso8601) => (typeof iso8601 === 'string' ? iso8601.slice(0, 7) : '');
+
+    /*
+     * What every game recorded this month, in cents.
+     *
+     * DERIVED from the records, like every other count here, and for the
+     * sharpest version of the reason: an in-memory total would reset on
+     * restart, so bouncing the server would un-pause a capped instance. A cap
+     * you can clear by restarting is not a cap.
+     *
+     * Rounded to cents at the END rather than per game. game.json holds
+     * fractional dollars as the API reports them, and rounding each of two
+     * hundred records before summing would drift by up to a dollar.
+     *
+     * A record with no costUsd contributes nothing, which is the one blind
+     * spot worth naming: runs that predate Prompt 28, and runs whose reply
+     * could not be parsed, are invisible to the cap. Null is the absence of a
+     * measurement, and inventing a number for it would be worse than
+     * admitting the gap.
+     */
+    function spentThisMonthCents(games, nowIso) {
+        const month = monthOf(nowIso);
+        let dollars = 0;
+        for (const game of games) {
+            const record = game.record;
+            if (!record || monthOf(record.createdAt) !== month) {
+                continue;
+            }
+            if (typeof record.costUsd === 'number' && Number.isFinite(record.costUsd)) {
+                dollars += record.costUsd;
+            }
+        }
+        return Math.round(dollars * 100);
+    }
 
     function quotaRefusals({ games, who, slug }) {
+        /*
+         * THE SPEND CAP COMES FIRST, and ahead of the `if (!who)` bail below,
+         * because it is the only limit here that is not about the caller.
+         * It pauses the INSTANCE -- for everybody, including an admin, which
+         * is the point of a cap rather than a quota.
+         *
+         * 503 rather than 429. The 429 beside it says "the count resets at
+         * midnight UTC", which is true of a daily allowance and false of a
+         * monthly cap; and 503 is already this file's and stream.js's code
+         * for "the server is not taking work right now". The sentence has to
+         * say the instance is paused rather than that the caller is over a
+         * limit -- these strings ARE the UI, shown verbatim by
+         * public/forge.js, and "You have forged..." would be a lie here.
+         */
+        if (Number.isFinite(monthlyCapCents)) {
+            const spent = spentThisMonthCents(games, now().toISOString());
+            if (spent >= monthlyCapCents) {
+                const money = (cents) => `$${(cents / 100).toFixed(2)}`;
+                throw new QueueError(
+                    `Forging is paused: this instance has spent ${money(spent)} this month, `
+                    + `which is its cap of ${money(monthlyCapCents)}. `
+                    + 'It resumes at the start of next month, or when whoever runs this '
+                    + 'raises the cap in server/limits.json.',
+                    { status: 503, slug },
+                );
+            }
+        }
+
         if (!who) {
             return;
         }

@@ -225,16 +225,22 @@
       <div>
         <p>Forging a game runs a real AI agent and a real compiler, which costs real
           money, so there are ceilings. They live in <code>server/limits.json</code> — one
-          file, four numbers, changeable by whoever runs the server:</p>
+          file, five numbers, changeable by whoever runs the server:</p>
         <ul>
           <li>how many games one person may forge per day</li>
           <li>how many games one person may keep</li>
           <li>how many builds may be waiting at once, across everybody</li>
           <li>how long a single build may run before it is stopped</li>
+          <li>how much this whole instance may spend in a month</li>
         </ul>
         <p>When you hit one, the page says which limit it was and what would clear it —
-          for the daily one, that it resets at midnight UTC. Your counts are your own:
-          another person's forging does not spend your allowance.</p>
+          for the daily one, that it resets at midnight UTC. The first four counts are
+          your own: another person's forging does not spend your allowance.</p>
+        <p><b>The monthly cap is the exception, and it is not a personal limit.</b> It is
+          what this instance may spend in total, so when it is reached forging pauses for
+          everybody — including whoever runs the server. That is the point of it: the bill
+          belongs to the instance, and a cap that only stopped the heaviest user would not
+          stop the bill. It resumes at the start of the next month.</p>
       </div>
     </section>
 

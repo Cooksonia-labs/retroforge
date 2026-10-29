@@ -26,12 +26,17 @@
 #     SMOKE_FORGE=skip   skip the forge stage entirely (it needs Docker)
 #     SMOKE_DEEP=1       also run scripts/forge-smoke.sh, which is macOS-only
 #                        (it asserts the Dolphin preview contract)
-#     SMOKE_DISC=1       also press a collector disc (stage 8). Off by default
+#     SMOKE_DEPLOY=1     also check the deployment config (stage 8): both
+#                        compose files parse, the paths are identical on both
+#                        sides of the server's bind mount, and the Caddyfile
+#                        is valid against a real Caddy. Off by default because
+#                        it pulls caddy:2-alpine.
+#     SMOKE_DISC=1       also press a collector disc (stage 9). Off by default
 #                        because it downloads a disc template on first run,
 #                        and nothing else here reaches the network.
 #     FORGE_MAX_USD      spend ceiling, only meaningful with SMOKE_FORGE=real
 #
-# Needs: git, node 20+, python3, docker, zip, unzip. Stage 8 additionally
+# Needs: git, node 20+, python3, docker, zip, unzip. Stage 9 additionally
 # needs curl, bunzip2 and shasum. Stages 5, 6 and 8 need Docker; everything
 # before them runs anywhere.
 #
@@ -185,7 +190,7 @@ PY
     say "TypeScript ban: $scanned files scanned, no violations"
 }
 
-head1 "1/8  TypeScript ban"
+head1 "1/9  TypeScript ban"
 ts_ban
 
 # ---------------------------------------------------------------------------
@@ -195,7 +200,7 @@ ts_ban
 # so an empty glob fails rather than passing over nothing.
 # ---------------------------------------------------------------------------
 
-head1 "2/8  make test"
+head1 "2/9  make test"
 make test
 
 # ---------------------------------------------------------------------------
@@ -264,7 +269,7 @@ syntax_checks() {
     find . -name '__pycache__' -type d -prune -exec rm -rf {} + 2>/dev/null || true
 }
 
-head1 "3/8  Syntax: JavaScript, shell, Python"
+head1 "3/9  Syntax: JavaScript, shell, Python"
 syntax_checks
 
 # ---------------------------------------------------------------------------
@@ -272,7 +277,7 @@ syntax_checks
 #    own silent-zero guards.
 # ---------------------------------------------------------------------------
 
-head1 "4/8  Config constants and doc references"
+head1 "4/9  Config constants and doc references"
 ./scripts/check-config-constants.sh
 ./scripts/check-doc-references.sh
 
@@ -384,7 +389,7 @@ toolchain_build() {
     done
 }
 
-head1 "5/8  Sandbox, then build and package wii-starter (wii) + three templates (wii and gc)"
+head1 "5/9  Sandbox, then build and package wii-starter (wii) + three templates (wii and gc)"
 if ! command -v docker >/dev/null 2>&1; then
     skip "the sandbox check and toolchain build (stage 5)" "docker is not on PATH"
 else
@@ -486,7 +491,7 @@ STUB
     say "forged $SMOKE_SLUG and verified $(wc -c <"$zip" | tr -d ' ') bytes of SD zip"
 }
 
-head1 "6/8  Forge one game and assert the zip"
+head1 "6/9  Forge one game and assert the zip"
 if [ "${SMOKE_FORGE:-stub}" = "skip" ]; then
     skip "the forge stage (stage 6)" "SMOKE_FORGE=skip was set"
 elif ! command -v docker >/dev/null 2>&1; then
@@ -499,7 +504,7 @@ fi
 # 7. THE DEEP SEAM TEST, opt-in and macOS-only. See the note on stage 6.
 # ---------------------------------------------------------------------------
 
-head1 "7/8  Deep seam test (opt-in)"
+head1 "7/9  Deep seam test (opt-in)"
 if [ "${SMOKE_DEEP:-0}" = "1" ]; then
     ./scripts/forge-smoke.sh
 else
@@ -520,6 +525,68 @@ fi
 # flawless header over unreadable data -- and only caught it after the
 # partition-data-end check was added. So the stage proves the check still
 # bites before believing that it passed.
+# ---------------------------------------------------------------------------
+# 9. THE DEPLOYMENT, opt-in.
+#
+# WHY THIS CANNOT JUST RUN. Prompt 28's done-when is "docker compose up on a
+# fresh VM serves the site over HTTPS", and three things about that are not
+# available to a laptop or a CI runner:
+#
+#   - the compose file bind-mounts /srv/retroforge on BOTH sides, because a
+#     forge run asks the daemon to mount a path this container computed. On
+#     macOS Docker Desktop does not share /srv with its VM at all.
+#   - a real certificate needs a real domain with a real A record, and Let's
+#     Encrypt rate-limits anybody who pretends otherwise.
+#   - it builds a ~1.1 GB image and pulls Caddy.
+#
+# So what runs here is everything that CAN be checked without a VM: both
+# files parse, and the Caddyfile parses against a real Caddy rather than only
+# looking plausible. `caddy validate` is not a formality -- a config can
+# validate and still drop query strings, which is why DEPLOY.md records the
+# proxy behaviour that was measured end to end rather than inferred.
+deploy_config() {
+    docker compose config >/dev/null 2>&1 && die "compose config should need .env values"
+
+    RETROFORGE_DOMAIN=smoke.invalid \
+    GITHUB_CLIENT_ID=smoke GITHUB_CLIENT_SECRET=smoke \
+    SESSION_SECRET=0000000000000000000000000000000000000000 \
+    RETROFORGE_ADMINS=github:0 \
+        docker compose config >"$SMOKE_WORK/compose.out" 2>&1 \
+        || { cat "$SMOKE_WORK/compose.out" >&2; die "docker compose config failed"; }
+
+    # Path identity is the whole design, so it is asserted rather than
+    # assumed: the same string on both sides of the server's bind mount.
+    grep -q "source: /srv/retroforge$" "$SMOKE_WORK/compose.out" \
+        || die "compose lost the /srv/retroforge host path"
+    grep -q "target: /srv/retroforge$" "$SMOKE_WORK/compose.out" \
+        || die "compose lost the /srv/retroforge container path"
+    # And the anonymous volume that keeps that mount from shadowing the
+    # image's node_modules -- without it the server dies at startup with
+    # "Cannot find package 'express'".
+    grep -q "/srv/retroforge/node_modules" "$SMOKE_WORK/compose.out" \
+        || die "compose lost the node_modules volume; the bind mount will shadow it"
+    say "docker-compose.yml parses, and the paths are identical on both sides"
+
+    docker run --rm -e RETROFORGE_DOMAIN=smoke.invalid \
+        -v "$REPO_ROOT/Caddyfile":/etc/caddy/Caddyfile:ro \
+        caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile \
+        >"$SMOKE_WORK/caddy.out" 2>&1 \
+        || { tail -5 "$SMOKE_WORK/caddy.out" >&2; die "Caddyfile is not valid"; }
+    say "Caddyfile is valid against a real Caddy"
+
+    say "PASS -- the deployment config parses. The done-when needs a real VM."
+}
+
+head1 "8/9  Deployment config (opt-in)"
+if [ "${SMOKE_DEPLOY:-0}" != "1" ]; then
+    skip "the deployment config check (stage 8)" \
+         "set SMOKE_DEPLOY=1 to run it -- it needs docker and pulls caddy:2-alpine"
+elif ! command -v docker >/dev/null 2>&1; then
+    skip "the deployment config check (stage 8)" "docker is not on PATH"
+else
+    deploy_config
+fi
+
 # ---------------------------------------------------------------------------
 
 disc_build() {
@@ -561,12 +628,12 @@ PY
     esac
 }
 
-head1 "8/8  Collector disc (opt-in)"
+head1 "9/9  Collector disc (opt-in)"
 if [ "${SMOKE_DISC:-0}" != "1" ]; then
-    skip "the disc build (stage 8)" \
+    skip "the disc build (stage 9)" \
          "set SMOKE_DISC=1 to run it -- it downloads a disc template on first run"
 elif ! command -v docker >/dev/null 2>&1; then
-    skip "the disc build (stage 8)" "docker is not on PATH"
+    skip "the disc build (stage 9)" "docker is not on PATH"
 else
     disc_build
 fi

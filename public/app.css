@@ -363,3 +363,14 @@ footer.foot{margin-top:clamp(40px,6vw,72px);background:var(--band);border-top:1p
 .tree .t-dir{font-weight:700}
 .tree .t-file{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 .tree .t-note{fill:#6b6478;font-size:11px}
+
+/* ---- the admin spend table (admin.html) ----
+   One instance's bill, so it is a plain table: a row per month, right-aligned
+   numbers so the digits line up when you scan a column. */
+.kvtable{width:100%;border-collapse:collapse;font-size:.95rem}
+.kvtable th,.kvtable td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}
+.kvtable th{font-family:var(--disp);font-size:.8rem;letter-spacing:.04em;text-transform:uppercase;
+  color:var(--ink-soft)}
+.kvtable td+td,.kvtable th+th{text-align:right;font-variant-numeric:tabular-nums}
+.kvtable tr:last-child td{border-bottom:0}
+.kvtable tr.is-now td{font-weight:700}

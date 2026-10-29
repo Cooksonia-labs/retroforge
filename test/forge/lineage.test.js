@@ -322,6 +322,12 @@ test('reconcile preserves every other field of the record', () => {
         title: 'LONE DIVER',
         owner: 'github:583231',
         visibility: 'unlisted',
+        /* Prompt 28's two. A bookkeeping pass rewrites the whole file, so a
+         * field it forgot to carry over would be destroyed by a remix of
+         * somebody else's game -- and these two are the ones a monthly spend
+         * total reads, so losing them loses money rather than metadata. */
+        costUsd: 1.2345,
+        tokens: 38930,
     });
     game(root, 'parent', original);
     game(root, 'one', record('one', { parent: 'parent' }));
@@ -398,6 +404,8 @@ test('reconcile normalises a pre-Prompt-26 record rather than dropping the new f
     const { record: written } = readGameJson(join(root, 'games', 'parent'));
     assert.equal(written.owner, null);
     assert.equal(written.visibility, null);
+    assert.equal(written.costUsd, null);
+    assert.equal(written.tokens, null);
 });
 
 test('a visibility game.json cannot hold is skipped rather than crashing the pass', () => {
@@ -442,6 +450,10 @@ test('every field writeGameJson refuses is one whyNotWritable skips', () => {
         { status: 'building' },
         { visibility: 'friends' },
         { owner: '   ' },
+        { costUsd: '0.42' },
+        { costUsd: -1 },
+        { tokens: 1.5 },
+        { tokens: -3 },
     ]) {
         const root = scratch();
         const subject = record('odd', bad);

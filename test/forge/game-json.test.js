@@ -45,18 +45,21 @@ const SAMPLE = {
     status: STATUS_OK,
 };
 
-test('the record has exactly the eleven specified keys, in order', () => {
+test('the record has exactly the thirteen specified keys, in order', () => {
     /*
      * The shape is specified, so it matches the specification rather than
-     * helpfully adding things. Cost and tokens are Prompt 28's; a failure
-     * reason stays in forge-log.md. Two prompts' worth of schema in one file,
-     * with nothing saying which fields may be relied on, is how a format stops
-     * being a format.
+     * helpfully adding things. A failure reason stays in forge-log.md. Two
+     * prompts' worth of schema in one file, with nothing saying which fields
+     * may be relied on, is how a format stops being a format.
      *
      * `remixCount` joined in Prompt 23, which asks for the count to be
      * maintained on the parent. `owner` and `visibility` joined in Prompt 26,
-     * and `target` in Prompt 29 -- beside `template`, because the two answer
-     * the same kind of question about a game.
+     * `costUsd` and `tokens` in Prompt 28 -- which this file's header had been
+     * reserving them for since Prompt 18 -- and `target` in Prompt 29, beside
+     * `template`, because the two answer the same kind of question about a
+     * game. Prompts 28 and 29 ran in parallel and added to opposite ends of
+     * the list, which is why the merged order is template/target first and
+     * costUsd/tokens last.
      *
      * The literal list is spelled out a second time on purpose: comparing
      * GAME_JSON_KEYS against itself would pass whatever anyone changed it to,
@@ -69,7 +72,7 @@ test('the record has exactly the eleven specified keys, in order', () => {
     assert.deepEqual(Object.keys(JSON.parse(raw)), GAME_JSON_KEYS);
     assert.deepEqual(GAME_JSON_KEYS,
         ['slug', 'title', 'prompt', 'template', 'target', 'parent', 'createdAt',
-            'status', 'remixCount', 'owner', 'visibility']);
+            'status', 'remixCount', 'owner', 'visibility', 'costUsd', 'tokens']);
     assert.ok(raw.endsWith('\n'), 'it is a file people cat; it needs a trailing newline');
 });
 
@@ -148,12 +151,66 @@ test('a remixCount that is not a count is refused', () => {
 });
 
 test('extra fields are dropped rather than written', () => {
-    /* So a caller cannot quietly extend the format by passing more. */
+    /*
+     * So a caller cannot quietly extend the format by passing more.
+     *
+     * This used `costUsd` as its example of a rejected field, which Prompt 28
+     * turned into a real one -- so the example moved rather than the rule.
+     * `sessionId` and `durationMs` are the two most plausible next requests:
+     * both are in the agent's reply, both are in forge-log.md already, and
+     * neither is in the specified shape.
+     */
     const dir = scratch();
-    writeGameJson({ dir, ...SAMPLE, costUsd: 9.99, sessionId: 'abc' });
+    writeGameJson({ dir, ...SAMPLE, sessionId: 'abc', durationMs: 7, model: 'opus' });
     const parsed = JSON.parse(readFileSync(join(dir, 'game.json'), 'utf8'));
     assert.deepEqual(Object.keys(parsed), GAME_JSON_KEYS);
-    assert.ok(!('costUsd' in parsed));
+    for (const absent of ['sessionId', 'durationMs', 'model']) {
+        assert.ok(!(absent in parsed), absent);
+    }
+});
+
+test('cost and tokens are written as null rather than omitted', () => {
+    /* Self-describing to somebody who cats the file, same as owner and
+     * visibility: "costUsd": null says this run's spend was not measured. */
+    const dir = scratch();
+    writeGameJson({ dir, ...SAMPLE });
+    const { record } = readGameJson(dir);
+    assert.equal(record.costUsd, null);
+    assert.equal(record.tokens, null);
+});
+
+test('a cost or a token count that is not one is refused', () => {
+    const dir = scratch();
+    for (const bad of ['0.42', -1, NaN, Infinity, true, {}, []]) {
+        assert.throws(
+            () => writeGameJson({ dir, ...SAMPLE, costUsd: bad }),
+            /costUsd must be a non-negative number/,
+            `costUsd=${JSON.stringify(bad)}`,
+        );
+    }
+    for (const bad of ['7', 1.5, -3, NaN, Infinity, true, {}, []]) {
+        assert.throws(
+            () => writeGameJson({ dir, ...SAMPLE, tokens: bad }),
+            /tokens must be a non-negative integer/,
+            `tokens=${JSON.stringify(bad)}`,
+        );
+    }
+
+    /*
+     * And the valid ends go through, so neither guard is passing by refusing
+     * everything. A FRACTIONAL cost is the point -- dollars come back from
+     * the API as fractions and rounding them would lose money a monthly
+     * total needs -- while tokens are whole.
+     */
+    writeGameJson({ dir, ...SAMPLE, costUsd: 0.38935000000000003, tokens: 38930 });
+    const { record } = readGameJson(dir);
+    assert.equal(record.costUsd, 0.38935000000000003);
+    assert.equal(record.tokens, 38930);
+    /* Zero is a legitimate measurement -- a cached reply really can cost
+     * nothing -- and must not be confused with "not measured". */
+    writeGameJson({ dir, ...SAMPLE, costUsd: 0, tokens: 0 });
+    assert.equal(readGameJson(dir).record.costUsd, 0);
+    assert.equal(readGameJson(dir).record.tokens, 0);
 });
 
 test('createdAt is stored as an ISO string whether given a Date or a string', () => {

@@ -13,6 +13,8 @@
  * cited where that matters.
  */
 
+import { totalTokens } from './usage.js';
+
 /*
  * Terminal states that re-invoking cannot fix, by TYPE rather than by wording.
  *
@@ -65,6 +67,11 @@ export function mapTerminalMessage({ terminal, toolCalls = [], state = null, std
             text: '(the agent session ended without a result message)',
             stderr,
             costUsd: null,
+            /* Null, not omitted. This file's header warns that "a field that
+             * silently reads `undefined` here would log every run as having
+             * cost nothing" -- and leaving `tokens` off this branch is exactly
+             * that bug for the new field. Caught by calling it. */
+            tokens: null,
             turns: null,
             sessionId: null,
             permissionDenials: [],
@@ -110,6 +117,10 @@ export function mapTerminalMessage({ terminal, toolCalls = [], state = null, std
         text,
         stderr,
         costUsd: typeof terminal.total_cost_usd === 'number' ? terminal.total_cost_usd : null,
+        /* The SAME reader the headless path uses. Both replies carry `usage`
+         * in the same shape -- measured, see forge/usage.js -- so this is one
+         * expression rather than two that can drift. */
+        tokens: totalTokens(terminal.usage),
         turns: typeof terminal.num_turns === 'number' ? terminal.num_turns : null,
         sessionId: terminal.session_id ?? null,
         permissionDenials: Array.isArray(terminal.permission_denials)

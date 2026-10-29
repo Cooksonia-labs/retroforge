@@ -400,9 +400,38 @@ readonly PARITY_DESC='Two hungry sharks patrol a narrow pool and the ball betwee
 
 # The headless half: the same stub shape as above, but one fixed edit and no
 # deliberate failure -- the loop's repair path is already covered.
+#
+# IT NEEDS THE GATE BRANCH TOO, and this was the SECOND copy of that bug. The
+# stub above counts turns, so the gate eating one made the run fail loudly.
+# This one does not count anything -- it just writes -- so the gate calling it
+# wrote `description.md` and `source/parity.c` into the REPOSITORY ROOT, where
+# the gate runs because no game directory exists yet. Untracked, silent, and
+# against CLAUDE.md's rule about writing to the repo root. Found by `git
+# status` after the stage finally went green, which is why it is worth saying
+# out loud: fixing the first copy of a shared-seam bug is not fixing the bug.
 cat >"$work/claude-parity" <<STUB
 #!/usr/bin/env bash
 set -euo pipefail
+
+# Answer the content gate without writing anything. See the long note on the
+# stub above for why this is here and what it costs to leave out.
+asked=""
+prev=""
+for arg in "\$@"; do
+    if [ "\$prev" = "-p" ]; then
+        asked="\$arg"
+        break
+    fi
+    prev="\$arg"
+done
+case "\$asked" in
+    "# Is this request something we can build?"*)
+        echo "VERDICT: allow"
+        echo "REASON: a parity check prompt, allowed by the stub"
+        exit 0
+        ;;
+esac
+
 mkdir -p "\$(dirname "$PARITY_FILE")"
 printf '%s' '$PARITY_BODY' >"$PARITY_FILE"
 printf '%s\n' '$PARITY_DESC' >description.md

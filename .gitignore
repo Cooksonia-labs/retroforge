@@ -18,6 +18,16 @@ dist/
 *.dol
 *.map
 *.gba
+# ...and NOT the build box's Dockerfile, which `*.gba` also matches.
+#
+# The pattern is an extension to a human and a suffix to git, so `*.gba`
+# silently swallowed toolchain/Dockerfile.gba -- a file that has to be
+# committed for the target to build at all. It was caught by `git add`
+# refusing it, which is the lucky version; the unlucky version is a Dockerfile
+# that is simply never committed and a build that works only on the machine it
+# was written on. Checking that the ROM was ignored was not enough: a
+# gitignore rule has to be checked for what else it caught.
+!Dockerfile.gba
 
 # Preview screenshots from scripts/preview.sh. Generated output, so never
 # committed -- and regenerating them costs one emulator boot. A game shipping a

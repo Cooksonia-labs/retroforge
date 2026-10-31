@@ -18,6 +18,13 @@ dist/
 *.dol
 *.map
 *.gba
+# *.o, which only the PSP needs and which no other target revealed.
+#
+# devkitPro's templates do a recursive make into build/, so their objects were
+# already covered by the build/ rule above. PSPSDK takes an explicit OBJS list
+# and compiles each object BESIDE its source -- so a PSP build leaves seven .o
+# files sitting in templates-psp/top-down/source/, which nothing was ignoring.
+*.o
 # ...and NOT the build box's Dockerfile, which `*.gba` also matches.
 #
 # The pattern is an extension to a human and a suffix to git, so `*.gba`

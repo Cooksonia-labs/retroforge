@@ -156,13 +156,53 @@ foreach(_base IN LISTS RF_SHARED_BASENAMES)
     endforeach()
 endforeach()
 
-# A guard against the one edit that would silently undo all of the above.
+# ---------------------------------------------------------------------------
+# THE GUARDS. Three of them, because the first two each miss a way to break it.
+#
+# config_check.c is NOT sufficient on its own, and that is measured rather
+# than suspected. Reverting just the SOURCE list to the unstaged paths --
+# leaving the staged headers in place -- builds cleanly with every static
+# assert passing, because config_check.c reaches config.h through the staged
+# headers and therefore still sees the PS1 one, while arena.c and friends
+# compile in place against the Wii's. The result is a binary whose game logic
+# and whose HUD disagree about how big the arena is, with nothing said.
+#
+# So the rule is encoded here, where it can be checked directly: the game
+# sources MUST be the staged copies.
+# ---------------------------------------------------------------------------
+
 if("config" IN_LIST RF_SHARED_BASENAMES)
     message(FATAL_ERROR
         "config.h must never be staged: it would put the Wii config.h back "
         "beside the shared sources, which is the bug the staging exists to "
         "prevent. See the comment above.")
 endif()
+
+# A loop over an empty list passes, so the count is checked before the loop
+# rather than trusting it to be non-empty.
+list(LENGTH RF_GAME_SOURCES _rf_game_count)
+if(NOT _rf_game_count EQUAL 6)
+    message(FATAL_ERROR
+        "expected 6 staged game sources, got ${_rf_game_count}. The staging "
+        "loop above did not produce what the rest of this file assumes.")
+endif()
+
+foreach(_src IN LISTS RF_GAME_SOURCES)
+    string(FIND "${_src}" "${RF_STAGE_DIR}/" _rf_at)
+    if(NOT _rf_at EQUAL 0)
+        message(FATAL_ERROR
+            "${_src} is not a staged copy. Every shared game source must be "
+            "compiled from ${RF_STAGE_DIR}, never from its original "
+            "directory: the original sits beside the Wii config.h, and C "
+            "resolves a quoted include against the including file's own "
+            "directory before any -I. Compiling in place silently gives the "
+            "game logic 640x480 constants while this template's own files "
+            "use 320x240 ones. source/config_check.c CANNOT catch this on "
+            "its own -- it reaches config.h through the staged headers and "
+            "passes. See the comment above.")
+    endif()
+endforeach()
+message(STATUS "staged game sources: ${_rf_game_count}, all under ${RF_STAGE_DIR}")
 
 # templates/common/ holds no config.h, so those sources are safe to compile
 # where they are and are not staged.
@@ -241,6 +281,35 @@ target_include_directories(top-down PRIVATE
 # -Wno-unused-parameter because the SDK's own callback shapes require them.
 target_compile_options(top-down PRIVATE
     -Wall -Wextra -Werror -Wno-unused-parameter
+    # ---------------------------------------------------------------------
+    # -fno-strict-aliasing, AND IT IS A CORRECTNESS FLAG HERE, NOT A MUTE.
+    #
+    # PSn00bSDK's entire primitive API is built on punning a pointer to
+    # P_TAG *:
+    #
+    #     #define setlen(p, _len)   (((P_TAG *) (p))->len  = ...)
+    #     #define setaddr(p, _addr) (((P_TAG *) (p))->addr = ...)
+    #
+    # so gpu.c, which keeps its display-list head as a uint32_t and tags it
+    # with setlen(), writes the same storage through two unrelated types.
+    # Under -Wall -Wextra -Werror that is an error:
+    #
+    #     psxgpu.h:122: dereferencing type-punned pointer will break
+    #                   strict-aliasing rules [-Werror=strict-aliasing]
+    #
+    # AND THE WARNING IS RIGHT. With strict aliasing in force the optimiser
+    # may assume those two writes cannot touch the same object and is free to
+    # reorder or drop one -- which would corrupt a display list at -O2 only,
+    # silently, in the Release build and not the debug one. -Wno-strict-
+    # aliasing would hide that; -fno-strict-aliasing removes it.
+    #
+    # The SDK's own flags.cmake passes -fno-builtin and -fno-strict-overflow
+    # but NOT this, because it also does not pass -Wall or -Werror, so the
+    # question never comes up in a default PSn00bSDK build. It comes up here
+    # because this template compiles stricter than upstream does, which is
+    # the right trade: keep the strict warnings, fix the aliasing properly.
+    # ---------------------------------------------------------------------
+    -fno-strict-aliasing
 )
 
 # ---------------------------------------------------------------------------

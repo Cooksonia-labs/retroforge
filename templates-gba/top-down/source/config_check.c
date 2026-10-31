@@ -92,5 +92,18 @@ _Static_assert(SPAWN_CLEARANCE <
                    (float) SCREEN_HEIGHT - HUD_HEIGHT - 2.0f * ARENA_MARGIN,
                "SPAWN_CLEARANCE is taller than the arena; nothing can spawn");
 
-/* Something for the translation unit to define, so it is not empty. */
-const int rf_config_check_ok = 1;
+/*
+ * THE LINK-TIME ANCHOR.
+ *
+ * Every assertion above is compile-time, so they all vanish if this file stops
+ * being compiled -- dropped from the Makefile's source list, renamed, excluded
+ * by a stray pattern rule -- and the build stays green while the guard is
+ * gone. A symbol main.c references is what makes the absence detectable: the
+ * link fails, and a `nm | grep` for this name is a cheap check that the guard
+ * is still in the ROM. templates-ps1 and templates-psp carry the same thing
+ * under their own names, and scripts/smoke.sh greps for all three.
+ *
+ * It was `rf_config_check_ok` and referenced by nothing, which made it the one
+ * of the three ports whose staging proof really could be dropped silently.
+ */
+const int rf_gba_config_checked = 1;

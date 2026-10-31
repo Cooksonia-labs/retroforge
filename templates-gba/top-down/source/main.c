@@ -49,6 +49,17 @@
 
 static Run run;
 
+/*
+ * Referenced in main() so the staging proof cannot be silently dropped.
+ *
+ * source/config_check.c is entirely compile-time: every assertion in it
+ * vanishes if the file stops being compiled, and the build stays green with
+ * the guard gone. Naming its symbol means a source list that lost it fails to
+ * LINK, and `nm | grep rf_gba_config_checked` on the ELF is a cheap check that
+ * the proof is still in the ROM -- which is what scripts/smoke.sh does.
+ */
+extern const int rf_gba_config_checked;
+
 static uint32_t pressed, held;
 
 /* The frame-rate window. See the note where it is read, at the bottom. */
@@ -352,6 +363,13 @@ static const GameStateDef STATES[GS_COUNT] = {
 
 int main(void)
 {
+    /* The one reference that keeps config_check.c's assertions in the build.
+     * Reading an extern const the compiler cannot fold means the load survives
+     * optimisation and the link really does depend on that file. */
+    if (!rf_gba_config_checked) {
+        return 1;
+    }
+
     gfx_init();
     controls_init(SCREEN_WIDTH, SCREEN_HEIGHT, RF_NEEDS_BUTTONS);
 

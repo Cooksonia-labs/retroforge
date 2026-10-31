@@ -122,8 +122,8 @@ void enemy_spawn(Enemy *e, EnemyType type, Vec2 at, float speed, int seq,
      * identically whichever underlying type a compiler picks, which the
      * original only did when that type was signed.
      */
-    e->type = ((unsigned) type < (unsigned) ENEMY_TYPE_COUNT) ? type
-                                                             : ENEMY_CHASER;
+    e->type =
+        ((unsigned) type < (unsigned) ENEMY_TYPE_COUNT) ? type : ENEMY_CHASER;
     e->alive = true;
     e->age = 0;
     e->phase = hash_unit(seed);

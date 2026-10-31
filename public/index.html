@@ -51,7 +51,7 @@
         <section class="intro" id="intro" hidden aria-labelledby="intro-h">
           <h2 id="intro-h">New here? It takes about twenty seconds to explain.</h2>
           <ol>
-            <li><b>Pick what it runs on.</b> Wii or GameCube — more are being added.</li>
+            <li><b>Pick what it runs on.</b> Wii, GameCube, PlayStation, Game Boy Advance or PSP.</li>
             <li><b>Describe your game.</b> One sentence is enough.</li>
             <li><b>Download it and play on real hardware.</b> Unzip onto an SD card.
               Which slot it goes in depends on the console.</li>
@@ -77,15 +77,20 @@
               <option value="platformer">Platformer — run and jump</option>
               <option value="top-down">Top-down — move and collect</option>
             </select>
+            <!-- The options are filled in by forge.js from install.js's
+                 TARGETS, the same way gallery.js fills the template filter and
+                 for the same reason: five literal <option>s here meant a new
+                 console was forgeable through the API and unselectable in the
+                 UI, with nothing going red. This one is the no-script fallback
+                 and what a screen reader announces before the module runs.
+
+                 Each option's text carries the hardware constraint, not just
+                 the console's name -- somebody choosing a console should know
+                 before they wait twenty minutes that a PlayStation will not
+                 run this on a stock machine. That copy lives in install.js's
+                 pickerLabel, beside the install note it has to agree with. -->
             <select id="target" aria-label="Which console to build for">
               <option value="wii" selected>Wii — SD card, Homebrew Channel</option>
-              <option value="gc">GameCube — SD Gecko, Swiss</option>
-              <!-- The constraint is in the option itself, not only in the
-                   install note that appears after a forge finishes. Somebody
-                   choosing a console should know before they wait twenty
-                   minutes that this one will not run on the console in their
-                   cupboard unless it has been modified. -->
-              <option value="ps1">PlayStation — disc image, emulator or modded console</option>
             </select>
             <select id="visibility" aria-label="Who can see this game">
               <option value="private" selected>Private — only you</option>
@@ -119,7 +124,7 @@
       <div><b id="statGames">—</b><span>games made</span></div>
       <div><b id="statPlayable">—</b><span>ready to play</span></div>
       <div><b>3</b><span>kinds of game</span></div>
-      <div><b>2</b><span>consoles supported</span></div>
+      <div><b>5</b><span>consoles supported</span></div>
     </div>
   </section>
 

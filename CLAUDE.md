@@ -41,6 +41,16 @@ Three PS1 rules that are not guesses:
   `public/install.js` (the one copy the whole front end reads), the `<option>`,
   `about.html`, and the `README.txt` inside the zip.
 
+**No PS1 game here has been run, and the blocker is the EMULATOR's BIOS
+allowlist rather than anything in the disc image.** `scripts/build-openbios.sh`
+builds OpenBIOS — open source, no Sony code, 512 KB, reproducible in the
+existing PS1 image — and DuckStation hashes it and then refuses to proceed,
+because it matches BIOS images against known retail hashes and `-batch -nogui`
+has no dialog to answer. Proven not to be our artifact's fault: with `-bios`
+and **no disc at all** it stalls in exactly the same place. So don't debug the
+`.cue` on the strength of a DuckStation that won't start, and **don't re-launch
+a GUI emulator to check** — see `memory/feedback_never_repeatedly_launch_a_gui_emulator.md`.
+
 Read this file before touching anything. It is the memory every session
 starts from.
 

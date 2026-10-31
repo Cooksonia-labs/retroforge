@@ -30,8 +30,12 @@ static Run run_at_stage(int stage)
     Run r;
 
     memset(&r, 0, sizeof(r));
-    r.screen_w = 640.0f;
-    r.screen_h = 480.0f;
+    /* From config.h rather than literals: this file is compiled against both
+     * the 640x480 Wii config and the 320x240 PS1 one, and hard-coded figures
+     * made the PS1 run of it a test of the Wii's arena. See the note on
+     * SCREEN_W in test_arena.c. */
+    r.screen_w = (float) SCREEN_WIDTH;
+    r.screen_h = (float) SCREEN_HEIGHT;
     r.arena = arena_make(r.screen_w, r.screen_h);
     r.spec = stage_spec(stage);
     r.lives = LIVES_START;

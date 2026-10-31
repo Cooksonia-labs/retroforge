@@ -48,6 +48,31 @@
  * are converted with this and never with a timer. */
 #define FRAMES_PER_SECOND 60
 
+/* ------------------------------------------------------------- the screen */
+
+/*
+ * The mode this game is checked at. Added in Prompt 30, and it exists for the
+ * HOST TESTS rather than for the game: main.c asks libogc for whatever mode
+ * the console is in and passes rmode->fbWidth / rmode->xfbHeight to
+ * arena_make(), so nothing in the Wii or GameCube build reads these two.
+ *
+ * Before this, test_arena.c and test_spawn.c carried their own `#define
+ * SCREEN_W 640.0f` literals -- which meant the PS1 template, whose tests are
+ * the same files compiled against its own config.h, was asserting that a
+ * 640x480 arena could hold things at 320x240's clearance. It could, easily,
+ * so the suite was green and proved nothing about the console it was for. A
+ * deliberate mutation of the PS1 clearance to the Wii's 96 did not fail a
+ * single check. Taking the figures from config.h is what makes those two
+ * tests mean something on both consoles.
+ *
+ * 480 IS THE CONSERVATIVE HEIGHT, not the only one. An NTSC Wii gives 640x480
+ * and a PAL one 640x528; a taller arena holds strictly MORE clearance-apart
+ * spawn slots, so a suite that passes at 480 passes at 528. Testing the
+ * shorter mode is the right way round.
+ */
+#define SCREEN_WIDTH 640
+#define SCREEN_HEIGHT 480
+
 /* ----------------------------------------------------------- the geometry */
 
 /* The arena is the screen inset by this much on every side, below the HUD.

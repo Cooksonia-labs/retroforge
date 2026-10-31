@@ -134,6 +134,9 @@ case "$target" in
     *)
         IMAGE="${RETROFORGE_IMAGE:-$DEFAULT_IMAGE}"
         dockerfile="Dockerfile"
+        # devkitPPC publishes a native arm64 image, so no --platform is wanted
+        # here. See the note on expanding this array below: an EMPTY bash array
+        # is not a free thing to expand.
         platform_args=()
         [[ -f "$game_dir/Makefile" ]] \
             || die "$game_arg has no Makefile -- is it a game directory?"
@@ -147,7 +150,10 @@ command -v docker >/dev/null 2>&1 || die "docker is not installed or not on PATH
 # cache and passes the tag in, so this must not rebuild underneath it.
 if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
     echo "build.sh: image $IMAGE not found, building it from toolchain/$dockerfile"
-    docker build "${platform_args[@]}" -f "$REPO_ROOT/toolchain/$dockerfile" \
+    # ${arr[@]+"${arr[@]}"} and not "${arr[@]}" -- see the comment at the
+    # docker run below. This script runs on macOS's bash 3.2.
+    docker build ${platform_args[@]+"${platform_args[@]}"} \
+        -f "$REPO_ROOT/toolchain/$dockerfile" \
         -t "$IMAGE" "$REPO_ROOT/toolchain"
 fi
 
@@ -248,8 +254,30 @@ case "$target" in
 esac
 
 set +e
+#
+# ${platform_args[@]+"${platform_args[@]}"} RATHER THAN "${platform_args[@]}",
+# and this is not style -- the plain form BREAKS THE WII AND GAMECUBE BUILD.
+#
+# This script sets `set -u`, and macOS ships bash 3.2, where expanding an
+# EMPTY array counts as referencing an unbound variable:
+#
+#     ./toolchain/build.sh: line 251: platform_args[@]: unbound variable
+#
+# platform_args is empty for every target except ps1, which is the only one
+# that needs --platform, so the DEFAULT target was the broken one and the new
+# target was fine. The failure is also immediate and total rather than subtle:
+# exit 1 before docker is reached, with no build log to look at.
+#
+# bash 4.4 and later expand an empty array to nothing here, so this would have
+# worked on CI's Linux runner and failed only on a developer's Mac -- which is
+# the worst shape of bug to leave in a build script. The ${x+...} form is
+# correct on both.
+#
+# The three arrays after it are declared with contents (toolchain/sandbox.sh,
+# and mount_args above), so they cannot hit this and are left plain.
+#
 docker run --rm \
-    "${platform_args[@]}" \
+    ${platform_args[@]+"${platform_args[@]}"} \
     "${RETROFORGE_SANDBOX[@]}" \
     "${RETROFORGE_NO_NETWORK[@]}" \
     "${mount_args[@]}" \

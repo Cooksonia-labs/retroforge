@@ -1,0 +1,24 @@
+{
+	"version": 3,
+	"cmakeMinimumRequired": { "major": 3, "minor": 21, "patch": 0 },
+	"configurePresets": [
+		{
+			"name": "default",
+			"displayName": "Release (what toolchain/build.sh uses)",
+			"description": "PSn00bSDK release build. Debug keeps asserts and -Og; on a 33 MHz CPU with no FPU that difference is not cosmetic.",
+			"generator": "Ninja",
+			"toolchainFile": "$env{PSN00BSDK_LIBS}/cmake/sdk.cmake",
+			"binaryDir": "${sourceDir}/build",
+			"cacheVariables": {
+				"CMAKE_BUILD_TYPE": "Release",
+				"PSN00BSDK_TARGET": "mipsel-none-elf"
+			}
+		},
+		{
+			"name": "debug",
+			"inherits": "default",
+			"displayName": "Debug (-Og, asserts kept)",
+			"cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+		}
+	]
+}

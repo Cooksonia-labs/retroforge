@@ -85,7 +85,8 @@ button, add its assertion.
 
 ## 6. What will break the build on purpose
 
-- Editing `../../templates/common/game_state.{h,c}` to need a console header.
+- Editing `../../templates/common/game_state.h` or
+  `../../templates/common/game_state.c` to need a console header.
   The root `Makefile` compiles it on the host, so it fails on a laptop.
 - Putting `templates/top-down/source` on this template's include path. The
   staging block exists to keep it off; `source/config_check.c` fails loudly if

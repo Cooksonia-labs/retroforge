@@ -23,13 +23,30 @@ cd "$REPO_ROOT"
 status=0
 checked=0
 
-for config in templates/*/source/config.h; do
+# templates*/ and not templates/, so the sibling trees are covered too.
+#
+# Before Prompt 39 this glob was `templates/*/source/config.h`, which meant
+# templates-ps1's 347-line config.h -- and then the GBA's and the PSP's -- were
+# not checked at all. A per-console config.h is exactly where a dead constant
+# accumulates: it starts as a copy of the Wii's and the numbers that do not
+# apply are the ones nobody notices.
+for config in templates*/*/source/config.h; do
     [ -f "$config" ] || continue
+    tree="${config%%/*}"
     template="$(basename "$(dirname "$(dirname "$config")")")"
 
     # Where a reference may legitimately live: the template's own sources,
     # and its own test group.
-    search_dirs="templates/$template/source test/$template"
+    search_dirs="$tree/$template/source test/$template"
+
+    # AND, for a sibling tree, the shared logic that config.h is compiled
+    # against. templates-psp/top-down/source/config.h defines SPAWN_CLEARANCE
+    # for the benefit of templates/top-down/source/arena.c, which is staged
+    # into its build -- so a reference there is a real reference, and without
+    # this line every shared constant would be reported as dead.
+    if [ "$tree" != templates ]; then
+        search_dirs="$search_dirs templates/$template/source"
+    fi
 
     while read -r name; do
         [ -n "$name" ] || continue

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# build.sh [--target wii|gc|ps1|gba] <game-dir>
+# build.sh [--target wii|gc|ps1|gba|psp] <game-dir>
 #
 # Compiles a game in the Retro Forge toolchain container and copies the result
 # where the console's loader expects it:
@@ -9,6 +9,7 @@
 #     gc    dist/<game-name>/gc/boot.dol     loaded by Swiss from an SD Gecko
 #     ps1   dist/<game-name>/ps1/<name>.cue  + .bin; an emulator or an ODE
 #     gba   dist/<game-name>/gba/<name>.gba  a flashcart or an emulator
+#     psp   dist/<game-name>/psp/EBOOT.PBP   a CFW PSP's memory stick, or PPSSPP
 #
 # Nothing needs to be installed but Docker.
 #
@@ -16,6 +17,7 @@
 #   ./toolchain/build.sh --target gc templates/platformer
 #   ./toolchain/build.sh --target ps1 templates-ps1/top-down
 #   ./toolchain/build.sh --target gba templates-gba/top-down
+#   ./toolchain/build.sh --target psp templates-psp/top-down
 #   RETROFORGE_IMAGE=retroforge/toolchain:ci ./toolchain/build.sh games/foo
 #
 # WHY THE WII PATH IS THE BARE ONE AND THE GAMECUBE GETS A SUBDIRECTORY. It is
@@ -52,6 +54,7 @@ readonly LOG_TAIL_LINES="${LOG_TAIL_LINES:-80}"
 readonly DEFAULT_IMAGE="retroforge/toolchain:dev"
 readonly DEFAULT_IMAGE_PS1="retroforge/toolchain-ps1:dev"
 readonly DEFAULT_IMAGE_GBA="retroforge/toolchain-gba:dev"
+readonly DEFAULT_IMAGE_PSP="retroforge/toolchain-psp:dev"
 
 readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
@@ -67,11 +70,12 @@ IMAGE=""
 die() { echo "build.sh: $*" >&2; exit 1; }
 
 usage() {
-    echo "usage: build.sh [--target wii|gc|ps1|gba] <game-dir>" >&2
+    echo "usage: build.sh [--target wii|gc|ps1|gba|psp] <game-dir>" >&2
     echo "  wii  -> dist/<game-name>/boot.dol" >&2
     echo "  gc   -> dist/<game-name>/gc/boot.dol" >&2
     echo "  ps1  -> dist/<game-name>/ps1/<game-name>.cue + .bin" >&2
     echo "  gba  -> dist/<game-name>/gba/<game-name>.gba" >&2
+    echo "  psp  -> dist/<game-name>/psp/EBOOT.PBP" >&2
     echo "  --target defaults to wii" >&2
     exit 2
 }
@@ -108,8 +112,8 @@ done
 # rather than inside a container gives the typo back in one line instead of
 # buried in a build log.
 case "$target" in
-    wii|gc|ps1|gba) ;;
-    *) die "--target must be wii, gc, ps1 or gba, got '$target'" ;;
+    wii|gc|ps1|gba|psp) ;;
+    *) die "--target must be wii, gc, ps1, gba or psp, got '$target'" ;;
 esac
 
 [[ -d "$game_arg" ]] || die "no such directory: $game_arg"
@@ -135,6 +139,34 @@ case "$target" in
         platform_args=(--platform=linux/amd64)
         [[ -f "$game_dir/CMakeLists.txt" ]] \
             || die "$game_arg has no CMakeLists.txt -- a ps1 game is a CMake project"
+        ;;
+    psp)
+        IMAGE="${RETROFORGE_IMAGE_PSP:-$DEFAULT_IMAGE_PSP}"
+        dockerfile="Dockerfile.psp"
+        #
+        # EMPTY, even though this target IS amd64-only. The pin lives in
+        # toolchain/Dockerfile.psp's FROM line instead, which is the durable
+        # place for it -- a Dockerfile that names its own platform is correct
+        # however it is invoked.
+        #
+        # It is not merely redundant here, it is broken. On Docker 29 an image
+        # whose base is pinned BY DIGEST cannot be looked up with an explicit
+        # --platform on `docker run`: the daemon stops finding the local image
+        # and tries to pull it, which fails as
+        #
+        #     pull access denied for retroforge/toolchain-psp
+        #
+        # Isolated rather than guessed: a two-line image built from a
+        # digest-pinned debian base reproduces it, and the PS1 box does not
+        # hit it only because its FROM uses a TAG. So if Dockerfile.ps1 is
+        # ever tightened to a digest -- which it should be -- its
+        # platform_args has to come out at the same time.
+        #
+        # Correctness does not rest on this either way: the image asserts
+        # `uname -m` is x86_64 at build time.
+        platform_args=()
+        [[ -f "$game_dir/Makefile" ]] \
+            || die "$game_arg has no Makefile -- a psp game is a PSPSDK make project"
         ;;
     gba)
         IMAGE="${RETROFORGE_IMAGE_GBA:-$DEFAULT_IMAGE_GBA}"
@@ -370,6 +402,27 @@ if [[ "$target" == ps1 ]]; then
 
     echo "build.sh: $(basename "$cue") -> $out_rel/$game_name.cue" \
          "+ $game_name.bin ($(wc -c <"$out_dir/$game_name.bin" | tr -d ' ') bytes)"
+elif [[ "$target" == psp ]]; then
+    #
+    # ONE FILE, AND ITS NAME IS NOT NEGOTIABLE.
+    #
+    # The opposite of the .gba below. A flashcart lists ROMs by filename, so a
+    # GBA artifact keeps the game's own name -- but custom firmware looks for
+    # the literal path PSP/GAME/<folder>/EBOOT.PBP, and the folder is what
+    # carries the game's identity. Renaming the PBP to <game-name>.pbp would
+    # produce a file the XMB simply does not list, which looks like a game
+    # that failed to copy.
+    #
+    # So this is the Wii's shape rather than the GBA's: a fixed filename in a
+    # per-game directory. build.mak names it EBOOT.PBP in the project root and
+    # scripts/package-sd.sh is what builds the PSP/GAME/ tree around it.
+    pbp="$game_dir/EBOOT.PBP"
+    [[ -f "$pbp" ]] \
+        || die "build succeeded but produced no EBOOT.PBP in $game_arg -- does its Makefile set EXTRA_TARGETS = EBOOT.PBP?"
+
+    cp -f "$pbp" "$out_dir/EBOOT.PBP"
+    echo "build.sh: EBOOT.PBP -> $out_rel/EBOOT.PBP" \
+         "($(wc -c <"$out_dir/EBOOT.PBP" | tr -d ' ') bytes)"
 elif [[ "$target" == gba ]]; then
     #
     # ONE FILE, AND IT KEEPS ITS OWN NAME.

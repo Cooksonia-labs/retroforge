@@ -24,6 +24,15 @@ import { fileURLToPath } from 'node:url';
 
 import { createApp, loadExpress } from '../../server/app.js';
 import { QueueError } from '../../server/queue.js';
+/* The suffix constants, so the 404-wording assertion below is about the set of
+ * artifacts the route serves rather than about one era's phrasing. */
+import {
+    DISC_SUFFIX,
+    DOWNLOAD_SUFFIX,
+    GBA_SUFFIX,
+    PS1_SUFFIX,
+    PSP_SUFFIX,
+} from '../../server/games.js';
 
 const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -318,10 +327,26 @@ test('a game with no disc is told how to press one', { skip: !expressAvailable }
     assert.match(body.error, /make-disc\.sh games\/unpressed-game/);
     assert.equal(body.slug, 'unpressed-game');
 
-    /* A name that is neither artifact still says what the two are. */
+    /*
+     * A name that is no artifact at all still says what the artifacts ARE --
+     * and the assertion is built from the SUFFIX CONSTANTS rather than from a
+     * literal, which is the difference between a test of the message and a
+     * test of the message's spelling.
+     *
+     * It used to read /-sd\.zip or <game>-disc\.iso/. That pinned the wording
+     * of a two-artifact era and failed the moment a third was added, which is
+     * exactly backwards: the thing worth asserting is that EVERY suffix the
+     * route accepts is named, so a sixth package type cannot be served by
+     * /downloads and left out of the 404 that lists them.
+     */
     const neither = await http.get('/downloads/unpressed-game.tar');
     assert.equal(neither.status, 404);
-    assert.match((await neither.json()).error, /-sd\.zip or <game>-disc\.iso/);
+    const message = (await neither.json()).error;
+    for (const suffix of [
+        DOWNLOAD_SUFFIX, DISC_SUFFIX, PS1_SUFFIX, GBA_SUFFIX, PSP_SUFFIX,
+    ]) {
+        assert.ok(message.includes(suffix), `${suffix} is missing from: ${message}`);
+    }
 });
 
 test('public/ is served, and an unknown page is a plain 404', { skip: !expressAvailable }, async () => {

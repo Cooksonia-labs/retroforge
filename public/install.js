@@ -29,7 +29,7 @@
  * two lists against each other so they cannot drift silently.
  */
 
-export const TARGETS = ['wii', 'gc', 'ps1'];
+export const TARGETS = ['wii', 'gc', 'ps1', 'gba', 'psp'];
 
 /*
  * What a record without a target means, matching forge/game-json.js's
@@ -50,6 +50,18 @@ const NOTES = {
         button: 'Download SD package',
         /* The one-off thing the player needs that is not the zip. */
         needs: 'a softmodded Wii and a FAT32 SD card',
+        /*
+         * What the console picker shows, which is RICHER than `label`.
+         *
+         * The dropdown used to hard-code five strings like this one in
+         * index.html. A sixth console would have been forgeable through the
+         * API and unselectable in the UI, with nothing going red -- exactly
+         * the failure public/order.test.js describes for the gallery's
+         * template filter, which was fixed the same way. The picker is now
+         * built from TARGETS and reads this field, so a new console is one
+         * entry here and nowhere else.
+         */
+        pickerLabel: 'Wii — SD card, Homebrew Channel',
     },
     gc: {
         label: 'GameCube',
@@ -62,6 +74,7 @@ const NOTES = {
             + '.dol from Swiss.',
         button: 'Download SD package',
         needs: 'an SD Gecko (or SD2SP2), a FAT32 SD card, and Swiss',
+        pickerLabel: 'GameCube — SD Gecko, Swiss',
     },
     /*
      * THE PLAYSTATION IS THE FIRST TARGET WHOSE HONEST ANSWER IS "NOT ON A
@@ -91,6 +104,53 @@ const NOTES = {
         button: 'Download disc image',
         needs: 'an emulator, or a modded console (modchip or ODE) and a blank '
             + 'CD-R',
+        pickerLabel: 'PlayStation — disc image, emulator or modded console',
+    },
+    /*
+     * THE GAME BOY ADVANCE NEEDS A FLASHCART, AND THERE IS NO SOFTMOD
+     * ALTERNATIVE.
+     *
+     * The Wii and the GameCube run the output on hardware somebody already
+     * owns once it is softmodded or has an adapter. A GBA cannot be softmodded
+     * at all -- it has no writable storage and no loader -- so a cartridge is
+     * the only route onto the console, and that is a thing to go and buy rather
+     * than a thing to configure. The note says so in the second sentence
+     * rather than leaving somebody to discover it after a download.
+     *
+     * "Download ROM" and not "SD package": the artifact is a single .gba file,
+     * and a flashcart's microSD card is incidental to it rather than the
+     * medium the console reads.
+     */
+    gba: {
+        label: 'Game Boy Advance',
+        note: 'Open the .gba in an emulator such as mGBA. On real hardware it '
+            + 'needs a flashcart -- a GBA has no other way to load a ROM.',
+        button: 'Download ROM',
+        needs: 'an emulator, or a GBA flashcart and the microSD card it takes',
+        pickerLabel: 'Game Boy Advance — ROM, flashcart or emulator',
+    },
+    /*
+     * THE PSP IS THE EASIEST OF THE FIVE, AND THE COPY SHOULD SAY SO.
+     *
+     * No adapter, no card reader gymnastics, no burning: a PSP running custom
+     * firmware mounts its memory stick over USB, and installing a game is
+     * dragging one folder into PSP/GAME. That is genuinely simpler than every
+     * other console here, which is why the plan calls this the widest
+     * real-hardware audience of the five.
+     *
+     * The one condition is custom firmware, and it is named rather than
+     * implied -- a stock PSP will not list homebrew at all, and somebody who
+     * dragged the folder across and saw nothing would have no way to know why.
+     */
+    psp: {
+        label: 'PSP',
+        note: 'Unzip onto the memory stick so PSP/GAME holds the game folder, '
+            + 'then launch it from the PSP menu. Needs custom firmware; a '
+            + 'stock PSP will not list it.',
+        button: 'Download PSP package',
+        needs: 'a PSP running custom firmware, and a USB cable or a '
+            + 'memory-stick reader',
+        pickerLabel: 'PSP — drag onto the memory stick, custom firmware',
     },
 };
 

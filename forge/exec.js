@@ -563,8 +563,16 @@ export function buildGame({
      * The alternation is anchored on the `-> ` that build.sh prints, so this
      * reads the ONE line build.sh commits to rather than scanning the whole
      * compiler log for anything that looks like a path.
+     *
+     * FIVE CONSOLES, FOUR EXTENSIONS. wii and gc share .dol; ps1 is .cue (the
+     * half of its pair an emulator is pointed at); gba is .gba; psp is .PBP,
+     * and that capital is not a typo -- custom firmware looks for the literal
+     * filename EBOOT.PBP, so build.sh copies it under exactly that name and
+     * this has to match it. A lowercase alternation would silently return null
+     * for every PSP build, which is the shape of bug this comment block
+     * already exists to describe.
      */
-    const found = result.output.match(/-> (dist\/\S+\.(?:dol|cue))/);
+    const found = result.output.match(/-> (dist\/\S+\.(?:dol|cue|gba|PBP))/);
     return { ...result, artifactPath: found ? found[1] : null };
 }
 

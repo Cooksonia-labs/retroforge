@@ -14,6 +14,7 @@
  */
 
 import { initAccount } from './auth.js';
+import { consoleLabel } from './install.js';
 
 /* ------------------------------------------------------------------ */
 /* Theme                                                               */
@@ -335,6 +336,29 @@ export function makeCard(game) {
         badge.textContent = templateWords(game.template);
         sub.append(badge);
     }
+
+    /*
+     * WHICH CONSOLE, on every card.
+     *
+     * `game.target` has been on every /api/games row since Prompt 29 and this
+     * renderer ignored it, so a gallery of five consoles' games looked like
+     * one undifferentiated list -- and the only way to find out what a game
+     * ran on was to open it. With five targets that is the difference between
+     * a gallery and a pile.
+     *
+     * `.badge.mute` is the secondary variant already defined in app.css and
+     * until now unused, which is exactly what this wants: present but quieter
+     * than the template badge beside it, because the kind of game is what
+     * somebody is browsing for and the console is what they filter by.
+     *
+     * Unconditional, unlike the template badge above -- server/games.js
+     * guarantees a real target for every row, including records written before
+     * the field existed, so there is no absent case to skip.
+     */
+    const console_ = document.createElement('span');
+    console_.className = 'badge mute';
+    console_.textContent = consoleLabel(game.target);
+    sub.append(console_);
 
     /* Only when it is not simply ready -- a chip on every card would be
      * noise, but silence about a game that did not build would be a lie. */

@@ -10,7 +10,7 @@ import {
     ago, api, displayTitle, drawShot, initChrome, initIntro, makeCard,
     postJson, stateWords, templateWords, toast,
 } from './app.js';
-import { DEFAULT_TARGET, installNote } from './install.js';
+import { DEFAULT_TARGET, TARGETS, installNote } from './install.js';
 import { appendLogLine } from './logview.js';
 
 initChrome();
@@ -246,6 +246,33 @@ function showRunsOn() {
         + 'Free, nothing to install, and you can change who sees it later.';
 }
 
+/*
+ * The console picker's options come from TARGETS, not from index.html.
+ *
+ * index.html used to name every console as a literal <option>. A sixth would
+ * have been accepted by POST /api/forge -- which validates against the same
+ * list this reads -- and impossible to choose in the browser, and no test
+ * would have noticed. public/order.test.js documents the identical bug in the
+ * gallery's template filter, which was fixed the identical way.
+ *
+ * The selected value is preserved across a refill so this can be called more
+ * than once without resetting somebody's choice.
+ */
+function fillTargets() {
+    if (!els.target) { return; }
+
+    const chosen = els.target.value || DEFAULT_TARGET;
+
+    els.target.replaceChildren(...TARGETS.map((target) => {
+        const option = document.createElement('option');
+        option.value = target;
+        option.textContent = installNote(target).pickerLabel;
+        option.selected = target === chosen;
+        return option;
+    }));
+}
+
+fillTargets();
 els.target?.addEventListener('change', showRunsOn);
 showRunsOn();
 

@@ -38,7 +38,7 @@ test('every target has complete copy', () => {
      * blank install note is a download with no instructions. */
     for (const target of TARGETS) {
         const note = installNote(target);
-        for (const field of ['label', 'note', 'button', 'needs']) {
+        for (const field of ['label', 'note', 'button', 'needs', 'pickerLabel']) {
             assert.equal(typeof note[field], 'string', `${target}.${field}`);
             assert.ok(note[field].trim().length > 0, `${target}.${field} is empty`);
         }
@@ -80,16 +80,57 @@ test('the Wii note still says what it always said', () => {
     assert.match(wii.needs, /softmod/);
 });
 
-test('the two consoles do not share a sentence', () => {
+test('no two consoles share a sentence', () => {
     /*
-     * A real failure mode rather than a style rule: if both notes were equal,
-     * every assertion above about the GameCube's wording would still pass as
-     * long as the shared sentence happened to avoid the forbidden words, and
-     * the page would be giving one console's instructions to both.
+     * A real failure mode rather than a style rule: if two notes were equal,
+     * every assertion above about a console's wording would still pass as long
+     * as the shared sentence happened to avoid the forbidden words, and the
+     * page would be giving one console's instructions for another.
+     *
+     * EVERY PAIR, derived from TARGETS, where this used to name wii and gc.
+     * A hard-coded pair stops testing the moment a third console arrives --
+     * and three did. The copy for a new target is most likely to be wrong by
+     * being a copy, so the check has to grow with the list.
      */
-    assert.notEqual(installNote('wii').note, installNote('gc').note);
-    assert.notEqual(installNote('wii').needs, installNote('gc').needs);
-    assert.notEqual(consoleLabel('wii'), consoleLabel('gc'));
+    for (let i = 0; i < TARGETS.length; i++) {
+        for (let j = i + 1; j < TARGETS.length; j++) {
+            const [a, b] = [TARGETS[i], TARGETS[j]];
+            for (const field of ['note', 'needs', 'label', 'pickerLabel']) {
+                assert.notEqual(installNote(a)[field], installNote(b)[field],
+                    `${a} and ${b} share a ${field}`);
+            }
+        }
+    }
+});
+
+test('the handhelds say what they actually need, and the others do not', () => {
+    /*
+     * The same shape as the GameCube and PlayStation assertions above: each
+     * console's one hardware condition has to be IN its own copy and OUT of
+     * everybody else's.
+     *
+     * A GBA cannot be softmodded, so a flashcart is not a convenience -- it is
+     * the only route onto the console, and the note has to say so. A PSP needs
+     * custom firmware, which is the one thing standing between "drag the
+     * folder on" and a game that silently never appears.
+     */
+    const gba = installNote('gba');
+    assert.match(gba.note, /flashcart/i, 'the GBA note does not mention a flashcart');
+    assert.doesNotMatch(gba.button, /SD/i, 'a .gba ROM is not an SD package');
+
+    const psp = installNote('psp');
+    assert.match(psp.note, /custom firmware/i,
+        'the PSP note does not say custom firmware is required');
+    assert.match(psp.note, /PSP\/GAME/,
+        'the PSP note does not say where on the stick the folder goes');
+
+    /* And the reverse guard: nobody else inherited those conditions. */
+    for (const other of TARGETS.filter((t) => t !== 'gba')) {
+        assert.doesNotMatch(installNote(other).note, /flashcart/i, other);
+    }
+    for (const other of TARGETS.filter((t) => t !== 'psp')) {
+        assert.doesNotMatch(installNote(other).note, /custom firmware/i, other);
+    }
 });
 
 test('anything that is not a target reads as the default', () => {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# build.sh [--target wii|gc|ps1] <game-dir>
+# build.sh [--target wii|gc|ps1|gba] <game-dir>
 #
 # Compiles a game in the Retro Forge toolchain container and copies the result
 # where the console's loader expects it:
@@ -8,12 +8,14 @@
 #     wii   dist/<game-name>/boot.dol        the Homebrew Channel's filename
 #     gc    dist/<game-name>/gc/boot.dol     loaded by Swiss from an SD Gecko
 #     ps1   dist/<game-name>/ps1/<name>.cue  + .bin; an emulator or an ODE
+#     gba   dist/<game-name>/gba/<name>.gba  a flashcart or an emulator
 #
 # Nothing needs to be installed but Docker.
 #
 #   ./toolchain/build.sh wii-starter
 #   ./toolchain/build.sh --target gc templates/platformer
 #   ./toolchain/build.sh --target ps1 templates-ps1/top-down
+#   ./toolchain/build.sh --target gba templates-gba/top-down
 #   RETROFORGE_IMAGE=retroforge/toolchain:ci ./toolchain/build.sh games/foo
 #
 # WHY THE WII PATH IS THE BARE ONE AND THE GAMECUBE GETS A SUBDIRECTORY. It is
@@ -44,10 +46,12 @@ readonly LOG_TAIL_LINES="${LOG_TAIL_LINES:-80}"
 # so it is a different image and a different build command.
 #
 # RETROFORGE_IMAGE overrides the PPC one only; CI passes it a prebuilt tag.
-# RETROFORGE_IMAGE_PS1 does the same for the PS1 box, so neither CI nor a
-# developer has to rebuild an image this script could have been handed.
+# RETROFORGE_IMAGE_PS1 and RETROFORGE_IMAGE_GBA do the same for the PS1 and
+# GBA boxes, so neither CI nor a developer has to rebuild an image this
+# script could have been handed.
 readonly DEFAULT_IMAGE="retroforge/toolchain:dev"
 readonly DEFAULT_IMAGE_PS1="retroforge/toolchain-ps1:dev"
+readonly DEFAULT_IMAGE_GBA="retroforge/toolchain-gba:dev"
 
 readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
@@ -63,10 +67,11 @@ IMAGE=""
 die() { echo "build.sh: $*" >&2; exit 1; }
 
 usage() {
-    echo "usage: build.sh [--target wii|gc|ps1] <game-dir>" >&2
+    echo "usage: build.sh [--target wii|gc|ps1|gba] <game-dir>" >&2
     echo "  wii  -> dist/<game-name>/boot.dol" >&2
     echo "  gc   -> dist/<game-name>/gc/boot.dol" >&2
     echo "  ps1  -> dist/<game-name>/ps1/<game-name>.cue + .bin" >&2
+    echo "  gba  -> dist/<game-name>/gba/<game-name>.gba" >&2
     echo "  --target defaults to wii" >&2
     exit 2
 }
@@ -103,8 +108,8 @@ done
 # rather than inside a container gives the typo back in one line instead of
 # buried in a build log.
 case "$target" in
-    wii|gc|ps1) ;;
-    *) die "--target must be wii, gc or ps1, got '$target'" ;;
+    wii|gc|ps1|gba) ;;
+    *) die "--target must be wii, gc, ps1 or gba, got '$target'" ;;
 esac
 
 [[ -d "$game_arg" ]] || die "no such directory: $game_arg"
@@ -130,6 +135,17 @@ case "$target" in
         platform_args=(--platform=linux/amd64)
         [[ -f "$game_dir/CMakeLists.txt" ]] \
             || die "$game_arg has no CMakeLists.txt -- a ps1 game is a CMake project"
+        ;;
+    gba)
+        IMAGE="${RETROFORGE_IMAGE_GBA:-$DEFAULT_IMAGE_GBA}"
+        dockerfile="Dockerfile.gba"
+        # No --platform, unlike ps1: devkitPro's devkitarm image is an OCI
+        # index covering linux/amd64 and linux/arm64, so the GBA box builds
+        # natively on this Apple Silicon machine and on amd64 CI alike. See
+        # the note at the top of toolchain/Dockerfile.gba.
+        platform_args=()
+        [[ -f "$game_dir/Makefile" ]] \
+            || die "$game_arg has no Makefile -- is it a game directory?"
         ;;
     *)
         IMAGE="${RETROFORGE_IMAGE:-$DEFAULT_IMAGE}"
@@ -354,6 +370,36 @@ if [[ "$target" == ps1 ]]; then
 
     echo "build.sh: $(basename "$cue") -> $out_rel/$game_name.cue" \
          "+ $game_name.bin ($(wc -c <"$out_dir/$game_name.bin" | tr -d ' ') bytes)"
+elif [[ "$target" == gba ]]; then
+    #
+    # ONE FILE, AND IT KEEPS ITS OWN NAME.
+    #
+    # There is no boot.gba convention to rename to. A Wii reads
+    # apps/<game>/boot.dol because the Homebrew Channel looks for that exact
+    # filename and a GameCube's Swiss does the same; a flashcart presents a
+    # directory of ROMs and the player picks one by name, so <game-name>.gba
+    # is the useful name rather than an arbitrary one.
+    #
+    # gba_rules names the ROM after $(TARGET), which is the template's own
+    # name -- so prefer <game-name>.gba and otherwise accept a single .gba,
+    # the same rule the .dol branch below uses and for the same reason: never
+    # guess between several, because picking the wrong one would ship the
+    # wrong game.
+    gba="$game_dir/$game_name.gba"
+    if [[ ! -f "$gba" ]]; then
+        shopt -s nullglob
+        roms=("$game_dir"/*.gba)
+        shopt -u nullglob
+        case ${#roms[@]} in
+            0) die "build succeeded but produced no .gba in $game_arg" ;;
+            1) gba="${roms[0]}" ;;
+            *) die "build produced ${#roms[@]} .gba files in $game_arg; expected $game_name.gba" ;;
+        esac
+    fi
+
+    cp -f "$gba" "$out_dir/$game_name.gba"
+    echo "build.sh: $(basename "$gba") -> $out_rel/$game_name.gba" \
+         "($(wc -c <"$out_dir/$game_name.gba" | tr -d ' ') bytes)"
 else
     # Prefer <game-name>.dol; otherwise accept a single .dol. Never guess
     # between several -- picking the wrong one would ship the wrong game.

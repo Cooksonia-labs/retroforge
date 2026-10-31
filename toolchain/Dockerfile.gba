@@ -1,0 +1,157 @@
+# Retro Forge build box — Game Boy Advance target (devkitARM + libtonc).
+#
+# Named by SDK family and not by console, the rule toolchain/Dockerfile.ps1
+# states: one image per toolchain, however many consoles that toolchain serves.
+# devkitARM is a different SDK family from devkitPPC even though devkitPro
+# publishes both, so this is a separate file rather than a third target inside
+# toolchain/Dockerfile — it shares no compiler, no library and no container
+# format with the Wii and GameCube image.
+#
+# ---------------------------------------------------------------------------
+# THIS IMAGE INSTALLS NOTHING, AND THAT IS THE FINDING.
+#
+# devkitPro's devkitarm image already ships every piece a libtonc game needs:
+# libtonc 1.4.5, gba-tools (which is where `gbafix` comes from), grit, libgba
+# and gba-pkg-config are all in the base, and `$DEVKITARM/gba_rules` carries
+# the `%.gba: %.elf` rule that runs objcopy and then gbafix. Measured by
+# listing `dkp-pacman -Q` inside the stock image rather than assumed from
+# devkitPro's install instructions, which tell a human to install the
+# `gba-dev` group.
+#
+# So what this image adds is PROOF. Every RUN below is an assertion, and the
+# last one compiles and links a real libtonc program and checks the ROM header
+# of the result. An image that silently lost libtonc would otherwise be
+# discovered by a game failing to link, several minutes into somebody's build.
+#
+# ---------------------------------------------------------------------------
+# WHY THERE IS NO --platform HERE, UNLIKE Dockerfile.ps1
+#
+# The PS1 box is pinned to linux/amd64 because PSn00bSDK publishes x86_64
+# Linux assets only, so on this Apple Silicon machine it runs under QEMU. This
+# digest is an OCI image index covering linux/amd64 AND linux/arm64 —
+# confirmed with `docker manifest inspect`, and confirmed again by the stock
+# image reporting `aarch64` from `uname -m` on this host. The GBA box
+# therefore builds natively on both the dev machine and amd64 CI, like the
+# devkitPPC one and unlike the PS1 one.
+#
+# To bump: docker pull devkitpro/devkitarm, take the printed digest, confirm
+# with `docker buildx imagetools inspect <digest>` that it is still an index
+# listing both platforms, then update the FROM line in its own commit.
+# ---------------------------------------------------------------------------
+FROM devkitpro/devkitarm@sha256:116afba8df8453961de2936ffab20dd441edf4d682856c1ec8b0e53d7ed0bbf5
+
+# The base image provides DEVKITPRO=/opt/devkitpro,
+# DEVKITARM=/opt/devkitpro/devkitARM and puts tools/bin (gbafix, grit, bin2s)
+# on PATH -- but not devkitARM/bin, exactly as the devkitPPC image does not.
+# Builds work regardless because devkitPro's base_rules prepends it inside
+# make; interactive commands do not, so `docker run ... arm-none-eabi-gcc
+# --version` prints nothing at all on the stock image. Put the compilers on
+# PATH so the container behaves the way someone debugging it expects.
+ENV PATH="${DEVKITARM}/bin:${PATH}"
+
+# ---------------------------------------------------------------------------
+# The packages a libtonc game needs, asserted rather than installed.
+#
+# All five are in the base image, so installing them would mean a network
+# package sync for no gain -- the same call toolchain/Dockerfile makes about
+# GRRLIB's dependencies. If a future base-image bump drops one, this fails
+# here with a clear message instead of halfway through a game's build.
+#
+# gba-pkg-config is listed even though this template's Makefile does not call
+# pkg-config: a forged game that pulls in a portlib will, and the GameCube
+# target has already been through the version of this where the missing
+# pkg-config read like a broken Makefile.
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    for pkg in libtonc gba-tools grit libgba gba-pkg-config; do \
+        dkp-pacman -Q "$pkg" \
+          || { echo "FATAL: '$pkg' is missing from the base image." >&2; exit 1; }; \
+    done
+
+# ---------------------------------------------------------------------------
+# The three paths a template's Makefile hard-codes, and the tool the .gba rule
+# shells out to.
+#
+# gba_rules is what supplies `%.gba: %.elf`; libtonc is not referenced by it
+# at all (it sets LIBGBA and nothing else), which is why a template has to
+# name $(DEVKITPRO)/libtonc itself and why its absence would surface as a
+# missing header rather than as a missing package.
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    test -f "${DEVKITARM}/gba_rules" \
+      || { echo "FATAL: ${DEVKITARM}/gba_rules is missing; a GBA Makefile cannot build." >&2; exit 1; }; \
+    test -f "${DEVKITPRO}/libtonc/include/tonc.h" \
+      || { echo "FATAL: libtonc headers are missing." >&2; exit 1; }; \
+    test -f "${DEVKITPRO}/libtonc/lib/libtonc.a" \
+      || { echo "FATAL: libtonc.a is missing." >&2; exit 1; }; \
+    command -v gbafix >/dev/null \
+      || { echo "FATAL: gbafix is not on PATH; .gba headers cannot be fixed up." >&2; exit 1; }
+
+# ---------------------------------------------------------------------------
+# THE PROBE THAT ACTUALLY PROVES SOMETHING: compile, LINK, and read the header.
+#
+# `test -f libtonc.a` says a file exists. It does not say the archive matches
+# this compiler, that `-specs=gba.specs` can find a GBA crt0, or that gbafix
+# ran -- and all three have to hold before a single game builds. Prompt 29
+# learned this on the GameCube: `test -f` on two GRRLIB trees passed while one
+# of them was silently the wrong architecture.
+#
+# So this links a program that CALLS INTO libtonc. key_poll() lives in the
+# archive, so an image that lost libtonc fails at the link with an undefined
+# reference rather than at `test -f`. That is what makes this guard able to
+# fail, which is the only property a guard really needs.
+#
+# Then it reads the ROM header, because the link is only two thirds of the
+# pipeline. gba_rules runs objcopy and then `gbafix -t -c -m`, and the piece
+# gbafix contributes is the HEADER COMPLEMENT CHECK at 0xBD: the crt0 ships a
+# header with the complement unset, the real BIOS refuses to boot a cartridge
+# whose complement is wrong, and nothing else in the build would notice. The
+# sum below is GBATEK's formula -- the low byte of -(sum(0xA0..0xBC) + 0x19) --
+# recomputed here and compared with what is on disk.
+#
+# scripts/check-gba.py does this again, more thoroughly, on every ROM the
+# repo builds. It is here as well because this is the layer that can say
+# "the IMAGE is broken" rather than "your game is broken".
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    mkdir -p /tmp/probe; \
+    cd /tmp/probe; \
+    printf '%s\n' \
+        '#include <tonc.h>' \
+        'int main(void) {' \
+        '    REG_DISPCNT = DCNT_MODE4 | DCNT_BG2;' \
+        '    key_poll();' \
+        '    while (1) { VBlankIntrWait(); }' \
+        '}' > probe.c; \
+    arm-none-eabi-gcc -mthumb -mthumb-interwork -mcpu=arm7tdmi \
+        -I"${DEVKITPRO}/libtonc/include" \
+        -c probe.c -o probe.o; \
+    arm-none-eabi-readelf -h probe.o | grep -q 'Machine:.*ARM' \
+      || { echo "FATAL: the probe object is not ARM; this compiler is not building for the GBA." >&2; exit 1; }; \
+    arm-none-eabi-gcc -specs=gba.specs -mthumb -mthumb-interwork \
+        probe.o -L"${DEVKITPRO}/libtonc/lib" -ltonc -o probe.elf; \
+    arm-none-eabi-objcopy -O binary probe.elf probe.gba; \
+    gbafix probe.gba -tPROBE -c0000 -m00; \
+    fixed="$(od -An -tx1 -j 178 -N 1 probe.gba | tr -d ' \n')"; \
+    [ "$fixed" = "96" ] \
+      || { echo "FATAL: byte 0xB2 is 0x$fixed, not 0x96; this is not a GBA ROM header." >&2; exit 1; }; \
+    sum=0; \
+    for b in $(od -An -tu1 -j 160 -N 29 probe.gba); do \
+        sum=$((sum + b)); \
+    done; \
+    want=$(( (-(sum + 25)) & 255 )); \
+    got=$(od -An -tu1 -j 189 -N 1 probe.gba | tr -d ' \n'); \
+    [ "$want" = "$got" ] \
+      || { echo "FATAL: header complement is $got, computed $want -- gbafix did not run." >&2; exit 1; }; \
+    echo "GBA probe OK: linked against libtonc, complement check $got"; \
+    rm -rf /tmp/probe
+
+LABEL org.opencontainers.image.title="retroforge-toolchain-gba"
+LABEL org.opencontainers.image.description="devkitARM + libtonc build box for Retro Forge's Game Boy Advance target"
+
+# /game, matching toolchain/Dockerfile, because toolchain/build.sh mounts the
+# game directory there for every make-based target. (The PS1 image uses /work;
+# it is driven by cmake and build.sh passes -w either way.)
+WORKDIR /game
+
+CMD ["make"]

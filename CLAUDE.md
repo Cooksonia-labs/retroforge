@@ -10,36 +10,53 @@ easiest, not because the product is about the Wii. **Name nothing "Wii
 Forge."** No name, directory, class, package, env var, UI string or commit
 message treats the Wii as the product.
 
-**Three consoles ship as of Prompt 30**: Wii, GameCube and PlayStation 1.
-`toolchain/build.sh --target wii|gc|ps1`, selected per game and recorded as
-`target` in its `game.json`. The Wii is the default, so every path that
-existed before is unchanged. That rule above is why the build image is
-`retroforge/toolchain` and not `retroforge/wii-toolchain` any more.
+**Five consoles ship as of Prompt 39**: Wii, GameCube, PlayStation 1, Game Boy
+Advance and PSP. `toolchain/build.sh --target wii|gc|ps1|gba|psp`, selected per
+game and recorded as `target` in its `game.json`. The Wii is the default, so
+every path that existed before is unchanged. That rule above is why the build
+image is `retroforge/toolchain` and not `retroforge/wii-toolchain` any more.
 
-**The first two share everything; the third shares the GAME and nothing else.**
-Wii and GameCube are one devkitPPC image, one libogc, one `.dol`. The PS1 is a
-MIPS R3000A with **no FPU**, PSn00bSDK, CMake, a second image
-(`toolchain/Dockerfile.ps1`, `retroforge/toolchain-ps1`), its own template tree
-(`templates-ps1/`) and a `.bin`/`.cue` disc image. What it *does* share is
-1,500-odd lines of console-free game logic, compiled from
-`templates/top-down/source` against a 320x240 `config.h`.
+**The first two share everything; the other three share the GAME and nothing
+else.** Wii and GameCube are one devkitPPC image, one libogc, one `.dol`. Each
+of the others has its own image, its own SDK, its own template tree and its own
+container format — and compiles the same 1,500-odd lines of console-free game
+logic out of `templates/top-down/source` against its own `config.h`.
 
-Three PS1 rules that are not guesses:
+| target | SDK | image | tree | artifact | emulator gate |
+|---|---|---|---|---|---|
+| `wii` | devkitPPC + libogc | `retroforge/toolchain` | `templates/` | `boot.dol` | none — Dolphin cannot be driven here |
+| `gc` | the same | the same | the same | `boot.dol` | none |
+| `ps1` | PSn00bSDK (CMake) | `retroforge/toolchain-ps1` | `templates-ps1/` | `.bin`/`.cue` | DuckStation, not yet wired |
+| `gba` | devkitARM + libtonc | `retroforge/toolchain-gba` | `templates-gba/` | `.gba` | **mGBA, headless — liveness** |
+| `psp` | pspdev/PSPSDK | `retroforge/toolchain-psp` | `templates-psp/` | `EBOOT.PBP` | **PPSSPP, headless — liveness AND a non-blank frame** |
+
+Five rules that are not guesses:
 
 - **`-I` order cannot select a template's `config.h`.** C resolves a quoted
   include against the including file's own directory first, and the shared
-  sources sit beside the *Wii* `config.h`. Both build systems therefore STAGE
-  the shared sources into a directory holding no `config.h`;
-  `templates-ps1/top-down/source/config_check.c` static-asserts that it
-  worked. Measured both ways round — the Wii config wins either way, silently.
+  sources sit beside the *Wii* `config.h`. Every non-Wii build therefore
+  STAGES the shared sources into a directory holding no `config.h`, and each
+  tree's `source/config_check.c` static-asserts that it worked. Measured all
+  three ways round — the Wii config wins every time, silently.
+- **Only two of the five images are multi-arch.** devkitPPC and devkitARM
+  publish `arm64`, so the Wii/GC and GBA boxes run natively here. PSn00bSDK
+  and pspdev are `amd64`-only and run under QEMU. Check with
+  `docker manifest inspect` before assuming; a silently emulated build is slow
+  enough to look broken.
+- **Say where the output runs, every time it is mentioned.** A stock
+  PlayStation cannot boot a burned disc; a Game Boy Advance cannot be
+  softmodded at all and needs a flashcart; a stock PSP will not list homebrew.
+  That is in `public/install.js` (the one copy the whole front end reads), the
+  console picker, `about.html`, and the `README.txt` inside each zip.
+- **The picker is data-driven.** `public/index.html` holds one no-script
+  `<option>`; `forge.js` fills the rest from `TARGETS`. A sixth console is one
+  entry in `install.js` and `game-json.js`, and
+  `test/public/picker.test.js` fails if the list is written back into the
+  markup.
 - **`psxgte` and `smd` are never linked.** PSn00bSDK's maintainer states the
   GTE library still contains Sony code, and `CLAUDE.md`'s ban is a legal
   boundary. The gate asserts 0 GTE symbols *and* 0 COP2 opcodes on the built
   ELF — the second because `inline_c.h` emits COP2 inline and leaves no symbol.
-- **Say where the output runs, every time it is mentioned.** An emulator or a
-  modded console; **a stock PlayStation cannot boot a burned disc.** That is in
-  `public/install.js` (the one copy the whole front end reads), the `<option>`,
-  `about.html`, and the `README.txt` inside the zip.
 
 **No PS1 game here has been run, and the blocker is the EMULATOR's BIOS
 allowlist rather than anything in the disc image.** `scripts/build-openbios.sh`
@@ -61,8 +78,8 @@ starts from.
 | Path | What lives there |
 |---|---|
 | `toolchain/` | The Docker build box and the scripts that drive it (`Dockerfile`, `build.sh`, `NOTES.md`). The only thing that compiles console code. |
-| `templates/` | Game templates for the **devkitPPC** consoles (Wii, GameCube) — the shared engine and the genre templates. Also holds the console-free game logic the PS1 tree compiles. |
-| `templates-ps1/` | Game templates for the **PlayStation 1**. A sibling tree, not a column in `templates/README.md`: `forge/catalog.js` identifies the template table by its SHAPE, so a PS1 row in that file would offer a PS1 game to a Wii forge. |
+| `templates/` | Game templates for the **devkitPPC** consoles (Wii, GameCube) — the shared engine and the genre templates. Also holds the console-free game logic the other three trees compile. |
+| `templates-ps1/`, `templates-gba/`, `templates-psp/` | One tree per non-devkitPPC console. Siblings, not columns in `templates/README.md`: `forge/catalog.js` identifies the template table by its SHAPE, so a PS1 row in that file would offer a PS1 game to a Wii forge. |
 | `forge/` | The forge CLI and the agent pipeline. Node.js. |
 | `server/` | The API and build queue. Node.js. |
 | `public/` | The web front end. Plain HTML/CSS/JS, no build step. |

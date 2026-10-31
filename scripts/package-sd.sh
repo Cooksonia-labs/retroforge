@@ -260,4 +260,11 @@ if names != expected:
 print(f"package-sd.sh: verified {len(names)} entries in {path}")
 PY
 
-echo "package-sd.sh: $(basename "$zip_path") for $target ($(wc -c <"$zip_path" | tr -d ' ') bytes)"
+# THE REPO-RELATIVE PATH, and forge parses this line.
+#
+# It briefly printed only the basename, which looked tidier and broke
+# forge/cli.js's runPackage: its regex wants `dist/<something>.zip`, so with no
+# `dist/` prefix it matched nothing, zipPath came back null, and forge printed
+# a fallback path instead -- for a ps1 game, a `-sd.zip` that does not exist.
+# The one line forge shows the user was wrong. Keep the `dist/` prefix.
+echo "package-sd.sh: dist/$(basename "$zip_path") for $target ($(wc -c <"$zip_path" | tr -d ' ') bytes)"

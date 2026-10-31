@@ -420,8 +420,35 @@ function makeDeps({ headless }) {
                     : [gameDir],
                 cwd: REPO_ROOT,
             });
-            const zip = result.output.match(/(dist\/\S+-sd\.zip)/);
-            return { ...result, zipPath: zip ? join(REPO_ROOT, zip[1]) : null };
+            /* BOTH suffixes. package-sd.sh writes <slug>-ps1.zip for the
+             * PlayStation -- "sd" would contradict the download button, which
+             * says "disc image" -- and a regex that only knew about -sd.zip
+             * returned null here, which finish.js then replaced with a
+             * hard-coded -sd.zip path that did not exist. */
+            const zip = result.output.match(/(dist\/\S+-(?:sd|ps1)\.zip)/);
+            const zipPath = zip ? join(REPO_ROOT, zip[1]) : null;
+
+            /*
+             * VERIFIED HERE, because this is the only layer that knows a real
+             * file was written. finish.js takes runPackage as an injected dep
+             * and its test doubles write nothing, so the check cannot live
+             * there -- see the note beside zipPath in finish.js.
+             *
+             * It matters because the path forge prints is the only thing most
+             * runs leave the user with. A parse that silently returns null
+             * lets finish.js fall back to a derived name, and for a ps1 game
+             * that used to be a `-sd.zip` which did not exist.
+             */
+            if (result.ok && zipPath !== null && !existsSync(zipPath)) {
+                return {
+                    ...result,
+                    ok: false,
+                    output: `${result.output}\n`
+                        + `package-sd.sh named ${zip[1]} but it is not there.`,
+                    zipPath: null,
+                };
+            }
+            return { ...result, zipPath };
         },
     };
 }

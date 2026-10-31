@@ -126,8 +126,28 @@ export function finishGame({
         fail(`package-sd.sh failed, so there is no zip:\n${packaged.output}`);
     }
 
+    /*
+     * THE FALLBACK KNOWS ABOUT THE TARGET, and that one word is a real bug fix.
+     *
+     * It was `packaged.zipPath ?? join(repoRoot, 'dist', `${slug}-sd.zip`)`.
+     * The PlayStation package is `<slug>-ps1.zip` -- "sd" would contradict the
+     * download button, which says "disc image" -- so runPackage's regex, which
+     * only knew `-sd.zip`, returned null and this `??` confidently supplied a
+     * path that was never written. The run succeeded, the zip was there, and
+     * the ONE LINE telling anybody where it was pointed at nothing.
+     *
+     * NO existsSync HERE, deliberately, and that was tried first. runPackage is
+     * an injected dep -- the whole point of this function being testable -- and
+     * every test double returns output text without writing a file, so a
+     * filesystem check in this function failed 44 tests that were not wrong
+     * about anything. The check belongs in the PRODUCTION runPackage in
+     * forge/cli.js, which is the code that actually wrote the file; it is there.
+     */
+    const zipPath = packaged.zipPath
+        ?? join(repoRoot, 'dist', `${slug}${target === 'ps1' ? '-ps1' : '-sd'}.zip`);
+
     return {
-        zipPath: packaged.zipPath ?? join(repoRoot, 'dist', `${slug}-sd.zip`),
+        zipPath,
         descriptionWords: description.trim().split(/\s+/).length,
         review,
     };

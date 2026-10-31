@@ -13,7 +13,7 @@
  *     --template <name>  skip keyword matching and use this template
  *     --owner <name>     who the game belongs to, recorded in game.json
  *     --visibility <l>   private | unlisted | public; omitted means unset
- *     --target <t>       wii | gc; which console to build for
+ *     --target <t>       wii | gc | ps1; which console to build for
  *     --force            replace games/<slug>/ if it already exists
  *     --dry-run          scaffold and assemble the instructions, then stop
  *                        before the first claude call. Spends nothing and
@@ -71,6 +71,7 @@ import {
 import { reviewAndMaybeRevise } from './finish.js';
 import {
     TARGET_DEFAULT, TARGETS, VISIBILITY_LEVELS, readGameJson, targetOf,
+    templateRootFor,
 } from './game-json.js';
 import { runClaudeViaSdk } from './agent-sdk.js';
 import { listGames } from './game-json.js';
@@ -93,11 +94,16 @@ const USAGE = `usage:
 
   --template <name>  use this template instead of keyword-matching the prompt
                      (ignored by remix, which inherits the parent's)
-  --target <t>       which console: wii or gc. Defaults to wii, which is what
-                     every game forged before this flag existed is. Ignored
-                     by remix, which inherits the parent's console the same
-                     way it inherits the template -- a variant of a GameCube
-                     game is a GameCube game.
+  --target <t>       which console: wii, gc or ps1. Defaults to wii, which is
+                     what every game forged before this flag existed is.
+                     Ignored by remix, which inherits the parent's console the
+                     same way it inherits the template -- a variant of a
+                     GameCube game is a GameCube game.
+                       wii  an SD-card package for the Homebrew Channel
+                       gc   an SD-card package for Swiss, via an SD Gecko
+                       ps1  a .bin/.cue disc image. Runs in an emulator or on
+                            a modded console; a stock PlayStation cannot boot
+                            a burned disc.
   --owner <name>     who the game belongs to, recorded in game.json. The
                      server passes the signed-in user; from the command line
                      there is nobody to pass, so a game forged here is
@@ -323,10 +329,15 @@ function makeDeps({ headless }) {
         runnerLabel: headless ? 'claude -p' : 'agent-sdk',
 
         runClaude: headless
-            ? ({ cwd, instructions }) => runClaude({
+            ? ({ cwd, instructions, target }) => runClaude({
                 cwd,
                 instructions,
-                templatesDir: join(REPO_ROOT, 'templates'),
+                /* PER TARGET since Prompt 30. A PS1 game's shared engine is
+                 * in templates-ps1/, so granting templates/ would hand the
+                 * agent the Wii engine -- GRRLIB headers for a machine with
+                 * no GRRLIB -- and withhold the one it needs. `target`
+                 * reaches this path for no other reason. */
+                templatesDir: join(REPO_ROOT, templateRootFor(target)),
             })
             /* target reaches the SDK path because the agent compiles its own
              * work mid-session through run_build, and it has to compile for
@@ -346,7 +357,7 @@ function makeDeps({ headless }) {
                  * repo root is not its business. Compare --headless, where
                  * --add-dir grants WRITE access to all of templates/.
                  */
-                readRoots: [join(REPO_ROOT, 'templates', 'common')],
+                readRoots: [join(REPO_ROOT, templateRootFor(target), 'common')],
                 /* The same number of compiles the headless path gets, so
                  * neither path can out-iterate the other. */
                 buildBudget: MAX_REPAIR_ATTEMPTS + 1,

@@ -80,6 +80,12 @@
             <select id="target" aria-label="Which console to build for">
               <option value="wii" selected>Wii — SD card, Homebrew Channel</option>
               <option value="gc">GameCube — SD Gecko, Swiss</option>
+              <!-- The constraint is in the option itself, not only in the
+                   install note that appears after a forge finishes. Somebody
+                   choosing a console should know before they wait twenty
+                   minutes that this one will not run on the console in their
+                   cupboard unless it has been modified. -->
+              <option value="ps1">PlayStation — disc image, emulator or modded console</option>
             </select>
             <select id="visibility" aria-label="Who can see this game">
               <option value="private" selected>Private — only you</option>

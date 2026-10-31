@@ -103,10 +103,19 @@ export const STATUS_FAILED = 'failed';
  * being translated anywhere, so a new console is one entry in three lists and
  * not a mapping table.
  *
+ * 'ps1' JOINED IN PROMPT 30 AND IS NOT LIKE THE OTHER TWO. wii and gc share
+ * one devkitPPC image, one libogc, and a .dol; ps1 has its own image
+ * (toolchain/Dockerfile.ps1), its own SDK, CMake instead of make, its own
+ * template tree (templates-ps1/) and a .bin/.cue disc image instead of an
+ * executable. build.sh dispatches on the string rather than threading a
+ * second flag, so the claim above still holds -- but "RETROFORGE_TARGET" is a
+ * make variable and the PS1 build never runs make, which is why that half of
+ * the sentence is about the two PowerPC consoles only.
+ *
  * TARGET_DEFAULT is not a policy choice. It is what every record written
  * before Prompt 29 actually is.
  */
-export const TARGETS = ['wii', 'gc'];
+export const TARGETS = ['wii', 'gc', 'ps1'];
 export const TARGET_DEFAULT = 'wii';
 
 /*
@@ -119,6 +128,47 @@ export const TARGET_DEFAULT = 'wii';
  * against the server's copy so the two cannot drift apart silently.
  */
 export const VISIBILITY_LEVELS = ['private', 'unlisted', 'public'];
+
+/*
+ * Which template tree a console's games are built from.
+ *
+ * A FUNCTION RATHER THAN A STRING IN SIX PLACES. Before Prompt 30 the answer
+ * was always 'templates', so `join(repoRoot, 'templates', ...)` was written
+ * out at every site that needed it -- four in forge/prepare.js, two in
+ * forge/cli.js, one in server/games.js. Adding a second tree turns every one
+ * of those into a decision, and a missed one does not fail: it hands the PS1
+ * agent the Wii template, which compiles, and produces GRRLIB code for a
+ * machine with no GRRLIB.
+ *
+ * WHY THE PS1 TREE IS SEPARATE AT ALL, since the duplication is the cost:
+ * forge/catalog.js identifies the template table by its SHAPE in
+ * templates/README.md, so a PS1 row added to that file would put a PS1 game
+ * in the Wii catalog and offer it to a Wii forge. A sibling tree gets its own
+ * README and its own catalog, and the two cannot be confused.
+ *
+ * Unknown targets fall back to the default tree rather than throwing: this is
+ * called on records written before the field existed, and TARGETS is
+ * validated at the edges.
+ */
+const TEMPLATE_ROOTS = {
+    wii: 'templates',
+    gc: 'templates',
+    ps1: 'templates-ps1',
+};
+
+export function templateRootFor(target) {
+    return TEMPLATE_ROOTS[target] ?? TEMPLATE_ROOTS[TARGET_DEFAULT];
+}
+
+/*
+ * Every tree a template can live in, de-duplicated -- for the places that
+ * need the whole set rather than one console's: the agent-write guard in
+ * forge/guards.js, and anything that sweeps all templates.
+ *
+ * Derived from the map above so a fourth console cannot add a tree here and
+ * forget it there.
+ */
+export const TEMPLATE_ROOTS_ALL = [...new Set(Object.values(TEMPLATE_ROOTS))];
 
 export class GameJsonError extends Error {}
 

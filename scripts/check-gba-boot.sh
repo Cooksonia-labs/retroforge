@@ -114,12 +114,22 @@ for rom in "$@"; do
     #
     # an ANSI erase-line escape AND a carriage return. Either one defeats a
     # `grep "^600 frames"`, and the resulting failure looks exactly like a ROM
-    # that did not run -- which is how this was first mis-diagnosed. Both are
-    # stripped here so the anchor still means what it says, rather than
-    # loosening the pattern until it matches something.
+    # that did not run -- which is how this was first mis-diagnosed.
+    #
+    # THE CARRIAGE RETURN BECOMES A NEWLINE RATHER THAN BEING DELETED, and
+    # that distinction is the whole of a second bug. Deleting it works only
+    # while the run is fast enough to print no progress updates; once mgba-perf
+    # emits even one, deletion CONCATENATES them with the summary:
+    #
+    #     Current FPS: 336 (5.6x)600 frames in 1632079 microseconds: ...
+    #
+    # and `^600 frames` misses again. A \r rewinds to column zero, so it IS a
+    # line break here, and translating it reconstructs the lines the emulator
+    # meant to print. Found by running this under a saturated machine, where
+    # the progress line appears -- it had passed every fast run before that.
     #
     clean="$(mktemp)"
-    sed $'s/\033\\[[0-9;]*[A-Za-z]//g; s/\r//g' "$log" >"$clean"
+    sed $'s/\033\\[[0-9;]*[A-Za-z]//g' "$log" | tr '\r' '\n' >"$clean"
 
     if [[ "$status" -ne 0 ]]; then
         echo "GBA boot FAILED for $rom: mgba-perf exited $status"
@@ -130,7 +140,10 @@ for rom in "$@"; do
         sed 's/^/    /' "$clean"
         failed=1
     else
-        echo "GBA boot OK: $rom - $(tr -d '\n' <"$clean")"
+        # The summary line only. Joining the whole file would splice the
+        # progress updates onto it, which is what the message used to do and
+        # which reads as corrupted output.
+        echo "GBA boot OK: $rom - $(grep -m1 "^$frames frames" "$clean")"
     fi
     rm -f "$log" "$clean"
 done

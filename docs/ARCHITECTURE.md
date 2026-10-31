@@ -21,6 +21,33 @@ than `sd:`), and how a `.dol` is loaded (Swiss from an SD Gecko, not the
 Homebrew Channel). The `.dol` container, the GX graphics core, the compiler and
 `elf2dol` are shared.
 
+**THE PLAYSTATION 1 TARGET IS NOT A VARIATION ON ANY OF THIS, and nothing
+below applies to it.** Prompt 30 added a third console that shares no sentence
+with this document: not the compiler, not the libraries, not the executable
+format, not the frame loop, not the input API, and not the medium. Where this
+file says "the Wii" you should read "the devkitPPC consoles"; where it
+describes a mechanism, assume the PlayStation does it differently until you
+have read otherwise.
+
+| | Wii / GameCube | PlayStation 1 |
+|---|---|---|
+| CPU | PowerPC 750 (Gekko/Broadway), **has an FPU** | MIPS R3000A, **no FPU at all** — `-msoft-float`, so every `float` op is a libgcc call |
+| Toolchain | devkitPPC, GNU Make | PSn00bSDK + `mipsel-none-elf` GCC 12.3, CMake + Ninja |
+| Image | `retroforge/toolchain` | `retroforge/toolchain-ps1` (`toolchain/Dockerfile.ps1`) |
+| Libraries | libogc, GRRLIB, libfat | `psxgpu`/`psxapi`/`psxetc`/… — and **never `psxgte`**, for the legal reason `CLAUDE.md` gives |
+| Graphics | GX, immediate-mode GRRLIB calls | a linked list of primitives handed to the GPU once per frame |
+| Output | `boot.dol`, an executable | `<game>.bin` + `<game>.cue`, a disc image |
+| Validated by | `scripts/check-dol.py` | `scripts/check-psx.py` |
+| Frame boundary | `GRRLIB_Render()` | `gpu_end()` — one `VSync` per frame, same rule, different call |
+| Medium | SD card, Homebrew Channel or Swiss | a disc image: an emulator, or a modchip/ODE. **A stock console cannot boot a burned disc.** |
+| Templates | `templates/` | `templates-ps1/` |
+
+The one thing the two really do share is the GAME: roughly 1,500 lines of
+console-free C — the stage curve, the enemy behaviours, the spawn placer, the
+collision maths, the scoring and the state machine — compile for both
+architectures unmodified. `templates-ps1/README.md` and
+`templates-ps1/CUSTOMIZING.md` are the PlayStation's half of this document.
+
 Everything below refers to `wii-starter/`, the seed game in this repo.
 
 ---

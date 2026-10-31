@@ -10,11 +10,36 @@ easiest, not because the product is about the Wii. **Name nothing "Wii
 Forge."** No name, directory, class, package, env var, UI string or commit
 message treats the Wii as the product.
 
-**Two consoles ship as of Prompt 29**: Wii and GameCube, from one codebase.
-`toolchain/build.sh --target wii|gc`, selected per game and recorded as
+**Three consoles ship as of Prompt 30**: Wii, GameCube and PlayStation 1.
+`toolchain/build.sh --target wii|gc|ps1`, selected per game and recorded as
 `target` in its `game.json`. The Wii is the default, so every path that
 existed before is unchanged. That rule above is why the build image is
 `retroforge/toolchain` and not `retroforge/wii-toolchain` any more.
+
+**The first two share everything; the third shares the GAME and nothing else.**
+Wii and GameCube are one devkitPPC image, one libogc, one `.dol`. The PS1 is a
+MIPS R3000A with **no FPU**, PSn00bSDK, CMake, a second image
+(`toolchain/Dockerfile.ps1`, `retroforge/toolchain-ps1`), its own template tree
+(`templates-ps1/`) and a `.bin`/`.cue` disc image. What it *does* share is
+1,500-odd lines of console-free game logic, compiled from
+`templates/top-down/source` against a 320x240 `config.h`.
+
+Three PS1 rules that are not guesses:
+
+- **`-I` order cannot select a template's `config.h`.** C resolves a quoted
+  include against the including file's own directory first, and the shared
+  sources sit beside the *Wii* `config.h`. Both build systems therefore STAGE
+  the shared sources into a directory holding no `config.h`;
+  `templates-ps1/top-down/source/config_check.c` static-asserts that it
+  worked. Measured both ways round — the Wii config wins either way, silently.
+- **`psxgte` and `smd` are never linked.** PSn00bSDK's maintainer states the
+  GTE library still contains Sony code, and `CLAUDE.md`'s ban is a legal
+  boundary. The gate asserts 0 GTE symbols *and* 0 COP2 opcodes on the built
+  ELF — the second because `inline_c.h` emits COP2 inline and leaves no symbol.
+- **Say where the output runs, every time it is mentioned.** An emulator or a
+  modded console; **a stock PlayStation cannot boot a burned disc.** That is in
+  `public/install.js` (the one copy the whole front end reads), the `<option>`,
+  `about.html`, and the `README.txt` inside the zip.
 
 Read this file before touching anything. It is the memory every session
 starts from.
@@ -26,7 +51,8 @@ starts from.
 | Path | What lives there |
 |---|---|
 | `toolchain/` | The Docker build box and the scripts that drive it (`Dockerfile`, `build.sh`, `NOTES.md`). The only thing that compiles console code. |
-| `templates/` | Game templates — the shared engine and the genre templates, ported per console. |
+| `templates/` | Game templates for the **devkitPPC** consoles (Wii, GameCube) — the shared engine and the genre templates. Also holds the console-free game logic the PS1 tree compiles. |
+| `templates-ps1/` | Game templates for the **PlayStation 1**. A sibling tree, not a column in `templates/README.md`: `forge/catalog.js` identifies the template table by its SHAPE, so a PS1 row in that file would offer a PS1 game to a Wii forge. |
 | `forge/` | The forge CLI and the agent pipeline. Node.js. |
 | `server/` | The API and build queue. Node.js. |
 | `public/` | The web front end. Plain HTML/CSS/JS, no build step. |
@@ -79,13 +105,20 @@ on **code in this repo**, not on dependencies.
 
 ## Hard rules
 
-- **The SD package is the default output, on every console.** An SD card is the
-  medium a softmodded Wii already reads, and the medium a GameCube reads
-  through an SD Gecko — so the zip is the main path either way. What differs is
-  the shape inside it and the loader: `apps/<game>/` for the Homebrew Channel on
-  a Wii, `<game>/boot.dol` for Swiss on a GameCube, which has no Homebrew
-  Channel and therefore gets no `meta.xml` and no icon. Disc images are a
+- **The SD package is the default output on every console that loads from a
+  card, which is not all of them any more.** An SD card is the medium a
+  softmodded Wii already reads, and the medium a GameCube reads through an SD
+  Gecko — so the zip is the main path for both. What differs is the shape
+  inside it and the loader: `apps/<game>/` for the Homebrew Channel on a Wii,
+  `<game>/boot.dol` for Swiss on a GameCube, which has no Homebrew Channel and
+  therefore gets no `meta.xml` and no icon. For those two, disc images are a
   collector's edition for drive-modded consoles, never the main path.
+  - **The PlayStation inverts that and the naming has to follow.** It has no
+    card slot and no loader: the disc image IS the deliverable, so the package
+    is `dist/<slug>-ps1.zip` holding `<slug>.bin` + `<slug>.cue`, the download
+    button says "Download disc image", and nothing in that path says "SD". A
+    filename that contradicts the button in front of it is the same class of
+    error as a wrong install sentence — see `public/install.js`.
 - **Original content only.** No Nintendo (or Sony, Sega, anyone's) characters,
   names, assets or SDK files, ever. Open-source toolchains only. This is a
   legal boundary, not a style preference — it holds in generated games, in

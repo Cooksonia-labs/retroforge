@@ -120,8 +120,9 @@ here, a stick port on the PSP can actually be verified.
 
 The first produces the EBOOT, the second parses the PBP container — including
 that `PARAM.SFO` and the executable section are both really there — and the
-third boots it in headless PPSSPP and checks the frame it saves is not blank.
+third boots it in headless PPSSPP under a timeout.
 
-That last one is worth knowing about: the PSP is the only target in this repo
-where "something was actually drawn" is a fact a script can check. How the game
-*feels* still is not.
+That last one proves the game starts and keeps running -- not that anything
+appeared on screen. The pinned PPSSPP release has no way to save a frame; see
+the note at the top of `scripts/check-psp-boot.sh`. How the game *looks* and
+*feels* is still a person's job.

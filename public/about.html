@@ -191,6 +191,84 @@
     </section>
 
     <section class="panel faq block">
+      <h2>Playing a game — Game Boy Advance</h2>
+      <div>
+        <p><b>This one needs a cartridge you have to buy, and there is no way
+          around it.</b> A Wii or a PSP can be softmodded for free; a Game Boy
+          Advance cannot. It has no writable storage and no loader of its own, so
+          the only route onto the console is a <b>flashcart</b> — a cartridge with
+          a microSD slot that loads <code>.gba</code> files. Worth knowing before
+          you pick the console rather than after.</p>
+        <ol class="steps">
+          <li><b>Download the ROM.</b> The button says <b>Download ROM</b>, because
+            that is what it is — a single <code>.gba</code> file in a zip with a
+            README.</li>
+          <li><b>In an emulator:</b> open the <code>.gba</code> in mGBA. Nothing
+            else to set up.</li>
+          <li><b>On hardware:</b> copy the <code>.gba</code> onto the flashcart's
+            microSD card, put the cart in the console, and pick it from the cart's
+            menu.</li>
+        </ol>
+        <dl class="kv">
+          <dt>On a stock console</dt><dd><b>Nothing to do.</b> Not "it will not
+            boot" in the PlayStation's sense — there is simply no slot to put a
+            file in. The flashcart is the hardware that makes homebrew possible at
+            all.</dd>
+          <dt>Emulator</dt><dd>mGBA. Needs no BIOS image.</dd>
+          <dt>Screen</dt><dd>240&times;160, which is a third of the Wii's height.
+            Every distance and speed in the game is scaled to match, so it plays
+            the same rather than looking the same.</dd>
+          <dt>High scores</dt><dd><b>Not saved.</b> There is no cartridge-save
+            support yet, and the game says so on its own title screen.</dd>
+        </dl>
+        <p class="note"><b>This one has at least been run.</b> Every ROM is booted in
+          mGBA and has to execute for six hundred frames — ten seconds of game time —
+          without the emulator falling over, on top of having its cartridge header
+          parsed. That is a stronger claim than the Wii, GameCube or PlayStation can
+          make. It is still not a claim that the game <i>plays</i> correctly: the
+          emulator used for this draws to nothing, so it proves the game runs, not
+          that anything appeared.</p>
+      </div>
+    </section>
+
+    <section class="panel faq block">
+      <h2>Playing a game — PSP</h2>
+      <div>
+        <p><b>This is the easiest of the five.</b> No adapter, no card reader, nothing
+          to burn: a PSP running custom firmware shows up over USB as a drive, and
+          installing a game is dragging one folder onto it. The package is already in
+          the shape the console expects.</p>
+        <ol class="steps">
+          <li><b>Download the PSP package</b> and unzip it. Inside is a
+            <code>PSP</code> folder containing <code>GAME/&lt;your-game&gt;/</code>.</li>
+          <li><b>Connect the PSP by USB</b> (or put its memory stick in a reader) and
+            copy that <code>PSP</code> folder to the root of the stick. It merges with
+            the <code>PSP</code> folder already there — it does not replace it.</li>
+          <li><b>Find it under Game</b> on the PSP's own menu, and start it.</li>
+        </ol>
+        <dl class="kv">
+          <dt>On a stock console</dt><dd><b>It will not appear.</b> Not an error — the
+            game will be on the stick and simply not listed, which looks like a failed
+            copy. Custom firmware is what makes the console show homebrew at all.</dd>
+          <dt>On real hardware</dt><dd>A PSP running custom firmware, and a USB cable
+            or a memory-stick reader. Nothing else.</dd>
+          <dt>Emulator</dt><dd>PPSSPP. Open the <code>EBOOT.PBP</code> directly.</dd>
+          <dt>Screen</dt><dd>480&times;272. Big enough that the heads-up display keeps
+            every column the Wii's has, which the Game Boy Advance's does not.</dd>
+          <dt>High scores</dt><dd><b>Not saved.</b> The game runs from a memory stick,
+            so this is the console where you would most expect otherwise — there is no
+            save support yet and the title screen says so.</dd>
+        </dl>
+        <p class="note"><b>This one has at least been run.</b> Every EBOOT is booted
+          in PPSSPP under a time limit, on top of having its container parsed, so a
+          game that crashes on startup or hangs fails here. What that does <i>not</i>
+          prove is that anything appeared on screen: the emulator version this is
+          pinned to has no way to save a frame for us to look at. Nothing in this
+          project has checked what any of these games look like.</p>
+      </div>
+    </section>
+
+    <section class="panel faq block">
       <h2>What you need</h2>
       <div>
         <p><b>On a Wii:</b> a console that has been <b>softmodded</b> — that is the
@@ -310,15 +388,30 @@
           of the game running. Capturing a real frame needs an emulator the build machine
           cannot drive, so rather than show you a mock-up that looks like gameplay, the
           placeholder is plainly not one.</p>
-        <p><b>Two consoles.</b> The Wii and the GameCube. They share a compiler, a
-          graphics core and a codebase, which is why the second one was cheap; the next
-          console will not be. More are planned, and this list only ever names the ones
-          that are finished, instead of ones that would not work.</p>
-        <p><b>Nothing here has been played on real hardware.</b> Not on a Wii, not on a
-          GameCube. Every template compiles for both and every binary is checked, and
-          that is a different claim from "it works" — the emulator on the machine these
-          were built on reads the executable and then stops, so no game made here has
-          run anywhere yet.</p>
+        <p><b>Five consoles, and only one template on three of them.</b> The Wii and
+          the GameCube share a compiler, a graphics core and a codebase, which is why
+          the second one was cheap. The PlayStation, the Game Boy Advance and the PSP
+          each have their own toolchain, their own template tree and their own
+          container, and each shares only the game's rules — so each has the
+          <i>top-down</i> template and not the other two. This list only ever names
+          what is finished.</p>
+        <p><b>Nothing here has been played on real hardware.</b> Not on any of the
+          five. Every template compiles and every binary is parsed, and that is a
+          different claim from "it works".</p>
+        <p><b>Two of the five have at least been run.</b> A Game Boy Advance ROM is
+          booted in mGBA and has to execute for six hundred frames — ten seconds of
+          game time — without the emulator falling over, and a PSP EBOOT is booted in
+          PPSSPP under a time limit. Neither says the game plays correctly; they say
+          it starts and keeps running, which is more than the other three can claim.
+          The Wii and GameCube emulator on the build machine reads the executable and
+          then stops, and the PlayStation one refuses to start against a BIOS it has
+          not seen before — so for those three, parsing the file is as far as
+          anything gets.</p>
+        <p><b>And none of the five has had its picture checked.</b> Not one automated
+          check in this project has looked at what a game draws — the GBA emulator
+          renders to nothing, and the PSP one, at the version pinned here, has no way
+          to hand a frame back. So "it runs" is the strongest claim on this page, and
+          it is a weaker claim than it sounds.</p>
         <p><b>Signing out does not expire a link you already shared.</b> Sessions are
           signed tokens rather than rows in a database, which is why this needs no
           database at all — and the cost of that is honest to state: signing out clears

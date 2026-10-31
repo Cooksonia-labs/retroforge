@@ -8,27 +8,36 @@
 #     ./scripts/check-psp-boot.sh dist/top-down/psp/EBOOT.PBP
 #
 # ---------------------------------------------------------------------------
-# THIS IS THE FIRST GATE IN THE REPO THAT CAN SEE THE PICTURE
+# LIVENESS, AND NOT THE PICTURE -- WHICH IS A CORRECTION
 #
 # scripts/check-pbp.py parses the container. That is a real gate -- an EBOOT
 # with an empty executable section does not boot -- but it is a gate on BYTES,
-# and it passes a game whose main() faults on frame one.
+# and it passes a game whose main() faults on frame one. This runs the thing.
 #
-# scripts/check-gba-boot.sh goes one step further: mgba-perf really runs the
-# ROM, so a crash or a hang is caught. But it renders to a NULL video driver
-# and has no frame dump, so a game that boots and draws nothing passes it. That
-# limitation is written into that script and is the honest end of what mGBA
-# offers.
+# IT WAS WRITTEN TO CHECK THE FRAME, AND IT CANNOT. PPSSPP's master branch
+# takes --screenshot-save, and the maintainers' own examples at the top of
+# headless/Headless.cpp use it -- which is where I read it. The image is pinned
+# to the latest RELEASE, v1.20.4, and at that tag the option does not exist:
 #
-# PPSSPP headless takes --screenshot-save. So on this console, and only this
-# console, "something was actually drawn" is a fact rather than an assumption.
-# The Wii and GameCube cannot be checked at all -- CLAUDE.md documents six
-# avenues ruled out for Dolphin -- and the PS1 and GBA stop at liveness.
+#     --screenshot=FILE     compare against a screenshot
+#     --max-mse=NUMBER      maximum allowed MSE error for screenshot
+#     --timeout=SECONDS     abort test it if takes longer than SECONDS
 #
-# WHAT THIS STILL DOES NOT PROVE: that the right thing was drawn. A non-blank
-# frame is not a correct frame. Comparing against a golden image is Prompt 41's
-# job (scripts/verify.sh); this is deliberately the narrow check Prompt 39's
-# done-when needs, shaped so that one can absorb it.
+# `--screenshot` sets a COMPARISON reference (SetComparisonScreenshot); there is
+# no way to get a frame out. So this gate does what the GBA's does -- it proves
+# the game boots and keeps running -- and the claim that the PSP was the one
+# console where "something was drawn" is withdrawn from the docs that made it.
+#
+# A WAY TO GET IT BACK, for whoever wants it: at this tag you could pass a
+# deliberately BLANK reference image with --max-mse and require the comparison
+# to FAIL, which would prove the frame is not blank. That is an inverted
+# assertion with its own failure modes -- a wrong-sized reference also
+# "fails" -- so it is noted rather than done. The straightforward route is
+# repinning to a commit that has --screenshot-save, which costs a full rebuild
+# of a 1,015-object project and swaps a release for a moving target.
+#
+# Either way it is Prompt 41's territory: scripts/verify.sh is the generalised
+# screenshot-and-pixel-variance harness across all five emulators.
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
@@ -71,24 +80,21 @@ for pbp in "$@"; do
 
     pbp_dir="$(cd "$(dirname "$pbp")" && pwd -P)"
     pbp_file="$(basename "$pbp")"
-    shot_dir="$(mktemp -d -t retroforge-psp.XXXXXX)"
     log="$(mktemp)"
 
-    # The ROM read-only and the screenshot directory writable, with no network:
-    # this is running a freshly generated binary, and Prompt 27's sandbox
-    # arrays are the repo's answer to that everywhere else.
+    # The EBOOT read-only and no network: this is running a freshly generated
+    # binary, and Prompt 27's sandbox arrays are the repo's answer to that
+    # everywhere else.
     set +e
     docker run --rm \
         "${RETROFORGE_SANDBOX[@]}" \
         "${RETROFORGE_NO_NETWORK[@]}" \
         -v "$pbp_dir":/rom:ro \
-        -v "$shot_dir":/shot \
         -w /rom \
         --user "$(id -u):$(id -g)" \
         "$image" ppsspp-headless \
             --graphics=software \
-            --timeout-wall="$seconds" \
-            --screenshot-save=/shot/frame.bmp \
+            --timeout="$seconds" \
             "/rom/$pbp_file" >"$log" 2>&1
     status=$?
     set -e
@@ -96,91 +102,22 @@ for pbp in "$@"; do
     checked=$((checked + 1))
 
     #
-    # THREE CHECKS, because none of them is sufficient alone.
+    # TWO CHECKS. PPSSPP headless exits non-zero when it cannot boot the file
+    # at all, which is what makes a clobbered EBOOT fail here rather than pass
+    # quietly -- and `--timeout` is what turns a hang into a failure instead of
+    # a gate that never returns.
     #
-    # The exit code catches a crash. PPSSPP headless also exits non-zero when
-    # it could not boot the file at all, which is what makes a zeroed EBOOT
-    # fail here rather than pass quietly.
+    # The log is kept for the failure path only. There is no frame to inspect;
+    # see the correction at the top of this file.
     #
-    # The screenshot EXISTING catches a run that ended before a frame was
-    # presented -- a boot that faulted after the emulator was happy.
-    #
-    # The screenshot being NON-BLANK is the one the other two cannot do. A
-    # game whose main loop runs but draws nothing produces a valid, uniform
-    # frame, and that is indistinguishable from success by any check on the
-    # process.
-    #
-    if [[ "$status" -ne 0 ]]; then
+    if [ "$status" -ne 0 ]; then
         echo "PSP boot FAILED for $pbp: ppsspp-headless exited $status"
         sed 's/^/    /' "$log" | head -20
         failed=1
-    elif [[ ! -f "$shot_dir/frame.bmp" ]]; then
-        echo "PSP boot FAILED for $pbp: no frame was saved, so nothing was ever presented"
-        sed 's/^/    /' "$log" | head -20
-        failed=1
-    elif ! python3 - "$shot_dir/frame.bmp" <<'PY'
-import struct, sys, collections
-
-# A deliberately small BMP reader: stdlib only, like every other checker here.
-path = sys.argv[1]
-d = open(path, "rb").read()
-if len(d) < 54 or d[:2] != b"BM":
-    print(f"  - {path} is not a BMP ({d[:2]!r})")
-    sys.exit(1)
-
-offset = struct.unpack_from("<I", d, 10)[0]
-width = struct.unpack_from("<i", d, 18)[0]
-height = struct.unpack_from("<i", d, 22)[0]
-bpp = struct.unpack_from("<H", d, 28)[0]
-
-if bpp not in (24, 32):
-    print(f"  - {path} is {bpp}bpp; this reader handles 24 and 32")
-    sys.exit(1)
-
-step = bpp // 8
-stride = ((width * step + 3) // 4) * 4
-rows = abs(height)
-counts = collections.Counter()
-
-# Every 7th pixel of every 5th row -- enough to see structure without reading
-# half a megabyte of samples, and coprime strides so a regular pattern is not
-# sampled in phase with itself.
-for y in range(0, rows, 5):
-    base = offset + y * stride
-    for x in range(0, width, 7):
-        p = base + x * step
-        if p + 3 > len(d):
-            continue
-        counts[d[p:p + 3]] += 1
-
-total = sum(counts.values())
-if total == 0:
-    print(f"  - {path} yielded no pixels to sample")
-    sys.exit(1)
-
-distinct = len(counts)
-dominant = counts.most_common(1)[0][1] / total
-
-# A BLANK FRAME IS ONE COLOUR. A game that drew nothing leaves the clear
-# colour everywhere, so `distinct == 1`. The dominant-share bound catches the
-# near-miss: a frame that is 99.9% one colour with a few stray pixels is still
-# a game that did not draw, and a strict distinct-count test would pass it.
-if distinct < 2 or dominant > 0.995:
-    print(f"  - {path} is blank: {distinct} distinct colours sampled, "
-          f"{dominant:.1%} of pixels are the same one")
-    sys.exit(1)
-
-print(f"    {width}x{rows}, {distinct} distinct colours sampled, "
-      f"largest share {dominant:.1%}")
-PY
-    then
-        echo "PSP boot FAILED for $pbp: the saved frame is blank -- it booted and drew nothing"
-        failed=1
     else
-        echo "PSP boot OK: $pbp - ran ${seconds}s and presented a non-blank frame"
+        echo "PSP boot OK: $pbp - booted and ran for up to ${seconds}s without faulting"
     fi
 
-    rm -rf "$shot_dir"
     rm -f "$log"
 done
 

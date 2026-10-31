@@ -18,11 +18,15 @@
 # assumed: the published Linux builds are the SDL and Qt frontends, both of
 # which want a window.
 #
-# WHY IT IS WORTH THE BUILD. mgba-perf, the GBA's equivalent, renders to a null
-# driver and can only prove a ROM ran. PPSSPP headless takes
-# --screenshot-save, so the PSP is the first target where "it drew something"
-# is a fact this repo can check rather than a claim. See
-# scripts/check-psp-boot.sh.
+# WHY IT IS WORTH THE BUILD. It makes the PSP the second target this repo can
+# actually RUN rather than only parse -- Dolphin cannot be driven here and
+# DuckStation will not start against an unrecognised BIOS, so wii, gc and ps1
+# stop at bytes.
+#
+# NOT for a screenshot, which is what this header first claimed.
+# --screenshot-save is a master-branch option; at the pinned release
+# --screenshot sets a COMPARISON reference and no flag writes a frame out. See
+# the correction at the top of scripts/check-psp-boot.sh.
 #
 # ---------------------------------------------------------------------------
 # MULTI-STAGE, AND NOT FOR TIDINESS
@@ -122,6 +126,13 @@ COPY --from=builder /src/assets /usr/local/share/ppsspp/assets
 # --compare is what makes the comparison happen; without it the output is
 # merely printed. --graphics=software needs no graphics context at all, which
 # is the whole reason this runs in a container with no display.
+#
+# `--timeout`, NOT `--timeout-wall`. The latter is PPSSPP master's spelling and
+# is what the maintainers' examples at the top of headless/Headless.cpp use;
+# at the pinned release the option is `--timeout=SECONDS`. An unknown option
+# makes ppsspp-headless print its usage and exit 1, so getting this wrong fails
+# the guard -- which is the correct outcome and still an hour of compiling to
+# find out about. Read the usage block at the TAG you pinned, not on master.
 # ---------------------------------------------------------------------------
 ARG PSPAUTOTESTS_COMMIT=91220b0fe6fcccf8c91fec806940b5b177d8104f
 
@@ -133,7 +144,7 @@ RUN set -eux; \
     base="https://raw.githubusercontent.com/hrydgard/pspautotests/${PSPAUTOTESTS_COMMIT}/tests/cpu/cpu_alu"; \
     curl -fsSL "$base/cpu_alu.prx" -o /opt/fixture/cpu_alu.prx; \
     curl -fsSL "$base/cpu_alu.expected" -o /opt/fixture/cpu_alu.expected; \
-    out="$(ppsspp-headless --graphics=software --timeout-wall=60 --compare \
+    out="$(ppsspp-headless --graphics=software --timeout=60 --compare \
              /opt/fixture/cpu_alu.prx 2>&1)"; \
     echo "$out"; \
     case "$out" in \

@@ -28,7 +28,7 @@ logic out of `templates/top-down/source` against its own `config.h`.
 | `gc` | the same | the same | the same | `boot.dol` | none |
 | `ps1` | PSn00bSDK (CMake) | `retroforge/toolchain-ps1` | `templates-ps1/` | `.bin`/`.cue` | DuckStation, not yet wired |
 | `gba` | devkitARM + libtonc | `retroforge/toolchain-gba` | `templates-gba/` | `.gba` | **mGBA, headless — liveness** |
-| `psp` | pspdev/PSPSDK | `retroforge/toolchain-psp` | `templates-psp/` | `EBOOT.PBP` | **PPSSPP, headless — liveness AND a non-blank frame** |
+| `psp` | pspdev/PSPSDK | `retroforge/toolchain-psp` | `templates-psp/` | `EBOOT.PBP` | **PPSSPP, headless — liveness** |
 
 Five rules that are not guesses:
 
@@ -38,6 +38,12 @@ Five rules that are not guesses:
   STAGES the shared sources into a directory holding no `config.h`, and each
   tree's `source/config_check.c` static-asserts that it worked. Measured all
   three ways round — the Wii config wins every time, silently.
+- **No gate here sees the PICTURE, on any console.** Two of the five can be
+  RUN -- mGBA boots a `.gba` for 600 frames, PPSSPP boots an `EBOOT.PBP` under
+  a timeout -- and that is liveness, not output. PPSSPP's `--screenshot-save`
+  exists only on its master branch; the pinned release's `--screenshot` sets a
+  comparison reference and cannot write a frame out. A screenshot harness is
+  Prompt 41's.
 - **Only two of the five images are multi-arch.** devkitPPC and devkitARM
   publish `arm64`, so the Wii/GC and GBA boxes run natively here. PSn00bSDK
   and pspdev are `amd64`-only and run under QEMU. Check with

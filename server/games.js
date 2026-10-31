@@ -47,6 +47,25 @@ export const DOWNLOAD_SUFFIX = '-sd.zip';
  */
 export const DISC_SUFFIX = '-disc.iso';
 
+/*
+ * The PlayStation package. A THIRD suffix rather than reusing DOWNLOAD_SUFFIX,
+ * and the reason is honesty rather than mechanism.
+ *
+ * scripts/package-sd.sh deliberately writes one zip NAME for the Wii and the
+ * GameCube, because a game has exactly one console and keeping the path stable
+ * means this route needs no notion of a target. That argument still holds for
+ * the PS1 -- but "<slug>-sd.zip" would be a lie about what is inside it. The
+ * other two consoles really do load from an SD card; a PlayStation loads a
+ * .bin/.cue disc image, which is a different kind of thing, and public/
+ * install.js's button for it says "Download disc image" rather than
+ * "Download SD package". A filename that contradicts the button it is behind
+ * is exactly the sort of wrong-copy problem install.js exists to prevent.
+ *
+ * Distinct from DISC_SUFFIX above, which is the WII's optional disc image for
+ * a drive-modded console -- a different artifact for a different machine.
+ */
+export const PS1_SUFFIX = '-ps1.zip';
+
 /* The two forge records, re-exported so a caller never needs both modules. */
 export { STATUS_OK, STATUS_FAILED };
 
@@ -117,6 +136,7 @@ export function downloadTarget(name) {
     for (const [suffix, build, kind] of [
         [DOWNLOAD_SUFFIX, zipName, 'SD package'],
         [DISC_SUFFIX, discName, 'disc image'],
+        [PS1_SUFFIX, ps1Name, 'PlayStation disc image'],
     ]) {
         if (!name.endsWith(suffix)) {
             continue;
@@ -139,6 +159,11 @@ export function zipName(slug) {
 /** `dist/<slug>-disc.iso`, which scripts/make-disc.sh writes and nothing else. */
 export function discName(slug) {
     return `${slug}${DISC_SUFFIX}`;
+}
+
+/** `dist/<slug>-ps1.zip`, which scripts/package-sd.sh --target ps1 writes. */
+export function ps1Name(slug) {
+    return `${slug}${PS1_SUFFIX}`;
 }
 
 export function distDir(repoRoot) {

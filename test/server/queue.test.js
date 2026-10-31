@@ -428,11 +428,28 @@ test('a target is passed through to forge, and a nonsense one is refused', () =>
     queue.enqueue({ prompt: 'a game for the little purple box', target: 'gc' });
     assert.equal(forge.spawned[0].target, 'gc');
 
+    /*
+     * Legal since Prompt 30, and asserted positively because 'ps1' used to be
+     * in the refusal list below -- see the note in test/forge/cli-args.test.js
+     * about that one string living in three files.
+     *
+     * A SECOND QUEUE, not a second enqueue on the first one. The queue runs
+     * one job at a time, so enqueueing again while the gc job is in flight
+     * only queues it -- spawned[1] does not exist yet, and reaching for it
+     * reads as "ps1 was refused" when in fact it was accepted and is waiting.
+     */
+    const ps1Forge = fakeForge();
+    const ps1Queue = createQueue({ repoRoot: scratch(), spawnForge: ps1Forge.spawnForge });
+
+    ps1Queue.enqueue({ prompt: 'a game for the grey box', target: 'ps1' });
+    assert.equal(ps1Forge.spawned[0].target, 'ps1');
+
     /* A closed set, so case and near-misses are all refusals. */
-    for (const bad of ['gamecube', 'GC', 'Wii', 'wii ', 'ps1', '', 7, {}]) {
+    for (const bad of ['gamecube', 'GC', 'Wii', 'wii ', 'PS1', 'psx', '', 7, {}]) {
         assert.throws(
             () => queue.enqueue({ prompt: `a game ${JSON.stringify(bad)}`, target: bad }),
-            (error) => error.status === 400 && /target must be one of wii, gc/.test(error.message),
+            (error) => error.status === 400
+                && /target must be one of wii, gc, ps1/.test(error.message),
             JSON.stringify(bad),
         );
     }

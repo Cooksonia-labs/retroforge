@@ -107,12 +107,45 @@ test('--target refuses a console that is not one of the two', () => {
      * $(strip)s its copy, so that one WOULD build, and the CLI being stricter
      * than the thing it drives is the right way round.
      */
-    for (const bad of ['gamecube', 'GC', 'Wii', 'gc2', 'wii ', 'ps1', '']) {
+    for (const bad of ['gamecube', 'GC', 'Wii', 'gc2', 'wii ', 'PS1', 'psx', '']) {
         const { code, out } = cli('a game', '--target', bad, '--dry-run');
         assert.equal(code, 1, `${JSON.stringify(bad)}: ${out}`);
-        assert.match(out, /--target (must be one of wii, gc|needs a console)/,
+        assert.match(out, /--target (must be one of wii, gc, ps1|needs a console)/,
             JSON.stringify(bad));
     }
+});
+
+test('the refusal message names ps1, so the parser really took the new target', () => {
+    /*
+     * 'ps1' MOVED SIDES IN PROMPT 30, and it moved in three files at once:
+     * the must-be-refused list above, and the equivalent lists in
+     * test/public/install.test.js and test/server/queue.test.js, plus two
+     * pinned "must be one of wii, gc" messages. Fixing the first one and
+     * running the suite looks exactly like fixing them all, because the other
+     * two are in files the first change does not touch. So the new target
+     * gets a positive assertion rather than only an absence from a list.
+     *
+     * THE ASSERTION IS THE REFUSAL MESSAGE, NOT A SUCCESSFUL FORGE, AND THAT
+     * IS DELIBERATE. The obvious version of this test --
+     *
+     *     cli('a game', '--target', 'ps1', '--dry-run')
+     *
+     * was written first and is wrong twice over. run.js calls the content
+     * gate BEFORE the --dry-run short-circuit, so it is not a free call: it
+     * took 9.3 seconds, spent real money on a model request, and then failed
+     * on the gate's verdict rather than on anything about the target. In CI,
+     * which has no credential, it could only ever fail.
+     *
+     * The message is built from TARGETS, so if 'ps1' were not in that list it
+     * could not appear here -- which is the thing worth checking, at the cost
+     * of one process and no API call. scripts/forge-smoke.sh owns the
+     * end-to-end case where a ps1 forge actually runs; see the note at its
+     * --target block.
+     */
+    const { code, out } = cli('a game', '--target', 'psx', '--dry-run');
+
+    assert.equal(code, 1, out);
+    assert.match(out, /\bps1\b/, out);
 });
 
 test('an unknown flag is refused rather than taken as the prompt', () => {

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+	The disc layout. Processed by CMake (so ${PROJECT_SOURCE_DIR} expands) and
+	then by mkpsxiso, which writes top-down.bin + top-down.cue.
+
+	Paths without ${PROJECT_SOURCE_DIR} are relative to the BUILD directory,
+	which is where the linked executable lands.
+-->
+<iso_project>
+	<track type="data">
+		<!--
+			"system" and "application" must both be "PLAYSTATION" or the disc
+			is not recognised as one. "volume" is capped at 32 characters and
+			may hold only uppercase letters, digits and underscores.
+		-->
+		<identifiers
+			system			="PLAYSTATION"
+			volume			="RETROFORGE_TOPDOWN"
+			volume_set		="RETROFORGE_TOPDOWN"
+			publisher		="RETRO FORGE"
+			data_preparer	="PSN00BSDK ${PSN00BSDK_VERSION}"
+			application		="PLAYSTATION"
+		/>
+
+		<!--
+			NO <license> TAG, DELIBERATELY, and this is the single most
+			important line in this file.
+
+			Licence data is region-specific Sony code. It is not shipped with
+			PSn00bSDK, and CLAUDE.md's rule is that no Sony SDK files enter
+			this repository, ever -- a legal boundary rather than a
+			preference. So the disc carries none.
+
+			The consequence is stated rather than hidden, and it is the same
+			sentence every PS1 surface in this repo carries: this image runs
+			on EMULATORS and on MODDED or ODE consoles. A stock console
+			cannot boot a burned disc, and a Japanese or PAL console with a
+			modchip may additionally refuse an image with no licence data.
+			Nothing here can change that, and pretending otherwise would send
+			somebody out to burn a disc that was never going to work.
+		-->
+
+		<directory_tree>
+			<file name="SYSTEM.CNF"  type="data" source="${PROJECT_SOURCE_DIR}/system.cnf" />
+			<file name="TOPDOWN.EXE" type="data" source="top-down.exe" />
+
+			<!--
+				Padding. A very small image seeks unreliably on real hardware,
+				and 1024 sectors is what upstream's own template uses.
+			-->
+			<dummy sectors="1024"/>
+		</directory_tree>
+	</track>
+</iso_project>

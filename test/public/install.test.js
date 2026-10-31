@@ -99,8 +99,44 @@ test('anything that is not a target reads as the default', () => {
      * leave the card half-built. A targetless record is a Wii game, so that
      * is what an unknown value reads as.
      */
-    for (const bad of [null, undefined, '', 'gamecube', 'GC', 'ps1', 7, {}]) {
+    for (const bad of [null, undefined, '', 'gamecube', 'GC', 'PS1', 'psx', 7, {}]) {
         assert.equal(normaliseTarget(bad), DEFAULT_TARGET, JSON.stringify(bad));
         assert.equal(installNote(bad), installNote(DEFAULT_TARGET), JSON.stringify(bad));
+    }
+});
+
+test('the PS1 note is honest about a stock console', () => {
+    /*
+     * THE ONE PIECE OF COPY IN THIS REPO THAT HAS TO CARRY A WARNING.
+     *
+     * A Wii or GameCube package runs on hardware the owner already has, once
+     * they softmod it or buy an adapter. A PS1 disc image does not: the drive
+     * looks for a wobble groove that a CD burner cannot write, so a burned
+     * disc does not boot on a stock console at all. Prompt 30 asks for that
+     * to be labelled everywhere, and "everywhere" starts here because this
+     * module is what the home page, the game page and the download button all
+     * read from.
+     *
+     * Asserted as "says modchip or ODE" and "does not promise a stock
+     * console" rather than as an exact sentence, so the wording can be
+     * improved without the test becoming a transcription of it.
+     */
+    const ps1 = installNote('ps1');
+
+    assert.match(ps1.note, /modchip|ODE/i, ps1.note);
+    assert.match(ps1.note, /cannot boot|can't boot/i, ps1.note);
+    assert.match(ps1.note, /emulator/i, ps1.note);
+    assert.match(ps1.needs, /emulator|modded/i, ps1.needs);
+
+    /* And it must NOT call a disc image an SD package -- the artifact is a
+     * .bin/.cue, and the other two consoles' button label would be a lie. */
+    assert.doesNotMatch(ps1.button, /SD/i, ps1.button);
+    assert.match(ps1.button, /disc/i, ps1.button);
+
+    /* The Wii and GameCube notes must not have picked up the warning, which
+     * would be the opposite failure: telling a Wii owner their console cannot
+     * boot what they just downloaded. */
+    for (const other of ['wii', 'gc']) {
+        assert.doesNotMatch(installNote(other).note, /modchip|ODE/i, other);
     }
 });

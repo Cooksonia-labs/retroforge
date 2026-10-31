@@ -31,10 +31,11 @@ readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
 die() { echo "package-sd.sh: $*" >&2; exit 1; }
 
 usage() {
-    echo "usage: package-sd.sh [--target wii|gc] <game-dir>" >&2
-    echo "  writes dist/<game-name>-sd.zip" >&2
+    echo "usage: package-sd.sh [--target wii|gc|ps1] <game-dir>" >&2
+    echo "  writes dist/<game-name>-sd.zip, or -ps1.zip for ps1" >&2
     echo "  wii: apps/<game-name>/{boot.dol,meta.xml,icon.png}" >&2
     echo "  gc:  <game-name>/{boot.dol,README.txt}" >&2
+    echo "  ps1: <game-name>/{<game-name>.bin,<game-name>.cue,README.txt}" >&2
     exit 2
 }
 
@@ -46,7 +47,7 @@ game_arg=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --target)
-            [[ $# -ge 2 ]] || die "--target needs wii or gc"
+            [[ $# -ge 2 ]] || die "--target needs wii, gc or ps1"
             target="$2"
             shift 2
             ;;
@@ -63,8 +64,8 @@ done
 [[ -n "$game_arg" ]] || usage
 
 case "$target" in
-    wii|gc) ;;
-    *) die "--target must be wii or gc, got '$target'" ;;
+    wii|gc|ps1) ;;
+    *) die "--target must be wii, gc or ps1, got '$target'" ;;
 esac
 
 [[ -d "$game_arg" ]] || die "no such directory: $game_arg"
@@ -84,18 +85,46 @@ else
     boot_rel="dist/$game_name/$target/boot.dol"
     build_cmd="./toolchain/build.sh --target $target $game_arg"
 fi
+
+# THE PS1 ARTIFACT IS A PAIR, AND NEITHER HALF IS "THE" FILE.
+#
+# Both PowerPC consoles produce one boot.dol. A PlayStation produces a .cue
+# sheet and the .bin it names, and the cue is useless without the bin -- so
+# both are located, both are checked, and both go in the archive. The cue is
+# treated as the primary one because it is what an emulator is pointed at and
+# what scripts/check-psx.py takes as its argument.
+if [[ "$target" == ps1 ]]; then
+    cue_rel="dist/$game_name/$target/$game_name.cue"
+    bin_rel="dist/$game_name/$target/$game_name.bin"
+    build_cmd="./toolchain/build.sh --target $target $game_arg"
+fi
+
 boot_dol="$REPO_ROOT/$boot_rel"
 meta_xml="$game_dir/meta.xml"
 icon_png="$game_dir/icon.png"
 
 # Name the fixing command. "No such file" on its own sends people hunting.
-[[ -f "$boot_dol" ]] || die "missing $boot_rel -- run: $build_cmd"
+if [[ "$target" == ps1 ]]; then
+    [[ -f "$REPO_ROOT/$cue_rel" ]] || die "missing $cue_rel -- run: $build_cmd"
+    # Checked SEPARATELY from the cue rather than assumed to accompany it: a
+    # rename that moved the cue and not the bin, or rewrote the cue's FILE line
+    # wrongly, leaves a cue that parses and names nothing.
+    [[ -f "$REPO_ROOT/$bin_rel" ]] || die "missing $bin_rel -- the cue names a disc image that is not there; run: $build_cmd"
+else
+    [[ -f "$boot_dol" ]] || die "missing $boot_rel -- run: $build_cmd"
+fi
 if [[ "$target" == wii ]]; then
     [[ -f "$meta_xml" ]] || die "missing $game_arg/meta.xml -- every HBC app needs one"
     [[ -f "$icon_png" ]] || die "missing $game_arg/icon.png -- run: ./scripts/make-icon.sh $game_arg \"<Title>\""
 fi
 
-zip_path="$REPO_ROOT/dist/$game_name-sd.zip"
+# -ps1.zip, not -sd.zip: there is no SD card in this and the download button
+# for it says "disc image". See PS1_SUFFIX in server/games.js.
+if [[ "$target" == ps1 ]]; then
+    zip_path="$REPO_ROOT/dist/$game_name-ps1.zip"
+else
+    zip_path="$REPO_ROOT/dist/$game_name-sd.zip"
+fi
 
 stage="$(mktemp -d -t retroforge-sd.XXXXXX)"
 trap 'rm -rf "$stage"' EXIT
@@ -107,6 +136,40 @@ if [[ "$target" == wii ]]; then
     cp -f "$meta_xml" "$app_dir/meta.xml"
     cp -f "$icon_png" "$app_dir/icon.png"
     zip_root=apps
+elif [[ "$target" == ps1 ]]; then
+    app_dir="$stage/$game_name"
+    mkdir -p "$app_dir"
+    cp -f "$REPO_ROOT/$cue_rel" "$app_dir/$game_name.cue"
+    cp -f "$REPO_ROOT/$bin_rel" "$app_dir/$game_name.bin"
+    # THE ONLY INSTRUCTIONS THAT TRAVEL WITH THE FILE, and the only place the
+    # hardware constraint is stated to somebody who downloaded this and has no
+    # page open. It leads with the emulator because that path needs no
+    # hardware, and it says what a stock console will do rather than leaving
+    # them to find out by burning a disc.
+    cat >"$app_dir/README.txt" <<EOF
+$game_name -- a PlayStation 1 game made with Retro Forge.
+
+TO PLAY IT
+
+  In an emulator:  open $game_name.cue in DuckStation (or any emulator that
+                   reads a .cue). Both files must stay in the same folder --
+                   the .cue is a text file that names the .bin beside it.
+
+  On real hardware: you need a modchip or an optical-drive emulator (ODE).
+
+A STOCK PLAYSTATION CANNOT BOOT THIS, and that is the hardware rather than
+anything about this disc. The drive checks for a wobble groove pressed into
+genuine discs that a CD burner cannot reproduce, so a burned CD-R is refused
+before it is read. No amount of re-burning changes that.
+
+No licence data is embedded in this image. The string a retail disc carries is
+region-specific Sony code, which this project does not ship. Emulators and
+modchips do not need it.
+
+High scores are NOT saved -- there is no Memory Card support yet, and the game
+says so on its own title screen rather than pretending otherwise.
+EOF
+    zip_root="$game_name"
 else
     app_dir="$stage/$game_name"
     mkdir -p "$app_dir"
@@ -166,6 +229,17 @@ if target == "wii":
         f"apps/{game}/meta.xml",
         f"apps/{game}/icon.png",
     ])
+elif target == "ps1":
+    # BOTH HALVES OF THE PAIR, as an exact set. A cue without its bin is a
+    # text file naming a disc image that is not in the archive -- it opens in
+    # an emulator and fails there rather than here, which is the wrong place
+    # to find out. A boot.dol leaking in would mean a PowerPC binary shipped
+    # to somebody with a PlayStation.
+    expected = sorted([
+        f"{game}/{game}.cue",
+        f"{game}/{game}.bin",
+        f"{game}/README.txt",
+    ])
 else:
     # An EXACT set, so a meta.xml leaking into a GameCube package is a failure
     # and not a harmless extra: it would tell its owner to look for a Homebrew
@@ -186,4 +260,11 @@ if names != expected:
 print(f"package-sd.sh: verified {len(names)} entries in {path}")
 PY
 
-echo "package-sd.sh: dist/$game_name-sd.zip for $target ($(wc -c <"$zip_path" | tr -d ' ') bytes)"
+# THE REPO-RELATIVE PATH, and forge parses this line.
+#
+# It briefly printed only the basename, which looked tidier and broke
+# forge/cli.js's runPackage: its regex wants `dist/<something>.zip`, so with no
+# `dist/` prefix it matched nothing, zipPath came back null, and forge printed
+# a fallback path instead -- for a ps1 game, a `-sd.zip` that does not exist.
+# The one line forge shows the user was wrong. Keep the `dist/` prefix.
+echo "package-sd.sh: dist/$(basename "$zip_path") for $target ($(wc -c <"$zip_path" | tr -d ' ') bytes)"

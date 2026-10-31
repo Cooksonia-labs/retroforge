@@ -29,7 +29,7 @@
  * two lists against each other so they cannot drift silently.
  */
 
-export const TARGETS = ['wii', 'gc'];
+export const TARGETS = ['wii', 'gc', 'ps1'];
 
 /*
  * What a record without a target means, matching forge/game-json.js's
@@ -62,6 +62,35 @@ const NOTES = {
             + '.dol from Swiss.',
         button: 'Download SD package',
         needs: 'an SD Gecko (or SD2SP2), a FAT32 SD card, and Swiss',
+    },
+    /*
+     * THE PLAYSTATION IS THE FIRST TARGET WHOSE HONEST ANSWER IS "NOT ON A
+     * STOCK CONSOLE", AND THIS COPY SAYS SO IN THE FIRST SENTENCE.
+     *
+     * The other two consoles need a softmod or an adapter, but both run the
+     * output on the machine somebody already owns. A PS1 does not: the drive
+     * checks for a wobble groove pressed into genuine discs that a burner
+     * cannot reproduce, so a burned CD-R does not boot on an unmodified
+     * console at all. What does run it is an emulator, or a console with a
+     * modchip or an optical-drive emulator fitted.
+     *
+     * There is also no "SD package" here and the button must not say there
+     * is: the artifact is a .bin/.cue disc image, which is a different kind
+     * of thing from a folder you copy onto a card. Calling it an SD package
+     * would be the exact failure the header of this file describes -- copy
+     * that passes every test and fails the person following it.
+     *
+     * The note leads with the emulator because that is the path that needs no
+     * hardware at all, and names the constraint rather than implying it.
+     */
+    ps1: {
+        label: 'PlayStation 1',
+        note: 'Open the .cue in an emulator such as DuckStation. On real '
+            + 'hardware it needs a modchip or an ODE -- a stock PlayStation '
+            + 'cannot boot a burned disc.',
+        button: 'Download disc image',
+        needs: 'an emulator, or a modded console (modchip or ODE) and a blank '
+            + 'CD-R',
     },
 };
 

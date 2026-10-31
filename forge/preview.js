@@ -31,25 +31,51 @@ export const EXIT_NO_CAPTURE = 3;
  * @param {{
  *   gameDir: string,
  *   repoRoot: string,
- *   dolPath?: string|null,
+ *   artifactPath?: string|null,
  *   deps: {runScript: (options: object) => object},
  * }} input
  * @returns {{
  *   captured: boolean,
  *   frames: string[],
- *   reason: 'ok'|'unavailable'|'no-dol'|'failed',
+ *   reason: 'ok'|'unavailable'|'no-dol'|'not-previewable'|'failed',
  *   detail: string,
  *   output: string,
  *   argv: string[],
  * }}
  */
-export function capturePreview({ gameDir, repoRoot, dolPath = null, deps }) {
+export function capturePreview({ gameDir, repoRoot, artifactPath = null, deps }) {
     /*
      * build.sh names the DOL after the directory's basename, so this is
      * derivable -- but it is passed in when the caller already knows it rather
      * than re-deriving the convention in a second place.
      */
-    const dol = dolPath ?? join(gameDir, `${basename(gameDir)}.dol`);
+    const dol = artifactPath ?? join(gameDir, `${basename(gameDir)}.dol`);
+
+    /*
+     * THIS FUNCTION DRIVES DOLPHIN, WHICH IS A NINTENDO EMULATOR.
+     *
+     * Since Prompt 30 a build can produce a PlayStation 1 disc image, and
+     * handing a .cue to scripts/preview.sh would get as far as launching
+     * Dolphin before failing on a file it has no idea how to boot -- spending
+     * three graphics backends and a kill-timeout to find out. Refused here
+     * instead, with a reason that names the actual situation rather than
+     * pretending the file is missing.
+     *
+     * A PS1 preview is DuckStation's job, and duckstation-regtest can really
+     * do it headlessly -- see docs. Until that is wired up, a PS1 game has no
+     * automatic preview and says so.
+     */
+    if (!dol.endsWith('.dol')) {
+        return {
+            captured: false,
+            frames: [],
+            reason: 'not-previewable',
+            detail: `${dol} is not a .dol, and scripts/preview.sh drives Dolphin; `
+                + 'this console needs its own emulator',
+            output: '',
+            argv: [],
+        };
+    }
 
     if (!existsSync(dol)) {
         /* Distinct from a capture failure: there is nothing to boot. Reported

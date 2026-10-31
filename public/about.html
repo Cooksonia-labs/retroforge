@@ -147,6 +147,50 @@
     </section>
 
     <section class="panel faq block">
+      <h2>Playing a game — PlayStation</h2>
+      <div>
+        <p><b>This one is not an SD card, and it will not run on a standard
+          PlayStation.</b> Both of those are worth knowing before you pick the
+          console rather than after. A PlayStation game is a disc image — two files,
+          a <code>.cue</code> and a <code>.bin</code> — and it runs in an emulator,
+          or on a console that has been modified.</p>
+        <ol class="steps">
+          <li><b>Download the disc image.</b> The button on the game's page says
+            <b>Download disc image</b> rather than SD package, because that is what
+            it is. It is a zip holding the two files and a README.</li>
+          <li><b>Unzip it anywhere, keeping the two files together.</b> The
+            <code>.cue</code> is a small text file that names the <code>.bin</code>
+            beside it; separate them and the <code>.cue</code> points at nothing.</li>
+          <li><b>Open the <code>.cue</code> in an emulator.</b> DuckStation is the
+            usual choice. You point it at the <code>.cue</code>, not the
+            <code>.bin</code>.</li>
+        </ol>
+        <dl class="kv">
+          <dt>On a stock console</dt><dd><b>It cannot boot.</b> The drive checks for a
+            wobble groove pressed into genuine discs that a CD burner cannot
+            reproduce, so a burned CD-R is refused before it is read. This is the
+            hardware, not the disc — re-burning it will not help.</dd>
+          <dt>On real hardware</dt><dd>A <b>modchip</b> or an <b>optical-drive
+            emulator (ODE)</b>. Both are physical modifications to the console.</dd>
+          <dt>Emulator</dt><dd>Needs a BIOS image, which we do not and cannot ship:
+            it is Sony's code. Emulators document where theirs comes from.</dd>
+          <dt>Licence data</dt><dd>Not embedded. The string a retail disc carries is
+            region-specific Sony code, so this project leaves it out. Emulators and
+            modchips do not need it.</dd>
+          <dt>High scores</dt><dd><b>Not saved.</b> There is no Memory Card support
+            yet, and the game says so on its own title screen rather than pretending
+            otherwise.</dd>
+        </dl>
+        <p class="note"><b>Not yet played, on hardware or in an emulator.</b> The disc
+          image is verified by parsing it — the <code>.cue</code> names a
+          <code>.bin</code> that is there, the disc has a filesystem, and the file it
+          boots is a real PlayStation executable with a sane load address. That says
+          it is a disc that boots <i>something</i>. Whether the game then plays
+          correctly is not something anything here has checked.</p>
+      </div>
+    </section>
+
+    <section class="panel faq block">
       <h2>What you need</h2>
       <div>
         <p><b>On a Wii:</b> a console that has been <b>softmodded</b> — that is the

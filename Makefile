@@ -37,12 +37,21 @@ BUILD_DIR := build/test
 OBJ_DIR   := $(BUILD_DIR)/obj
 BIN_DIR   := $(BUILD_DIR)/bin
 
-# Only the console-independent shared sources. game_state.c, text.c and
-# sound.c need libogc or GRRLIB and are not host-buildable; sprite.c,
-# hiscore.c and art.c are, because what they need from the console sits
-# behind #ifdef GEKKO. art.c compiles to just its power-of-two predicate on
-# the host, which is the only part of it a laptop can reach -- and the part
-# whose failure is silent on hardware.
+# Only the console-independent shared sources. text.c and sound.c need GRRLIB
+# or libogc and are not host-buildable; sprite.c, hiscore.c and art.c are,
+# because what they need from the console sits behind #ifdef GEKKO. art.c
+# compiles to just its power-of-two predicate on the host, which is the only
+# part of it a laptop can reach -- and the part whose failure is silent on
+# hardware.
+#
+# game_state.c JOINED THIS LIST IN PROMPT 30, and compiling it here is what
+# ENFORCES the claim rather than just stating it. It was always console-free in
+# substance -- it includes nothing but its own header and <stddef.h> -- and the
+# single thing keeping it out was a <grrlib.h> in game_state.h used only for
+# `bool`. Now that the header asks for <stdbool.h> instead, a future edit that
+# reaches for a console API breaks `make test` on a laptop instead of breaking
+# the PS1 port silently. The host build is also stricter than the device one:
+# -Wextra -Werror here against -Wall there.
 #
 # controls_math.c is the arithmetic half of the input shim and needs NOTHING
 # from either console -- that is the whole reason it is a separate file from
@@ -51,7 +60,8 @@ BIN_DIR   := $(BUILD_DIR)/bin
 # emulator here can reach, so the host is the only place it gets checked at
 # all.
 COMMON_SRC := $(COMMON)/collide.c $(COMMON)/sprite.c $(COMMON)/hiscore.c \
-              $(COMMON)/art.c $(COMMON)/controls_math.c
+              $(COMMON)/art.c $(COMMON)/controls_math.c \
+              $(COMMON)/game_state.c
 
 # One group per template: where its sources are, and which of them are
 # host-buildable. main.c and hud.c are the only files in a template that
@@ -67,10 +77,56 @@ TD_DIR    := templates/top-down/source
 TD_SRC    := $(TD_DIR)/arena.c $(TD_DIR)/stages.c $(TD_DIR)/enemy.c \
              $(TD_DIR)/input.c $(TD_DIR)/run.c $(TD_DIR)/spawn.c
 
+# ---------------------------------------------------------------------------
+# THE PS1 TOP-DOWN GROUP (Prompt 30) -- a new group, not a widened one.
+#
+# This group is unlike the other three. templates-ps1/top-down does not carry
+# its own copy of the game logic: it COMPILES THE SAME SIX SOURCES as the TD
+# group above, against its own config.h, because the stage curve, the five
+# enemy behaviours, the spawn placer and the scoring are console-free C99 and
+# "two copies of a fact drift". So this group re-runs the whole inherited
+# top-down suite with 320x240 constants, and what it is really testing is that
+# the shared logic is genuinely resolution-independent.
+#
+# WHY THE SOURCES ARE STAGED INTO build/ FIRST, which is the one thing here
+# that is not obvious.
+#
+# The header comment at the top of this file says two templates must never
+# share an include path, because `#include "config.h"` would resolve to
+# whichever -I came first. For THIS group that understates the problem: -I
+# order cannot fix it at all. The shared sources live in $(TD_DIR), beside the
+# Wii config.h, and C resolves a quoted include against the including file's
+# own directory BEFORE any -I. Measured both ways round:
+#
+#     cc -I<ps1>/source -I$(TD_DIR) ...   -> the Wii config.h
+#     cc -I$(TD_DIR) -I<ps1>/source ...   -> the Wii config.h
+#
+# No warning either way. So the six sources and their headers are copied into
+# $(TDPS1_STAGE), which contains no config.h, and with no sibling to find the
+# only config.h reachable is the PS1 one. tdps1_config_check.o is what proves
+# that actually happened -- it static-asserts PS1 values through the shared
+# headers, so if this staging ever breaks, `make test` fails loudly instead of
+# the PS1 arena quietly becoming twice the size of the PS1 screen.
+#
+# config.h is deliberately NOT in the staged list. Adding it would reintroduce
+# the entire bug.
+# ---------------------------------------------------------------------------
+TDPS1_DIR   := templates-ps1/top-down/source
+TDPS1_STAGE := $(BUILD_DIR)/tdps1-shared
+TDPS1_BASE  := arena stages enemy input run spawn
+
+TDPS1_SRC        := $(addprefix $(TDPS1_STAGE)/,$(addsuffix .c,$(TDPS1_BASE)))
+TDPS1_STAGED_HDR := $(addprefix $(TDPS1_STAGE)/,$(addsuffix .h,$(TDPS1_BASE)))
+
 COMMON_OBJ := $(patsubst $(COMMON)/%.c,$(OBJ_DIR)/common_%.o,$(COMMON_SRC))
 PS_OBJ     := $(patsubst $(PS_DIR)/%.c,$(OBJ_DIR)/ps_%.o,$(PS_SRC))
 PLAT_OBJ   := $(patsubst $(PLAT_DIR)/%.c,$(OBJ_DIR)/plat_%.o,$(PLAT_SRC))
 TD_OBJ     := $(patsubst $(TD_DIR)/%.c,$(OBJ_DIR)/td_%.o,$(TD_SRC))
+
+# The staged shared logic, plus the PS1 template's own one host-buildable
+# file. Everything else in templates-ps1/top-down/source needs PSn00bSDK.
+TDPS1_OBJ  := $(patsubst $(TDPS1_STAGE)/%.c,$(OBJ_DIR)/tdps1_%.o,$(TDPS1_SRC)) \
+              $(OBJ_DIR)/tdps1own_config_check.o
 
 COMMON_TESTS := $(wildcard $(TEST_DIR)/common/test_*.c)
 PS_TESTS     := $(wildcard $(TEST_DIR)/pointer-shooter/test_*.c)
@@ -84,12 +140,24 @@ PS_BIN     := $(patsubst $(TEST_DIR)/pointer-shooter/test_%.c,$(BIN_DIR)/ps_%,$(
 PLAT_BIN   := $(patsubst $(TEST_DIR)/platformer/test_%.c,$(BIN_DIR)/plat_%,$(PLAT_TESTS))
 TD_BIN     := $(patsubst $(TEST_DIR)/top-down/test_%.c,$(BIN_DIR)/td_%,$(TD_TESTS))
 
-TEST_BIN := $(COMMON_BIN) $(PS_BIN) $(PLAT_BIN) $(TD_BIN)
+# The PS1 group runs the SAME test sources as the TD group, which is the
+# point: an inherited test that still passes at 320x240 is evidence the
+# shared logic is resolution-independent, and one that fails is evidence the
+# PS1 config.h got a number wrong. Binaries are tdps1_-prefixed so they do
+# not overwrite the Wii group's.
+TDPS1_BIN  := $(patsubst $(TEST_DIR)/top-down/test_%.c,$(BIN_DIR)/tdps1_%,$(TD_TESTS))
+
+TEST_BIN := $(COMMON_BIN) $(PS_BIN) $(PLAT_BIN) $(TD_BIN) $(TDPS1_BIN)
 
 INC_COMMON := -I$(COMMON) -I$(TEST_DIR)
 INC_PS     := $(INC_COMMON) -I$(PS_DIR)
 INC_PLAT   := $(INC_COMMON) -I$(PLAT_DIR)
 INC_TD     := $(INC_COMMON) -I$(TD_DIR)
+
+# NOTE WHAT IS ABSENT: no -I$(TD_DIR). Putting it here would hand the Wii
+# config.h back to every shared header through the very lookup the staging
+# exists to defeat, and nothing would warn.
+INC_TDPS1  := $(INC_COMMON) -I$(TDPS1_DIR) -I$(TDPS1_STAGE)
 
 # The JavaScript half: node's own test runner and nothing else. Files are
 # listed explicitly rather than discovered by `node --test test/forge/` so
@@ -137,6 +205,42 @@ $(OBJ_DIR)/plat_%.o: $(PLAT_DIR)/%.c | $(OBJ_DIR)
 $(OBJ_DIR)/td_%.o: $(TD_DIR)/%.c | $(OBJ_DIR)
 	$(CC) $(CFLAGS) $(INC_TD) -MMD -MP -c -o $@ $<
 
+# --- the PS1 group: stage, then compile ------------------------------------
+#
+# copy-if-different rather than cp, so re-staging an unchanged shared source
+# does not retouch it and trigger a pointless recompile of the whole group.
+$(TDPS1_STAGE):
+	@mkdir -p $@
+
+# .PRECIOUS IS LOAD-BEARING, AND ITS ABSENCE IS A SILENT FAILURE.
+#
+# Files made by a pattern rule are "intermediates": make deletes them once it
+# has finished, and -- the part that bites -- it will not rebuild a MISSING
+# intermediate when the thing that consumed it still looks up to date. So the
+# first `make test` worked, the staged tree was then removed, and the next run
+# compiled nothing and reported success over stale objects. The first version
+# of this group did exactly that; the giveaway was an `rm build/test/
+# tdps1-shared/...` line at the end of a failed run.
+.PRECIOUS: $(TDPS1_STAGE)/%.c $(TDPS1_STAGE)/%.h
+
+$(TDPS1_STAGE)/%.c: $(TD_DIR)/%.c | $(TDPS1_STAGE)
+	@cmp -s $< $@ 2>/dev/null || cp $< $@
+
+$(TDPS1_STAGE)/%.h: $(TD_DIR)/%.h | $(TDPS1_STAGE)
+	@cmp -s $< $@ 2>/dev/null || cp $< $@
+
+# The staged HEADERS are a real prerequisite, not an order-only one: without
+# them the first build cannot find arena.h (no .d file exists yet to record
+# the dependency), and with them order-only an edit to a shared header would
+# re-stage nothing and the group would compile against the previous copy.
+$(OBJ_DIR)/tdps1_%.o: $(TDPS1_STAGE)/%.c $(TDPS1_STAGED_HDR) | $(OBJ_DIR)
+	$(CC) $(CFLAGS) $(INC_TDPS1) -MMD -MP -c -o $@ $<
+
+# The PS1 template's own host-buildable sources, which are not staged because
+# the PS1 config.h is supposed to be their sibling.
+$(OBJ_DIR)/tdps1own_%.o: $(TDPS1_DIR)/%.c $(TDPS1_STAGED_HDR) | $(OBJ_DIR)
+	$(CC) $(CFLAGS) $(INC_TDPS1) -MMD -MP -c -o $@ $<
+
 $(OBJ_DIR)/test_common_%.o: $(TEST_DIR)/common/test_%.c | $(OBJ_DIR)
 	$(CC) $(CFLAGS) $(INC_COMMON) -MMD -MP -c -o $@ $<
 
@@ -148,6 +252,12 @@ $(OBJ_DIR)/test_plat_%.o: $(TEST_DIR)/platformer/test_%.c | $(OBJ_DIR)
 
 $(OBJ_DIR)/test_td_%.o: $(TEST_DIR)/top-down/test_%.c | $(OBJ_DIR)
 	$(CC) $(CFLAGS) $(INC_TD) -MMD -MP -c -o $@ $<
+
+# The same test source as the rule above, compiled a second time against the
+# PS1 include path. Two objects from one source, so the two consoles' feel
+# constants are both checked by the same assertions.
+$(OBJ_DIR)/test_tdps1_%.o: $(TEST_DIR)/top-down/test_%.c $(TDPS1_STAGED_HDR) | $(OBJ_DIR)
+	$(CC) $(CFLAGS) $(INC_TDPS1) -MMD -MP -c -o $@ $<
 
 # A shared test links only the shared objects: if a test in test/common/
 # needed a template's code, it would not be a shared test.
@@ -163,11 +273,15 @@ $(BIN_DIR)/plat_%: $(OBJ_DIR)/test_plat_%.o $(COMMON_OBJ) $(PLAT_OBJ) | $(BIN_DI
 $(BIN_DIR)/td_%: $(OBJ_DIR)/test_td_%.o $(COMMON_OBJ) $(TD_OBJ) | $(BIN_DIR)
 	$(CC) $(CFLAGS) -o $@ $^
 
-ALL_OBJ := $(COMMON_OBJ) $(PS_OBJ) $(PLAT_OBJ) $(TD_OBJ) \
+$(BIN_DIR)/tdps1_%: $(OBJ_DIR)/test_tdps1_%.o $(COMMON_OBJ) $(TDPS1_OBJ) | $(BIN_DIR)
+	$(CC) $(CFLAGS) -o $@ $^
+
+ALL_OBJ := $(COMMON_OBJ) $(PS_OBJ) $(PLAT_OBJ) $(TD_OBJ) $(TDPS1_OBJ) \
   $(patsubst $(TEST_DIR)/common/test_%.c,$(OBJ_DIR)/test_common_%.o,$(COMMON_TESTS)) \
   $(patsubst $(TEST_DIR)/pointer-shooter/test_%.c,$(OBJ_DIR)/test_ps_%.o,$(PS_TESTS)) \
   $(patsubst $(TEST_DIR)/platformer/test_%.c,$(OBJ_DIR)/test_plat_%.o,$(PLAT_TESTS)) \
-  $(patsubst $(TEST_DIR)/top-down/test_%.c,$(OBJ_DIR)/test_td_%.o,$(TD_TESTS))
+  $(patsubst $(TEST_DIR)/top-down/test_%.c,$(OBJ_DIR)/test_td_%.o,$(TD_TESTS)) \
+  $(patsubst $(TEST_DIR)/top-down/test_%.c,$(OBJ_DIR)/test_tdps1_%.o,$(TD_TESTS))
 
 -include $(ALL_OBJ:.o=.d)
 

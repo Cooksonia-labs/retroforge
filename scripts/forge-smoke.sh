@@ -246,12 +246,21 @@ read_field() { python3 -c "import json,sys;print(json.load(open(sys.argv[1]))[sy
 # (SMOKE_DEEP=1) and had not run since Prompt 20. A pin nobody runs is not a
 # pin. It is written out by hand on purpose -- reading GAME_JSON_KEYS would
 # make it agree with whatever anybody changed it to -- so the price is this
-# comment, addressed to whoever adds the twelfth key. Prompt 29 added
-# `target`, beside `template`, and this comment is what caught it.
+# comment, addressed to whoever adds the fourteenth key.
+#
+# IT WENT STALE ANYWAY, AND THE COMMENT ABOVE PREDICTED EXACTLY HOW. Prompt 29
+# updated this list to eleven keys. `costUsd` and `tokens` were added to the
+# record afterwards, this stage is opt-in, and it had not been run since -- so
+# the first run of it in Prompt 30 failed with "expected 11, got 13". "A pin
+# nobody runs is not a pin" was already written three lines up.
+#
+# Transcribed from GAME_JSON_KEYS in forge/game-json.js by reading that array,
+# not by copying the 13 names out of the failure message -- a corrected count
+# that was never recounted is the same bug with a different number.
 python3 - "$game_json" <<'PY'
 import json, sys
 want = ["slug", "title", "prompt", "template", "target", "parent", "createdAt",
-        "status", "remixCount", "owner", "visibility"]
+        "status", "remixCount", "owner", "visibility", "costUsd", "tokens"]
 got = list(json.load(open(sys.argv[1])).keys())
 if got != want:
     sys.exit(f"game.json keys are {got}, expected {want}")
@@ -523,14 +532,39 @@ if diff -r -x forge-log.md -x game.json "$work/game-headless" "$work/game-sdk" >
 fi
 say "negative control: diff does notice a one-line difference"
 
-# game.json must agree on everything except when the run happened.
+# game.json must agree on everything except what cannot be the same.
+#
+# THREE EXCLUSIONS, NOT ONE, AND THE TWO NEW ONES ARE NOT A WEAKENING.
+#
+# This started as "everything except createdAt". Then `costUsd` and `tokens`
+# were added to the record, and they measure THE INVOCATION rather than the
+# game -- which is precisely what this stage makes different on purpose: the
+# headless path is driven by a stub that costs nothing, and the SDK path makes
+# a real model call. So the comparison could only ever fail, and the first run
+# of this opt-in stage since those fields landed duly reported
+# `costUsd: headless=0 sdk=0.42`.
+#
+# Excluding a field is how a parity check goes vacuous, so each excluded key
+# must still be PRESENT in both records. Dropping `tokens` from the writer
+# entirely would otherwise sail through here.
 python3 - "$work/game-headless/game.json" "$work/game-sdk/game.json" <<'PY'
 import json, sys
 a, b = (json.load(open(p)) for p in sys.argv[1:3])
 if list(a) != list(b):
     sys.exit(f"game.json key order differs: {list(a)} vs {list(b)}")
+
+# What the run cost is not what the run MADE.
+EXCLUDED = {"createdAt", "costUsd", "tokens"}
+
+for key in EXCLUDED:
+    for name, rec in (("headless", a), ("sdk", b)):
+        if key not in rec:
+            sys.exit(f"game.json {key} is missing from the {name} record; "
+                     f"it is excluded from the parity comparison, so its "
+                     f"absence would otherwise go unnoticed")
+
 for key in a:
-    if key == "createdAt":
+    if key in EXCLUDED:
         continue
     if a[key] != b[key]:
         sys.exit(f"game.json {key}: headless={a[key]!r} sdk={b[key]!r}")
@@ -669,3 +703,84 @@ grep -q 'no game.json' "$work/rev3.out" || die "the missing-record refusal does 
 say "forge review refuses no game, a non-PNG, and a game with no record"
 
 say "PASS -- preview contract and review argument handling"
+
+# ===========================================================================
+# A FORGE RUN AT --target ps1, WHICH IS PROMPT 30'S DONE-WHEN.
+#
+# "A forge run with target=ps1 produces a .cue that boots in DuckStation."
+# This stage is the first half of that sentence, end to end: the real CLI, the
+# real preparer, the real CMake build in the real container, the real
+# packaging. Only the agent is a stub.
+#
+# It belongs here rather than in test/forge/cli-args.test.js for the reason
+# the --target block above spells out at length: a --dry-run acceptance case
+# is NOT free, because run.js calls the content gate before the dry-run
+# short-circuit. That mistake was made twice -- once when the flag was added,
+# and again in Prompt 30, which is why that note is now this long.
+#
+# The same stub drives it. It breaks source/main.c with an #error and then
+# removes it, and a PS1 game has a source/main.c like any other, so the repair
+# loop is exercised on CMake output exactly as it is on make output. That is
+# worth having: the compiler log a PS1 failure produces is ninja's and
+# mipsel-none-elf-gcc's, not make's and powerpc-eabi's, and nothing else here
+# proves forge can read it.
+# ===========================================================================
+readonly PS1_PROMPT="forge smoke test a playstation arena"
+readonly PS1_SLUG="forge-smoke-test-a-playstation-arena"
+
+say "forging \"$PS1_PROMPT\" --target ps1 (two PS1 builds; give it a few minutes)"
+rm -f "$work/count"
+
+set +e
+FORGE_CLAUDE_CMD="$work/claude" \
+FORGE_SMOKE_STATE="$work/count" \
+    node "$REPO_ROOT/forge/cli.js" "$PS1_PROMPT" --target ps1 --force --headless \
+    >"$work/ps1.out" 2>"$work/ps1.err"
+ps1_status=$?
+set -e
+
+cat "$work/ps1.out"
+[[ -s "$work/ps1.err" ]] && cat "$work/ps1.err" >&2
+
+[[ $ps1_status -eq 0 ]] || die "a ps1 forge exited $ps1_status; expected it to recover and succeed"
+
+# The record says which console, so a later remix inherits it.
+ps1_json="$REPO_ROOT/games/$PS1_SLUG/game.json"
+[[ -f "$ps1_json" ]] || die "no game.json at $ps1_json"
+[[ "$(read_field "$ps1_json" target)" = "ps1" ]] \
+    || die "target is $(read_field "$ps1_json" target), expected ps1"
+say "game.json: target is ps1"
+
+# IT CAME FROM THE PS1 TREE, not from templates/. A CMakeLists.txt is the
+# cheapest proof: templates/top-down has a Makefile and no CMakeLists, so this
+# file cannot be here unless templateRootFor() sent the copy to the right tree.
+[[ -f "$REPO_ROOT/games/$PS1_SLUG/CMakeLists.txt" ]] \
+    || die "games/$PS1_SLUG has no CMakeLists.txt -- it was copied from the wrong template tree"
+[[ ! -f "$REPO_ROOT/games/$PS1_SLUG/Makefile" ]] \
+    || die "games/$PS1_SLUG has a Makefile -- it was copied from the Wii template tree"
+say "the game was scaffolded from templates-ps1/"
+
+# THE ARTIFACT, PARSED. A run that exits 0 having produced a cue which names a
+# disc image that is not there is exactly the failure check-psx.py exists for.
+ps1_cue="$REPO_ROOT/dist/$PS1_SLUG/ps1/$PS1_SLUG.cue"
+[[ -f "$ps1_cue" ]] || die "no .cue at $ps1_cue"
+python3 "$REPO_ROOT/scripts/check-psx.py" "$ps1_cue" \
+    || die "the forged .cue did not pass check-psx.py"
+
+# And the package forge printed, which is what a player downloads.
+ps1_zip="$REPO_ROOT/dist/$PS1_SLUG-ps1.zip"
+[[ -f "$ps1_zip" ]] || die "no $ps1_zip -- did runPackage drop the target again?"
+grep -q 'STOCK PLAYSTATION CANNOT BOOT' \
+    <(unzip -p "$ps1_zip" "$PS1_SLUG/README.txt") \
+    || die "the packaged README does not state the stock-console limit"
+say "dist/$PS1_SLUG-ps1.zip: disc image parsed, README states the limit"
+
+# The repair loop really did run on a CMake failure, rather than the stub
+# happening to succeed first time.
+ps1_log="$REPO_ROOT/games/$PS1_SLUG/forge-log.md"
+[[ -f "$ps1_log" ]] || die "no forge-log.md for the ps1 run"
+grep -q 'forge-smoke.sh broke this on purpose' "$ps1_log" \
+    || die "the ps1 forge-log does not show the deliberate CMake failure -- the repair loop was never exercised"
+say "the repair loop read a mipsel-none-elf compiler log and fixed it"
+
+say "PASS -- a forge run at --target ps1 produces a verified .cue"

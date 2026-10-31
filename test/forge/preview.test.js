@@ -149,12 +149,42 @@ test('a path printed but absent is not counted as a frame', () => {
     assert.ok(!result.frames.some((f) => f.includes('/somewhere/else')), 'a path outside the game counted');
 });
 
-test('an explicit dolPath wins over the derived one', () => {
+test('a non-.dol artifact is refused before Dolphin is launched', () => {
+    /*
+     * Prompt 30 made a build able to produce a PlayStation 1 .cue, and
+     * scripts/preview.sh drives Dolphin. Handing it a .cue would launch a
+     * Nintendo emulator on a Sony disc image and spend three graphics backends
+     * discovering that. The refusal has to happen BEFORE runScript, so this
+     * asserts the dep was never called -- not merely that the result was
+     * false.
+     */
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'retroforge-preview-ps1-')));
+    test.after(() => rmSync(root, { recursive: true, force: true }));
+    const gameDir = join(root, 'games', 'a-ps1-game');
+    mkdirSync(gameDir, { recursive: true });
+    const cue = join(gameDir, 'a-ps1-game.cue');
+    writeFileSync(cue, 'FILE "a-ps1-game.bin" BINARY\n');
+
+    let called = 0;
+    const result = capturePreview({
+        gameDir,
+        repoRoot: root,
+        artifactPath: cue,
+        deps: { runScript: () => { called += 1; return { ok: true, output: '', argv: [] }; } },
+    });
+
+    assert.equal(result.captured, false);
+    assert.equal(result.reason, 'not-previewable');
+    assert.match(result.detail, /Dolphin/);
+    assert.equal(called, 0, 'preview.sh must not be run for a non-.dol artifact');
+});
+
+test('an explicit artifactPath wins over the derived one', () => {
     const { root, gameDir } = fixture();
     const explicit = join(gameDir, 'custom.dol');
     writeFileSync(explicit, 'dol');
     const fake = fakeScript({ frames: [join(gameDir, 'preview', 'frame-1.png')] });
 
-    capturePreview({ gameDir, repoRoot: root, dolPath: explicit, deps: fake });
+    capturePreview({ gameDir, repoRoot: root, artifactPath: explicit, deps: fake });
     assert.equal(fake.calls[0].args[0], explicit);
 });

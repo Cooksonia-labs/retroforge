@@ -348,6 +348,104 @@ build_and_package() {
     say "$name ($target): SD zip layout verified"
 }
 
+# ---------------------------------------------------------------------------
+# The PlayStation's own shape of this check.
+#
+# A separate function rather than a fourth branch in build_and_package,
+# because almost nothing it asserts is the same: there is no .dol to parse, no
+# icon, no meta.xml, the archive holds a PAIR of files, and the two assertions
+# that matter most here -- that the GTE library is not linked, and that the
+# config guard survived the link -- have no counterpart on the other consoles.
+# ---------------------------------------------------------------------------
+build_and_package_ps1() {
+    local dir="$1"
+    local name actual expected cue_rel elf
+
+    name="$(basename "$dir")"
+    cue_rel="dist/$name/ps1/$name.cue"
+    elf="$dir/build/$name.elf"
+
+    say "building $name for ps1"
+    ./toolchain/build.sh --target ps1 "$dir"
+
+    # CMake exits 0 just as happily having produced a cue that names a disc
+    # image which is not there. check-psx.py parses the thing: the cue names a
+    # bin beside it, sector 16 holds an ISO 9660 descriptor, SYSTEM.CNF is in
+    # the root and its BOOT= names a file the disc carries, and that file has
+    # the PS-EXE magic with an entry point inside the console's RAM.
+    python3 scripts/check-psx.py "$cue_rel"
+
+    # ---------------------------------------------------------------------
+    # THE LEGAL ASSERTION, ON THE ARTIFACT.
+    #
+    # PSn00bSDK's maintainer states the project "cannot really be considered
+    # clean room ... with the exception of the GTE library which still has
+    # some Sony code", and CLAUDE.md's ban on vendor SDK code is a legal
+    # boundary rather than a preference. CMakeLists.txt therefore links
+    # neither psxgte nor smd -- but an intention in a build file is not
+    # evidence, so this reads the binary.
+    #
+    # BOTH checks are needed and neither is sufficient. A symbol scan catches
+    # a linked GTE call; it cannot see inline_c.h, which emits COP2 opcodes
+    # INLINE and leaves no symbol at all. The opcode scan catches that.
+    #
+    # AND BOTH PATTERNS WERE PROVEN TO DETECT, because a grep that matches
+    # nothing looks exactly like a clean binary. Run against PSn00bSDK's own
+    # libpsxgte_exe_gprel.a -- known GTE code -- they report:
+    #
+    #     GTE symbols matched:  5     (InitGeom, isin, icos, SquareRoot0, ...)
+    #     COP2 opcodes matched: 152
+    #
+    # So the 0 and 0 below are a real absence rather than a broken pattern.
+    # If you change either regex, re-run it against that archive.
+    # ---------------------------------------------------------------------
+    [ -f "$elf" ] || { echo "no ELF at $elf to scan for GTE" >&2; exit 1; }
+
+    docker run --rm --platform=linux/amd64 --network=none \
+        -v "$PWD":/work -w /work "${RETROFORGE_IMAGE_PS1:-retroforge/toolchain-ps1:dev}" \
+        bash -c '
+        set -eu
+        elf="$1"
+        syms=$(mipsel-none-elf-nm "$elf" \
+            | grep -cwE "InitGeom|isin|icos|RotTransPers|SquareRoot0|gte_ldv0" || true)
+        cop2=$(mipsel-none-elf-objdump -d "$elf" \
+            | grep -cE "\s(mtc2|mfc2|ctc2|cfc2|cop2|rtps|rtpt|nclip|avsz3)\b" || true)
+        anchor=$(mipsel-none-elf-nm "$elf" | grep -c rf_ps1_config_checked || true)
+
+        [ "$syms" -eq 0 ] || { echo "GTE SYMBOLS PRESENT ($syms) in $elf" >&2; exit 1; }
+        [ "$cop2" -eq 0 ] || { echo "COP2 (GTE) OPCODES PRESENT ($cop2) in $elf" >&2; exit 1; }
+        # If config_check.c were dropped from the build, its static asserts
+        # would stop running and the PS1 arena could silently become the
+        # Wii-sized one. The anchor is what proves the TU is still linked.
+        [ "$anchor" -eq 1 ] || { echo "config_check.c is NOT linked into $elf" >&2; exit 1; }
+        echo "ps1: 0 GTE symbols, 0 COP2 opcodes, config guard linked"
+    ' _ "$elf"
+
+    ./scripts/package-sd.sh --target ps1 "$dir"
+
+    # An EXACT set. A cue without its bin is a text file naming an image that
+    # is not in the archive; a boot.dol leaking in would be a PowerPC binary
+    # shipped to somebody with a PlayStation.
+    expected="$(printf '%s\n' \
+        "$name/$name.bin" \
+        "$name/$name.cue" \
+        "$name/README.txt" | sort)"
+    actual="$(unzip -Z1 "dist/$name-ps1.zip" | grep -v '/$' | sort)"
+    if [ "$actual" != "$expected" ]; then
+        echo "PS1 zip layout is wrong for $name." >&2
+        diff <(echo "$expected") <(echo "$actual") >&2 || true
+        exit 1
+    fi
+
+    # The one sentence that travels with the file. A package whose README lost
+    # it is a disc somebody burns and then wonders about.
+    grep -q 'STOCK PLAYSTATION CANNOT BOOT' \
+        <(unzip -p "dist/$name-ps1.zip" "$name/README.txt") \
+        || { echo "$name: the PS1 README no longer states the stock-console limit" >&2; exit 1; }
+
+    say "$name (ps1): disc image parsed, GTE-free, zip layout verified"
+}
+
 toolchain_build() {
     local entry dir title name wii_sum gc_sum
 
@@ -387,9 +485,14 @@ toolchain_build() {
         fi
         say "$name: wii and gc are different binaries, as they must be"
     done
+
+    # The PlayStation, from its own tree. Only top-down is ported; the other
+    # two templates need an aiming device this console's digital pad does not
+    # have, or simply have not been ported yet.
+    build_and_package_ps1 "templates-ps1/top-down"
 }
 
-head1 "5/9  Sandbox, then build and package wii-starter (wii) + three templates (wii and gc)"
+head1 "5/9  Sandbox, then build and package: wii-starter (wii), three templates (wii + gc), top-down (ps1)"
 if ! command -v docker >/dev/null 2>&1; then
     skip "the sandbox check and toolchain build (stage 5)" "docker is not on PATH"
 else
@@ -463,41 +566,69 @@ STUB
 
     # --force so a leftover directory cannot fail the run; --headless because
     # the SDK path additionally needs `npm install`, which CI does not do.
+    #
+    # THE TARGET IS AN ARGUMENT, AND THAT IS THE POINT OF THIS STAGE NOW.
+    #
+    # Until Prompt 30 this stage always forged at the DEFAULT target, and the
+    # second console's forge->package seam was therefore untested by anything:
+    # stage 5 calls package-sd.sh directly with --target, and every unit test's
+    # runPackage is a stub that ignores its arguments. The gap was real --
+    # forge/cli.js's runPackage dropped the target, so package-sd.sh looked for
+    # dist/<slug>/boot.dol while the build had written dist/<slug>/gc/boot.dol,
+    # and every non-default forge died at packaging.
+    local target="$1" expect_root="$2"
+
     if [ -n "$agent" ]; then
         FORGE_CLAUDE_CMD="$agent" \
-            node forge/cli.js "$SMOKE_PROMPT" --force --headless
+            node forge/cli.js "$SMOKE_PROMPT" --target "$target" --force --headless
     else
-        node forge/cli.js "$SMOKE_PROMPT" --force --headless
+        node forge/cli.js "$SMOKE_PROMPT" --target "$target" --force --headless
     fi
 
     local zip="dist/$SMOKE_SLUG-sd.zip"
-    [ -f "$zip" ] || die "no $zip -- the forge produced no SD package"
+    [ -f "$zip" ] || die "no $zip -- the forge produced no package for $target"
+
+    # Where the build puts the binary differs per console; see toolchain/build.sh.
+    local boot_rel="dist/$SMOKE_SLUG/boot.dol"
+    [ "$target" = wii ] || boot_rel="dist/$SMOKE_SLUG/$target/boot.dol"
 
     python3 scripts/check-dol.py \
-        "games/$SMOKE_SLUG/$SMOKE_SLUG.dol" "dist/$SMOKE_SLUG/boot.dol"
+        "games/$SMOKE_SLUG/$SMOKE_SLUG.dol" "$boot_rel"
 
+    # And so does what belongs in the package: meta.xml and the icon are
+    # Homebrew Channel artefacts, so only the Wii carries them.
     local actual expected
     actual="$(unzip -Z1 "$zip" | grep -v '/$' | sort)"
-    expected="$(printf '%s\n' \
-        "apps/$SMOKE_SLUG/boot.dol" \
-        "apps/$SMOKE_SLUG/icon.png" \
-        "apps/$SMOKE_SLUG/meta.xml" | sort)"
+    if [ "$target" = wii ]; then
+        expected="$(printf '%s\n' \
+            "apps/$SMOKE_SLUG/boot.dol" \
+            "apps/$SMOKE_SLUG/icon.png" \
+            "apps/$SMOKE_SLUG/meta.xml" | sort)"
+    else
+        expected="$(printf '%s\n' \
+            "$expect_root/boot.dol" \
+            "$expect_root/README.txt" | sort)"
+    fi
     [ "$actual" = "$expected" ] || {
-        echo "SD zip layout is wrong for the forged game." >&2
+        echo "package layout is wrong for the forged game ($target)." >&2
         diff <(echo "$expected") <(echo "$actual") >&2 || true
         exit 1
     }
 
-    say "forged $SMOKE_SLUG and verified $(wc -c <"$zip" | tr -d ' ') bytes of SD zip"
+    say "forged $SMOKE_SLUG for $target and verified $(wc -c <"$zip" | tr -d ' ') bytes"
 }
 
-head1 "6/9  Forge one game and assert the zip"
+head1 "6/9  Forge a game for each console and assert its package"
 if [ "${SMOKE_FORGE:-stub}" = "skip" ]; then
     skip "the forge stage (stage 6)" "SMOKE_FORGE=skip was set"
 elif ! command -v docker >/dev/null 2>&1; then
     skip "the forge stage (stage 6)" "docker is not on PATH"
 else
-    forge_one_game
+    # Both, and the second is the one that was broken: a default-target forge
+    # exercises none of the per-console packaging. The runs are sequential and
+    # share a slug, so each is asserted before the next overwrites the zip.
+    forge_one_game wii "apps/$SMOKE_SLUG"
+    forge_one_game gc "$SMOKE_SLUG"
 fi
 
 # ---------------------------------------------------------------------------

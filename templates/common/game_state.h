@@ -22,7 +22,22 @@
 #ifndef RETROFORGE_GAME_STATE_H
 #define RETROFORGE_GAME_STATE_H
 
-#include <grrlib.h>
+/*
+ * <stdbool.h>, not <grrlib.h>, and that one line is the difference between a
+ * state machine two consoles can share and one three can.
+ *
+ * This header needed GRRLIB for exactly one thing: `bool`, on
+ * gs_just_entered() below. game_state.c includes only this header and
+ * <stddef.h> and calls nothing from any SDK -- so the module was already
+ * console-free in substance, and the include was the only thing making it
+ * look otherwise. It is why the root Makefile lists game_state.c as "needs
+ * libogc or GRRLIB" and leaves it out of the host suite.
+ *
+ * Swapping it costs nothing on the consoles that have GRRLIB -- a freestanding
+ * GCC supplies <stdbool.h> everywhere -- and it is what lets the PS1 port reuse
+ * the state machine rather than reimplement it. Prompt 30.
+ */
+#include <stdbool.h>
 
 typedef enum {
     GS_TITLE = 0,

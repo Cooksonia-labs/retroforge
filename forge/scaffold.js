@@ -271,10 +271,35 @@ export function applyRename({
     const metaXml = join(dir, 'meta.xml');
     const configH = join(dir, 'source', 'config.h');
     const mainC = join(dir, 'source', 'main.c');
+    const cmakeLists = join(dir, 'CMakeLists.txt');
+    const isoXml = join(dir, 'iso.xml');
 
-    for (const required of [makefile, metaXml, configH]) {
-        if (!existsSync(required)) {
-            throw new ScaffoldError(`${dir} is not a game directory: ${required} is missing`);
+    /*
+     * WHICH KIND OF PROJECT THIS IS, decided by what is in it.
+     *
+     * Until Prompt 30 there was one answer: a Makefile, a meta.xml and a
+     * config.h, and anything missing one of the three was not a game
+     * directory. A PlayStation game has none of the first two -- it is a CMake
+     * project, and meta.xml is a Homebrew Channel manifest for a console that
+     * has no Homebrew Channel.
+     *
+     * The requirement is therefore per KIND rather than relaxed. Dropping
+     * meta.xml from the universal list would have been the easy change and the
+     * wrong one: a Wii game with no meta.xml is broken, and this function is
+     * the only thing that would have noticed.
+     */
+    const cmakeProject = existsSync(cmakeLists);
+
+    const required = cmakeProject
+        ? [cmakeLists, configH]
+        : [makefile, metaXml, configH];
+
+    for (const path of required) {
+        if (!existsSync(path)) {
+            throw new ScaffoldError(
+                `${dir} is not a ${cmakeProject ? 'CMake' : 'make'} game directory: `
+                + `${path} is missing`,
+            );
         }
     }
 
@@ -285,14 +310,24 @@ export function applyRename({
         }
     };
 
-    /* The Makefile's output name. build.sh looks for <game-name>.dol first, so
-     * getting this right is what keeps it off the lone-*.dol fallback path. */
-    record(substitute(makefile, {
-        pattern: /^(TARGET\s*:=\s*)\S+$/m,
-        replacement: `$1${slug}`,
-        what: 'Makefile TARGET',
-    }));
+    if (!cmakeProject) {
+        /* The Makefile's output name. build.sh looks for <game-name>.dol
+         * first, so getting this right is what keeps it off the lone-*.dol
+         * fallback path. */
+        record(substitute(makefile, {
+            pattern: /^(TARGET\s*:=\s*)\S+$/m,
+            replacement: `$1${slug}`,
+            what: 'Makefile TARGET',
+        }));
+    }
 
+    /*
+     * meta.xml, which exists only on a Wii/GameCube game. The whole block is
+     * conditional rather than each substitute() being `required: false`:
+     * optional-everywhere would mean a Wii game whose meta.xml had lost its
+     * <name> element renamed cleanly and shipped a lying manifest.
+     */
+    if (!cmakeProject) {
     record(substitute(metaXml, {
         pattern: /<name>[\s\S]*?<\/name>/,
         replacement: `<name>${escapeXml(title)}</name>`,
@@ -326,6 +361,31 @@ export function applyRename({
         replacement: `<long_description>${escapeXml(longDescription)}</long_description>`,
         what: 'meta.xml <long_description>',
     }));
+    } else {
+        /*
+         * The disc's volume label, which is the PlayStation's nearest thing to
+         * meta.xml -- the name an emulator shows in its game list.
+         *
+         * THE EXECUTABLE IS DELIBERATELY *NOT* RENAMED. It is tempting to make
+         * it the slug, but the name inside an ISO 9660 image is uppercase and
+         * short, SYSTEM.CNF's BOOT= line must match it EXACTLY, and a disc
+         * whose BOOT= names a file that is not there spins and stops. A slug
+         * does not survive that transformation predictably -- "collect-scrap"
+         * is not a name mkpsxiso will have written -- so renaming it is three
+         * coupled edits with the boot as the thing that breaks.
+         *
+         * Nothing is lost: toolchain/build.sh names the OUTPUT FILES after the
+         * game directory and rewrites the cue's FILE line to match, so the
+         * player's download is <slug>.cue / <slug>.bin regardless of what the
+         * executable inside is called.
+         */
+        record(substitute(isoXml, {
+            pattern: /(volume\s*=\s*")[^"]*"/,
+            replacement: `$1${escapeXml(slug).slice(0, 32)}"`,
+            what: 'iso.xml volume label',
+            required: false,
+        }));
+    }
 
     /* The title screen. hud_draw_title() reads GAME_TITLE and nothing else does
      * (CUSTOMIZING.md:49). */
@@ -410,11 +470,44 @@ export function verifyRename(dir, { slug, title }) {
         return got;
     };
 
-    if (field('Makefile', /^TARGET\s*:=\s*(\S+)\s*$/m, 'TARGET', slug) === null) {
-        problems.push('Makefile: no TARGET line at all');
-    }
-    if (field('meta.xml', /<name>([\s\S]*?)<\/name>/, '<name>', title) === null) {
-        problems.push('meta.xml: no <name> element at all');
+    /*
+     * Per KIND, matching applyRename. A CMake project is a PlayStation game:
+     * no Makefile to carry a TARGET, and no meta.xml because the console has
+     * no Homebrew Channel to read one.
+     *
+     * Checked by what is on disk rather than by a target passed in, so this
+     * function keeps its one job -- re-reading the result instead of trusting
+     * the caller -- and cannot be told the wrong answer.
+     */
+    const cmakeProject = existsSync(join(dir, 'CMakeLists.txt'));
+
+    if (cmakeProject) {
+        /* The executable name is not the slug and must not be -- see the note
+         * in applyRename. What IS checked is that the two files which have to
+         * agree about the boot still do, because that is the failure that
+         * produces a disc an emulator refuses. */
+        const cnf = join(dir, 'system.cnf');
+        if (!existsSync(cnf)) {
+            problems.push('system.cnf: missing, so the disc would have nothing to boot');
+        } else {
+            const boot = readFileSync(cnf, 'utf8').match(/BOOT\s*=\s*cdrom:\\?([^;\s]+)/i);
+            if (!boot) {
+                problems.push('system.cnf: no BOOT= line, so the disc would have nothing to boot');
+            } else if (existsSync(join(dir, 'iso.xml'))
+                && !readFileSync(join(dir, 'iso.xml'), 'utf8').includes(boot[1])) {
+                problems.push(
+                    `iso.xml does not mention ${boot[1]}, which system.cnf boots -- `
+                    + 'the disc would build and then refuse to start',
+                );
+            }
+        }
+    } else {
+        if (field('Makefile', /^TARGET\s*:=\s*(\S+)\s*$/m, 'TARGET', slug) === null) {
+            problems.push('Makefile: no TARGET line at all');
+        }
+        if (field('meta.xml', /<name>([\s\S]*?)<\/name>/, '<name>', title) === null) {
+            problems.push('meta.xml: no <name> element at all');
+        }
     }
     if (field('source/config.h', /^#define\s+GAME_TITLE\s+"((?:[^"\\]|\\.)*)"/m,
         'GAME_TITLE', title) === null) {

@@ -22,8 +22,20 @@
 
 #include <string.h>
 
-#define SCREEN_W 640.0f
-#define SCREEN_H 480.0f
+/*
+ * FROM config.h, NOT a literal -- and that is the whole difference between
+ * this file testing a game and testing a number.
+ *
+ * This source is compiled twice: once against templates/top-down's 640x480
+ * config and once against templates-ps1/top-down's 320x240 one. While the
+ * two lines below were `#define SCREEN_W 640.0f`, the PS1 build was asserting
+ * that a 640x480 arena could hold spawns at 320x240's clearance -- which it
+ * can with four times the room to spare, so every check passed and none of
+ * them was about the PlayStation. Mutating the PS1 clearance from 48 to the
+ * Wii's 96 failed nothing.
+ */
+#define SCREEN_W ((float) SCREEN_WIDTH)
+#define SCREEN_H ((float) SCREEN_HEIGHT)
 
 static Rect test_arena(void)
 {

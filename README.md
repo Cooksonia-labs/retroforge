@@ -68,6 +68,52 @@ Homebrew Channel files.
 repository has been run on a Wii either. See *A note on "discs"* and
 `CLAUDE.md`.
 
+## Building for the PlayStation 1
+
+Since Prompt 30 there is a third target, and it is the first one that shares
+**nothing** with the toolchain before it:
+
+```bash
+./toolchain/build.sh --target ps1 templates-ps1/top-down
+python3 scripts/check-psx.py dist/top-down/ps1/top-down.cue
+./scripts/package-sd.sh --target ps1 templates-ps1/top-down
+```
+
+A MIPS R3000A instead of a PowerPC 750, PSn00bSDK instead of libogc, CMake
+instead of make, a second container image (`toolchain/Dockerfile.ps1`), its own
+template tree (`templates-ps1/`), and a `.bin`/`.cue` **disc image** instead of
+an executable. The package is `dist/<game>-ps1.zip`, not `-sd.zip`, because
+there is no SD card anywhere in it.
+
+**What it does share is the game.** The stage curve, the five enemy
+behaviours, the spawn placer, the collision maths and the scoring are compiled
+from `templates/top-down/source` — the same files the Wii build uses,
+unmodified — against a 320×240 `config.h`. `make test` runs the whole top-down
+suite twice, once per console's constants, so a change that only suits one
+resolution fails rather than ships.
+
+**Where the output runs, said plainly: an emulator, or a console with a
+modchip or an optical-drive emulator. A stock PlayStation cannot boot a burned
+disc at all** — the drive checks for a wobble groove pressed into genuine
+discs that a CD burner cannot reproduce. That is the hardware, not this
+toolchain, and no amount of re-burning changes it. No licence data is embedded
+either: the string a retail disc carries is region-specific Sony code, which
+this project does not ship.
+
+**`psxgte` is deliberately not linked.** PSn00bSDK's maintainer states that the
+GTE library still contains Sony code, and `CLAUDE.md`'s rule about vendor SDK
+code is a legal boundary rather than a preference. This game is 2D — a clear,
+a rect, an outline, a disc, a veil and an 8×8 glyph — so the geometry
+coprocessor is irrelevant rather than merely avoidable, and the gate asserts
+**0 GTE symbols and 0 COP2 opcodes** on the built ELF.
+
+**Nothing here has been run on a PlayStation or in an emulator.**
+`scripts/check-psx.py` parses the disc image — the cue names a bin that is
+there, sector 16 holds an ISO 9660 descriptor, `SYSTEM.CNF` boots a file the
+disc carries, and that file is a real PS-EXE with a sane load address. That
+says it is a disc that boots *something*; whether the game plays is a
+human's playtest. See `templates-ps1/README.md`.
+
 > This section is the one place `README.md` and `wii-starter/README.md`
 > deliberately differ. `wii-starter/` is the Wii hardware reference and stays
 > Wii-only on purpose, so it does not carry this.

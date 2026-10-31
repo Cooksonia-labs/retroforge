@@ -126,7 +126,7 @@ function sharedDeps(repoRoot, calls) {
             return {
                 ok: true,
                 output: `linking ... ${SLUG}.elf\n-> dist/${SLUG}/boot.dol`,
-                dolPath: `dist/${SLUG}/boot.dol`,
+                artifactPath: `dist/${SLUG}/boot.dol`,
             };
         },
         runIcon: ({ title }) => {

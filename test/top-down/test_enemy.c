@@ -25,8 +25,14 @@
 
 #include <string.h>
 
-#define SCREEN_W 640.0f
-#define SCREEN_H 480.0f
+/* From config.h, not literals -- this file is compiled against both the Wii
+ * template's 640x480 config and the PS1 template's 320x240 one, and the five
+ * behaviours are checked inside an arena the size the console really has.
+ * Several of these tests are about an enemy staying inside the arena, which a
+ * hard-coded 640x480 would check in a playfield twice the PS1's. See the
+ * fuller note on SCREEN_W in test_arena.c. */
+#define SCREEN_W ((float) SCREEN_WIDTH)
+#define SCREEN_H ((float) SCREEN_HEIGHT)
 
 /* Long enough for a sprinter to wait and dash several times. */
 #define LONG_RUN 600
@@ -225,8 +231,31 @@ static void test_the_chaser_goes_straight_at_you(void)
 
     float previous = gap(sprite_centre(&e.body), player);
     int went_backwards = 0;
+    int steps = 0;
 
-    for (int i = 0; i < 150; i++) {
+    /*
+     * THE APPROACH IS WHAT IS UNDER TEST, SO THE LOOP ENDS AT CONTACT.
+     *
+     * Squared, because gap() is. Once the chaser is this close it is touching
+     * the player, and in the game that is a life gone and the stage restarted
+     * -- there is no "frame 93" for it to close on. Running past that point
+     * measures an enemy sitting on top of its target and jittering, which no
+     * invariant here claims anything about.
+     *
+     * This became load-bearing in Prompt 30 and is not a cosmetic tidy-up.
+     * The loop bound of 150 frames at 2.0 px/frame was silently calibrated to
+     * the Wii's arena: 300 pixels of travel against a 367-pixel corner-to-
+     * centre diagonal, so the chaser never arrived and monotonicity held for
+     * all 150 frames. The PS1 arena is half the size -- 183 pixels -- so the
+     * same chaser arrives at frame 92 and spends the remaining 58 frames
+     * overshooting, which failed this check the moment test_arena() started
+     * taking its size from config.h. The behaviour was never wrong; the test
+     * was measuring the wrong interval.
+     */
+    const float contact = ((ENEMY_SIZE + PLAYER_SIZE) * 0.5f)
+                          * ((ENEMY_SIZE + PLAYER_SIZE) * 0.5f);
+
+    for (int i = 0; i < 150 && previous > contact; i++) {
         enemy_step(&e, player, a);
         const float d = gap(sprite_centre(&e.body), player);
 
@@ -234,10 +263,17 @@ static void test_the_chaser_goes_straight_at_you(void)
             went_backwards++;
         }
         previous = d;
+        steps++;
     }
 
+    /* Without this, anything that stopped the loop early -- a chaser that
+     * spawned already touching, a contact threshold mis-scaled by a later
+     * config edit -- would leave went_backwards at 0 and pass for no reason.
+     * The shorter of the two consoles' approaches is ~86 frames. */
+    CHECK_MSG(steps > 50, "the chaser must get a real approach to be judged on");
+
     /* The simplest behaviour, and the one with no excuse: a chaser must
-     * close every single frame. */
+     * close every single frame of its approach. */
     CHECK_MSG(went_backwards == 0, "a chaser must never increase its distance");
 }
 

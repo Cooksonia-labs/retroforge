@@ -22,7 +22,9 @@ import { catalogColumnMarkdown, parseCatalog, templateByName } from './catalog.j
 import { ForgeError } from './errors.js';
 import { repoRelative } from './guards.js';
 import { SYSTEM_PROMPT_PATH } from './exec.js';
-import { GAME_JSON, TARGET_DEFAULT, readGameJson, targetOf } from './game-json.js';
+import {
+    GAME_JSON, TARGET_DEFAULT, readGameJson, targetOf, templateRootFor,
+} from './game-json.js';
 
 /*
  * How each console is NAMED to the agent, which is not how it is named on a
@@ -30,7 +32,7 @@ import { GAME_JSON, TARGET_DEFAULT, readGameJson, targetOf } from './game-json.j
  * "a complete, compiling gc game" would read as a typo and invite the agent
  * to treat it as one.
  */
-const TARGET_NAMES = { wii: 'Wii', gc: 'GameCube' };
+const TARGET_NAMES = { wii: 'Wii', gc: 'GameCube', ps1: 'PlayStation 1' };
 import {
     buildInstructions,
     buildRemixInstructions,
@@ -55,7 +57,9 @@ export class PrepareError extends ForgeError {}
  * preparers funnel through here so a game can never be prepared one way
  * without the checks the other way gets.
  */
-function finishPreparing({ repoRoot, deps, gameDir, slug, title, prompt, templateName }) {
+function finishPreparing({
+    repoRoot, deps, gameDir, slug, title, prompt, templateName, templateRoot,
+}) {
     applyRename({
         dir: gameDir,
         slug,
@@ -89,7 +93,7 @@ function finishPreparing({ repoRoot, deps, gameDir, slug, title, prompt, templat
 
     return {
         conduct: extractSections(deps.readFile(join(repoRoot, 'CLAUDE.md'))),
-        customizing: deps.readFile(join(repoRoot, 'templates', 'CUSTOMIZING.md')),
+        customizing: deps.readFile(join(repoRoot, templateRoot, 'CUSTOMIZING.md')),
         systemPrompt: {
             path: repoRelative(repoRoot, SYSTEM_PROMPT_PATH),
             bytes: Buffer.byteLength(systemPromptText, 'utf8'),
@@ -113,16 +117,25 @@ export function prepareFromTemplate({ prompt, repoRoot, options = {}, deps, say 
     const slug = slugify(prompt);
     const title = deriveTitle(prompt);
 
-    const catalog = parseCatalog(deps.readFile(join(repoRoot, 'templates', 'README.md')));
-    const pick = pickTemplate(prompt, catalog, { override: options.template ?? null });
-    const template = templateByName(catalog, pick.name);
-
     /*
      * Which console. Unlike the template there is nothing to match on -- a
      * prompt does not imply a console -- so an unspecified target is simply
      * the default rather than a guess with a warning attached.
+     *
+     * DECIDED BEFORE THE CATALOG IS READ, which it was not until Prompt 30.
+     * Each console's template tree has its own README and therefore its own
+     * catalog, so the target is what picks the list of templates to match the
+     * prompt against. Reading the catalog first and the target second would
+     * have matched a PS1 prompt against the Wii's templates and then copied
+     * whichever name it chose out of the PS1 tree -- where that name may not
+     * exist at all.
      */
     const target = options.target ?? TARGET_DEFAULT;
+    const templateRoot = templateRootFor(target);
+
+    const catalog = parseCatalog(deps.readFile(join(repoRoot, templateRoot, 'README.md')));
+    const pick = pickTemplate(prompt, catalog, { override: options.template ?? null });
+    const template = templateByName(catalog, pick.name);
 
     const gameDir = join(repoRoot, 'games', slug);
 
@@ -146,13 +159,14 @@ export function prepareFromTemplate({ prompt, repoRoot, options = {}, deps, say 
     const dirtyBefore = deps.gitStatusPaths({ cwd: repoRoot });
 
     const copiedFiles = copyTemplate({
-        from: join(repoRoot, 'templates', pick.name),
+        from: join(repoRoot, templateRoot, pick.name),
         to: gameDir,
         force: options.force === true,
     });
 
     const { conduct, customizing, systemPrompt } = finishPreparing({
         repoRoot, deps, gameDir, slug, title, prompt, templateName: pick.name,
+        templateRoot,
     });
 
     return {
@@ -238,6 +252,7 @@ export function prepareFromParent({ parentSlug, prompt, repoRoot, options = {}, 
      * there is a correct answer for it.
      */
     const target = targetOf(record);
+    const templateRoot = templateRootFor(target);
 
     const slug = slugify(prompt);
     const title = deriveTitle(prompt);
@@ -278,6 +293,7 @@ export function prepareFromParent({ parentSlug, prompt, repoRoot, options = {}, 
 
     const { conduct, customizing, systemPrompt } = finishPreparing({
         repoRoot, deps, gameDir, slug, title, prompt, templateName: record.template,
+        templateRoot,
     });
 
     /* What the game currently IS, so the agent is changing something rather
@@ -289,7 +305,9 @@ export function prepareFromParent({ parentSlug, prompt, repoRoot, options = {}, 
         ? deps.readFile(parentDescriptionPath)
         : null;
 
-    const catalog = parseCatalog(deps.readFile(join(repoRoot, 'templates', 'README.md')));
+    /* The PARENT's tree, via the target inherited above: a remix of a PS1
+     * game is a PS1 game, so it must be described by the PS1 catalog. */
+    const catalog = parseCatalog(deps.readFile(join(repoRoot, templateRoot, 'README.md')));
 
     return {
         slug,

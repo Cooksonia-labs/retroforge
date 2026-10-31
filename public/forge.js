@@ -227,9 +227,14 @@ function finish(slug, status, download) {
 /*
  * The "Runs on:" line follows the picker.
  *
- * Not decoration: the two consoles need different hardware, and somebody
+ * Not decoration: the three consoles need different hardware, and somebody
  * choosing GameCube should see the SD Gecko named before they spend twenty
  * minutes forging rather than after. public/install.js holds the wording.
+ *
+ * It matters most for the PlayStation, added in Prompt 30, because that is the
+ * one whose answer is "not on the console you own unless you have modified
+ * it". Reading `needs` straight out of install.js is what keeps this line and
+ * the install note from ever disagreeing -- there is one copy of the sentence.
  */
 function showRunsOn() {
     const line = $('runs-on');

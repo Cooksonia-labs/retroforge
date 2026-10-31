@@ -9,6 +9,9 @@
 
 import { relative } from 'node:path';
 
+/* game-json.js imports nothing from this file, so this is not circular. */
+import { TEMPLATE_ROOTS_ALL } from './game-json.js';
+
 /**
  * A path as `git status --porcelain` would print it: repo-relative, forward
  * slashes. Comparisons against git output depend on both.
@@ -26,7 +29,16 @@ export function repoRelative(repoRoot, path) {
  * forge/, test/, docs/ or anything else -- whatever happens to those during a
  * run, it was not the agent.
  */
-export const AGENT_WRITABLE_DIRS = ['templates'];
+/*
+ * Both template trees since Prompt 30, derived from forge/game-json.js rather
+ * than written out, so a fourth console cannot add a tree and be missed here.
+ *
+ * Missing templates-ps1 would NOT have produced a false positive -- it would
+ * have produced a silent false NEGATIVE, which is worse: an agent editing the
+ * shared PS1 engine mid-run would have gone unnoticed, and that engine is
+ * compiled into every PS1 game in the repo.
+ */
+export const AGENT_WRITABLE_DIRS = [...TEMPLATE_ROOTS_ALL];
 
 /**
  * Paths the agent plausibly changed that are outside its own game directory.

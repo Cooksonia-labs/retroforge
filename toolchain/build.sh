@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
 #
-# build.sh [--target wii|gc] <game-dir>
+# build.sh [--target wii|gc|ps1] <game-dir>
 #
 # Compiles a game in the Retro Forge toolchain container and copies the result
 # where the console's loader expects it:
 #
 #     wii   dist/<game-name>/boot.dol        the Homebrew Channel's filename
 #     gc    dist/<game-name>/gc/boot.dol     loaded by Swiss from an SD Gecko
+#     ps1   dist/<game-name>/ps1/<name>.cue  + .bin; an emulator or an ODE
 #
 # Nothing needs to be installed but Docker.
 #
 #   ./toolchain/build.sh wii-starter
 #   ./toolchain/build.sh --target gc templates/platformer
+#   ./toolchain/build.sh --target ps1 templates-ps1/top-down
 #   RETROFORGE_IMAGE=retroforge/toolchain:ci ./toolchain/build.sh games/foo
 #
 # WHY THE WII PATH IS THE BARE ONE AND THE GAMECUBE GETS A SUBDIRECTORY. It is
@@ -33,11 +35,25 @@ set -euo pipefail
 # fix the build -- and `tail` keeps the LAST n lines, so a long error cascade
 # pushes the FIRST error, the one that actually caused it, off the top.
 readonly LOG_TAIL_LINES="${LOG_TAIL_LINES:-80}"
+
+# ONE BUILD BOX PER TOOLCHAIN, NOT PER CONSOLE.
+#
+# The Wii and the GameCube share devkitPPC, libogc, the GX core and the .dol
+# container, so one image serves both and the console is a make variable. The
+# PlayStation 1 shares none of that -- MIPS, PSn00bSDK, CMake, a .bin/.cue --
+# so it is a different image and a different build command.
+#
+# RETROFORGE_IMAGE overrides the PPC one only; CI passes it a prebuilt tag.
+# RETROFORGE_IMAGE_PS1 does the same for the PS1 box, so neither CI nor a
+# developer has to rebuild an image this script could have been handed.
 readonly DEFAULT_IMAGE="retroforge/toolchain:dev"
+readonly DEFAULT_IMAGE_PS1="retroforge/toolchain-ps1:dev"
 
 readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
-readonly IMAGE="${RETROFORGE_IMAGE:-$DEFAULT_IMAGE}"
+# Set once the target is known and validated -- see the per-toolchain note
+# above. Not `readonly` at declaration because $target is parsed below it.
+IMAGE=""
 
 # RETROFORGE_SANDBOX / RETROFORGE_NO_NETWORK -- the container restrictions,
 # kept in one file so five scripts cannot drift apart. See toolchain/sandbox.sh.
@@ -47,8 +63,10 @@ readonly IMAGE="${RETROFORGE_IMAGE:-$DEFAULT_IMAGE}"
 die() { echo "build.sh: $*" >&2; exit 1; }
 
 usage() {
-    echo "usage: build.sh [--target wii|gc] <game-dir>" >&2
-    echo "  compiles <game-dir> and writes dist/<game-name>[/gc]/boot.dol" >&2
+    echo "usage: build.sh [--target wii|gc|ps1] <game-dir>" >&2
+    echo "  wii  -> dist/<game-name>/boot.dol" >&2
+    echo "  gc   -> dist/<game-name>/gc/boot.dol" >&2
+    echo "  ps1  -> dist/<game-name>/ps1/<game-name>.cue + .bin" >&2
     echo "  --target defaults to wii" >&2
     exit 2
 }
@@ -64,7 +82,7 @@ while [[ $# -gt 0 ]]; do
             # Refuse a missing value rather than eating the next argument: a
             # bare `--target games/foo` would otherwise read the game as the
             # target and then complain there is no game.
-            [[ $# -ge 2 ]] || die "--target needs wii or gc"
+            [[ $# -ge 2 ]] || die "--target needs wii, gc or ps1"
             target="$2"
             shift 2
             ;;
@@ -85,8 +103,8 @@ done
 # rather than inside a container gives the typo back in one line instead of
 # buried in a build log.
 case "$target" in
-    wii|gc) ;;
-    *) die "--target must be wii or gc, got '$target'" ;;
+    wii|gc|ps1) ;;
+    *) die "--target must be wii, gc or ps1, got '$target'" ;;
 esac
 
 [[ -d "$game_arg" ]] || die "no such directory: $game_arg"
@@ -96,15 +114,47 @@ esac
 game_dir="$(cd "$game_arg" && pwd -P)"
 game_name="$(basename "$game_dir")"
 [[ -n "$game_name" ]] || die "could not derive a game name from: $game_arg"
-[[ -f "$game_dir/Makefile" ]] || die "$game_arg has no Makefile -- is it a game directory?"
+# WHAT MAKES A DIRECTORY A GAME DEPENDS ON THE CONSOLE. devkitPPC builds are
+# a Makefile; PSn00bSDK builds are CMake. Checking the right one means a
+# missing file is reported as a missing file rather than as a build failure
+# forty lines into a container log.
+#
+# `dockerfile` is relative to toolchain/, which is the build context below.
+case "$target" in
+    ps1)
+        IMAGE="${RETROFORGE_IMAGE_PS1:-$DEFAULT_IMAGE_PS1}"
+        dockerfile="Dockerfile.ps1"
+        # The published PSn00bSDK Linux assets are x86_64 only; see
+        # toolchain/Dockerfile.ps1. Without this the image builds and then
+        # every compile dies with an exec format error on an arm64 host.
+        platform_args=(--platform=linux/amd64)
+        [[ -f "$game_dir/CMakeLists.txt" ]] \
+            || die "$game_arg has no CMakeLists.txt -- a ps1 game is a CMake project"
+        ;;
+    *)
+        IMAGE="${RETROFORGE_IMAGE:-$DEFAULT_IMAGE}"
+        dockerfile="Dockerfile"
+        # devkitPPC publishes a native arm64 image, so no --platform is wanted
+        # here. See the note on expanding this array below: an EMPTY bash array
+        # is not a free thing to expand.
+        platform_args=()
+        [[ -f "$game_dir/Makefile" ]] \
+            || die "$game_arg has no Makefile -- is it a game directory?"
+        ;;
+esac
+readonly IMAGE dockerfile
 
 command -v docker >/dev/null 2>&1 || die "docker is not installed or not on PATH"
 
 # Reuse the image if it is already present. CI pre-builds it with a layer
 # cache and passes the tag in, so this must not rebuild underneath it.
 if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
-    echo "build.sh: image $IMAGE not found, building it from toolchain/"
-    docker build -t "$IMAGE" "$REPO_ROOT/toolchain"
+    echo "build.sh: image $IMAGE not found, building it from toolchain/$dockerfile"
+    # ${arr[@]+"${arr[@]}"} and not "${arr[@]}" -- see the comment at the
+    # docker run below. This script runs on macOS's bash 3.2.
+    docker build ${platform_args[@]+"${platform_args[@]}"} \
+        -f "$REPO_ROOT/toolchain/$dockerfile" \
+        -t "$IMAGE" "$REPO_ROOT/toolchain"
 fi
 
 log="$(mktemp -t retroforge-build.XXXXXX)"
@@ -174,14 +224,66 @@ fi
 # only form that works: the game's Makefile chooses its rules file with
 # `include`, and that runs at parse time. A command-line override also reaches
 # the Makefile's recursive `-C build` pass on its own, through MAKEFLAGS.
+#
+# THE BUILD COMMAND IS PER TOOLCHAIN, and the two have nothing in common
+# beyond running in a container over the same mounts.
+#
+#   wii / gc : `make RETROFORGE_TARGET=<t>`. A command-line variable is the
+#              only form that works -- the game's Makefile picks its rules
+#              file with `include`, which runs at parse time -- and it reaches
+#              the recursive `-C build` pass on its own through MAKEFLAGS.
+#   ps1      : CMake configure + build. CMAKE_BUILD_TYPE=Release matters more
+#              than it looks: PSn00bSDK's flags.cmake gives Debug -Og and
+#              keeps asserts, Release -O2 -DNDEBUG. On a 33 MHz CPU with no
+#              FPU that is not a detail.
+#
+# Both write only inside the game directory, which is the one mount that is
+# read-write. CMake's build/ sits there too, so the sandbox is unchanged.
+build_argv=()
+case "$target" in
+    ps1)
+        build_argv=(sh -c 'set -e
+            cmake -S . -B build -G Ninja \
+                -DCMAKE_TOOLCHAIN_FILE="$PSN00BSDK_LIBS/cmake/sdk.cmake" \
+                -DCMAKE_BUILD_TYPE=Release
+            cmake --build build')
+        ;;
+    *)
+        build_argv=(make "RETROFORGE_TARGET=$target")
+        ;;
+esac
+
 set +e
+#
+# ${platform_args[@]+"${platform_args[@]}"} RATHER THAN "${platform_args[@]}",
+# and this is not style -- the plain form BREAKS THE WII AND GAMECUBE BUILD.
+#
+# This script sets `set -u`, and macOS ships bash 3.2, where expanding an
+# EMPTY array counts as referencing an unbound variable:
+#
+#     ./toolchain/build.sh: line 251: platform_args[@]: unbound variable
+#
+# platform_args is empty for every target except ps1, which is the only one
+# that needs --platform, so the DEFAULT target was the broken one and the new
+# target was fine. The failure is also immediate and total rather than subtle:
+# exit 1 before docker is reached, with no build log to look at.
+#
+# bash 4.4 and later expand an empty array to nothing here, so this would have
+# worked on CI's Linux runner and failed only on a developer's Mac -- which is
+# the worst shape of bug to leave in a build script. The ${x+...} form is
+# correct on both.
+#
+# The three arrays after it are declared with contents (toolchain/sandbox.sh,
+# and mount_args above), so they cannot hit this and are left plain.
+#
 docker run --rm \
+    ${platform_args[@]+"${platform_args[@]}"} \
     "${RETROFORGE_SANDBOX[@]}" \
     "${RETROFORGE_NO_NETWORK[@]}" \
     "${mount_args[@]}" \
     -w "$workdir" \
     --user "$(id -u):$(id -g)" \
-    "$IMAGE" make "RETROFORGE_TARGET=$target" >"$log" 2>&1
+    "$IMAGE" "${build_argv[@]}" >"$log" 2>&1
 make_status=$?
 set -e
 
@@ -204,20 +306,6 @@ cat "$log"
 # other target reuse half-built objects from this one.
 echo "$target" >"$stamp"
 
-# Prefer <game-name>.dol; otherwise accept a single .dol. Never guess between
-# several -- picking the wrong one would ship the wrong game.
-dol="$game_dir/$game_name.dol"
-if [[ ! -f "$dol" ]]; then
-    shopt -s nullglob
-    candidates=("$game_dir"/*.dol)
-    shopt -u nullglob
-    case ${#candidates[@]} in
-        0) die "build succeeded but produced no .dol in $game_arg" ;;
-        1) dol="${candidates[0]}" ;;
-        *) die "build produced ${#candidates[@]} .dol files in $game_arg; expected $game_name.dol" ;;
-    esac
-fi
-
 # The Wii keeps dist/<game>/boot.dol -- see the note at the top of this file
 # for why the default target's path is the one that does not move.
 if [[ "$target" == wii ]]; then
@@ -225,9 +313,62 @@ if [[ "$target" == wii ]]; then
 else
     out_rel="dist/$game_name/$target"
 fi
-
 out_dir="$REPO_ROOT/$out_rel"
 mkdir -p "$out_dir"
-cp -f "$dol" "$out_dir/boot.dol"
 
-echo "build.sh: $(basename "$dol") -> $out_rel/boot.dol ($(wc -c <"$out_dir/boot.dol" | tr -d ' ') bytes)"
+if [[ "$target" == ps1 ]]; then
+    #
+    # A DISC IMAGE IS TWO FILES, which is the one place this script's original
+    # shape genuinely does not stretch. The .cue is the thing an emulator or a
+    # burner is pointed at and the .bin is the data it names, so BOTH are
+    # required and the .cue is the primary -- it is what the `-> ` line below
+    # advertises and what forge/exec.js records as the artifact.
+    #
+    # The .cue names the .bin by bare filename, so the pair must stay in one
+    # directory and keep their names. Copied rather than moved so a rebuild
+    # does not have to re-image.
+    #
+    # CMake puts both in build/, and psn00bsdk_add_cd_image names them after
+    # the image argument rather than the executable -- so glob instead of
+    # assuming, and refuse anything other than exactly one pair.
+    shopt -s nullglob
+    cues=("$game_dir/build"/*.cue)
+    shopt -u nullglob
+    case ${#cues[@]} in
+        0) die "build succeeded but produced no .cue in $game_arg/build -- is psn00bsdk_add_cd_image missing?" ;;
+        1) ;;
+        *) die "build produced ${#cues[@]} .cue files in $game_arg/build; expected exactly one" ;;
+    esac
+    cue="${cues[0]}"
+    bin="${cue%.cue}.bin"
+    [[ -f "$bin" ]] || die "found $(basename "$cue") but no matching $(basename "$bin")"
+
+    cp -f "$cue" "$out_dir/$game_name.cue"
+    cp -f "$bin" "$out_dir/$game_name.bin"
+
+    # The .cue refers to the .bin by name, so renaming the pair means
+    # rewriting the reference. One line, and leaving it stale would produce a
+    # .cue that every emulator rejects for a reason that looks like corruption.
+    sed -i.bak "s|FILE \"[^\"]*\"|FILE \"$game_name.bin\"|" "$out_dir/$game_name.cue"
+    rm -f "$out_dir/$game_name.cue.bak"
+
+    echo "build.sh: $(basename "$cue") -> $out_rel/$game_name.cue" \
+         "+ $game_name.bin ($(wc -c <"$out_dir/$game_name.bin" | tr -d ' ') bytes)"
+else
+    # Prefer <game-name>.dol; otherwise accept a single .dol. Never guess
+    # between several -- picking the wrong one would ship the wrong game.
+    dol="$game_dir/$game_name.dol"
+    if [[ ! -f "$dol" ]]; then
+        shopt -s nullglob
+        candidates=("$game_dir"/*.dol)
+        shopt -u nullglob
+        case ${#candidates[@]} in
+            0) die "build succeeded but produced no .dol in $game_arg" ;;
+            1) dol="${candidates[0]}" ;;
+            *) die "build produced ${#candidates[@]} .dol files in $game_arg; expected $game_name.dol" ;;
+        esac
+    fi
+
+    cp -f "$dol" "$out_dir/boot.dol"
+    echo "build.sh: $(basename "$dol") -> $out_rel/boot.dol ($(wc -c <"$out_dir/boot.dol" | tr -d ' ') bytes)"
+fi

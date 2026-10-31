@@ -472,7 +472,7 @@ function runLoop({ prepared, prompt, repoRoot, options, deps, say, startedAt, sp
             ok: build.ok,
             durationMs: deps.now() - buildStarted,
             output: build.output,
-            dolPath: build.dolPath,
+            artifactPath: build.artifactPath,
         });
 
         if (build.ok) {

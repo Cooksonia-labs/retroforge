@@ -4,7 +4,7 @@ Three lines per prompt, newest first.
 
 ## Prompt 39 — the PSP, and five consoles in one dropdown
 
-- **The fifth console, and the first whose emulator can see the picture.**
+- **The fifth console, and the second that can actually be run.**
   `toolchain/Dockerfile.psp` is pspdev/PSPSDK on Alpine and `amd64`-only, so it
   runs under QEMU like the PS1 box and unlike the GBA's — measured with
   `docker manifest inspect`, because the answer differs per vendor and getting
@@ -19,9 +19,12 @@ Three lines per prompt, newest first.
   `EXTRA_TARGETS`, so a template that forgets the line builds a plain ELF and
   exits 0. `scripts/check-pbp.py` parses the container — PARAM.SFO and the
   executable section both really present — and `scripts/check-psp-boot.sh`
-  boots it in headless PPSSPP and **checks the saved frame is not blank**,
-  which is a thing no other target in this repo can do: Dolphin cannot be
-  driven at all and `mgba-perf` renders to a null driver.
+  boots it in headless PPSSPP under a timeout. That is LIVENESS, and the first
+  version of this entry claimed a non-blank-frame check it cannot do:
+  `--screenshot-save` is on PPSSPP's master branch, the image is pinned to the
+  latest release, and at that tag `--screenshot` only sets a comparison
+  reference. Caught by reading the pinned tag's own usage block instead of
+  master's comments -- after writing the claim into five files.
 - **Five build boxes became one product with five consoles.** The console
   picker was five literal `<option>`s in `index.html`, so a new target was
   forgeable through the API and unselectable in the browser with nothing going

@@ -29,6 +29,13 @@ dist/
 # gitignore rule has to be checked for what else it caught.
 !Dockerfile.gba
 
+# PSPSDK writes these beside the Makefile too, in capitals, and they are the
+# literal filenames custom firmware looks for -- so they cannot be renamed and
+# have to be ignored by name. PARAM.SFO has no extension to match on at all.
+EBOOT.PBP
+PBOOT.PBP
+PARAM.SFO
+
 # Preview screenshots from scripts/preview.sh. Generated output, so never
 # committed -- and regenerating them costs one emulator boot. A game shipping a
 # chosen hero shot instead can `git add -f` it.

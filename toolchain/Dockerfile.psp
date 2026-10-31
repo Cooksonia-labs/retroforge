@@ -1,0 +1,130 @@
+# Retro Forge build box — PSP target (pspdev / PSPSDK).
+#
+# Named by SDK family and not by console, the rule toolchain/Dockerfile.ps1
+# states: one image per toolchain, however many consoles that toolchain serves.
+#
+# ---------------------------------------------------------------------------
+# THIS IMAGE IS ALPINE, WHICH THE OTHER THREE ARE NOT.
+#
+# The upstream pspdev image's second stage is `FROM alpine:latest`, so there is
+# no apt, no bash, and musl rather than glibc. Every RUN below is plain POSIX
+# sh with apk, and that is deliberate rather than incidental: a `bash -c` or an
+# `apt-get` copied from Dockerfile.ps1 fails here with "not found", which reads
+# like a broken base image.
+#
+# It also provides PSPDEV=/usr/local/pspdev and puts $PSPDEV/bin on PATH
+# itself, so unlike the devkitPro images there is no PATH line to add.
+#
+# ---------------------------------------------------------------------------
+# AMD64 ONLY, LIKE THE PS1 BOX AND UNLIKE THE GBA ONE.
+#
+# `docker manifest inspect --verbose pspdev/pspdev:latest` returns a plain
+# manifest, not an OCI index -- one platform, linux/amd64. Measured rather than
+# assumed, because the answer differs per vendor and getting it wrong is
+# expensive in both directions: devkitPro publishes arm64 and pinning
+# --platform there would impose QEMU for nothing, while pspdev does not and
+# omitting it gives an exec format error on every compile.
+#
+# So this runs under emulation on an Apple Silicon machine. Slower, and
+# correct.
+# ---------------------------------------------------------------------------
+FROM --platform=linux/amd64 pspdev/pspdev@sha256:54895e6f5afb71b8f4f6915ee6d5023e1e087ca7afdf2dcb1d7a694a5233e45f
+
+# The arch guard, in the same shape Dockerfile.ps1 uses. Without it, an image
+# built for the host's native architecture by mistake fails later, inside
+# somebody's game build, with an error about the compiler rather than about
+# this file.
+RUN set -eux; \
+    arch="$(uname -m)"; \
+    [ "$arch" = "x86_64" ] || { \
+        echo "FATAL: pspdev publishes x86_64 Linux images only; this is $arch." >&2; \
+        echo "       Build with: docker build --platform=linux/amd64 ..." >&2; \
+        exit 1; }
+
+# make is NOT in the upstream runtime stage -- it installs gmp, mpc1 and mpfr4
+# for the compiler and nothing else, because the image is built to BE a
+# toolchain rather than to run one. A PSPSDK project is a Makefile that
+# includes build.mak, so without this the first build dies on "make: not
+# found".
+RUN set -eux; \
+    apk add --no-cache make
+
+# ---------------------------------------------------------------------------
+# The four tools the EBOOT pipeline shells out to, and the two paths a
+# template's Makefile hard-codes.
+#
+# psp-config --pspsdk-path is how every PSPSDK Makefile finds build.mak, so it
+# is asserted as a COMMAND rather than as a guessed directory: the path has
+# moved between pspdev releases and the tool is the thing that knows.
+#
+# build.mak's recipe for an EBOOT is mksfoex -> psp-fixup-imports ->
+# pack-pbp. Each is a separate binary that can go missing on its own, and a
+# missing one surfaces as a half-built PBP rather than as an error anyone can
+# read.
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    sdk="$(psp-config --pspsdk-path)"; \
+    [ -n "$sdk" ] || { echo "FATAL: psp-config --pspsdk-path printed nothing." >&2; exit 1; }; \
+    [ -d "$sdk" ] || { echo "FATAL: psp-config reports $sdk, which is not a directory." >&2; exit 1; }; \
+    [ -f "$sdk/lib/build.mak" ] \
+      || { echo "FATAL: $sdk/lib/build.mak is missing; no PSPSDK Makefile can build." >&2; exit 1; }; \
+    for tool in psp-gcc psp-fixup-imports mksfoex pack-pbp; do \
+        command -v "$tool" >/dev/null \
+          || { echo "FATAL: $tool is not on PATH; the EBOOT pipeline is incomplete." >&2; exit 1; }; \
+    done; \
+    echo "PSPSDK at $sdk"
+
+# ---------------------------------------------------------------------------
+# THE PROBE: build a real EBOOT.PBP and read its magic.
+#
+# Asserting that pack-pbp exists says nothing about whether it RUNS, whether
+# psp-gcc can find the SDK's headers, or whether build.mak's chain actually
+# reaches a PBP. Prompt 29 learned the general version of this on the
+# GameCube, where `test -f` on two GRRLIB trees passed while one of them was
+# silently the wrong architecture.
+#
+# So this compiles a module, links it, and lets build.mak produce the EBOOT the
+# same way a template will -- including EXTRA_TARGETS, which is the part that
+# is easy to get wrong: build.mak's `all` is `$(EXTRA_TARGETS)
+# $(FINAL_TARGET)`, so a Makefile that does not ASK for EBOOT.PBP builds a
+# plain ELF, exits 0, and produces nothing a PSP can boot.
+#
+# Then it checks the first four bytes are "\0PBP". A PBP is a container with an
+# eight-entry offset table, and its magic is the cheapest proof that pack-pbp
+# wrote a container rather than copying an ELF into place.
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    mkdir -p /tmp/probe; \
+    cd /tmp/probe; \
+    printf '%s\n' \
+        '#include <pspkernel.h>' \
+        'PSP_MODULE_INFO("probe", 0, 1, 0);' \
+        'int main(void) { sceKernelExitGame(); return 0; }' > probe.c; \
+    printf '%s\n' \
+        'TARGET = probe' \
+        'OBJS = probe.o' \
+        'CFLAGS = -O2 -G0 -Wall' \
+        'LIBS =' \
+        'EXTRA_TARGETS = EBOOT.PBP' \
+        'PSP_EBOOT_TITLE = probe' \
+        'PSPSDK = $(shell psp-config --pspsdk-path)' \
+        'include $(PSPSDK)/lib/build.mak' > Makefile; \
+    make; \
+    [ -f EBOOT.PBP ] \
+      || { echo "FATAL: the probe built but produced no EBOOT.PBP." >&2; exit 1; }; \
+    magic="$(od -An -tx1 -N 4 EBOOT.PBP | tr -d ' \n')"; \
+    [ "$magic" = "00504250" ] \
+      || { echo "FATAL: EBOOT.PBP starts with 0x$magic, not 0x00504250 (\"\\0PBP\")." >&2; exit 1; }; \
+    echo "PSP probe OK: EBOOT.PBP built, magic $magic, $(wc -c < EBOOT.PBP) bytes"; \
+    cd /; rm -rf /tmp/probe
+
+LABEL org.opencontainers.image.title="retroforge-toolchain-psp"
+LABEL org.opencontainers.image.description="pspdev/PSPSDK build box for Retro Forge's PSP target"
+
+# /game, matching toolchain/Dockerfile and Dockerfile.gba, because
+# toolchain/build.sh mounts the game directory there for every make-based
+# target. (The PS1 image uses /work; it is driven by cmake and build.sh passes
+# -w either way.)
+WORKDIR /game
+
+CMD ["make"]

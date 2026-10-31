@@ -36,7 +36,21 @@ import { dirname, join, relative } from 'node:path';
  * actively wrong for the new game, and forge regenerates it.
  */
 export const DENY_DIRS = ['build'];
-export const DENY_EXTENSIONS = ['.dol', '.elf', '.map', '.o', '.d'];
+export const DENY_EXTENSIONS = [
+    '.dol', '.elf', '.map', '.o', '.d',
+    /*
+     * The containers the three newer consoles build. A stale one copied into a
+     * fresh game is a binary of somebody else's game sitting beside its
+     * source, and on the PSP it is one the firmware would happily boot.
+     *
+     * MATCHED CASE-INSENSITIVELY, which is not fussiness. PSPSDK writes
+     * EBOOT.PBP and PARAM.SFO in capitals -- those are the literal filenames
+     * the firmware looks for -- so a lowercase-only list let both straight
+     * through into a forged game. Found by forging one and looking at what
+     * landed in the directory, not by reading this list.
+     */
+    '.gba', '.pbp', '.prx', '.bin', '.cue', '.sfo',
+];
 export const DENY_NAMES = ['icon.png', '.DS_Store'];
 
 /*
@@ -66,7 +80,7 @@ function isDenied(name, isDirectory, extraNames = []) {
     return (
         DENY_NAMES.includes(name) ||
         extraNames.includes(name) ||
-        DENY_EXTENSIONS.some((ext) => name.endsWith(ext))
+        DENY_EXTENSIONS.some((ext) => name.toLowerCase().endsWith(ext))
     );
 }
 
@@ -290,15 +304,46 @@ export function applyRename({
      */
     const cmakeProject = existsSync(cmakeLists);
 
+    /*
+     * THREE KINDS NOW, AND THE THIRD IS DETECTED POSITIVELY.
+     *
+     * Prompt 39 added two more make-based consoles -- a Game Boy Advance on
+     * devkitARM and a PSP on PSPSDK -- and neither has a meta.xml, because
+     * that file is a Homebrew Channel manifest and neither console has a
+     * Homebrew Channel. So "has a Makefile" no longer implies "needs a
+     * meta.xml".
+     *
+     * The tempting discriminator is the absence of meta.xml itself, and it is
+     * the wrong one for exactly the reason the block above gives: a Wii game
+     * that had LOST its meta.xml would be silently reclassified as a console
+     * that never had one, and this function is the only thing that would have
+     * noticed it was broken.
+     *
+     * So the signal is positive and comes from the Makefile's own include
+     * line. wii_rules and gamecube_rules are devkitPPC's, and they are what a
+     * Homebrew Channel app is built with; gba_rules and PSPSDK's build.mak are
+     * not. A template whose Makefile says neither is treated as needing a
+     * manifest, which is the safe default -- it fails loudly on a missing
+     * meta.xml rather than quietly shipping without one.
+     */
+    const makefileText = !cmakeProject && existsSync(makefile)
+        ? readFileSync(makefile, 'utf8')
+        : '';
+    const devkitPpcProject = !cmakeProject
+        && !/gba_rules|PSPSDK|build\.mak/.test(makefileText);
+
+    const kind = cmakeProject ? 'CMake' : 'make';
+
     const required = cmakeProject
         ? [cmakeLists, configH]
-        : [makefile, metaXml, configH];
+        : devkitPpcProject
+            ? [makefile, metaXml, configH]
+            : [makefile, configH];
 
     for (const path of required) {
         if (!existsSync(path)) {
             throw new ScaffoldError(
-                `${dir} is not a ${cmakeProject ? 'CMake' : 'make'} game directory: `
-                + `${path} is missing`,
+                `${dir} is not a ${kind} game directory: ${path} is missing`,
             );
         }
     }
@@ -326,8 +371,12 @@ export function applyRename({
      * conditional rather than each substitute() being `required: false`:
      * optional-everywhere would mean a Wii game whose meta.xml had lost its
      * <name> element renamed cleanly and shipped a lying manifest.
+     *
+     * Gated on devkitPpcProject rather than on !cmakeProject since Prompt 39:
+     * the GBA and PSP templates are make projects too, and have no manifest to
+     * rewrite.
      */
-    if (!cmakeProject) {
+    if (devkitPpcProject) {
     record(substitute(metaXml, {
         pattern: /<name>[\s\S]*?<\/name>/,
         replacement: `<name>${escapeXml(title)}</name>`,
@@ -505,7 +554,20 @@ export function verifyRename(dir, { slug, title }) {
         if (field('Makefile', /^TARGET\s*:=\s*(\S+)\s*$/m, 'TARGET', slug) === null) {
             problems.push('Makefile: no TARGET line at all');
         }
-        if (field('meta.xml', /<name>([\s\S]*?)<\/name>/, '<name>', title) === null) {
+        /*
+         * The manifest, only on the consoles that have one -- the same
+         * positive test applyRename uses, and for the same reason. A GBA or
+         * PSP game is a make project with no meta.xml, so checking for one
+         * unconditionally would report every one of them as broken; checking
+         * for its ABSENCE instead would let a Wii game that had lost its
+         * manifest through unnoticed.
+         */
+        const makefilePath = join(dir, 'Makefile');
+        const makefileText = existsSync(makefilePath)
+            ? readFileSync(makefilePath, 'utf8')
+            : '';
+        if (!/gba_rules|PSPSDK|build\.mak/.test(makefileText)
+            && field('meta.xml', /<name>([\s\S]*?)<\/name>/, '<name>', title) === null) {
             problems.push('meta.xml: no <name> element at all');
         }
     }

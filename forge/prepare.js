@@ -32,7 +32,13 @@ import {
  * "a complete, compiling gc game" would read as a typo and invite the agent
  * to treat it as one.
  */
-const TARGET_NAMES = { wii: 'Wii', gc: 'GameCube', ps1: 'PlayStation 1' };
+const TARGET_NAMES = {
+    wii: 'Wii',
+    gc: 'GameCube',
+    ps1: 'PlayStation 1',
+    gba: 'Game Boy Advance',
+    psp: 'PSP',
+};
 import {
     buildInstructions,
     buildRemixInstructions,

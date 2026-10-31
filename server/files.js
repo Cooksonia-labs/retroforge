@@ -16,6 +16,9 @@
 import {
     DISC_SUFFIX,
     DOWNLOAD_SUFFIX,
+    GBA_SUFFIX,
+    PS1_SUFFIX,
+    PSP_SUFFIX,
     distDir,
     downloadTarget,
     isValidSlug,
@@ -82,8 +85,13 @@ export function registerFileRoutes({ app, repoRoot, queue, viewer, mayReach, fai
     app.get('/downloads/:file', (req, res) => {
         const target = downloadTarget(req.params.file);
         if (!target) {
+            /* Every suffix downloadTarget() accepts, named from the same
+             * constants it matches on -- so a sixth package type cannot be
+             * accepted by the route and left out of the message. */
             fail(res, 404,
-                `not a package name: expected <game>${DOWNLOAD_SUFFIX} or <game>${DISC_SUFFIX}`);
+                'not a package name: expected <game> followed by '
+                + `${DOWNLOAD_SUFFIX}, ${DISC_SUFFIX}, ${PS1_SUFFIX}, `
+                + `${GBA_SUFFIX} or ${PSP_SUFFIX}`);
             return;
         }
 

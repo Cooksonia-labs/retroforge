@@ -66,6 +66,39 @@ export const DISC_SUFFIX = '-disc.iso';
  */
 export const PS1_SUFFIX = '-ps1.zip';
 
+/*
+ * The two handhelds, on the same reasoning as PS1_SUFFIX above.
+ *
+ * A PSP package IS removable-card-shaped -- it is dragged onto a memory stick
+ * -- so "-sd.zip" is nearly right for it and still wrong: it names the wrong
+ * kind of card, and install.js's button says "Download PSP package". A GBA ROM
+ * is not a card package at all. Each gets its own suffix so the filename never
+ * contradicts the button in front of it.
+ */
+export const GBA_SUFFIX = '-gba.zip';
+export const PSP_SUFFIX = '-psp.zip';
+
+/*
+ * WHICH PACKAGE A CONSOLE'S GAME IS IN -- a map, now that there are five.
+ *
+ * wii and gc share one name because both load from an SD card and a game has
+ * exactly one console, so only one package is ever wanted. The other three
+ * each needed their own, which turned "the zip is always <slug>-sd.zip" into a
+ * decision -- and a decision made in one place rather than at each of the four
+ * sites that used to write zipName() out.
+ *
+ * Unknown targets fall back to the default suffix rather than throwing: this
+ * is reached for records written before `target` existed, and TARGETS is
+ * validated at the edges.
+ */
+const PACKAGE_SUFFIX_BY_TARGET = {
+    wii: DOWNLOAD_SUFFIX,
+    gc: DOWNLOAD_SUFFIX,
+    ps1: PS1_SUFFIX,
+    gba: GBA_SUFFIX,
+    psp: PSP_SUFFIX,
+};
+
 /* The two forge records, re-exported so a caller never needs both modules. */
 export { STATUS_OK, STATUS_FAILED };
 
@@ -137,6 +170,8 @@ export function downloadTarget(name) {
         [DOWNLOAD_SUFFIX, zipName, 'SD package'],
         [DISC_SUFFIX, discName, 'disc image'],
         [PS1_SUFFIX, ps1Name, 'PlayStation disc image'],
+        [GBA_SUFFIX, gbaName, 'Game Boy Advance ROM'],
+        [PSP_SUFFIX, pspName, 'PSP package'],
     ]) {
         if (!name.endsWith(suffix)) {
             continue;
@@ -164,6 +199,33 @@ export function discName(slug) {
 /** `dist/<slug>-ps1.zip`, which scripts/package-sd.sh --target ps1 writes. */
 export function ps1Name(slug) {
     return `${slug}${PS1_SUFFIX}`;
+}
+
+/** `dist/<slug>-gba.zip`, which scripts/package-sd.sh --target gba writes. */
+export function gbaName(slug) {
+    return `${slug}${GBA_SUFFIX}`;
+}
+
+/** `dist/<slug>-psp.zip`, which scripts/package-sd.sh --target psp writes. */
+export function pspName(slug) {
+    return `${slug}${PSP_SUFFIX}`;
+}
+
+/**
+ * The package a game of this console is in.
+ *
+ * THE FIX FOR A REAL BUG, not just plumbing for two new targets. Before this,
+ * gameSummary() probed for zipName(slug) whatever the console was -- so a
+ * finished PlayStation game, whose package is sitting in dist/ as
+ * <slug>-ps1.zip, reported `download: null` and the game page rendered "The
+ * package for this one is missing. Make your own version below to get a fresh
+ * copy." The route to serve it already existed; nothing ever built the URL.
+ *
+ * @param {string} slug
+ * @param {string} target
+ */
+export function packageName(slug, target) {
+    return `${slug}${PACKAGE_SUFFIX_BY_TARGET[target] ?? DOWNLOAD_SUFFIX}`;
 }
 
 export function distDir(repoRoot) {
@@ -302,7 +364,14 @@ export function deriveStatus({ dir, record, error, job }) {
  * by reading this function.
  */
 export function gameSummary({ repoRoot, slug, dir, record, error, job = null }) {
-    const hasZip = existsSync(join(distDir(repoRoot), zipName(slug)));
+    /*
+     * The console is resolved FIRST, because the package's name depends on it.
+     * See the note on `target` below for why this is targetOf and not a
+     * nullable field, and packageName() for the bug this ordering fixes.
+     */
+    const target = record ? targetOf(record) : (job?.target ?? TARGET_DEFAULT);
+    const pkg = packageName(slug, target);
+    const hasZip = existsSync(join(distDir(repoRoot), pkg));
     /*
      * Discs are made one at a time by hand, so the file on disk is the only
      * thing that can say whether this game has one. Deriving it from status
@@ -326,7 +395,7 @@ export function gameSummary({ repoRoot, slug, dir, record, error, job = null }) 
          * for the whole of a build the only place the chosen console exists is
          * the job.
          */
-        target: record ? targetOf(record) : (job?.target ?? TARGET_DEFAULT),
+        target,
         parent: record?.parent ?? job?.parent ?? null,
         /* The job's enqueue time rather than null, so a game being built now
          * sorts with the newest instead of falling to the bottom next to the
@@ -340,7 +409,7 @@ export function gameSummary({ repoRoot, slug, dir, record, error, job = null }) 
          * not a test of anything. The zip is the last step and the only
          * honest signal.
          */
-        download: hasZip ? `/downloads/${zipName(slug)}` : null,
+        download: hasZip ? `/downloads/${pkg}` : null,
         discDownload: hasDisc ? `/downloads/${discName(slug)}` : null,
         /*
          * Record first then job, like the four above, and for the sharpest

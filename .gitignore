@@ -2,10 +2,22 @@
 build/
 dist/
 
-# devkitPPC / Wii build artefacts
+# Console build artefacts, across targets.
+#
+# *.elf and *.map are the compiler's and belong to every devkitPro target;
+# *.dol is the Wii's and the GameCube's container, *.gba is the Game Boy
+# Advance's. The GBA entry is NOT redundant with dist/: devkitPro's gba_rules
+# writes the ROM beside the Makefile -- the same place the .dol appears -- and
+# toolchain/build.sh then copies it into dist/. Without this line the ROM
+# shows up as untracked in the template directory, one `git add -A` away from
+# a 64 KB binary in the history.
+#
+# The PS1's .bin/.cue need no entry: psn00bsdk writes them into build/, which
+# is already ignored above, and build.sh copies them to dist/.
 *.elf
 *.dol
 *.map
+*.gba
 
 # Preview screenshots from scripts/preview.sh. Generated output, so never
 # committed -- and regenerating them costs one emulator boot. A game shipping a

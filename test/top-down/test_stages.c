@@ -143,10 +143,29 @@ static void test_nothing_can_outrun_the_player(void)
                   "nor the boss");
     }
 
-    /* And the margin at the hardest stage is still real, not a rounding
-     * error: a chase you win by 0.01 pixels a frame is not a chase. */
+    /*
+     * And the margin at the hardest stage is still real, not a rounding
+     * error: a chase you win by 0.01 pixels a frame is not a chase.
+     *
+     * MEASURED AS A FRACTION OF THE PLAYER'S SPEED, not in pixels, and that
+     * is what makes this assertion mean the same thing on five screens.
+     *
+     * It used to read `RUN_SPEED - hardest > 0.5f`. Half a pixel per frame is
+     * a sensible floor at 640x480 and nonsense at 240x160: the GBA port scales
+     * every distance and every speed by a third, so its margin is 0.36 px/frame
+     * -- proportionally IDENTICAL to the Wii's 1.04 of 3.4, and a third of the
+     * absolute figure. The check failed the moment the GBA's config.h was
+     * compiled against it, which is exactly what the tdgba_ group exists to
+     * do, and the number it was failing was the test's rather than the port's.
+     *
+     * A fraction is also the better statement of the invariant. What makes a
+     * chase winnable is how much faster the player is than the thing chasing
+     * them, which is a ratio; the pixel count that ratio works out to is a
+     * fact about the screen. All five targets sit at ~31%, comfortably clear
+     * of this floor.
+     */
     const float hardest = stage_spec(STAGE_COUNT).enemy_speed;
-    CHECK_MSG(RUN_SPEED - hardest > 0.5f,
+    CHECK_MSG((RUN_SPEED - hardest) / RUN_SPEED > 0.25f,
               "the player must keep a usable speed margin at the last stage");
 
     /* The boss is slower than the stage's ordinary enemies, which is what

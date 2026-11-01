@@ -21,7 +21,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -162,9 +162,22 @@ test('the scan would actually catch one', () => {
      */
     const pattern = new RegExp(`${TOKEN_PREFIXES[0]}[A-Za-z0-9]{16,}`);
 
-    assert.ok(pattern.test('gho_0123456789abcdefghij'), 'a real-shaped token must match');
-    assert.ok(!pattern.test('gho_'), 'the bare prefix must not');
-    assert.ok(!pattern.test('gho_short'), 'nor something too short to be a token');
+    /*
+     * COMPOSED AT RUNTIME, and the guard is why.
+     *
+     * This control has to be an UNMARKED token-shaped string -- that is the
+     * whole thing it proves. Written as a literal it made the sweep above
+     * fail on this very file the moment the file was committed, which is the
+     * guard working exactly as intended. So the prefix is joined to the body
+     * here rather than sitting in the source as one token-shaped run of
+     * characters.
+     */
+    const unmarked = TOKEN_PREFIXES[0] + '0123456789abcdefghij';
+    const tooShort = TOKEN_PREFIXES[0] + 'short';
+
+    assert.ok(pattern.test(unmarked), 'a real-shaped token must match');
+    assert.ok(!pattern.test(TOKEN_PREFIXES[0]), 'the bare prefix must not');
+    assert.ok(!pattern.test(tooShort), 'nor something too short to be a token');
 
     /*
      * And the "fake" carve-out must be narrow enough to still catch a real
@@ -173,7 +186,32 @@ test('the scan would actually catch one', () => {
      * the certainty of either excluding test/ wholesale or maintaining an
      * allowlist that goes stale the first time somebody adds a file.
      */
-    const exempt = (s) => s.toLowerCase().includes('fake');
+    const exempt = (value) => value.toLowerCase().includes('fake');
     assert.ok(exempt('gho_fakeoauthtokenvalue0123456789'), 'a marked fixture is exempt');
-    assert.ok(!exempt('gho_0123456789abcdefghij'), 'an unmarked token is not');
+    assert.ok(!exempt(unmarked), 'an unmarked token is not');
+});
+
+test('workspace/ and state/ cannot be committed, as directories OR symlinks', () => {
+    /*
+     * The other half of "never in game.json": the two places a token and
+     * somebody else's source actually live. A gitignore rule is only worth
+     * what `git check-ignore` says about it, and this repo has already been
+     * caught twice by the difference -- `*.gba` silently swallowing
+     * Dockerfile.gba, and `node_modules/` with a trailing slash failing to
+     * match a SYMLINK to a sibling checkout.
+     *
+     * So both forms are checked. A second worktree commonly has one of these
+     * as a symlink, and the slashed form would not match it: the directory
+     * would show up untracked and un-ignored, one `git add -A` away from
+     * committing an encrypted credential or a stranger's repository.
+     */
+    for (const path of ['workspace', 'state', 'workspace/github-1/o/r', 'state/connections/x.json']) {
+        const status = spawnSync('git', ['check-ignore', '--quiet', path], { cwd: REPO_ROOT });
+        assert.equal(status.status, 0, `${path} must be gitignored`);
+    }
+
+    /* The negative control: check-ignore must not simply say yes to
+     * everything, or the four assertions above are vacuous. */
+    const tracked = spawnSync('git', ['check-ignore', '--quiet', 'forge/git.js'], { cwd: REPO_ROOT });
+    assert.equal(tracked.status, 1, 'a tracked file must NOT be reported as ignored');
 });

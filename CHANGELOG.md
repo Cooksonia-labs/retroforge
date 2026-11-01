@@ -2,6 +2,61 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 32 — GitHub connect
+
+- **The agent can work in somebody else's repository now, and the whole prompt
+  is three constraints rather than a feature.** Connecting is a SECOND OAuth
+  grant, not an edit to sign-in: `server/auth.js` already ran the GitHub web
+  flow and deliberately asks for `scope: ''` and throws the token away, keeping
+  only the numeric id, because a sign-in that could read your private
+  repositories is one nobody should accept. So `/github/connect` is its own
+  round trip with its own signed state cookie, asking for `repo` — and
+  `server/github-tokens.js` encrypts what comes back with AES-256-GCM under a
+  dedicated `RETROFORGE_TOKEN_KEY`, binding the OWNER ID in as additional
+  authenticated data so a record cannot be moved between users. Never derived
+  from `SESSION_SECRET`: rotating that is documented as how you revoke every
+  session, and if it also made every token undecryptable a routine act would
+  quietly break every connected repo. There is no plaintext fallback, because a
+  store that degraded when misconfigured would be the worst failure mode
+  available — it would appear to work. "Never in `game.json`" was already
+  structurally true (the record is written through a thirteen-key
+  `JSON.stringify` replacer, so a fourteenth field is silently
+  unrepresentable), and is now a test that pins the allowlist by value.
+- **"It never commits to the default branch" is five layers, and the first one
+  is that the agent has no git tool.** `forge/repo-worker.js` gives it
+  read/write/list over one checkout and nothing else, so it cannot commit
+  anywhere — `forge/git.js` does every git operation from the parent after the
+  session ends. Behind that: task names go through git's own
+  `check-ref-format` rather than a regex (`../main` becomes `agent/main`,
+  neutralised rather than merely rejected), `commitAll` requires HEAD to be a
+  branch AND to start with `agent/` AND not to be the default branch, the push
+  names an explicit `HEAD:refs/heads/agent/<task>` refspec because a bare push
+  obeys `push.default`, and a remote that will not say what its default branch
+  is causes a REFUSAL rather than a guess at `main`. The third condition is
+  unreachable against an ordinary repo, so its test builds one whose default
+  branch is literally `agent/main`. The token never reaches argv or
+  `.git/config`: `GIT_ASKPASS` carries it in the environment and
+  `credential.helper` is forced empty, because macOS would otherwise copy it
+  into the login keychain where nothing here could revoke it.
+- **Verified against a real repository, which is how the two worst bugs were
+  found.** Two live pull requests on a throwaway repo, with `main` byte-identical
+  (`7c464716`) afterwards, the token in 0 files under `.git/`, and the second
+  task's branch carrying only its own file — the clone-reset working. The first
+  live run showed `done **failed** — description too short`, which led to
+  `done()` writing `description.md` into the agent's write root: on a repository
+  task that root is a stranger's checkout and `git add --all` would have
+  committed a Retro Forge artefact into their pull request. It only missed
+  because the stub's description was nine words and the floor is fifteen — one
+  longer sentence from shipping. `DESCRIBE_CHANGE` turns it off. The other:
+  `createPull`'s retry for an over-long description matched `/too long/` where
+  GitHub sends `code: "too_long"`, so the retry existed, read correctly, and
+  would have discarded every completed task whose log ran past the limit. Both
+  are the kind of defect that only a live run produces. Disconnect revokes
+  `/applications/{id}/token` and never `/grant` — the same OAuth app performs
+  sign-in, so `/grant` would silently sign the user out — and still deletes our
+  copy when GitHub is unreachable, because keeping a token the user asked us to
+  drop is the worse outcome.
+
 ## Prompt 39 — the PSP, and five consoles in one dropdown
 
 - **The fifth console, and the second that can actually be run.**

@@ -179,4 +179,22 @@ _Static_assert(2 + (2 * MAX_ENEMY_SLOTS) + PICKUPS_ON_SCREEN + LIVES_START +
  * templates-psp carry the same thing under their own names, and
  * scripts/smoke.sh greps for all four.
  */
-const int rf_genesis_config_checked = 1;
+/*
+ * `externally_visible` BECAUSE SGDK BUILDS WITH LTO, and without it this
+ * anchor is invisible to the thing that checks for it.
+ *
+ * makefile.gen's release goal passes `-flto -flto=auto -ffat-lto-objects` and
+ * links with `-Wl,--gc-sections`, so a const int whose only reader compares
+ * it against zero is constant-folded at link time and the symbol never
+ * reaches the ELF. Measured: `m68k-elf-nm out/rom.out | grep -c
+ * rf_genesis_config_checked` returned 0 before this attribute and 1 after,
+ * which is why scripts/smoke.sh's guard would have reported the proof missing
+ * on a build where it was present.
+ *
+ * The LINK dependency is real either way -- dropping this file from the
+ * source list fails the link with an undefined reference, which smoke.sh also
+ * proves -- but a guard nobody can observe is a guard that gets deleted. SGDK
+ * marks its own rom_header the same way, for the same reason: a definition
+ * whose only consumer is further down the toolchain needs telling.
+ */
+__attribute__((externally_visible)) const int rf_genesis_config_checked = 1;

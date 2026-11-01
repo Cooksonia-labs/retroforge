@@ -529,6 +529,86 @@ MUT
     say "$name (gba): header parsed, checker proved to bite, config guard linked, zip verified"
 }
 
+build_and_package_genesis() {
+    local dir="$1"
+    local name rom_rel elf actual expected mutant rc
+
+    name="$(basename "$dir")"
+    rom_rel="dist/$name/genesis/$name.gen"
+    # SGDK links to out/rom.out and objcopies that to the raw ROM, so the ELF
+    # keeps a fixed name in a fixed place rather than taking the game's.
+    elf="$dir/out/rom.out"
+
+    say "building $name for genesis"
+    ./toolchain/build.sh --target genesis "$dir"
+
+    # make exits 0 just as happily having produced an ELF and skipped the
+    # objcopy-and-sizebnd step. check-genesis.py parses the vector table and
+    # the cartridge header: the stack pointer and reset vector are plausible,
+    # "SEGA" is at 0x100, the titles are printable, the ROM is padded, and the
+    # checksum at 0x18E recomputes -- which is the part sizebnd contributes
+    # and the only evidence a release build finished.
+    python3 scripts/check-genesis.py "$rom_rel"
+
+    # The negative control, on a copy. The checksum is the field that proves
+    # sizebnd ran, so flipping it is the mutation that matters -- the direct
+    # analogue of the GBA's complement byte above.
+    #
+    # Worth knowing: a byte flipped anywhere ELSE fails this too, including
+    # inside the vector table, because SGDK's checksum is an XOR over the
+    # whole file rather than Sega's sum from 0x200. check-genesis.py's
+    # docstring has that measurement; this control picks the field the tool
+    # writes, because that is the one whose absence is silent.
+    mutant="$(mktemp -t retroforge-genesis.XXXXXX)"
+    cp "$rom_rel" "$mutant"
+    python3 - "$mutant" <<'MUT'
+import sys
+p = sys.argv[1]
+d = bytearray(open(p, "rb").read())
+d[0x18E] ^= 0xFF
+open(p, "wb").write(d)
+MUT
+    rc=0
+    python3 scripts/check-genesis.py "$mutant" >/dev/null 2>&1 || rc=$?
+    rm -f "$mutant"
+    [ "$rc" -ne 0 ] || {
+        echo "check-genesis.py ACCEPTED a ROM with a wrong checksum." >&2
+        echo "The pass above therefore proves nothing. Fix the checker." >&2
+        exit 1
+    }
+
+    # The staging proof, at link time. config_check.c's assertions are all
+    # compile-time, so they vanish if the file leaves the build; main.c
+    # references this symbol, so its absence here means the guard is gone.
+    [ -f "$elf" ] || { echo "no ELF at $elf to scan" >&2; exit 1; }
+    docker run --rm --network=none -v "$PWD":/work:ro -w /work \
+        "${RETROFORGE_IMAGE_GENESIS:-retroforge/toolchain-genesis:dev}" \
+        sh -c 'm68k-elf-nm "$1" | grep -q rf_genesis_config_checked \
+               || { echo "config_check.c is NOT linked into $1" >&2; exit 1; }' _ "$elf"
+
+    ./scripts/package-sd.sh --target genesis "$dir"
+
+    expected="$(printf '%s\n' \
+        "$name/$name.gen" \
+        "$name/README.txt" | sort)"
+    actual="$(unzip -Z1 "dist/$name-genesis.zip" | grep -v '/$' | sort)"
+    if [ "$actual" != "$expected" ]; then
+        echo "Genesis zip layout is wrong for $name." >&2
+        diff <(echo "$expected") <(echo "$actual") >&2 || true
+        exit 1
+    fi
+
+    # The sentence that travels with the file. A cartridge console has no
+    # softmod and no loader, so somebody without a flashcart has bought
+    # nothing -- and this README is the only place that reaches them if they
+    # downloaded it and closed the page.
+    grep -q 'NEEDS A FLASHCART' \
+        <(unzip -p "dist/$name-genesis.zip" "$name/README.txt") \
+        || { echo "$name: the Genesis README no longer states the flashcart requirement" >&2; exit 1; }
+
+    say "$name (genesis): header parsed, checker proved to bite, config guard linked, zip verified"
+}
+
 build_and_package_psp() {
     local dir="$1"
     local name pbp_rel elf actual expected mutant rc
@@ -624,6 +704,13 @@ boot_checks() {
     else
         skip "the PSP boot check" "$img is not built (docker build -f toolchain/Dockerfile.ppsspp -t $img toolchain)"
     fi
+
+    img="${RETROFORGE_IMAGE_BLASTEM:-retroforge/blastem:dev}"
+    if docker image inspect "$img" >/dev/null 2>&1; then
+        ./scripts/check-genesis-boot.sh "dist/top-down/genesis/top-down.gen"
+    else
+        skip "the Genesis boot check" "$img is not built (docker build -f toolchain/Dockerfile.blastem -t $img toolchain)"
+    fi
 }
 
 toolchain_build() {
@@ -672,9 +759,10 @@ toolchain_build() {
     build_and_package_ps1 "templates-ps1/top-down"
     build_and_package_gba "templates-gba/top-down"
     build_and_package_psp "templates-psp/top-down"
+    build_and_package_genesis "templates-genesis/top-down"
 
     # ---------------------------------------------------------------------
-    # FIVE TARGETS, FIVE DIFFERENT ARTIFACTS -- the done-when, generalised.
+    # SIX TARGETS, SIX DIFFERENT ARTIFACTS -- the done-when, generalised.
     #
     # The wii/gc comparison above is pairwise and inside the template loop,
     # which is right for the failure it guards: those two share a build
@@ -682,36 +770,47 @@ toolchain_build() {
     # other. The other three build in their own containers from their own
     # trees, so that particular accident cannot happen to them.
     #
-    # What CAN happen with five is subtler and worth one cheap assertion: any
+    # What CAN happen with six is subtler and worth one cheap assertion: any
     # two of them coming out identical means something upstream collapsed two
     # builds into one. Counting the hashes is also what stops this being
     # vacuous -- an all-distinct test over an empty or one-element list passes,
     # so the count is asserted first.
+    #
+    # THE COUNT IS DERIVED FROM THE LIST rather than written twice. It was two
+    # hard-coded 5s and three messages naming five, which is four places to
+    # remember on a sixth console and exactly the sort of list that goes stale
+    # by one. `wc -l` over the paths is the same assertion with nothing to
+    # forget.
     # ---------------------------------------------------------------------
-    local five count distinct
-    five="$(
-        for f in "dist/top-down/boot.dol" \
-                 "dist/top-down/gc/boot.dol" \
-                 "dist/top-down/ps1/top-down.bin" \
-                 "dist/top-down/gba/top-down.gba" \
-                 "dist/top-down/psp/EBOOT.PBP"; do
+    local artifacts hashes want count distinct
+    artifacts="$(printf '%s\n' \
+        "dist/top-down/boot.dol" \
+        "dist/top-down/gc/boot.dol" \
+        "dist/top-down/ps1/top-down.bin" \
+        "dist/top-down/gba/top-down.gba" \
+        "dist/top-down/psp/EBOOT.PBP" \
+        "dist/top-down/genesis/top-down.gen")"
+    want="$(printf '%s\n' "$artifacts" | wc -l | tr -d ' ')"
+    hashes="$(
+        printf '%s\n' "$artifacts" | while read -r f; do
             [ -f "$f" ] || { echo "MISSING $f" >&2; exit 1; }
             shasum -a 256 <"$f" | cut -d' ' -f1
         done
     )" || exit 1
-    count="$(printf '%s\n' "$five" | wc -l | tr -d ' ')"
-    distinct="$(printf '%s\n' "$five" | sort -u | wc -l | tr -d ' ')"
-    [ "$count" -eq 5 ] || { echo "hashed $count artifacts, expected 5" >&2; exit 1; }
-    [ "$distinct" -eq 5 ] || {
-        echo "only $distinct of 5 target artifacts are distinct -- two builds collapsed" >&2
+    count="$(printf '%s\n' "$hashes" | wc -l | tr -d ' ')"
+    distinct="$(printf '%s\n' "$hashes" | sort -u | wc -l | tr -d ' ')"
+    [ "$count" -eq "$want" ] \
+        || { echo "hashed $count artifacts, expected $want" >&2; exit 1; }
+    [ "$distinct" -eq "$want" ] || {
+        echo "only $distinct of $want target artifacts are distinct -- two builds collapsed" >&2
         exit 1
     }
-    say "five targets, five distinct artifacts"
+    say "$want targets, $want distinct artifacts"
 
     boot_checks
 }
 
-head1 "5/9  Sandbox, then build, package and boot: wii-starter, three templates (wii + gc), top-down (ps1, gba, psp)"
+head1 "5/9  Sandbox, then build, package and boot: wii-starter, three templates (wii + gc), top-down (ps1, gba, psp, genesis)"
 if ! command -v docker >/dev/null 2>&1; then
     skip "the sandbox check and toolchain build (stage 5)" "docker is not on PATH"
 else

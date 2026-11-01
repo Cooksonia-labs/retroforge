@@ -223,9 +223,18 @@ export function createGitHubApi({ token, fetchImpl = globalThis.fetch }) {
             if (!tooLong) {
                 throw error;
             }
+            /*
+             * Deliberately does NOT point at a file in the branch. An earlier
+             * draft promised `.retroforge/session-log.md`, which would have
+             * meant writing forge's own bookkeeping into somebody else's
+             * repository and committing it there without being asked. The log
+             * stays on the server; this says where it is and nothing it
+             * cannot back up.
+             */
             const { body: pr } = await attempt(
-                `${title}\n\nThe session log was too long for a pull request description. `
-                + `It is in the branch as \`.retroforge/session-log.md\`.`,
+                `${title}\n\nThe agent's session log was too long for a pull request `
+                + 'description, so it is not included here. It is on the Retro Forge '
+                + 'server with this task.',
             );
             return { number: pr?.number, url: pr?.html_url, truncatedBody: true };
         }

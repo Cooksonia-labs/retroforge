@@ -345,6 +345,18 @@ export function runClaudeViaSdk({
     maxUsd = numberOr(env.FORGE_MAX_USD, DEFAULT_MAX_USD),
     model = env.FORGE_MODEL || null,
     systemPromptPath = SYSTEM_PROMPT_PATH,
+    /*
+     * Which worker holds the session. Defaults to the game one, so every
+     * existing caller is unchanged.
+     *
+     * Prompt 32 needs a different tool set -- a task in somebody's own
+     * repository must not be offered `run_build` (which would run a Wii
+     * cross-compiler against their source tree) or `request_art`. That is a
+     * difference in TOOL WIRING, which lives in the worker, so the clean seam
+     * is which worker to spawn rather than a mode flag threaded through
+     * sdk-worker.js's game pipeline. See forge/repo-worker.js.
+     */
+    workerPath = WORKER_PATH,
 }) {
     /*
      * Request and reply go through FILES, not stdout. The SDK's child process
@@ -369,7 +381,7 @@ export function runClaudeViaSdk({
             systemPromptPath,
         }));
 
-        const argv = [WORKER_PATH, requestPath, replyPath];
+        const argv = [workerPath, requestPath, replyPath];
         const proc = spawnSync(process.execPath, argv, {
             cwd: repoRoot,
             encoding: 'utf8',

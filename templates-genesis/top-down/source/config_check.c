@@ -197,4 +197,25 @@ _Static_assert(2 + (2 * MAX_ENEMY_SLOTS) + PICKUPS_ON_SCREEN + LIVES_START +
  * marks its own rom_header the same way, for the same reason: a definition
  * whose only consumer is further down the toolchain needs telling.
  */
-__attribute__((externally_visible)) const int rf_genesis_config_checked = 1;
+/*
+ * GUARDED ON SGDK_GCC BECAUSE TWO COMPILERS BUILD THIS FILE, and only one of
+ * them has ever heard of the attribute.
+ *
+ * makefile.gen defines SGDK_GCC and the root Makefile's tdgen_ host group does
+ * not, which makes it the exact discriminator: `externally_visible` is a GCC
+ * attribute, the host compiler here is Apple clang, and clang's response is
+ * `unknown attribute 'externally_visible' ignored` -- a warning, which the
+ * host build's -Werror turns into a failed compile.
+ *
+ * Caught by smoke.sh stage 2 after the device build had been green for an
+ * hour. The device build is the one that NEEDS the attribute and the host
+ * build is the one that rejects it, so no single build could have found this;
+ * only the gate that runs both.
+ */
+#ifdef SGDK_GCC
+#define RF_LINK_ANCHOR __attribute__((externally_visible))
+#else
+#define RF_LINK_ANCHOR
+#endif
+
+RF_LINK_ANCHOR const int rf_genesis_config_checked = 1;

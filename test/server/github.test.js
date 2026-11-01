@@ -45,7 +45,7 @@ try {
 const SECRET = 'a-session-secret-of-sufficient-length';
 const KEY_HEX = 'b'.repeat(64);
 const OWNER = 'github:4242';
-const TOKEN = 'gho_storedtokenvalue0123456789abcd';
+const TOKEN = 'gho_fakestoredtokenvalue012345678';
 
 /** A fake GitHub: scripted responses, recorded requests. */
 function fakeGitHub(script = {}) {

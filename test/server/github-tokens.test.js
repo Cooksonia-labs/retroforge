@@ -33,7 +33,7 @@ const KEY_HEX = 'a'.repeat(64);
 const OWNER = 'github:1234';
 /* Shaped like a real GitHub token so the "not on disk in the clear" assertion
  * is testing a realistic string, but obviously not one. */
-const TOKEN = 'gho_pretendtokenvalue0123456789';
+const TOKEN = 'gho_fakepretendtokenvalue0123456';
 
 const freshStore = () => {
     const dir = join(mkdtempSync(join(tmpdir(), 'rf-tokens-')), 'connections');

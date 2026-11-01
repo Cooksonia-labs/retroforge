@@ -24,7 +24,7 @@ import {
     GitHubError, createGitHubApi, redact, revokeToken,
 } from '../../server/github-api.js';
 
-const TOKEN = 'gho_abcdefghijklmnopqrstuvwxyz012345';
+const TOKEN = 'gho_fakeoauthtokenvalue0123456789';
 
 /** A fetch that answers from a script and records what it was asked. */
 function fakeFetch(handler) {
@@ -47,7 +47,7 @@ test('redact removes a known secret and anything token-shaped', () => {
     /* Not given the secret, it still catches the shape -- for a token echoed
      * back inside a GitHub error body. */
     assert.equal(redact(`leaked ${TOKEN}`), 'leaked ***');
-    assert.equal(redact('ghp_0123456789abcdefghij'), '***');
+    assert.equal(redact('ghp_fake456789abcdefghij'), '***');
     /* Too short to be a secret; redacting it would mangle ordinary text. */
     assert.equal(redact('abc', 'abc'), 'abc');
     assert.equal(redact(null), '');

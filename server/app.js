@@ -135,6 +135,9 @@ export async function createApp({
      * (index.js will not bind anything but loopback without a provider).
      */
     auth = {},
+    /* Injectable so /api/admin/spend's "this month" can be pinned in a test.
+     * See the registerAdminRoutes call below. */
+    now = () => new Date(),
 }) {
     const express = await loadExpress({ specifier: expressSpecifier });
     const app = express();
@@ -169,6 +172,9 @@ export async function createApp({
         repoRoot,
         auth: authn,
         limits,
+        /* Forwarded so a test can pin "this month". registerAdminRoutes
+         * always accepted `now`; nothing ever passed one. */
+        now,
         sendPage: (res) => {
             const page = join(repoRoot, 'public', 'admin.html');
             if (!existsSync(page)) {

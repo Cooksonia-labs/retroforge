@@ -34,6 +34,7 @@ import { loadMutations } from '../forge/mutations.js';
 import { registerAdminRoutes } from './admin.js';
 import { createAuth } from './auth.js';
 import { registerCreateRoutes } from './create.js';
+import { registerGitHubRoutes } from './github.js';
 import { registerFileRoutes } from './files.js';
 import { createStreamHandler } from './stream.js';
 import { createTail } from './tail.js';
@@ -138,6 +139,10 @@ export async function createApp({
     /* Injectable so /api/admin/spend's "this month" can be pinned in a test.
      * See the registerAdminRoutes call below. */
     now = () => new Date(),
+    /* Prompt 32: {tokens, oauth, workspaceRoot, runTask}. Injected whole for
+     * the reason `auth` is -- index.js decides whether a token store exists,
+     * and {} means connecting is unavailable rather than unguarded. */
+    github = {},
 }) {
     const express = await loadExpress({ specifier: expressSpecifier });
     const app = express();
@@ -161,6 +166,12 @@ export async function createApp({
 
     /* The three routes that spend money and stamp an owner. */
     registerCreateRoutes({ app, repoRoot, queue, auth: authn, fail });
+
+    /* Connect, pick a repo, run a task, disconnect. `sessions` comes from the
+     * auth config: authn does not expose its signer. */
+    registerGitHubRoutes({
+        app, repoRoot, auth: authn, sessions: auth.sessions ?? null, fail, ...github,
+    });
 
     /*
      * The admin page, mounted HERE -- well before express.static, which would

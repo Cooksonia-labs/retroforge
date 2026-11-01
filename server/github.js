@@ -111,10 +111,14 @@ export function registerGitHubRoutes({
      */
     function requireConnectable(req, res) {
         if (!auth.configured) {
+            /* The same sentence as /api/github's `reason`, for the same
+             * reason: this is the refusal an operator meets, so it has to say
+             * which line of .env to write. See the comment there. */
             fail(res, 501,
-                'This server has no sign-in configured, so it has one user and nothing '
-                + 'to connect per account. Set GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET '
-                + 'and SESSION_SECRET to open it to accounts.');
+                'Connecting from the web page needs sign-in configured, because the '
+                + 'GitHub round trip is protected by a signed cookie and there is nothing '
+                + 'here to sign it with. Set GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET and '
+                + 'SESSION_SECRET. `node forge/cli.js task` needs none of them.');
             return null;
         }
         if (!tokens) {
@@ -195,10 +199,33 @@ export function registerGitHubRoutes({
                 available: false,
                 connected: false,
                 reason: !auth.configured
-                    ? 'This server has one user and no accounts, so there is nothing to '
-                        + 'connect per account.'
+                    /*
+                     * NAMES THE REMEDY, because the first version did not and
+                     * that was the one real dead end in this feature.
+                     *
+                     * It said "one user and no accounts, so there is nothing to
+                     * connect per account", which reads as "this is meaningless
+                     * here" -- and it is not. The CLI (`forge task`) happily
+                     * uses a connection stored under the single-operator
+                     * identity. What is actually missing is a SESSION SIGNER:
+                     * the OAuth round trip needs a signed state cookie, and
+                     * without SESSION_SECRET there is nothing to sign it with,
+                     * so the flow is refused rather than run unprotected.
+                     *
+                     * That is a one-line fix in .env, and an operator is
+                     * entitled to be told which line.
+                     */
+                    ? 'Connecting from this page needs sign-in configured, because the '
+                        + 'GitHub round trip is protected by a signed cookie and there is '
+                        + 'nothing here to sign it with. Set GITHUB_CLIENT_ID, '
+                        + 'GITHUB_CLIENT_SECRET and SESSION_SECRET -- a loopback callback '
+                        + 'such as http://127.0.0.1:3000/github/callback is fine. '
+                        + '`node forge/cli.js task` works without any of this, against a '
+                        + 'connection already stored for the local operator.'
                     : `Connecting needs ${KEY_ENV} set on the server, because an access `
-                        + 'token is never stored in the clear.',
+                        + 'token is never stored in the clear. It is what the access token '
+                        + 'is encrypted with, and there is deliberately no plaintext '
+                        + 'fallback.',
             });
             return;
         }

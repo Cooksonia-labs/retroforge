@@ -468,3 +468,62 @@ test('cloneRootFor keeps a path inside the workspace', () => {
         assert.throws(() => cloneRootFor('/w', bad), /refusing to build a path|escaped/);
     }
 });
+
+/*
+ * THE SINGLE-OPERATOR CASE, which the rest of this file does not reach: every
+ * boot() above configures sign-in, so the "no accounts" refusal had no test at
+ * all until booting the merged artifact and reading what it actually said.
+ */
+async function bootUnconfigured() {
+    const root = mkdtempSync(join(tmpdir(), 'rf-gh-solo-'));
+    mkdirSync(join(root, 'games'), { recursive: true });
+
+    const app = await createApp({
+        repoRoot: root,
+        queue: { enqueue: () => { throw new Error('not used'); } },
+        /* No sessions, no provider: one user, whoever is at the keyboard. */
+        auth: {},
+        github: {
+            tokens: createTokenStore({
+                dir: join(root, 'state', 'connections'), key: parseTokenKey(KEY_HEX),
+            }),
+            oauth: { clientId: 'Iv1.test', clientSecret: 'test-secret' },
+            workspaceRoot: join(root, 'workspace'),
+        },
+    });
+    const server = app.listen(0);
+    await new Promise((resolve) => server.once('listening', resolve));
+    test.after(() => new Promise((resolve) => server.close(resolve)));
+    const { port } = server.address();
+    return {
+        get: (path) => fetch(`http://127.0.0.1:${port}${path}`, { redirect: 'manual' }),
+    };
+}
+
+test('with no sign-in configured, the refusal names the line to write', { skip: !expressAvailable }, async () => {
+    const app = await bootUnconfigured();
+
+    const body = await (await app.get('/api/github')).json();
+    assert.equal(body.available, false);
+
+    /*
+     * The first version of this message said "one user and no accounts, so
+     * there is nothing to connect per account", which reads as "meaningless
+     * here" and is not true: `forge task` uses a connection stored under the
+     * local-operator identity perfectly well. What is missing is a session
+     * signer for the OAuth state cookie -- a one-line fix in .env, and the
+     * operator is entitled to be told which line.
+     */
+    assert.match(body.reason, /SESSION_SECRET/);
+    assert.match(body.reason, /GITHUB_CLIENT_ID/);
+    assert.match(body.reason, /forge\/cli\.js task/, 'and that the CLI needs none of it');
+    assert.ok(
+        !/nothing to connect/i.test(body.reason),
+        'the dead-end phrasing must not come back',
+    );
+
+    /* And the route itself refuses with the same guidance rather than a 404. */
+    const connect = await app.get('/github/connect');
+    assert.equal(connect.status, 501);
+    assert.match((await connect.json()).error, /SESSION_SECRET/);
+});

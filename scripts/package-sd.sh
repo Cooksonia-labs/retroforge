@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# package-sd.sh [--target wii|gc|ps1|gba|psp] <game-dir>
+# package-sd.sh [--target wii|gc|ps1|gba|psp|genesis] <game-dir>
 #
 # Builds dist/<game-name>-sd.zip, laid out the way the console's own loader
 # wants it on an SD card. BOTH consoles load from an SD card, so the suffix is
@@ -31,11 +31,12 @@ readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
 die() { echo "package-sd.sh: $*" >&2; exit 1; }
 
 usage() {
-    echo "usage: package-sd.sh [--target wii|gc|ps1|gba|psp] <game-dir>" >&2
+    echo "usage: package-sd.sh [--target wii|gc|ps1|gba|psp|genesis] <game-dir>" >&2
     echo "  writes dist/<game-name>-sd.zip, or -ps1.zip for ps1" >&2
     echo "  wii: apps/<game-name>/{boot.dol,meta.xml,icon.png}" >&2
     echo "  gc:  <game-name>/{boot.dol,README.txt}" >&2
     echo "  ps1: <game-name>/{<game-name>.bin,<game-name>.cue,README.txt}" >&2
+    echo "  genesis: <game-name>/{<game-name>.gen,README.txt}" >&2
     exit 2
 }
 
@@ -47,7 +48,7 @@ game_arg=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --target)
-            [[ $# -ge 2 ]] || die "--target needs wii, gc or ps1"
+            [[ $# -ge 2 ]] || die "--target needs wii, gc, ps1, gba, psp or genesis"
             target="$2"
             shift 2
             ;;
@@ -64,8 +65,8 @@ done
 [[ -n "$game_arg" ]] || usage
 
 case "$target" in
-    wii|gc|ps1|gba|psp) ;;
-    *) die "--target must be wii, gc, ps1, gba or psp, got '$target'" ;;
+    wii|gc|ps1|gba|psp|genesis) ;;
+    *) die "--target must be wii, gc, ps1, gba, psp or genesis, got '$target'" ;;
 esac
 
 [[ -d "$game_arg" ]] || die "no such directory: $game_arg"
@@ -109,6 +110,9 @@ fi
 if [[ "$target" == gba ]]; then
     gba_rel="dist/$game_name/$target/$game_name.gba"
     build_cmd="./toolchain/build.sh --target $target $game_arg"
+elif [[ "$target" == genesis ]]; then
+    gen_rel="dist/$game_name/$target/$game_name.gen"
+    build_cmd="./toolchain/build.sh --target $target $game_arg"
 elif [[ "$target" == psp ]]; then
     pbp_rel="dist/$game_name/$target/EBOOT.PBP"
     build_cmd="./toolchain/build.sh --target $target $game_arg"
@@ -127,6 +131,8 @@ if [[ "$target" == ps1 ]]; then
     [[ -f "$REPO_ROOT/$bin_rel" ]] || die "missing $bin_rel -- the cue names a disc image that is not there; run: $build_cmd"
 elif [[ "$target" == gba ]]; then
     [[ -f "$REPO_ROOT/$gba_rel" ]] || die "missing $gba_rel -- run: $build_cmd"
+elif [[ "$target" == genesis ]]; then
+    [[ -f "$REPO_ROOT/$gen_rel" ]] || die "missing $gen_rel -- run: $build_cmd"
 elif [[ "$target" == psp ]]; then
     [[ -f "$REPO_ROOT/$pbp_rel" ]] || die "missing $pbp_rel -- run: $build_cmd"
 else
@@ -221,6 +227,36 @@ loader of its own, so unlike a Wii or a PSP there is no free route onto the
 console: the flashcart is the hardware that makes homebrew possible at all.
 
 High scores are NOT saved -- there is no cartridge-save support yet, and the
+game says so on its own title screen rather than pretending otherwise.
+EOF
+    zip_root="$game_name"
+elif [[ "$target" == genesis ]]; then
+    app_dir="$stage/$game_name"
+    mkdir -p "$app_dir"
+    cp -f "$REPO_ROOT/$gen_rel" "$app_dir/$game_name.gen"
+    cat >"$app_dir/README.txt" <<EOF
+$game_name -- a Sega Mega Drive / Genesis game made with Retro Forge.
+
+TO PLAY IT
+
+  In an emulator:  open $game_name.gen in BlastEm (or any Mega Drive
+                   emulator -- the file is a plain ROM image, and .bin or .md
+                   are the same bytes under another name).
+
+  On real hardware: it NEEDS A FLASHCART -- a cartridge with an SD slot, such
+                    as a Mega EverDrive. Copy the ROM onto its card.
+
+A MEGA DRIVE HAS NO WRITABLE STORAGE AND NO LOADER OF ITS OWN, so unlike a Wii
+or a PSP there is no free route onto the console: the cartridge slot is the
+only way in, and a flashcart is the cartridge that makes homebrew possible at
+all. The good news is that it then runs on the real thing, at full speed, with
+no softmod and nothing to install.
+
+The ROM is region-free, so it boots on a Japanese, American or European
+console -- but a PAL machine runs at 50 Hz, and this game's timers are counted
+in frames, so it plays about a sixth slower there.
+
+High scores are NOT saved -- there is no cartridge-SRAM support yet, and the
 game says so on its own title screen rather than pretending otherwise.
 EOF
     zip_root="$game_name"
@@ -332,6 +368,11 @@ elif target == "ps1":
 elif target == "gba":
     expected = sorted([
         f"{game}/{game}.gba",
+        f"{game}/README.txt",
+    ])
+elif target == "genesis":
+    expected = sorted([
+        f"{game}/{game}.gen",
         f"{game}/README.txt",
     ])
 elif target == "psp":

@@ -149,6 +149,28 @@ TDPSP_BASE  := arena stages enemy input run spawn
 TDPSP_SRC        := $(addprefix $(TDPSP_STAGE)/,$(addsuffix .c,$(TDPSP_BASE)))
 TDPSP_STAGED_HDR := $(addprefix $(TDPSP_STAGE)/,$(addsuffix .h,$(TDPSP_BASE)))
 
+# ---------------------------------------------------------------------------
+# AND THE MEGA DRIVE (Prompt 40), which is a fifth screen for one suite.
+#
+# Same mechanism again, and on this console the group earns its keep twice
+# over. The port's config.h does not merely scale the Wii's numbers -- it
+# ROUNDS every drawn size up to the 8-pixel tile grid, because a Mega Drive
+# sprite's size is a count of tiles. PLAYER_SIZE went from a scaled 12.6 to
+# 16 and ENEMY_SIZE from 11.2 to 16, so the player and the ordinary enemy
+# are the same size here where they differ everywhere else.
+#
+# Those are exactly the numbers an inherited test can judge and a compiler
+# cannot. The ROM builds whatever they say; whether a 16-pixel player still
+# fits the spawn clearance, and whether the late-game enemy speed is still
+# outrunnable after a different rounding, is what test/top-down asks.
+# ---------------------------------------------------------------------------
+TDGEN_DIR   := templates-genesis/top-down/source
+TDGEN_STAGE := $(BUILD_DIR)/tdgen-shared
+TDGEN_BASE  := arena stages enemy input run spawn
+
+TDGEN_SRC        := $(addprefix $(TDGEN_STAGE)/,$(addsuffix .c,$(TDGEN_BASE)))
+TDGEN_STAGED_HDR := $(addprefix $(TDGEN_STAGE)/,$(addsuffix .h,$(TDGEN_BASE)))
+
 COMMON_OBJ := $(patsubst $(COMMON)/%.c,$(OBJ_DIR)/common_%.o,$(COMMON_SRC))
 PS_OBJ     := $(patsubst $(PS_DIR)/%.c,$(OBJ_DIR)/ps_%.o,$(PS_SRC))
 PLAT_OBJ   := $(patsubst $(PLAT_DIR)/%.c,$(OBJ_DIR)/plat_%.o,$(PLAT_SRC))
@@ -167,6 +189,8 @@ TDGBA_OBJ  := $(patsubst $(TDGBA_STAGE)/%.c,$(OBJ_DIR)/tdgba_%.o,$(TDGBA_SRC)) \
               $(OBJ_DIR)/tdgbaown_config_check.o
 TDPSP_OBJ  := $(patsubst $(TDPSP_STAGE)/%.c,$(OBJ_DIR)/tdpsp_%.o,$(TDPSP_SRC)) \
               $(OBJ_DIR)/tdpspown_config_check.o
+TDGEN_OBJ  := $(patsubst $(TDGEN_STAGE)/%.c,$(OBJ_DIR)/tdgen_%.o,$(TDGEN_SRC)) \
+              $(OBJ_DIR)/tdgenown_config_check.o
 
 COMMON_TESTS := $(wildcard $(TEST_DIR)/common/test_*.c)
 PS_TESTS     := $(wildcard $(TEST_DIR)/pointer-shooter/test_*.c)
@@ -188,9 +212,10 @@ TD_BIN     := $(patsubst $(TEST_DIR)/top-down/test_%.c,$(BIN_DIR)/td_%,$(TD_TEST
 TDPS1_BIN  := $(patsubst $(TEST_DIR)/top-down/test_%.c,$(BIN_DIR)/tdps1_%,$(TD_TESTS))
 TDGBA_BIN  := $(patsubst $(TEST_DIR)/top-down/test_%.c,$(BIN_DIR)/tdgba_%,$(TD_TESTS))
 TDPSP_BIN  := $(patsubst $(TEST_DIR)/top-down/test_%.c,$(BIN_DIR)/tdpsp_%,$(TD_TESTS))
+TDGEN_BIN  := $(patsubst $(TEST_DIR)/top-down/test_%.c,$(BIN_DIR)/tdgen_%,$(TD_TESTS))
 
 TEST_BIN := $(COMMON_BIN) $(PS_BIN) $(PLAT_BIN) $(TD_BIN) $(TDPS1_BIN) \
-            $(TDGBA_BIN) $(TDPSP_BIN)
+            $(TDGBA_BIN) $(TDPSP_BIN) $(TDGEN_BIN)
 
 INC_COMMON := -I$(COMMON) -I$(TEST_DIR)
 INC_PS     := $(INC_COMMON) -I$(PS_DIR)
@@ -204,6 +229,7 @@ INC_TDPS1  := $(INC_COMMON) -I$(TDPS1_DIR) -I$(TDPS1_STAGE)
 # Same absence of -I$(TD_DIR) in both, for the same reason as above.
 INC_TDGBA  := $(INC_COMMON) -I$(TDGBA_DIR) -I$(TDGBA_STAGE)
 INC_TDPSP  := $(INC_COMMON) -I$(TDPSP_DIR) -I$(TDPSP_STAGE)
+INC_TDGEN  := $(INC_COMMON) -I$(TDGEN_DIR) -I$(TDGEN_STAGE)
 
 # The JavaScript half: node's own test runner and nothing else. Files are
 # listed explicitly rather than discovered by `node --test test/forge/` so
@@ -293,11 +319,12 @@ $(OBJ_DIR)/tdps1own_%.o: $(TDPS1_DIR)/%.c $(TDPS1_STAGED_HDR) | $(OBJ_DIR)
 # make deletes the staged copies as intermediates and then declines to rebuild
 # the missing ones, so the NEXT run compiles nothing and reports success over
 # stale objects.
-$(TDGBA_STAGE) $(TDPSP_STAGE):
+$(TDGBA_STAGE) $(TDPSP_STAGE) $(TDGEN_STAGE):
 	@mkdir -p $@
 
 .PRECIOUS: $(TDGBA_STAGE)/%.c $(TDGBA_STAGE)/%.h \
-           $(TDPSP_STAGE)/%.c $(TDPSP_STAGE)/%.h
+           $(TDPSP_STAGE)/%.c $(TDPSP_STAGE)/%.h \
+           $(TDGEN_STAGE)/%.c $(TDGEN_STAGE)/%.h
 
 $(TDGBA_STAGE)/%.c: $(TD_DIR)/%.c | $(TDGBA_STAGE)
 	@cmp -s $< $@ 2>/dev/null || cp $< $@
@@ -311,11 +338,23 @@ $(TDPSP_STAGE)/%.c: $(TD_DIR)/%.c | $(TDPSP_STAGE)
 $(TDPSP_STAGE)/%.h: $(TD_DIR)/%.h | $(TDPSP_STAGE)
 	@cmp -s $< $@ 2>/dev/null || cp $< $@
 
+$(TDGEN_STAGE)/%.c: $(TD_DIR)/%.c | $(TDGEN_STAGE)
+	@cmp -s $< $@ 2>/dev/null || cp $< $@
+
+$(TDGEN_STAGE)/%.h: $(TD_DIR)/%.h | $(TDGEN_STAGE)
+	@cmp -s $< $@ 2>/dev/null || cp $< $@
+
 $(OBJ_DIR)/tdgba_%.o: $(TDGBA_STAGE)/%.c $(TDGBA_STAGED_HDR) | $(OBJ_DIR)
 	$(CC) $(CFLAGS) $(INC_TDGBA) -MMD -MP -c -o $@ $<
 
 $(OBJ_DIR)/tdgbaown_%.o: $(TDGBA_DIR)/%.c $(TDGBA_STAGED_HDR) | $(OBJ_DIR)
 	$(CC) $(CFLAGS) $(INC_TDGBA) -MMD -MP -c -o $@ $<
+
+$(OBJ_DIR)/tdgen_%.o: $(TDGEN_STAGE)/%.c $(TDGEN_STAGED_HDR) | $(OBJ_DIR)
+	$(CC) $(CFLAGS) $(INC_TDGEN) -MMD -MP -c -o $@ $<
+
+$(OBJ_DIR)/tdgenown_%.o: $(TDGEN_DIR)/%.c $(TDGEN_STAGED_HDR) | $(OBJ_DIR)
+	$(CC) $(CFLAGS) $(INC_TDGEN) -MMD -MP -c -o $@ $<
 
 $(OBJ_DIR)/tdpsp_%.o: $(TDPSP_STAGE)/%.c $(TDPSP_STAGED_HDR) | $(OBJ_DIR)
 	$(CC) $(CFLAGS) $(INC_TDPSP) -MMD -MP -c -o $@ $<
@@ -349,6 +388,10 @@ $(OBJ_DIR)/test_tdgba_%.o: $(TEST_DIR)/top-down/test_%.c $(TDGBA_STAGED_HDR) | $
 $(OBJ_DIR)/test_tdpsp_%.o: $(TEST_DIR)/top-down/test_%.c $(TDPSP_STAGED_HDR) | $(OBJ_DIR)
 	$(CC) $(CFLAGS) $(INC_TDPSP) -MMD -MP -c -o $@ $<
 
+# And a fifth time, against the Mega Drive's.
+$(OBJ_DIR)/test_tdgen_%.o: $(TEST_DIR)/top-down/test_%.c $(TDGEN_STAGED_HDR) | $(OBJ_DIR)
+	$(CC) $(CFLAGS) $(INC_TDGEN) -MMD -MP -c -o $@ $<
+
 # A shared test links only the shared objects: if a test in test/common/
 # needed a template's code, it would not be a shared test.
 $(BIN_DIR)/common_%: $(OBJ_DIR)/test_common_%.o $(COMMON_OBJ) | $(BIN_DIR)
@@ -372,15 +415,19 @@ $(BIN_DIR)/tdgba_%: $(OBJ_DIR)/test_tdgba_%.o $(COMMON_OBJ) $(TDGBA_OBJ) | $(BIN
 $(BIN_DIR)/tdpsp_%: $(OBJ_DIR)/test_tdpsp_%.o $(COMMON_OBJ) $(TDPSP_OBJ) | $(BIN_DIR)
 	$(CC) $(CFLAGS) -o $@ $^
 
+$(BIN_DIR)/tdgen_%: $(OBJ_DIR)/test_tdgen_%.o $(COMMON_OBJ) $(TDGEN_OBJ) | $(BIN_DIR)
+	$(CC) $(CFLAGS) -o $@ $^
+
 ALL_OBJ := $(COMMON_OBJ) $(PS_OBJ) $(PLAT_OBJ) $(TD_OBJ) $(TDPS1_OBJ) \
-  $(TDGBA_OBJ) $(TDPSP_OBJ) \
+  $(TDGBA_OBJ) $(TDPSP_OBJ) $(TDGEN_OBJ) \
   $(patsubst $(TEST_DIR)/common/test_%.c,$(OBJ_DIR)/test_common_%.o,$(COMMON_TESTS)) \
   $(patsubst $(TEST_DIR)/pointer-shooter/test_%.c,$(OBJ_DIR)/test_ps_%.o,$(PS_TESTS)) \
   $(patsubst $(TEST_DIR)/platformer/test_%.c,$(OBJ_DIR)/test_plat_%.o,$(PLAT_TESTS)) \
   $(patsubst $(TEST_DIR)/top-down/test_%.c,$(OBJ_DIR)/test_td_%.o,$(TD_TESTS)) \
   $(patsubst $(TEST_DIR)/top-down/test_%.c,$(OBJ_DIR)/test_tdps1_%.o,$(TD_TESTS)) \
   $(patsubst $(TEST_DIR)/top-down/test_%.c,$(OBJ_DIR)/test_tdgba_%.o,$(TD_TESTS)) \
-  $(patsubst $(TEST_DIR)/top-down/test_%.c,$(OBJ_DIR)/test_tdpsp_%.o,$(TD_TESTS))
+  $(patsubst $(TEST_DIR)/top-down/test_%.c,$(OBJ_DIR)/test_tdpsp_%.o,$(TD_TESTS)) \
+  $(patsubst $(TEST_DIR)/top-down/test_%.c,$(OBJ_DIR)/test_tdgen_%.o,$(TD_TESTS))
 
 -include $(ALL_OBJ:.o=.d)
 

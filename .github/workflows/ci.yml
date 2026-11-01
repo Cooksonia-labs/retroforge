@@ -105,15 +105,34 @@ jobs:
           cache-to: type=gha,mode=min,ignore-error=true
           provenance: false
 
+      # The SGDK box. `platforms` is named explicitly where the other five
+      # leave it to the runner, because this Dockerfile's FROM is
+      # `--platform=linux/amd64` and buildx warns that a constant platform in
+      # a FROM is not the way to pin one. The runner IS amd64, so this is the
+      # native build it looks like -- and saying so here is what keeps the
+      # warning from reading as a misconfiguration.
+      - name: Build the Mega Drive toolchain image
+        uses: docker/build-push-action@v7
+        with:
+          context: toolchain
+          file: toolchain/Dockerfile.genesis
+          platforms: linux/amd64
+          load: true
+          tags: retroforge/toolchain-genesis:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=min,ignore-error=true
+          provenance: false
+
       # ---------------------------------------------------------------------
-      # THE TWO EMULATORS, and why they are allowed to be slow.
+      # THE THREE EMULATORS, and why they are allowed to be slow.
       #
       # These are the only images in CI that are not a compiler, and they are
       # what makes "it boots" a fact rather than a claim. mGBA is a small C
-      # build; PPSSPP is 1,015 translation units and genuinely expensive, which
-      # is what the gha cache is for -- the source is pinned to a release tag
-      # and a verified commit, so after the first run the layer is reused until
-      # that pin changes.
+      # build; BlastEm is a medium one whose final link is LTO over the whole
+      # emulator; PPSSPP is 1,015 translation units and genuinely expensive,
+      # which is what the gha cache is for -- each source is pinned to a
+      # release and a verified identity, so after the first run the layer is
+      # reused until that pin changes.
       #
       # If either step is removed, smoke.sh does not fail: boot_checks() skips
       # loudly and says which image is missing. That is deliberate -- a
@@ -139,6 +158,17 @@ jobs:
           file: toolchain/Dockerfile.ppsspp
           load: true
           tags: retroforge/ppsspp:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=min,ignore-error=true
+          provenance: false
+
+      - name: Build the headless BlastEm image
+        uses: docker/build-push-action@v7
+        with:
+          context: toolchain
+          file: toolchain/Dockerfile.blastem
+          load: true
+          tags: retroforge/blastem:ci
           cache-from: type=gha
           cache-to: type=gha,mode=min,ignore-error=true
           provenance: false
@@ -177,6 +207,8 @@ jobs:
           RETROFORGE_IMAGE_PS1: retroforge/toolchain-ps1:ci
           RETROFORGE_IMAGE_GBA: retroforge/toolchain-gba:ci
           RETROFORGE_IMAGE_PSP: retroforge/toolchain-psp:ci
+          RETROFORGE_IMAGE_GENESIS: retroforge/toolchain-genesis:ci
           RETROFORGE_IMAGE_MGBA: retroforge/mgba:ci
           RETROFORGE_IMAGE_PPSSPP: retroforge/ppsspp:ci
+          RETROFORGE_IMAGE_BLASTEM: retroforge/blastem:ci
         run: ./scripts/smoke.sh

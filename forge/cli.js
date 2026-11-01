@@ -13,7 +13,7 @@
  *     --template <name>  skip keyword matching and use this template
  *     --owner <name>     who the game belongs to, recorded in game.json
  *     --visibility <l>   private | unlisted | public; omitted means unset
- *     --target <t>       wii | gc | ps1 | gba | psp; which console to build for
+ *     --target <t>       wii | gc | ps1 | gba | psp | genesis; the console
  *     --force            replace games/<slug>/ if it already exists
  *     --dry-run          scaffold and assemble the instructions, then stop
  *                        before the first claude call. Spends nothing and
@@ -94,7 +94,8 @@ const USAGE = `usage:
 
   --template <name>  use this template instead of keyword-matching the prompt
                      (ignored by remix, which inherits the parent's)
-  --target <t>       which console: wii, gc, ps1, gba or psp. Defaults to wii,
+  --target <t>       which console: wii, gc, ps1, gba, psp or genesis.
+                     Defaults to wii,
                      which is what every game forged before this flag existed
                      is. Ignored by remix, which inherits the parent's console
                      the same way it inherits the template -- a variant of a
@@ -110,6 +111,13 @@ const USAGE = `usage:
                        psp  an EBOOT.PBP in a PSP/GAME tree. Drag it onto a
                             custom-firmware PSP's memory stick; a stock PSP
                             will not list it.
+                       genesis
+                            a .gen ROM for the Mega Drive. Runs in an emulator,
+                            or on hardware from a flashcart -- a cartridge
+                            console has no other way in, and no softmod to
+                            offer. It then runs at full speed on the real
+                            machine with nothing installed, which is more than
+                            a stock PlayStation or PSP manages.
   --owner <name>     who the game belongs to, recorded in game.json. The
                      server passes the signed-in user; from the command line
                      there is nobody to pass, so a game forged here is

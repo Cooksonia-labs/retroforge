@@ -115,7 +115,7 @@ export const STATUS_FAILED = 'failed';
  * TARGET_DEFAULT is not a policy choice. It is what every record written
  * before Prompt 29 actually is.
  */
-export const TARGETS = ['wii', 'gc', 'ps1', 'gba', 'psp'];
+export const TARGETS = ['wii', 'gc', 'ps1', 'gba', 'psp', 'genesis'];
 export const TARGET_DEFAULT = 'wii';
 
 /*
@@ -156,6 +156,7 @@ const TEMPLATE_ROOTS = {
     ps1: 'templates-ps1',
     gba: 'templates-gba',
     psp: 'templates-psp',
+    genesis: 'templates-genesis',
 };
 
 export function templateRootFor(target) {

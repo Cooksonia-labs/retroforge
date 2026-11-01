@@ -113,6 +113,13 @@ test('the handhelds say what they actually need, and the others do not', () => {
      * the only route onto the console, and the note has to say so. A PSP needs
      * custom firmware, which is the one thing standing between "drag the
      * folder on" and a game that silently never appears.
+     *
+     * THE FLASHCART CONDITION IS SHARED WITH THE MEGA DRIVE as of Prompt 40,
+     * and that is the one reverse guard below that had to be widened rather
+     * than left alone. A cartridge console has the same dead end as a GBA: no
+     * writable storage, no loader, no softmod. Widening it is a deliberate
+     * edit; the guard still refuses the four consoles that genuinely do not
+     * need one.
      */
     const gba = installNote('gba');
     assert.match(gba.note, /flashcart/i, 'the GBA note does not mention a flashcart');
@@ -124,8 +131,23 @@ test('the handhelds say what they actually need, and the others do not', () => {
     assert.match(psp.note, /PSP\/GAME/,
         'the PSP note does not say where on the stick the folder goes');
 
+    const genesis = installNote('genesis');
+    assert.match(genesis.note, /flashcart/i,
+        'the Mega Drive note does not mention a flashcart');
+    assert.doesNotMatch(genesis.button, /SD/i, 'a .gen ROM is not an SD package');
+
+    /*
+     * And the good news, which is this console's alone and the reason its note
+     * is longer than the others'. Every other non-Wii entry ends on a
+     * limitation; a Mega Drive with a flashcart just runs. A note that stopped
+     * at "needs a flashcart" would read as the same dead end as the GBA's and
+     * would be underselling the one target where real hardware is easy.
+     */
+    assert.match(genesis.note, /full speed|nothing to install/i,
+        'the Mega Drive note does not say that it then simply runs');
+
     /* And the reverse guard: nobody else inherited those conditions. */
-    for (const other of TARGETS.filter((t) => t !== 'gba')) {
+    for (const other of TARGETS.filter((t) => t !== 'gba' && t !== 'genesis')) {
         assert.doesNotMatch(installNote(other).note, /flashcart/i, other);
     }
     for (const other of TARGETS.filter((t) => t !== 'psp')) {

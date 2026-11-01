@@ -444,6 +444,25 @@ test('a target is passed through to forge, and a nonsense one is refused', () =>
     ps1Queue.enqueue({ prompt: 'a game for the grey box', target: 'ps1' });
     assert.equal(ps1Forge.spawned[0].target, 'ps1');
 
+    /*
+     * And the newest console, on its own queue for the same reason: a job
+     * enqueued behind one already in flight is only QUEUED, and reading
+     * spawned[1] would report "refused" for something that was accepted.
+     *
+     * Worth asserting positively rather than trusting the loop below: this
+     * path is how the web front end reaches a console at all, and a target
+     * the queue drops on the floor produces a Wii build from a Mega Drive
+     * request -- a wrong game rather than an error.
+     */
+    const genesisForge = fakeForge();
+    const genesisQueue = createQueue({
+        repoRoot: scratch(),
+        spawnForge: genesisForge.spawnForge,
+    });
+
+    genesisQueue.enqueue({ prompt: 'a game for the black box', target: 'genesis' });
+    assert.equal(genesisForge.spawned[0].target, 'genesis');
+
     /* A closed set, so case and near-misses are all refusals. */
     for (const bad of ['gamecube', 'GC', 'Wii', 'wii ', 'PS1', 'psx', '', 7, {}]) {
         assert.throws(

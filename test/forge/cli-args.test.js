@@ -146,6 +146,20 @@ test('the refusal message names ps1, so the parser really took the new target', 
 
     assert.equal(code, 1, out);
     assert.match(out, /\bps1\b/, out);
+
+    /*
+     * And the same positive assertion for every target added since, for the
+     * same reason: a console that is in TARGETS but missing from the refusal
+     * message is a console the parser accepts and nothing advertises.
+     *
+     * 'genesis' is Prompt 40's, and it is the one most likely to be spelled
+     * some other way -- the console has two names, so `megadrive` and `md`
+     * are both plausible guesses at the flag. The message naming the real one
+     * is what turns a wrong guess into a one-line correction.
+     */
+    for (const target of ['gba', 'psp', 'genesis']) {
+        assert.match(out, new RegExp(`\\b${target}\\b`), `${target}: ${out}`);
+    }
 });
 
 test('an unknown flag is refused rather than taken as the prompt', () => {

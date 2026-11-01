@@ -79,6 +79,13 @@ export const GBA_SUFFIX = '-gba.zip';
 export const PSP_SUFFIX = '-psp.zip';
 
 /*
+ * And the Mega Drive, on the same reasoning again: a .gen ROM in a zip is not
+ * a card package, install.js's button for it says "Download ROM", and
+ * "-sd.zip" would name a card this console does not have a slot for.
+ */
+export const GENESIS_SUFFIX = '-genesis.zip';
+
+/*
  * WHICH PACKAGE A CONSOLE'S GAME IS IN -- a map, now that there are five.
  *
  * wii and gc share one name because both load from an SD card and a game has
@@ -97,6 +104,7 @@ const PACKAGE_SUFFIX_BY_TARGET = {
     ps1: PS1_SUFFIX,
     gba: GBA_SUFFIX,
     psp: PSP_SUFFIX,
+    genesis: GENESIS_SUFFIX,
 };
 
 /* The two forge records, re-exported so a caller never needs both modules. */
@@ -172,6 +180,7 @@ export function downloadTarget(name) {
         [PS1_SUFFIX, ps1Name, 'PlayStation disc image'],
         [GBA_SUFFIX, gbaName, 'Game Boy Advance ROM'],
         [PSP_SUFFIX, pspName, 'PSP package'],
+        [GENESIS_SUFFIX, genesisName, 'Mega Drive ROM'],
     ]) {
         if (!name.endsWith(suffix)) {
             continue;
@@ -209,6 +218,11 @@ export function gbaName(slug) {
 /** `dist/<slug>-psp.zip`, which scripts/package-sd.sh --target psp writes. */
 export function pspName(slug) {
     return `${slug}${PSP_SUFFIX}`;
+}
+
+/** `dist/<slug>-genesis.zip`, which package-sd.sh --target genesis writes. */
+export function genesisName(slug) {
+    return `${slug}${GENESIS_SUFFIX}`;
 }
 
 /**

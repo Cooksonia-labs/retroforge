@@ -46,8 +46,13 @@ const SKIP_EXTENSIONS = [
     /* Console binaries, for the same reason as the rest of this list: reading
      * a 150 KB EBOOT into the agent's context buys nothing and costs a chunk
      * of its budget. Compared case-insensitively below, because PSPSDK's
-     * output is EBOOT.PBP and PARAM.SFO in capitals. */
-    '.gba', '.pbp', '.prx', '.bin', '.cue', '.sfo',
+     * output is EBOOT.PBP and PARAM.SFO in capitals.
+     *
+     * Kept in step with scaffold.js's DENY_EXTENSIONS by hand -- the two lists
+     * answer different questions (what may be COPIED into a game, and what the
+     * agent may READ) and happen to hold the same answers. A 128 KB Mega Drive
+     * ROM is the newest entry in both. */
+    '.gba', '.pbp', '.prx', '.bin', '.cue', '.sfo', '.gen',
 ];
 
 /* A listing is for orienting, not for dumping a repository. */

@@ -49,7 +49,7 @@ export const DENY_EXTENSIONS = [
      * through into a forged game. Found by forging one and looking at what
      * landed in the directory, not by reading this list.
      */
-    '.gba', '.pbp', '.prx', '.bin', '.cue', '.sfo',
+    '.gba', '.pbp', '.prx', '.bin', '.cue', '.sfo', '.gen',
 ];
 export const DENY_NAMES = ['icon.png', '.DS_Store'];
 
@@ -329,8 +329,17 @@ export function applyRename({
     const makefileText = !cmakeProject && existsSync(makefile)
         ? readFileSync(makefile, 'utf8')
         : '';
+    /*
+     * A MARKER PER NON-devkitPPC MAKEFILE, and the Genesis one is `makefile.gen`
+     * -- the SGDK makefile every templates-genesis Makefile delegates to.
+     *
+     * The failure this prevents is silent in a particular way: an unrecognised
+     * Makefile is classified as devkitPPC, and a devkitPPC project is then
+     * REQUIRED to have a meta.xml, so a Genesis game would be rejected for
+     * lacking a Homebrew Channel manifest that its console cannot use.
+     */
     const devkitPpcProject = !cmakeProject
-        && !/gba_rules|PSPSDK|build\.mak/.test(makefileText);
+        && !/gba_rules|PSPSDK|build\.mak|makefile\.gen/.test(makefileText);
 
     const kind = cmakeProject ? 'CMake' : 'make';
 
@@ -566,7 +575,7 @@ export function verifyRename(dir, { slug, title }) {
         const makefileText = existsSync(makefilePath)
             ? readFileSync(makefilePath, 'utf8')
             : '';
-        if (!/gba_rules|PSPSDK|build\.mak/.test(makefileText)
+        if (!/gba_rules|PSPSDK|build\.mak|makefile\.gen/.test(makefileText)
             && field('meta.xml', /<name>([\s\S]*?)<\/name>/, '<name>', title) === null) {
             problems.push('meta.xml: no <name> element at all');
         }

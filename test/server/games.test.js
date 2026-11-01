@@ -378,11 +378,37 @@ test('slugFromDownloadName returns a slug only for a well-formed package name', 
     }
 });
 
-test('downloadTarget resolves both artifacts and rebuilds the filename', () => {
+test('downloadTarget resolves every artifact and rebuilds the filename', () => {
+    /*
+     * ALL SIX, where this used to check two.
+     *
+     * The -sd.zip and -disc.iso cases were the only ones here, so the PS1, GBA
+     * and PSP branches of downloadTarget's table went in untested and the
+     * Mega Drive's would have too. That matters more than coverage arithmetic
+     * suggests: a missing row does not throw, it returns null, and
+     * server/files.js turns null into a 404 -- so the symptom is a download
+     * button that leads nowhere for one console only, which is precisely the
+     * bug PACKAGE_SUFFIX_BY_TARGET was introduced to fix on the PS1.
+     *
+     * Each case asserts the KIND as well as the name, because the kind is
+     * what the route logs and what a reader of that log uses to tell a
+     * mis-routed console from a missing file.
+     */
     assert.deepEqual(downloadTarget('shark-pong-sd.zip'),
         { slug: 'shark-pong', name: 'shark-pong-sd.zip', kind: 'SD package' });
     assert.deepEqual(downloadTarget('shark-pong-disc.iso'),
         { slug: 'shark-pong', name: 'shark-pong-disc.iso', kind: 'disc image' });
+    assert.deepEqual(downloadTarget('shark-pong-ps1.zip'),
+        { slug: 'shark-pong', name: 'shark-pong-ps1.zip',
+            kind: 'PlayStation disc image' });
+    assert.deepEqual(downloadTarget('shark-pong-gba.zip'),
+        { slug: 'shark-pong', name: 'shark-pong-gba.zip',
+            kind: 'Game Boy Advance ROM' });
+    assert.deepEqual(downloadTarget('shark-pong-psp.zip'),
+        { slug: 'shark-pong', name: 'shark-pong-psp.zip', kind: 'PSP package' });
+    assert.deepEqual(downloadTarget('shark-pong-genesis.zip'),
+        { slug: 'shark-pong', name: 'shark-pong-genesis.zip',
+            kind: 'Mega Drive ROM' });
 
     /* Each of these is malformed in its OWN way -- wrong extension, wrong
      * case, a suffix that is only a prefix, traversal, an empty slug -- so a

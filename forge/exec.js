@@ -564,15 +564,20 @@ export function buildGame({
      * reads the ONE line build.sh commits to rather than scanning the whole
      * compiler log for anything that looks like a path.
      *
-     * FIVE CONSOLES, FOUR EXTENSIONS. wii and gc share .dol; ps1 is .cue (the
-     * half of its pair an emulator is pointed at); gba is .gba; psp is .PBP,
-     * and that capital is not a typo -- custom firmware looks for the literal
-     * filename EBOOT.PBP, so build.sh copies it under exactly that name and
-     * this has to match it. A lowercase alternation would silently return null
-     * for every PSP build, which is the shape of bug this comment block
-     * already exists to describe.
+     * SIX CONSOLES, FIVE EXTENSIONS. wii and gc share .dol; ps1 is .cue (the
+     * half of its pair an emulator is pointed at); gba is .gba; genesis is
+     * .gen; psp is .PBP, and that capital is not a typo -- custom firmware
+     * looks for the literal filename EBOOT.PBP, so build.sh copies it under
+     * exactly that name and this has to match it. A lowercase alternation
+     * would silently return null for every PSP build, which is the shape of
+     * bug this comment block already exists to describe.
+     *
+     * .gen AND NOT .bin for the Genesis, which is the other half of the same
+     * hazard: ps1's pair is a .cue beside a .bin, so a Genesis .bin would make
+     * this alternation ambiguous between two consoles and the WRONG one could
+     * match first. toolchain/build.sh's genesis branch states the full reason.
      */
-    const found = result.output.match(/-> (dist\/\S+\.(?:dol|cue|gba|PBP))/);
+    const found = result.output.match(/-> (dist\/\S+\.(?:dol|cue|gba|gen|PBP))/);
     return { ...result, artifactPath: found ? found[1] : null };
 }
 

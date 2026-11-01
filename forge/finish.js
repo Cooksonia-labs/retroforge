@@ -143,8 +143,22 @@ export function finishGame({
      * about anything. The check belongs in the PRODUCTION runPackage in
      * forge/cli.js, which is the code that actually wrote the file; it is there.
      */
+    /*
+     * The fallback mirrors scripts/package-sd.sh's own rule rather than
+     * listing consoles: wii and gc share -sd.zip because both really load from
+     * a card, and every other target gets -<target>.zip.
+     *
+     * It was `target === 'ps1' ? '-ps1' : '-sd'`, which was right when ps1 was
+     * the only exception and has been wrong since Prompt 39 -- a gba or psp
+     * build that reached this line would have been told to look for a
+     * -sd.zip that nothing writes. Masked all along by runPackage's regex,
+     * which parses the real name out of package-sd.sh's own output and makes
+     * this `??` unreachable in practice. A sixth console is where guessing
+     * from a list of one stops being defensible.
+     */
+    const suffix = (target === 'wii' || target === 'gc') ? '-sd' : `-${target}`;
     const zipPath = packaged.zipPath
-        ?? join(repoRoot, 'dist', `${slug}${target === 'ps1' ? '-ps1' : '-sd'}.zip`);
+        ?? join(repoRoot, 'dist', `${slug}${suffix}.zip`);
 
     return {
         zipPath,

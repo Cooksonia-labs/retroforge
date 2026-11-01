@@ -29,7 +29,7 @@
  * two lists against each other so they cannot drift silently.
  */
 
-export const TARGETS = ['wii', 'gc', 'ps1', 'gba', 'psp'];
+export const TARGETS = ['wii', 'gc', 'ps1', 'gba', 'psp', 'genesis'];
 
 /*
  * What a record without a target means, matching forge/game-json.js's
@@ -151,6 +151,27 @@ const NOTES = {
         needs: 'a PSP running custom firmware, and a USB cable or a '
             + 'memory-stick reader',
         pickerLabel: 'PSP — drag onto the memory stick, custom firmware',
+    },
+    /*
+     * THE ONLY CONSOLE HERE WHOSE HARDWARE STORY HAS GOOD NEWS IN IT.
+     *
+     * Every other non-Wii entry above ends in a limitation: a stock
+     * PlayStation cannot boot a burned disc, a GBA cannot be softmodded, a
+     * stock PSP will not list homebrew. A Mega Drive needs a flashcart and
+     * then it simply runs -- full speed, real hardware, nothing installed and
+     * nothing to soft-modify. `note` says the constraint first, because that
+     * is what somebody deciding needs to know, and `needs` names the specific
+     * part rather than "a flashcart" in the abstract.
+     */
+    genesis: {
+        label: 'Mega Drive / Genesis',
+        note: 'Open the .gen in an emulator such as BlastEm. On real hardware '
+            + 'it needs a flashcart such as a Mega EverDrive -- a cartridge '
+            + 'console has no other way to load a ROM -- and then it runs at '
+            + 'full speed with nothing to install.',
+        button: 'Download ROM',
+        needs: 'an emulator, or a Mega Drive flashcart and the SD card it takes',
+        pickerLabel: 'Mega Drive / Genesis — ROM, flashcart or emulator',
     },
 };
 

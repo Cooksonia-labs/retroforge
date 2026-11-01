@@ -30,6 +30,7 @@ import {
     DISC_SUFFIX,
     DOWNLOAD_SUFFIX,
     GBA_SUFFIX,
+    GENESIS_SUFFIX,
     PS1_SUFFIX,
     PSP_SUFFIX,
 } from '../../server/games.js';
@@ -344,6 +345,7 @@ test('a game with no disc is told how to press one', { skip: !expressAvailable }
     const message = (await neither.json()).error;
     for (const suffix of [
         DOWNLOAD_SUFFIX, DISC_SUFFIX, PS1_SUFFIX, GBA_SUFFIX, PSP_SUFFIX,
+        GENESIS_SUFFIX,
     ]) {
         assert.ok(message.includes(suffix), `${suffix} is missing from: ${message}`);
     }

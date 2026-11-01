@@ -38,6 +38,54 @@ jobs:
         with:
           node-version: '20'
 
+      # SIX IMAGES DO NOT FIT ON A STOCK RUNNER, and the way you find out is
+      # not a message about disk.
+      #
+      # Prompt 39 took this job from four images to six. The sixth -- PPSSPP --
+      # compiled all 1,013 objects and then died with
+      #
+      #     ERROR: write /usr/lib/x86_64-linux-gnu/dri/crocus_dri.so:
+      #            no space left on device
+      #
+      # twenty-five minutes in, while apt-get installed the runtime's GL
+      # libraries. smoke.sh never ran at all: the step it depends on failed, so
+      # the gate reported red for a reason that had nothing to do with the code
+      # under test. An ubuntu-24.04 runner starts with roughly 14 GB free on /,
+      # and the toolchain, PS1, GBA, PSP, mGBA and PPSSPP images plus buildx's
+      # cache are past that.
+      #
+      # The preinstalled Android SDK, .NET and GHC are the bulk of what else is
+      # on that filesystem and none of them is used here -- this job compiles
+      # inside pinned containers. Removing them frees far more than the margin
+      # needed, so this is headroom rather than a squeeze.
+      #
+      # NOT /opt/hostedtoolcache wholesale, which the obvious version of this
+      # step deletes: setup-node above installs node INTO it and puts it on
+      # PATH, so clearing it would leave the later `node --check` steps with no
+      # node. Only CodeQL's copy goes.
+      #
+      # `df` on both sides because a reclamation step that silently freed
+      # nothing looks exactly like one that worked, right up until the build
+      # fails again -- and then the log cannot say which.
+      - name: Reclaim disk space for six container images
+        run: |
+          echo "--- before ---"; df -h / | tail -1
+          sudo rm -rf /usr/local/lib/android || true
+          sudo rm -rf /usr/share/dotnet || true
+          sudo rm -rf /opt/ghc /usr/local/.ghcup || true
+          sudo rm -rf /usr/local/share/boost || true
+          sudo rm -rf /usr/share/swift || true
+          sudo rm -rf /opt/hostedtoolcache/CodeQL || true
+          echo "--- after ----"; df -h / | tail -1
+          # The gate on the gate: if this somehow freed nothing, say so here
+          # rather than 25 minutes later inside a C++ compile.
+          avail_kb="$(df --output=avail / | tail -1 | tr -d ' ')"
+          echo "available: $((avail_kb / 1024 / 1024)) GiB"
+          if [ "$avail_kb" -lt 25000000 ]; then
+            echo "FATAL: only $((avail_kb / 1024 / 1024)) GiB free; six images need more." >&2
+            exit 1
+          fi
+
       - uses: docker/setup-buildx-action@v4
 
       # smoke.sh does not build the image -- it receives one. Building it here
@@ -56,6 +104,91 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=min,ignore-error=true
           # Attestation manifests and `load: true` do not get along.
+          provenance: false
+
+      # ---------------------------------------------------------------------
+      # ONE STEP PER NON-devkitPPC IMAGE.
+      #
+      # build-push-action defaults `file:` to <context>/Dockerfile, so the step
+      # above builds only the Wii/GameCube box. Without these, smoke stage 5
+      # would reach the ps1, gba and psp builds and have build.sh build each
+      # image inline -- uncached, inside the step that is supposed to be
+      # testing, with no layer reuse between runs.
+      #
+      # The PS1 and PSP boxes are amd64-only, which costs nothing here: the
+      # runner IS amd64. The same images run under QEMU on an Apple Silicon
+      # laptop, which is why their Dockerfiles pin the platform themselves
+      # rather than relying on a flag passed at build time.
+      # ---------------------------------------------------------------------
+      - name: Build the PS1 toolchain image
+        uses: docker/build-push-action@v7
+        with:
+          context: toolchain
+          file: toolchain/Dockerfile.ps1
+          load: true
+          tags: retroforge/toolchain-ps1:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=min,ignore-error=true
+          provenance: false
+
+      - name: Build the GBA toolchain image
+        uses: docker/build-push-action@v7
+        with:
+          context: toolchain
+          file: toolchain/Dockerfile.gba
+          load: true
+          tags: retroforge/toolchain-gba:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=min,ignore-error=true
+          provenance: false
+
+      - name: Build the PSP toolchain image
+        uses: docker/build-push-action@v7
+        with:
+          context: toolchain
+          file: toolchain/Dockerfile.psp
+          load: true
+          tags: retroforge/toolchain-psp:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=min,ignore-error=true
+          provenance: false
+
+      # ---------------------------------------------------------------------
+      # THE TWO EMULATORS, and why they are allowed to be slow.
+      #
+      # These are the only images in CI that are not a compiler, and they are
+      # what makes "it boots" a fact rather than a claim. mGBA is a small C
+      # build; PPSSPP is 1,015 translation units and genuinely expensive, which
+      # is what the gha cache is for -- the source is pinned to a release tag
+      # and a verified commit, so after the first run the layer is reused until
+      # that pin changes.
+      #
+      # If either step is removed, smoke.sh does not fail: boot_checks() skips
+      # loudly and says which image is missing. That is deliberate -- a
+      # developer without the images still gets a useful run -- which also
+      # means a silent removal HERE would quietly stop booting anything. The
+      # skip line in the log is the thing to watch for.
+      # ---------------------------------------------------------------------
+      - name: Build the headless mGBA image
+        uses: docker/build-push-action@v7
+        with:
+          context: toolchain
+          file: toolchain/Dockerfile.mgba
+          load: true
+          tags: retroforge/mgba:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=min,ignore-error=true
+          provenance: false
+
+      - name: Build the headless PPSSPP image
+        uses: docker/build-push-action@v7
+        with:
+          context: toolchain
+          file: toolchain/Dockerfile.ppsspp
+          load: true
+          tags: retroforge/ppsspp:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=min,ignore-error=true
           provenance: false
 
       - name: Show the toolchain the image actually provides
@@ -86,5 +219,12 @@ jobs:
       # done-when and is done locally, with its output in the merge commit.
       - name: scripts/smoke.sh
         env:
+          # Every image by tag, so build.sh and the boot checks use the ones
+          # built above instead of rebuilding them inside the gate.
           RETROFORGE_IMAGE: retroforge/toolchain:ci
+          RETROFORGE_IMAGE_PS1: retroforge/toolchain-ps1:ci
+          RETROFORGE_IMAGE_GBA: retroforge/toolchain-gba:ci
+          RETROFORGE_IMAGE_PSP: retroforge/toolchain-psp:ci
+          RETROFORGE_IMAGE_MGBA: retroforge/mgba:ci
+          RETROFORGE_IMAGE_PPSSPP: retroforge/ppsspp:ci
         run: ./scripts/smoke.sh

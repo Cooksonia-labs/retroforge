@@ -41,7 +41,14 @@ import { JailError, resolveInside } from './jail.js';
  * request_art already tells the agent the filename and the C symbol, so
  * there is nothing a listing would add. */
 const SKIP_IN_LISTING = new Set(['build', 'node_modules', '.git']);
-const SKIP_EXTENSIONS = ['.dol', '.elf', '.map', '.o', '.d', '.png'];
+const SKIP_EXTENSIONS = [
+    '.dol', '.elf', '.map', '.o', '.d', '.png',
+    /* Console binaries, for the same reason as the rest of this list: reading
+     * a 150 KB EBOOT into the agent's context buys nothing and costs a chunk
+     * of its budget. Compared case-insensitively below, because PSPSDK's
+     * output is EBOOT.PBP and PARAM.SFO in capitals. */
+    '.gba', '.pbp', '.prx', '.bin', '.cue', '.sfo',
+];
 
 /* A listing is for orienting, not for dumping a repository. */
 const MAX_LISTED = 200;
@@ -136,7 +143,7 @@ export function createTools({
                     const full = join(dir, entry.name);
                     if (entry.isDirectory()) {
                         walk(full);
-                    } else if (!SKIP_EXTENSIONS.some((ext) => entry.name.endsWith(ext))) {
+                    } else if (!SKIP_EXTENSIONS.some((ext) => entry.name.toLowerCase().endsWith(ext))) {
                         found.push(relative(gameDir, full));
                     }
                 }

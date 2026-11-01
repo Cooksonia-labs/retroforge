@@ -104,7 +104,26 @@ void enemy_spawn(Enemy *e, EnemyType type, Vec2 at, float speed, int seq,
 
     e->body = sprite_make(at.x, at.y, size, size);
     e->body.vel = (Vec2) {0.0f, 0.0f};
-    e->type = (type >= 0 && type < ENEMY_TYPE_COUNT) ? type : ENEMY_CHASER;
+    /*
+     * ONE UNSIGNED COMPARISON, NOT TWO SIGNED ONES, and it is a portability
+     * fix rather than a tidy-up.
+     *
+     * This was `type >= 0 && type < ENEMY_TYPE_COUNT`. An enum's underlying
+     * type is implementation-defined, and for an enum whose enumerators are
+     * all non-negative a compiler may pick an UNSIGNED one -- in which case
+     * `type >= 0` can never be false. powerpc-eabi says nothing about that
+     * under the devkitPPC templates' -Wall; arm-none-eabi under -Wextra
+     * reports it as `comparison is always true due to limited range of data
+     * type` and the GBA template builds with -Werror.
+     *
+     * The cast keeps the check that the comparison was there to make. A
+     * negative value becomes a very large unsigned one, fails the bound, and
+     * falls back to ENEMY_CHASER exactly as before -- so this behaves
+     * identically whichever underlying type a compiler picks, which the
+     * original only did when that type was signed.
+     */
+    e->type =
+        ((unsigned) type < (unsigned) ENEMY_TYPE_COUNT) ? type : ENEMY_CHASER;
     e->alive = true;
     e->age = 0;
     e->phase = hash_unit(seed);

@@ -13,7 +13,7 @@
  *     --template <name>  skip keyword matching and use this template
  *     --owner <name>     who the game belongs to, recorded in game.json
  *     --visibility <l>   private | unlisted | public; omitted means unset
- *     --target <t>       wii | gc | ps1; which console to build for
+ *     --target <t>       wii | gc | ps1 | gba | psp; which console to build for
  *     --force            replace games/<slug>/ if it already exists
  *     --dry-run          scaffold and assemble the instructions, then stop
  *                        before the first claude call. Spends nothing and
@@ -94,16 +94,22 @@ const USAGE = `usage:
 
   --template <name>  use this template instead of keyword-matching the prompt
                      (ignored by remix, which inherits the parent's)
-  --target <t>       which console: wii, gc or ps1. Defaults to wii, which is
-                     what every game forged before this flag existed is.
-                     Ignored by remix, which inherits the parent's console the
-                     same way it inherits the template -- a variant of a
+  --target <t>       which console: wii, gc, ps1, gba or psp. Defaults to wii,
+                     which is what every game forged before this flag existed
+                     is. Ignored by remix, which inherits the parent's console
+                     the same way it inherits the template -- a variant of a
                      GameCube game is a GameCube game.
                        wii  an SD-card package for the Homebrew Channel
                        gc   an SD-card package for Swiss, via an SD Gecko
                        ps1  a .bin/.cue disc image. Runs in an emulator or on
                             a modded console; a stock PlayStation cannot boot
                             a burned disc.
+                       gba  a .gba ROM. Runs in an emulator, or on hardware
+                            from a flashcart -- a Game Boy Advance cannot be
+                            softmodded at all.
+                       psp  an EBOOT.PBP in a PSP/GAME tree. Drag it onto a
+                            custom-firmware PSP's memory stick; a stock PSP
+                            will not list it.
   --owner <name>     who the game belongs to, recorded in game.json. The
                      server passes the signed-in user; from the command line
                      there is nobody to pass, so a game forged here is
@@ -420,12 +426,27 @@ function makeDeps({ headless }) {
                     : [gameDir],
                 cwd: REPO_ROOT,
             });
-            /* BOTH suffixes. package-sd.sh writes <slug>-ps1.zip for the
-             * PlayStation -- "sd" would contradict the download button, which
-             * says "disc image" -- and a regex that only knew about -sd.zip
-             * returned null here, which finish.js then replaced with a
-             * hard-coded -sd.zip path that did not exist. */
-            const zip = result.output.match(/(dist\/\S+-(?:sd|ps1)\.zip)/);
+            /*
+             * ANCHORED ON package-sd.sh's OWN LINE, and matching ANY suffix.
+             *
+             * Two sessions fixed this independently and each caught half of
+             * it. The suffix list went from `-sd` to `(?:sd|ps1)`, which is
+             * still a list -- there are five targets now and `-gba.zip` and
+             * `-psp.zip` are not in it. And the `dist/` prefix had gone
+             * missing from the script's output entirely, which made the older
+             * regex match nothing for ANY target, wii included.
+             *
+             * So: the prefix is back in package-sd.sh (see the note at its
+             * foot), and this anchors on the one line that script commits to
+             * and takes whatever .zip it names. A list of suffixes here is a
+             * thing to forget on the sixth console; the anchor is not.
+             *
+             * Not an unanchored /(dist\/\S+\.zip)/ either: package-sd.sh's
+             * own verifier line prints an ABSOLUTE path containing dist/, and
+             * matching the first occurrence in the whole log rather than the
+             * line that is a promise is how this went wrong the first time.
+             */
+            const zip = result.output.match(/^package-sd\.sh: (dist\/\S+\.zip) for /m);
             const zipPath = zip ? join(REPO_ROOT, zip[1]) : null;
 
             /*

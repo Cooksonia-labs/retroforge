@@ -2,6 +2,54 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 39 — the PSP, and five consoles in one dropdown
+
+- **The fifth console, and the second that can actually be run.**
+  `toolchain/Dockerfile.psp` is pspdev/PSPSDK on Alpine and `amd64`-only, so it
+  runs under QEMU like the PS1 box and unlike the GBA's — measured with
+  `docker manifest inspect`, because the answer differs per vendor and getting
+  it wrong costs either a wasted emulation penalty or an exec-format error on
+  every compile. `templates-psp/top-down` draws through the GU as flat
+  `GU_SPRITES` quads, which is the easiest of the three ports: a hardware
+  scissor means `draw.c` carries no clipping code at all where the GBA's clips
+  every span by hand, real per-pixel blending means `COL_VEIL`'s alpha is
+  honoured exactly rather than approximated, and 60 characters a line against
+  the GBA's 30 meant the HUD kept all four of the Wii's columns. `EBOOT.PBP` is
+  **not** automatic: `build.mak` only assembles one if the Makefile asks via
+  `EXTRA_TARGETS`, so a template that forgets the line builds a plain ELF and
+  exits 0. `scripts/check-pbp.py` parses the container — PARAM.SFO and the
+  executable section both really present — and `scripts/check-psp-boot.sh`
+  boots it in headless PPSSPP under a timeout. That is LIVENESS, and the first
+  version of this entry claimed a non-blank-frame check it cannot do:
+  `--screenshot-save` is on PPSSPP's master branch, the image is pinned to the
+  latest release, and at that tag `--screenshot` only sets a comparison
+  reference. Caught by reading the pinned tag's own usage block instead of
+  master's comments -- after writing the claim into five files.
+- **Five build boxes became one product with five consoles.** The console
+  picker was five literal `<option>`s in `index.html`, so a new target was
+  forgeable through the API and unselectable in the browser with nothing going
+  red — the same bug `public/order.test.js` records for the gallery's template
+  filter, fixed the same way: `forge.js` now fills it from `TARGETS`, and
+  `test/public/picker.test.js` fails if a list is written back into the markup.
+  Gallery cards gained a console badge from the `game.target` that was already
+  on every row and ignored. Two live bugs fell out on the way: `gameSummary()`
+  probed for `<slug>-sd.zip` whatever the console was, so a finished PlayStation
+  game reported no download while its package sat in `dist/`; and
+  `forge/cli.js`'s zip regex had stopped matching anything at all, because
+  `package-sd.sh` prints a basename and four of five targets have no `-sd` in
+  their name.
+- **The inherited tests found a real one, which is what they are for.** The
+  root Makefile now compiles `test/top-down/` a third and fourth time against
+  the GBA's and PSP's `config.h` — one assertion set, four screens — and
+  `test_stages.c` failed immediately on `RUN_SPEED - hardest > 0.5f`. Half a
+  pixel per frame is a sensible floor at 640x480 and nonsense at 240x160: the
+  GBA scales every distance and speed by a third, so its margin is 0.36 px/frame
+  and **proportionally identical** to the Wii's 1.04 of 3.4. The number that was
+  wrong was the test's, not the port's, and it is now a fraction of the player's
+  speed — all five targets sit at ~31%. `scripts/check-config-constants.sh` also
+  globbed `templates/` only, so three sibling `config.h` files had never been
+  checked for dead constants; widened, it reports 447 across four trees.
+
 ## Prompt 30 — the PlayStation 1, on PSn00bSDK
 
 - **The first target that shares nothing with the toolchain before it, and `-I` order turned out not to be able to pick a template's `config.h` at all.** MIPS R3000A instead of PowerPC, PSn00bSDK instead of libogc, CMake instead of make, a second image (`toolchain/Dockerfile.ps1` — upstream ships no Dockerfile, so it downloads both published archives, pinned by SHA256s computed here because the GitHub API reports `digest: null` for every asset; **both** archives are needed, as the SDK zip carries a `mipsel-none-elf-gcc` with no `cc1` behind it), and a `.bin`/`.cue` disc image instead of an executable. What it *does* share is the game: ~1,500 lines of console-free C compiled from `templates/top-down/source` against a 320×240 `config.h`. **And that sharing nearly shipped broken, silently.** C resolves a quoted `#include` against the *including file's* own directory before any `-I`, and the shared sources sit beside the **Wii** `config.h` — so measured both ways round, `cc -I<ps1> -I<wii>` and `cc -I<wii> -I<ps1>`, the Wii config wins, with no warning either way. A PS1 build would have drawn a 612×404 arena on a 320×240 screen at exit 0. Both build systems now STAGE the shared sources into a directory holding no `config.h`; `source/config_check.c` static-asserts PS1 values *through the shared headers* and was proven to bite (9 errors unstaged, 0 staged). **That guard alone is not sufficient and the control is what showed it:** reverting only the SOURCE list to the unstaged paths, leaving the staged headers, builds cleanly with every assert passing — `config_check.c` reaches `config.h` through the staged headers and never notices, while `arena.c` compiles against 640×480 and `hud.c` against 320×240. So `CMakeLists.txt` asserts the RULE — every game source must live under the stage dir — and that control exits 1. Geometry needed no sweep in the end: halving `ARENA_MARGIN` and `HUD_HEIGHT` *exactly* makes the playfield 306×202, similar to the Wii's 612×404 in both axes, so `SPAWN_CLEARANCE 48` is the exact equivalent of 96 and holds an identical 35 slots against a worst case of 10.

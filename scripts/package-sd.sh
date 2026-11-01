@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# package-sd.sh [--target wii|gc] <game-dir>
+# package-sd.sh [--target wii|gc|ps1|gba|psp] <game-dir>
 #
 # Builds dist/<game-name>-sd.zip, laid out the way the console's own loader
 # wants it on an SD card. BOTH consoles load from an SD card, so the suffix is
@@ -31,7 +31,7 @@ readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
 die() { echo "package-sd.sh: $*" >&2; exit 1; }
 
 usage() {
-    echo "usage: package-sd.sh [--target wii|gc|ps1] <game-dir>" >&2
+    echo "usage: package-sd.sh [--target wii|gc|ps1|gba|psp] <game-dir>" >&2
     echo "  writes dist/<game-name>-sd.zip, or -ps1.zip for ps1" >&2
     echo "  wii: apps/<game-name>/{boot.dol,meta.xml,icon.png}" >&2
     echo "  gc:  <game-name>/{boot.dol,README.txt}" >&2
@@ -64,8 +64,8 @@ done
 [[ -n "$game_arg" ]] || usage
 
 case "$target" in
-    wii|gc|ps1) ;;
-    *) die "--target must be wii, gc or ps1, got '$target'" ;;
+    wii|gc|ps1|gba|psp) ;;
+    *) die "--target must be wii, gc, ps1, gba or psp, got '$target'" ;;
 esac
 
 [[ -d "$game_arg" ]] || die "no such directory: $game_arg"
@@ -99,6 +99,21 @@ if [[ "$target" == ps1 ]]; then
     build_cmd="./toolchain/build.sh --target $target $game_arg"
 fi
 
+# The two handhelds each produce ONE file, and they disagree about its name.
+#
+# A flashcart lists ROMs by filename, so the GBA artifact carries the game's
+# name. Custom firmware looks for the literal path PSP/GAME/<folder>/EBOOT.PBP,
+# so the PSP artifact cannot be renamed at all and the FOLDER is what carries
+# the identity. toolchain/build.sh makes the same distinction for the same
+# reason; this is the packaging half of it.
+if [[ "$target" == gba ]]; then
+    gba_rel="dist/$game_name/$target/$game_name.gba"
+    build_cmd="./toolchain/build.sh --target $target $game_arg"
+elif [[ "$target" == psp ]]; then
+    pbp_rel="dist/$game_name/$target/EBOOT.PBP"
+    build_cmd="./toolchain/build.sh --target $target $game_arg"
+fi
+
 boot_dol="$REPO_ROOT/$boot_rel"
 meta_xml="$game_dir/meta.xml"
 icon_png="$game_dir/icon.png"
@@ -110,6 +125,10 @@ if [[ "$target" == ps1 ]]; then
     # rename that moved the cue and not the bin, or rewrote the cue's FILE line
     # wrongly, leaves a cue that parses and names nothing.
     [[ -f "$REPO_ROOT/$bin_rel" ]] || die "missing $bin_rel -- the cue names a disc image that is not there; run: $build_cmd"
+elif [[ "$target" == gba ]]; then
+    [[ -f "$REPO_ROOT/$gba_rel" ]] || die "missing $gba_rel -- run: $build_cmd"
+elif [[ "$target" == psp ]]; then
+    [[ -f "$REPO_ROOT/$pbp_rel" ]] || die "missing $pbp_rel -- run: $build_cmd"
 else
     [[ -f "$boot_dol" ]] || die "missing $boot_rel -- run: $build_cmd"
 fi
@@ -120,10 +139,23 @@ fi
 
 # -ps1.zip, not -sd.zip: there is no SD card in this and the download button
 # for it says "disc image". See PS1_SUFFIX in server/games.js.
-if [[ "$target" == ps1 ]]; then
-    zip_path="$REPO_ROOT/dist/$game_name-ps1.zip"
-else
+#
+# A SUFFIX PER NON-CARD TARGET, and the rule is honesty rather than mechanism.
+#
+# wii and gc share -sd.zip because both really do load from an SD card and a
+# game has exactly one console, so only one package is ever wanted. ps1 broke
+# that because "-sd.zip" would be a lie about a disc image.
+#
+# The two new ones split the same way. A PSP package IS a removable-card
+# package -- it is dragged onto a memory stick -- but calling it "-sd" would
+# name the wrong kind of card, and a GBA ROM is not a card package at all.
+# Both get their own suffix, so the filename never contradicts the download
+# button in front of it. See install.js, whose whole purpose is that
+# agreement.
+if [[ "$target" == wii || "$target" == gc ]]; then
     zip_path="$REPO_ROOT/dist/$game_name-sd.zip"
+else
+    zip_path="$REPO_ROOT/dist/$game_name-$target.zip"
 fi
 
 stage="$(mktemp -d -t retroforge-sd.XXXXXX)"
@@ -170,6 +202,63 @@ High scores are NOT saved -- there is no Memory Card support yet, and the game
 says so on its own title screen rather than pretending otherwise.
 EOF
     zip_root="$game_name"
+elif [[ "$target" == gba ]]; then
+    app_dir="$stage/$game_name"
+    mkdir -p "$app_dir"
+    cp -f "$REPO_ROOT/$gba_rel" "$app_dir/$game_name.gba"
+    cat >"$app_dir/README.txt" <<EOF
+$game_name -- a Game Boy Advance game made with Retro Forge.
+
+TO PLAY IT
+
+  In an emulator:  open $game_name.gba in mGBA (or any GBA emulator).
+
+  On real hardware: you need a FLASHCART -- a cartridge with a microSD slot
+                    that loads .gba files. Copy the ROM onto its card.
+
+A GAME BOY ADVANCE CANNOT BE SOFTMODDED. It has no writable storage and no
+loader of its own, so unlike a Wii or a PSP there is no free route onto the
+console: the flashcart is the hardware that makes homebrew possible at all.
+
+High scores are NOT saved -- there is no cartridge-save support yet, and the
+game says so on its own title screen rather than pretending otherwise.
+EOF
+    zip_root="$game_name"
+elif [[ "$target" == psp ]]; then
+    #
+    # PSP/GAME/<name>/EBOOT.PBP -- THE ARCHIVE IS ALREADY THE RIGHT SHAPE.
+    #
+    # Custom firmware lists whatever it finds under PSP/GAME on the memory
+    # stick. "Drag the folder on, done" is only true if the folder somebody
+    # drags is the one the firmware expects, so the zip contains that tree
+    # rather than a bare EBOOT with instructions for building it by hand.
+    #
+    app_dir="$stage/PSP/GAME/$game_name"
+    mkdir -p "$app_dir"
+    cp -f "$REPO_ROOT/$pbp_rel" "$app_dir/EBOOT.PBP"
+    cat >"$app_dir/README.txt" <<EOF
+$game_name -- a PSP game made with Retro Forge.
+
+TO PLAY IT
+
+  On a PSP:  connect it by USB (or put its memory stick in a reader) and copy
+             the PSP folder from this archive to the root of the stick. It
+             merges with the PSP folder already there. The game then appears
+             under Game on the PSP's menu.
+
+  In an emulator: open EBOOT.PBP in PPSSPP.
+
+THIS NEEDS CUSTOM FIRMWARE. A stock PSP will not list homebrew at all -- the
+game will be on the stick and simply not appear, which looks like a failed
+copy rather than a locked console.
+
+Nothing else is required: no adapter, no card reader gymnastics, no burning.
+That is why the PSP is the easiest of these consoles to put a game on.
+
+High scores are NOT saved -- there is no memory-stick save support yet, and
+the game says so on its own title screen rather than pretending otherwise.
+EOF
+    zip_root="PSP"
 else
     app_dir="$stage/$game_name"
     mkdir -p "$app_dir"
@@ -239,6 +328,20 @@ elif target == "ps1":
         f"{game}/{game}.cue",
         f"{game}/{game}.bin",
         f"{game}/README.txt",
+    ])
+elif target == "gba":
+    expected = sorted([
+        f"{game}/{game}.gba",
+        f"{game}/README.txt",
+    ])
+elif target == "psp":
+    # The FIRMWARE'S path, asserted exactly. A PBP one directory too high or
+    # too low is a game the PSP's menu does not list, and the symptom -- a
+    # folder that copied fine and shows nothing -- points at the console
+    # rather than at this archive.
+    expected = sorted([
+        f"PSP/GAME/{game}/EBOOT.PBP",
+        f"PSP/GAME/{game}/README.txt",
     ])
 else:
     # An EXACT set, so a meta.xml leaking into a GameCube package is a failure

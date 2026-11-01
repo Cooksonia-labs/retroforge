@@ -1,0 +1,147 @@
+# Retro Forge emulator box — mGBA, headless, for booting Game Boy Advance ROMs.
+#
+# ---------------------------------------------------------------------------
+# THIS IS NOT A TOOLCHAIN, AND IT STILL LIVES HERE.
+#
+# toolchain/ holds "the Docker build box and the scripts that drive it". An
+# emulator compiles nothing. It sits here anyway because toolchain/ is where
+# this repo keeps Dockerfiles and build.sh's siblings, and a second directory
+# holding one file would be worse than a file in the right neighbourhood with
+# a paragraph saying why.
+#
+# Keeping it a SEPARATE image from Dockerfile.gba is the part that matters.
+# The build box is what produces a ROM and the thing that judges the ROM
+# should not be installed inside it: an emulator in the build image is 100 MB
+# of C++ and a dozen libraries that every compile then has to carry, and a
+# dependency of the judge becomes a dependency of the build.
+#
+# ---------------------------------------------------------------------------
+# WHY mGBA IS BUILT FROM SOURCE RATHER THAN INSTALLED
+#
+# The binary this exists to produce, `mgba-perf`, is NOT in any mGBA release
+# and not in Debian's package either. Upstream defaults it off
+# (`set(BUILD_PERF OFF CACHE BOOL ...)` in CMakeLists.txt), so the only way to
+# get it is to ask for it at configure time. Checked, not assumed: the stock
+# releases ship the Qt and SDL frontends, both of which want a window.
+#
+# WHY mgba-perf AND NOT mgba-rom-test. Tag 0.10.5 ships both -- and note that
+# rom-test was REMOVED from mGBA's master since, so a reader following the
+# blog posts about it will not find it in a current checkout. perf is the
+# right one here regardless: it takes `-F <frames>` and stops on its own,
+# whereas rom-test exits when the ROM executes a particular SWI and therefore
+# needs the GAME to cooperate. A boot check that only works on ROMs built to
+# be checked is not a boot check, and one that hangs forever when the ROM
+# crashes early is worse than none.
+#
+# Pinned to a release tag AND verified by commit, because a tag can be moved
+# and a commit cannot -- the same discipline toolchain/Dockerfile applies to
+# GRRLIB.
+# ---------------------------------------------------------------------------
+FROM debian:bookworm-slim
+
+ARG MGBA_TAG=0.10.5
+ARG MGBA_COMMIT=26b7884bc25a5933960f3cdcd98bac1ae14d42e2
+
+# No --platform: debian:bookworm-slim is multi-arch and mGBA's core is
+# portable C, so this builds natively on arm64 and on amd64 CI alike. Unlike
+# the PS1 box, nothing here is pinned to x86_64.
+RUN set -eux; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        build-essential ca-certificates cmake git ninja-build; \
+    rm -rf /var/lib/apt/lists/*
+
+RUN set -eux; \
+    git clone --depth 1 --branch "${MGBA_TAG}" \
+        https://github.com/mgba-emu/mgba.git /tmp/mgba; \
+    cd /tmp/mgba; \
+    actual="$(git rev-parse HEAD)"; \
+    [ "$actual" = "${MGBA_COMMIT}" ] \
+      || { echo "FATAL: ${MGBA_TAG} is ${actual}, expected ${MGBA_COMMIT}." >&2; exit 1; }
+
+# ---------------------------------------------------------------------------
+# Everything off but the core and the perf tool.
+#
+# This is not golfing the image size, it is removing the reasons this build
+# could fail for something unrelated to emulating a GBA. With the frontends
+# off there is no Qt, no SDL and no OpenGL; with the codecs and archive
+# formats off there is no ffmpeg, no libpng, no zlib, no sqlite. What is left
+# is the interpreter core and a main() that runs it for N frames.
+#
+# mgba-perf still has to be asked for by name: `ninja` with no target would
+# build every default target, and BUILD_PERF only ADDS it to the set.
+#
+# BUILD_STATIC=ON / BUILD_SHARED=OFF is NOT a size preference. mGBA defaults
+# to building libmgba as a SHARED object and linking mgba-perf against it, so
+# the binary on its own is useless: install just the executable and delete the
+# source tree, as the next lines do, and every run dies with
+#
+#     mgba-perf: error while loading shared libraries: libmgba.so.0.10
+#
+# which is how the first version of this image failed. Linking the core in
+# statically makes the one installed file self-contained. (mGBA falls back to
+# shared when BOTH are off, so turning SHARED off is not enough on its own.)
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    cd /tmp/mgba; \
+    cmake -S . -B build -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DBUILD_PERF=ON \
+        -DBUILD_STATIC=ON \
+        -DBUILD_SHARED=OFF \
+        -DBUILD_QT=OFF \
+        -DBUILD_SDL=OFF \
+        -DBUILD_GL=OFF \
+        -DBUILD_GLES2=OFF \
+        -DUSE_ZLIB=OFF \
+        -DUSE_MINIZIP=OFF \
+        -DUSE_PNG=OFF \
+        -DUSE_LIBZIP=OFF \
+        -DUSE_FFMPEG=OFF \
+        -DUSE_SQLITE3=OFF \
+        -DUSE_ELF=OFF \
+        -DUSE_EDITLINE=OFF \
+        -DUSE_EPOXY=OFF \
+        -DUSE_LZMA=OFF \
+        -DUSE_DISCORD_RPC=OFF; \
+    cmake --build build --target mgba-perf; \
+    install -m 0755 "$(find build -name mgba-perf -type f | head -1)" \
+        /usr/local/bin/mgba-perf; \
+    rm -rf /tmp/mgba
+
+# ---------------------------------------------------------------------------
+# The guard: run a ROM and prove the thing actually emulates.
+#
+# `mgba-perf --version` would prove only that a binary exists. This builds a
+# four-instruction ROM by hand -- an infinite branch-to-self, with the header
+# bytes the BIOS and mGBA look for -- and runs it for sixty frames. If the
+# core cannot execute it, this fails HERE, with a message about the image,
+# rather than later with a message that reads like somebody's game is broken.
+#
+# The ROM is assembled with printf rather than with devkitARM, deliberately:
+# this image must not need the other image to prove itself.
+#
+# `-N` is the null video renderer and `-F 60` is sixty frames; without -F,
+# mgba-perf runs until it is killed.
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    mkdir -p /tmp/guard; \
+    cd /tmp/guard; \
+    : 'b . -- 0xEA_FFFFFE, which branches to itself forever'; \
+    printf '\376\377\377\352' > probe.gba; \
+    : 'pad to the end of the 192-byte header, then to a 4 KiB ROM'; \
+    dd if=/dev/zero bs=1 count=4092 >> probe.gba 2>/dev/null; \
+    : 'the fixed byte at 0xB2, which mGBA checks when deciding this is a GBA ROM'; \
+    printf '\226' | dd of=probe.gba bs=1 seek=178 conv=notrunc 2>/dev/null; \
+    out="$(mgba-perf -N -F 60 probe.gba 2>&1)"; \
+    echo "$out"; \
+    echo "$out" | grep -q '60 frames' \
+      || { echo "FATAL: mgba-perf did not report running 60 frames; the core is not emulating." >&2; exit 1; }; \
+    rm -rf /tmp/guard
+
+LABEL org.opencontainers.image.title="retroforge-mgba"
+LABEL org.opencontainers.image.description="Headless mGBA (mgba-perf) for booting Retro Forge's Game Boy Advance ROMs"
+
+WORKDIR /rom
+
+CMD ["mgba-perf", "--help"]

@@ -1,0 +1,182 @@
+# Retro Forge emulator box — PPSSPP, headless, for booting PSP EBOOT.PBPs.
+#
+# The PSP's counterpart to toolchain/Dockerfile.mgba, and here for the same
+# reason that one gives: toolchain/ is where this repo keeps Dockerfiles, and a
+# second directory holding one file would be worse than a file in the right
+# neighbourhood with a paragraph saying why. It is a SEPARATE image from
+# Dockerfile.psp on purpose -- an emulator inside the build box is a hundred
+# megabytes every compile then carries, and a dependency of the judge becomes a
+# dependency of the build.
+#
+# ---------------------------------------------------------------------------
+# WHY FROM SOURCE
+#
+# `ppsspp-headless` is not packaged anywhere useful. Debian does not ship it at
+# all; openSUSE ships it as a subpackage under libexec. Upstream's CMake
+# defaults the target off -- `HEADLESS` is an option, not a default -- so the
+# only way to get it is to ask for it at configure time. Checked rather than
+# assumed: the published Linux builds are the SDL and Qt frontends, both of
+# which want a window.
+#
+# WHY IT IS WORTH THE BUILD. It makes the PSP the second target this repo can
+# actually RUN rather than only parse -- Dolphin cannot be driven here and
+# DuckStation will not start against an unrecognised BIOS, so wii, gc and ps1
+# stop at bytes.
+#
+# NOT for a screenshot, which is what this header first claimed.
+# --screenshot-save is a master-branch option; at the pinned release
+# --screenshot sets a COMPARISON reference and no flag writes a frame out. See
+# the correction at the top of scripts/check-psp-boot.sh.
+#
+# ---------------------------------------------------------------------------
+# MULTI-STAGE, AND NOT FOR TIDINESS
+#
+# The PPSSPP tree is ~382 MB across 23 submodules. Shallow-cloned it is still
+# large, and the build directory is larger again. A single-stage image would
+# carry all of it forever. The runtime stage copies two things: the binary, and
+# the assets directory -- which is NOT optional. PPSSPP headless loads flash0
+# fonts and ppge atlas data from assets at startup, so a binary on its own
+# boots and then fails on a missing file, which reads like a broken ROM.
+#
+# Pinned to a release tag AND verified by commit, because a tag can be moved
+# and a commit cannot -- the discipline toolchain/Dockerfile applies to GRRLIB
+# and Dockerfile.mgba applies to mGBA.
+# ---------------------------------------------------------------------------
+FROM debian:bookworm-slim AS builder
+
+ARG PPSSPP_TAG=v1.20.4
+ARG PPSSPP_COMMIT=fa50bb1976065c4f8b1b47af227d367fe9771555
+
+# No --platform: debian:bookworm-slim is multi-arch and PPSSPP's core is
+# portable C++, so this builds natively on arm64 here and on amd64 in CI.
+# Unlike the PSP BUILD box, which is amd64-only and runs under QEMU, the
+# emulator has no such constraint.
+RUN set -eux; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        build-essential ca-certificates cmake git ninja-build pkg-config \
+        python3 libgl1-mesa-dev libglu1-mesa-dev zlib1g-dev libsdl2-dev; \
+    rm -rf /var/lib/apt/lists/*
+
+# --shallow-submodules matters as much as --depth: without it the 23 submodules
+# are cloned with full history and the checkout is several times larger than
+# the build.
+RUN set -eux; \
+    git clone --depth 1 --branch "${PPSSPP_TAG}" \
+        --recurse-submodules --shallow-submodules \
+        https://github.com/hrydgard/ppsspp.git /src; \
+    cd /src; \
+    actual="$(git rev-parse HEAD)"; \
+    [ "$actual" = "${PPSSPP_COMMIT}" ] \
+      || { echo "FATAL: ${PPSSPP_TAG} is ${actual}, expected ${PPSSPP_COMMIT}." >&2; exit 1; }
+
+# SDL2 IS NOT OPTIONAL, EVEN HEADLESS -- which is worth recording, because the
+# first attempt here left it out on the reasoning that a headless build needs
+# no window. PPSSPP's `native` support library links SDL2::SDL2
+# unconditionally on Linux, so CMake fails at GENERATE time with
+#
+#     Target "native" links to: SDL2::SDL2 but the target was not found
+#
+# which reads like a missing find_package rather than a missing apt package.
+# The runtime stage needs the shared library for the same reason.
+#
+# HEADLESS=ON is what adds the target; everything else off is what removes the
+# reasons this build could fail for something unrelated to emulating a PSP.
+# The headless binary still has to be asked for by NAME: a bare `cmake --build`
+# would build every default target, including frontends this image has no
+# libraries for.
+RUN set -eux; \
+    cd /src; \
+    cmake -S . -B build -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DHEADLESS=ON \
+        -DUSE_DISCORD=OFF \
+        -DUSE_WAYLAND_WSI=OFF; \
+    cmake --build build --target PPSSPPHeadless
+
+# ---------------------------------------------------------------------------
+FROM debian:bookworm-slim
+
+# ---------------------------------------------------------------------------
+# THE RUNTIME LIBRARIES, TAKEN FROM ldd RATHER THAN GUESSED.
+#
+# `libgl1` alone is not enough and the symptom is unhelpful:
+#
+#     ppsspp-headless: error while loading shared libraries: libOpenGL.so.0
+#
+# exit 127, which reads as "binary missing" rather than "library missing".
+# Modern Mesa splits the old libGL into libglvnd's trio -- libOpenGL.so.0,
+# libGLX.so.0 and libGLdispatch.so.0 -- and PPSSPP links the first two
+# directly. The third arrives as their dependency.
+#
+# Everything else the binary needs (X11, ALSA, PulseAudio, FLAC, mpg123,
+# opus...) comes in as a dependency of libsdl2-2.0-0, which is why that one
+# package stands in for twenty. Verified by running `ldd` on the built binary
+# in the builder stage rather than by adding packages until it started: a
+# dynamic loader reports only the FIRST missing library, so guessing one at a
+# time hides however many are behind it.
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        ca-certificates libsdl2-2.0-0 libstdc++6 zlib1g \
+        libgl1 libglx0 libopengl0; \
+    rm -rf /var/lib/apt/lists/*
+
+# The binary, and the assets it refuses to run without.
+COPY --from=builder /src/build/PPSSPPHeadless /usr/local/bin/ppsspp-headless
+COPY --from=builder /src/assets /usr/local/share/ppsspp/assets
+
+# ---------------------------------------------------------------------------
+# THE GUARD: run a real PSP program and compare its output with upstream's own
+# expected text.
+#
+# `--help` would prove a binary exists. The mGBA image hand-assembles a
+# four-instruction ROM because nothing better was available; here something
+# much better is. pspautotests -- the suite PPSSPP itself is tested against --
+# ships PREBUILT .prx files beside .expected files holding the exact text a
+# correct PSP prints. So this image can assert end-to-end emulation against
+# upstream's fixtures, with no PSP toolchain inside it and nothing of our own
+# to be wrong.
+#
+# cpu_alu is the fixture chosen deliberately: it exercises the Allegrex
+# integer core rather than the GPU, so it passes or fails on whether the CPU
+# is emulated rather than on anything about a renderer.
+#
+# --compare is what makes the comparison happen; without it the output is
+# merely printed. --graphics=software needs no graphics context at all, which
+# is the whole reason this runs in a container with no display.
+#
+# `--timeout`, NOT `--timeout-wall`. The latter is PPSSPP master's spelling and
+# is what the maintainers' examples at the top of headless/Headless.cpp use;
+# at the pinned release the option is `--timeout=SECONDS`. An unknown option
+# makes ppsspp-headless print its usage and exit 1, so getting this wrong fails
+# the guard -- which is the correct outcome and still an hour of compiling to
+# find out about. Read the usage block at the TAG you pinned, not on master.
+# ---------------------------------------------------------------------------
+ARG PSPAUTOTESTS_COMMIT=91220b0fe6fcccf8c91fec806940b5b177d8104f
+
+RUN set -eux; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        ca-certificates curl; \
+    mkdir -p /opt/fixture; \
+    base="https://raw.githubusercontent.com/hrydgard/pspautotests/${PSPAUTOTESTS_COMMIT}/tests/cpu/cpu_alu"; \
+    curl -fsSL "$base/cpu_alu.prx" -o /opt/fixture/cpu_alu.prx; \
+    curl -fsSL "$base/cpu_alu.expected" -o /opt/fixture/cpu_alu.expected; \
+    out="$(ppsspp-headless --graphics=software --timeout=60 --compare \
+             /opt/fixture/cpu_alu.prx 2>&1)"; \
+    echo "$out"; \
+    case "$out" in \
+      *TESTERROR*) echo "FATAL: ppsspp-headless reported TESTERROR on upstream's own cpu_alu fixture." >&2; exit 1 ;; \
+    esac; \
+    echo "$out" | grep -qi 'passed' \
+      || { echo "FATAL: ppsspp-headless did not pass upstream's cpu_alu fixture; the core is not emulating." >&2; exit 1; }; \
+    apt-get purge -y curl; apt-get autoremove -y; rm -rf /var/lib/apt/lists/*
+
+LABEL org.opencontainers.image.title="retroforge-ppsspp"
+LABEL org.opencontainers.image.description="Headless PPSSPP for booting Retro Forge's PSP EBOOT.PBPs"
+
+WORKDIR /rom
+
+CMD ["ppsspp-headless", "--help"]

@@ -446,6 +446,186 @@ build_and_package_ps1() {
     say "$name (ps1): disc image parsed, GTE-free, zip layout verified"
 }
 
+# ---------------------------------------------------------------------------
+# The two handhelds. One function each rather than a fifth and sixth branch in
+# build_and_package, on the reasoning build_and_package_ps1 states: almost
+# nothing they assert is the same. There is no .dol to parse, no icon, no
+# meta.xml, and each has a different container, a different oracle and -- for
+# the first time in this repo -- an emulator that can be driven.
+#
+# WHAT IS NEW HERE AND NOT IN THE PS1 FUNCTION: a NEGATIVE CONTROL on each
+# oracle, run inline. check-psx.py has none, and the comment above it has to
+# argue from a pattern that was proved by hand once. These prove it on every
+# run: mutate one byte of the real artifact, assert the checker rejects it, and
+# the green result above means something. A checker that silently stopped
+# parsing looks exactly like a clean build.
+# ---------------------------------------------------------------------------
+build_and_package_gba() {
+    local dir="$1"
+    local name rom_rel elf actual expected mutant rc
+
+    name="$(basename "$dir")"
+    rom_rel="dist/$name/gba/$name.gba"
+    elf="$dir/$name.elf"
+
+    say "building $name for gba"
+    ./toolchain/build.sh --target gba "$dir"
+
+    # make exits 0 just as happily having produced an ELF and skipped the
+    # objcopy-and-gbafix step. check-gba.py parses the cartridge header: the
+    # entry point is an ARM branch, 0xB2 is 0x96, the title is printable, and
+    # the complement at 0xBD recomputes -- which is the one part of the header
+    # gbafix contributes and the one the BIOS refuses a cartridge over.
+    python3 scripts/check-gba.py "$rom_rel"
+
+    # The negative control, on a copy. The complement is the byte that proves
+    # gbafix ran, so flipping it is the mutation that matters.
+    mutant="$(mktemp -t retroforge-gba.XXXXXX)"
+    cp "$rom_rel" "$mutant"
+    python3 - "$mutant" <<'MUT'
+import sys
+p = sys.argv[1]
+d = bytearray(open(p, "rb").read())
+d[0xBD] ^= 0xFF
+open(p, "wb").write(d)
+MUT
+    rc=0
+    python3 scripts/check-gba.py "$mutant" >/dev/null 2>&1 || rc=$?
+    rm -f "$mutant"
+    [ "$rc" -ne 0 ] || {
+        echo "check-gba.py ACCEPTED a ROM with a wrong header complement." >&2
+        echo "The pass above therefore proves nothing. Fix the checker." >&2
+        exit 1
+    }
+
+    # The staging proof, at link time. config_check.c's assertions are all
+    # compile-time, so they vanish if the file leaves the build; main.c
+    # references this symbol, so its absence here means the guard is gone.
+    [ -f "$elf" ] || { echo "no ELF at $elf to scan" >&2; exit 1; }
+    docker run --rm --network=none -v "$PWD":/work:ro -w /work \
+        "${RETROFORGE_IMAGE_GBA:-retroforge/toolchain-gba:dev}" \
+        sh -c 'arm-none-eabi-nm "$1" | grep -q rf_gba_config_checked \
+               || { echo "config_check.c is NOT linked into $1" >&2; exit 1; }' _ "$elf"
+
+    ./scripts/package-sd.sh --target gba "$dir"
+
+    expected="$(printf '%s\n' \
+        "$name/$name.gba" \
+        "$name/README.txt" | sort)"
+    actual="$(unzip -Z1 "dist/$name-gba.zip" | grep -v '/$' | sort)"
+    if [ "$actual" != "$expected" ]; then
+        echo "GBA zip layout is wrong for $name." >&2
+        diff <(echo "$expected") <(echo "$actual") >&2 || true
+        exit 1
+    fi
+
+    # The sentence that travels with the file. A GBA cannot be softmodded, so
+    # somebody without a flashcart has bought nothing -- and this README is the
+    # only place that reaches them if they downloaded it and closed the page.
+    grep -q 'CANNOT BE SOFTMODDED' \
+        <(unzip -p "dist/$name-gba.zip" "$name/README.txt") \
+        || { echo "$name: the GBA README no longer states the flashcart requirement" >&2; exit 1; }
+
+    say "$name (gba): header parsed, checker proved to bite, config guard linked, zip verified"
+}
+
+build_and_package_psp() {
+    local dir="$1"
+    local name pbp_rel elf actual expected mutant rc
+
+    name="$(basename "$dir")"
+    pbp_rel="dist/$name/psp/EBOOT.PBP"
+    elf="$dir/$name.elf"
+
+    say "building $name for psp"
+    ./toolchain/build.sh --target psp "$dir"
+
+    # build.mak only assembles an EBOOT if the Makefile asked via
+    # EXTRA_TARGETS, and exits 0 either way. check-pbp.py parses the container:
+    # the magic, a monotonic section table inside the file, a real PARAM.SFO
+    # and a non-empty executable section.
+    python3 scripts/check-pbp.py "$pbp_rel"
+
+    # The negative control. Clobbering the magic is what a bare ELF copied
+    # into place would look like, which is the failure the oracle exists for.
+    mutant="$(mktemp -t retroforge-psp.XXXXXX)"
+    cp "$pbp_rel" "$mutant"
+    python3 - "$mutant" <<'MUT'
+import sys
+p = sys.argv[1]
+d = bytearray(open(p, "rb").read())
+d[0:4] = b"\x7fELF"
+open(p, "wb").write(d)
+MUT
+    rc=0
+    python3 scripts/check-pbp.py "$mutant" >/dev/null 2>&1 || rc=$?
+    rm -f "$mutant"
+    [ "$rc" -ne 0 ] || {
+        echo "check-pbp.py ACCEPTED a file whose PBP magic was replaced." >&2
+        echo "The pass above therefore proves nothing. Fix the checker." >&2
+        exit 1
+    }
+
+    # The staging proof, as on the other two ports.
+    [ -f "$elf" ] || { echo "no ELF at $elf to scan" >&2; exit 1; }
+    docker run --rm --network=none -v "$PWD":/work:ro -w /work \
+        "${RETROFORGE_IMAGE_PSP:-retroforge/toolchain-psp:dev}" \
+        sh -c 'psp-nm "$1" | grep -q rf_psp_config_checked \
+               || { echo "config_check.c is NOT linked into $1" >&2; exit 1; }' _ "$elf"
+
+    ./scripts/package-sd.sh --target psp "$dir"
+
+    # The FIRMWARE's path, asserted exactly. A PBP one directory too high is a
+    # game the PSP's menu does not list, and the symptom -- a folder that
+    # copied fine and shows nothing -- points at the console rather than here.
+    expected="$(printf '%s\n' \
+        "PSP/GAME/$name/EBOOT.PBP" \
+        "PSP/GAME/$name/README.txt" | sort)"
+    actual="$(unzip -Z1 "dist/$name-psp.zip" | grep -v '/$' | sort)"
+    if [ "$actual" != "$expected" ]; then
+        echo "PSP zip layout is wrong for $name." >&2
+        diff <(echo "$expected") <(echo "$actual") >&2 || true
+        exit 1
+    fi
+
+    grep -q 'NEEDS CUSTOM FIRMWARE' \
+        <(unzip -p "dist/$name-psp.zip" "PSP/GAME/$name/README.txt") \
+        || { echo "$name: the PSP README no longer states the firmware requirement" >&2; exit 1; }
+
+    say "$name (psp): container parsed, checker proved to bite, config guard linked, zip verified"
+}
+
+# ---------------------------------------------------------------------------
+# BOOT THE TWO ARTIFACTS THAT CAN BE BOOTED.
+#
+# This repo could not run a single thing it built until Prompt 31. Dolphin
+# cannot be driven here at all -- CLAUDE.md lists six ruled-out avenues -- and
+# DuckStation refuses to start against an OpenBIOS it has not allowlisted, so
+# wii, gc and ps1 stop at parsing bytes.
+#
+# mGBA and PPSSPP can be driven, so these two are checked by running them.
+# SKIPPED LOUDLY rather than silently when an emulator image is absent: the
+# images are built on demand and a developer may not have them, but a gate that
+# quietly does nothing is the one failure mode worth more than the check.
+# ---------------------------------------------------------------------------
+boot_checks() {
+    local img
+
+    img="${RETROFORGE_IMAGE_MGBA:-retroforge/mgba:dev}"
+    if docker image inspect "$img" >/dev/null 2>&1; then
+        ./scripts/check-gba-boot.sh "dist/top-down/gba/top-down.gba"
+    else
+        skip "the GBA boot check" "$img is not built (docker build -f toolchain/Dockerfile.mgba -t $img toolchain)"
+    fi
+
+    img="${RETROFORGE_IMAGE_PPSSPP:-retroforge/ppsspp:dev}"
+    if docker image inspect "$img" >/dev/null 2>&1; then
+        ./scripts/check-psp-boot.sh "dist/top-down/psp/EBOOT.PBP"
+    else
+        skip "the PSP boot check" "$img is not built (docker build -f toolchain/Dockerfile.ppsspp -t $img toolchain)"
+    fi
+}
+
 toolchain_build() {
     local entry dir title name wii_sum gc_sum
 
@@ -486,13 +666,52 @@ toolchain_build() {
         say "$name: wii and gc are different binaries, as they must be"
     done
 
-    # The PlayStation, from its own tree. Only top-down is ported; the other
-    # two templates need an aiming device this console's digital pad does not
-    # have, or simply have not been ported yet.
+    # The three non-devkitPPC consoles, each from its own tree. Only top-down
+    # is ported to any of them; the other two templates need an aiming device
+    # these pads do not have, or simply have not been ported yet.
     build_and_package_ps1 "templates-ps1/top-down"
+    build_and_package_gba "templates-gba/top-down"
+    build_and_package_psp "templates-psp/top-down"
+
+    # ---------------------------------------------------------------------
+    # FIVE TARGETS, FIVE DIFFERENT ARTIFACTS -- the done-when, generalised.
+    #
+    # The wii/gc comparison above is pairwise and inside the template loop,
+    # which is right for the failure it guards: those two share a build
+    # directory, so a target switch can relink one console's objects for the
+    # other. The other three build in their own containers from their own
+    # trees, so that particular accident cannot happen to them.
+    #
+    # What CAN happen with five is subtler and worth one cheap assertion: any
+    # two of them coming out identical means something upstream collapsed two
+    # builds into one. Counting the hashes is also what stops this being
+    # vacuous -- an all-distinct test over an empty or one-element list passes,
+    # so the count is asserted first.
+    # ---------------------------------------------------------------------
+    local five count distinct
+    five="$(
+        for f in "dist/top-down/boot.dol" \
+                 "dist/top-down/gc/boot.dol" \
+                 "dist/top-down/ps1/top-down.bin" \
+                 "dist/top-down/gba/top-down.gba" \
+                 "dist/top-down/psp/EBOOT.PBP"; do
+            [ -f "$f" ] || { echo "MISSING $f" >&2; exit 1; }
+            shasum -a 256 <"$f" | cut -d' ' -f1
+        done
+    )" || exit 1
+    count="$(printf '%s\n' "$five" | wc -l | tr -d ' ')"
+    distinct="$(printf '%s\n' "$five" | sort -u | wc -l | tr -d ' ')"
+    [ "$count" -eq 5 ] || { echo "hashed $count artifacts, expected 5" >&2; exit 1; }
+    [ "$distinct" -eq 5 ] || {
+        echo "only $distinct of 5 target artifacts are distinct -- two builds collapsed" >&2
+        exit 1
+    }
+    say "five targets, five distinct artifacts"
+
+    boot_checks
 }
 
-head1 "5/9  Sandbox, then build and package: wii-starter (wii), three templates (wii + gc), top-down (ps1)"
+head1 "5/9  Sandbox, then build, package and boot: wii-starter, three templates (wii + gc), top-down (ps1, gba, psp)"
 if ! command -v docker >/dev/null 2>&1; then
     skip "the sandbox check and toolchain build (stage 5)" "docker is not on PATH"
 else

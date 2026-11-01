@@ -118,6 +118,37 @@ TDPS1_BASE  := arena stages enemy input run spawn
 TDPS1_SRC        := $(addprefix $(TDPS1_STAGE)/,$(addsuffix .c,$(TDPS1_BASE)))
 TDPS1_STAGED_HDR := $(addprefix $(TDPS1_STAGE)/,$(addsuffix .h,$(TDPS1_BASE)))
 
+# ---------------------------------------------------------------------------
+# THE GBA AND PSP GROUPS (Prompt 39) -- the same thing again, twice.
+#
+# Everything the long comment above says about the PS1 group applies verbatim
+# to these two: the sources are staged into a directory with no config.h
+# because -I order cannot select one, config.h is deliberately not staged, and
+# the per-template config_check.o is what proves the staging took. Read that
+# comment; this is not a different mechanism, it is the same mechanism for the
+# third and fourth sibling trees.
+#
+# What these groups buy is the thing a port cannot otherwise have: the whole
+# inherited top-down suite, re-run against 240x160 and 480x272 constants. An
+# inherited test that still passes is evidence the shared logic is genuinely
+# resolution-independent; one that fails is evidence a port's config.h got a
+# number wrong. Without them, the only check on those numbers is that the ROM
+# compiles.
+# ---------------------------------------------------------------------------
+TDGBA_DIR   := templates-gba/top-down/source
+TDGBA_STAGE := $(BUILD_DIR)/tdgba-shared
+TDGBA_BASE  := arena stages enemy input run spawn
+
+TDGBA_SRC        := $(addprefix $(TDGBA_STAGE)/,$(addsuffix .c,$(TDGBA_BASE)))
+TDGBA_STAGED_HDR := $(addprefix $(TDGBA_STAGE)/,$(addsuffix .h,$(TDGBA_BASE)))
+
+TDPSP_DIR   := templates-psp/top-down/source
+TDPSP_STAGE := $(BUILD_DIR)/tdpsp-shared
+TDPSP_BASE  := arena stages enemy input run spawn
+
+TDPSP_SRC        := $(addprefix $(TDPSP_STAGE)/,$(addsuffix .c,$(TDPSP_BASE)))
+TDPSP_STAGED_HDR := $(addprefix $(TDPSP_STAGE)/,$(addsuffix .h,$(TDPSP_BASE)))
+
 COMMON_OBJ := $(patsubst $(COMMON)/%.c,$(OBJ_DIR)/common_%.o,$(COMMON_SRC))
 PS_OBJ     := $(patsubst $(PS_DIR)/%.c,$(OBJ_DIR)/ps_%.o,$(PS_SRC))
 PLAT_OBJ   := $(patsubst $(PLAT_DIR)/%.c,$(OBJ_DIR)/plat_%.o,$(PLAT_SRC))
@@ -127,6 +158,15 @@ TD_OBJ     := $(patsubst $(TD_DIR)/%.c,$(OBJ_DIR)/td_%.o,$(TD_SRC))
 # file. Everything else in templates-ps1/top-down/source needs PSn00bSDK.
 TDPS1_OBJ  := $(patsubst $(TDPS1_STAGE)/%.c,$(OBJ_DIR)/tdps1_%.o,$(TDPS1_SRC)) \
               $(OBJ_DIR)/tdps1own_config_check.o
+
+# The same shape for the two newer ports. config_check.c is the only file in
+# either template's source/ that builds on a host -- everything else needs
+# libtonc or PSPSDK -- and it is the one that matters here, because it is the
+# staging proof.
+TDGBA_OBJ  := $(patsubst $(TDGBA_STAGE)/%.c,$(OBJ_DIR)/tdgba_%.o,$(TDGBA_SRC)) \
+              $(OBJ_DIR)/tdgbaown_config_check.o
+TDPSP_OBJ  := $(patsubst $(TDPSP_STAGE)/%.c,$(OBJ_DIR)/tdpsp_%.o,$(TDPSP_SRC)) \
+              $(OBJ_DIR)/tdpspown_config_check.o
 
 COMMON_TESTS := $(wildcard $(TEST_DIR)/common/test_*.c)
 PS_TESTS     := $(wildcard $(TEST_DIR)/pointer-shooter/test_*.c)
@@ -146,8 +186,11 @@ TD_BIN     := $(patsubst $(TEST_DIR)/top-down/test_%.c,$(BIN_DIR)/td_%,$(TD_TEST
 # PS1 config.h got a number wrong. Binaries are tdps1_-prefixed so they do
 # not overwrite the Wii group's.
 TDPS1_BIN  := $(patsubst $(TEST_DIR)/top-down/test_%.c,$(BIN_DIR)/tdps1_%,$(TD_TESTS))
+TDGBA_BIN  := $(patsubst $(TEST_DIR)/top-down/test_%.c,$(BIN_DIR)/tdgba_%,$(TD_TESTS))
+TDPSP_BIN  := $(patsubst $(TEST_DIR)/top-down/test_%.c,$(BIN_DIR)/tdpsp_%,$(TD_TESTS))
 
-TEST_BIN := $(COMMON_BIN) $(PS_BIN) $(PLAT_BIN) $(TD_BIN) $(TDPS1_BIN)
+TEST_BIN := $(COMMON_BIN) $(PS_BIN) $(PLAT_BIN) $(TD_BIN) $(TDPS1_BIN) \
+            $(TDGBA_BIN) $(TDPSP_BIN)
 
 INC_COMMON := -I$(COMMON) -I$(TEST_DIR)
 INC_PS     := $(INC_COMMON) -I$(PS_DIR)
@@ -158,6 +201,9 @@ INC_TD     := $(INC_COMMON) -I$(TD_DIR)
 # config.h back to every shared header through the very lookup the staging
 # exists to defeat, and nothing would warn.
 INC_TDPS1  := $(INC_COMMON) -I$(TDPS1_DIR) -I$(TDPS1_STAGE)
+# Same absence of -I$(TD_DIR) in both, for the same reason as above.
+INC_TDGBA  := $(INC_COMMON) -I$(TDGBA_DIR) -I$(TDGBA_STAGE)
+INC_TDPSP  := $(INC_COMMON) -I$(TDPSP_DIR) -I$(TDPSP_STAGE)
 
 # The JavaScript half: node's own test runner and nothing else. Files are
 # listed explicitly rather than discovered by `node --test test/forge/` so
@@ -241,6 +287,42 @@ $(OBJ_DIR)/tdps1_%.o: $(TDPS1_STAGE)/%.c $(TDPS1_STAGED_HDR) | $(OBJ_DIR)
 $(OBJ_DIR)/tdps1own_%.o: $(TDPS1_DIR)/%.c $(TDPS1_STAGED_HDR) | $(OBJ_DIR)
 	$(CC) $(CFLAGS) $(INC_TDPS1) -MMD -MP -c -o $@ $<
 
+# --- the GBA and PSP groups: stage, then compile --------------------------
+#
+# .PRECIOUS on both, and it is as load-bearing here as it is above: without it
+# make deletes the staged copies as intermediates and then declines to rebuild
+# the missing ones, so the NEXT run compiles nothing and reports success over
+# stale objects.
+$(TDGBA_STAGE) $(TDPSP_STAGE):
+	@mkdir -p $@
+
+.PRECIOUS: $(TDGBA_STAGE)/%.c $(TDGBA_STAGE)/%.h \
+           $(TDPSP_STAGE)/%.c $(TDPSP_STAGE)/%.h
+
+$(TDGBA_STAGE)/%.c: $(TD_DIR)/%.c | $(TDGBA_STAGE)
+	@cmp -s $< $@ 2>/dev/null || cp $< $@
+
+$(TDGBA_STAGE)/%.h: $(TD_DIR)/%.h | $(TDGBA_STAGE)
+	@cmp -s $< $@ 2>/dev/null || cp $< $@
+
+$(TDPSP_STAGE)/%.c: $(TD_DIR)/%.c | $(TDPSP_STAGE)
+	@cmp -s $< $@ 2>/dev/null || cp $< $@
+
+$(TDPSP_STAGE)/%.h: $(TD_DIR)/%.h | $(TDPSP_STAGE)
+	@cmp -s $< $@ 2>/dev/null || cp $< $@
+
+$(OBJ_DIR)/tdgba_%.o: $(TDGBA_STAGE)/%.c $(TDGBA_STAGED_HDR) | $(OBJ_DIR)
+	$(CC) $(CFLAGS) $(INC_TDGBA) -MMD -MP -c -o $@ $<
+
+$(OBJ_DIR)/tdgbaown_%.o: $(TDGBA_DIR)/%.c $(TDGBA_STAGED_HDR) | $(OBJ_DIR)
+	$(CC) $(CFLAGS) $(INC_TDGBA) -MMD -MP -c -o $@ $<
+
+$(OBJ_DIR)/tdpsp_%.o: $(TDPSP_STAGE)/%.c $(TDPSP_STAGED_HDR) | $(OBJ_DIR)
+	$(CC) $(CFLAGS) $(INC_TDPSP) -MMD -MP -c -o $@ $<
+
+$(OBJ_DIR)/tdpspown_%.o: $(TDPSP_DIR)/%.c $(TDPSP_STAGED_HDR) | $(OBJ_DIR)
+	$(CC) $(CFLAGS) $(INC_TDPSP) -MMD -MP -c -o $@ $<
+
 $(OBJ_DIR)/test_common_%.o: $(TEST_DIR)/common/test_%.c | $(OBJ_DIR)
 	$(CC) $(CFLAGS) $(INC_COMMON) -MMD -MP -c -o $@ $<
 
@@ -259,6 +341,14 @@ $(OBJ_DIR)/test_td_%.o: $(TEST_DIR)/top-down/test_%.c | $(OBJ_DIR)
 $(OBJ_DIR)/test_tdps1_%.o: $(TEST_DIR)/top-down/test_%.c $(TDPS1_STAGED_HDR) | $(OBJ_DIR)
 	$(CC) $(CFLAGS) $(INC_TDPS1) -MMD -MP -c -o $@ $<
 
+# And a third and fourth time, against the GBA's and the PSP's include paths.
+# Four objects from one test source: one assertion set, four screens.
+$(OBJ_DIR)/test_tdgba_%.o: $(TEST_DIR)/top-down/test_%.c $(TDGBA_STAGED_HDR) | $(OBJ_DIR)
+	$(CC) $(CFLAGS) $(INC_TDGBA) -MMD -MP -c -o $@ $<
+
+$(OBJ_DIR)/test_tdpsp_%.o: $(TEST_DIR)/top-down/test_%.c $(TDPSP_STAGED_HDR) | $(OBJ_DIR)
+	$(CC) $(CFLAGS) $(INC_TDPSP) -MMD -MP -c -o $@ $<
+
 # A shared test links only the shared objects: if a test in test/common/
 # needed a template's code, it would not be a shared test.
 $(BIN_DIR)/common_%: $(OBJ_DIR)/test_common_%.o $(COMMON_OBJ) | $(BIN_DIR)
@@ -276,12 +366,21 @@ $(BIN_DIR)/td_%: $(OBJ_DIR)/test_td_%.o $(COMMON_OBJ) $(TD_OBJ) | $(BIN_DIR)
 $(BIN_DIR)/tdps1_%: $(OBJ_DIR)/test_tdps1_%.o $(COMMON_OBJ) $(TDPS1_OBJ) | $(BIN_DIR)
 	$(CC) $(CFLAGS) -o $@ $^
 
+$(BIN_DIR)/tdgba_%: $(OBJ_DIR)/test_tdgba_%.o $(COMMON_OBJ) $(TDGBA_OBJ) | $(BIN_DIR)
+	$(CC) $(CFLAGS) -o $@ $^
+
+$(BIN_DIR)/tdpsp_%: $(OBJ_DIR)/test_tdpsp_%.o $(COMMON_OBJ) $(TDPSP_OBJ) | $(BIN_DIR)
+	$(CC) $(CFLAGS) -o $@ $^
+
 ALL_OBJ := $(COMMON_OBJ) $(PS_OBJ) $(PLAT_OBJ) $(TD_OBJ) $(TDPS1_OBJ) \
+  $(TDGBA_OBJ) $(TDPSP_OBJ) \
   $(patsubst $(TEST_DIR)/common/test_%.c,$(OBJ_DIR)/test_common_%.o,$(COMMON_TESTS)) \
   $(patsubst $(TEST_DIR)/pointer-shooter/test_%.c,$(OBJ_DIR)/test_ps_%.o,$(PS_TESTS)) \
   $(patsubst $(TEST_DIR)/platformer/test_%.c,$(OBJ_DIR)/test_plat_%.o,$(PLAT_TESTS)) \
   $(patsubst $(TEST_DIR)/top-down/test_%.c,$(OBJ_DIR)/test_td_%.o,$(TD_TESTS)) \
-  $(patsubst $(TEST_DIR)/top-down/test_%.c,$(OBJ_DIR)/test_tdps1_%.o,$(TD_TESTS))
+  $(patsubst $(TEST_DIR)/top-down/test_%.c,$(OBJ_DIR)/test_tdps1_%.o,$(TD_TESTS)) \
+  $(patsubst $(TEST_DIR)/top-down/test_%.c,$(OBJ_DIR)/test_tdgba_%.o,$(TD_TESTS)) \
+  $(patsubst $(TEST_DIR)/top-down/test_%.c,$(OBJ_DIR)/test_tdpsp_%.o,$(TD_TESTS))
 
 -include $(ALL_OBJ:.o=.d)
 

@@ -24,7 +24,16 @@ readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
 
 cd "$REPO_ROOT"
 
-readonly DOCS="templates/README.md templates/CUSTOMIZING.md"
+# Every template tree's pair, not just the devkitPPC one.
+#
+# This was `templates/README.md templates/CUSTOMIZING.md`, so the sibling
+# trees' documents -- which are the ones most likely to drift, because each was
+# written once for a console nobody revisits weekly -- had no path or symbol
+# verification at all. A catalog that cites a file which has moved is worse
+# than no catalog: forge/prepare.js feeds CUSTOMIZING.md to the agent, so a
+# wrong path there is a wrong instruction given to something that will act on
+# it.
+readonly DOCS="$(ls templates*/README.md templates*/CUSTOMIZING.md 2>/dev/null | tr '\n' ' ')"
 
 status=0
 paths=0
@@ -54,7 +63,7 @@ while read -r ref; do
     if [ -f "$name" ]; then
         file="$name"
     else
-        matches=$(find templates test scripts -name "$(basename "$name")" \
+        matches=$(find templates* test scripts -name "$(basename "$name")" \
                   -type f 2>/dev/null)
         count=$(printf '%s\n' "$matches" | grep -c . || true)
 
@@ -93,7 +102,14 @@ while read -r path; do
         echo "DEAD PATH: $path" >&2
         status=1
     fi
-done < <(grep -ohE '(templates|test|scripts|docs)/[A-Za-z0-9._/-]+' $DOCS \
+#
+# templates[a-z-]* and not templates, because `templates-psp/...` does not
+# start with `templates/` and so was not EXTRACTED at all. Widening the DOCS
+# list and the function search was not enough on its own: a sibling tree's
+# document could cite any path inside its own tree and this loop would never
+# see it. Verified by adding one and watching it go unreported.
+#
+done < <(grep -ohE '(templates[a-z-]*|test|scripts|docs)/[A-Za-z0-9._/-]+' $DOCS \
          | sed 's/:[0-9]*$//' | sed 's/[.,)]*$//' | sort -u)
 
 # --- 3. function names ------------------------------------------------------
@@ -102,7 +118,11 @@ done < <(grep -ohE '(templates|test|scripts|docs)/[A-Za-z0-9._/-]+' $DOCS \
 while read -r fn; do
     [ -n "$fn" ] || continue
     funcs=$((funcs + 1))
-    if ! grep -rqE "^[A-Za-z_][A-Za-z0-9_ *]*\\b${fn}\\(" templates test; then
+    # templates* and not templates: a function cited by templates-psp's
+    # CUSTOMIZING.md is defined in templates-psp, and searching only the
+    # devkitPPC tree reported every one of them -- and templates-ps1's
+    # draw_rgb(), which has existed since Prompt 30 -- as missing.
+    if ! grep -rqE "^[A-Za-z_][A-Za-z0-9_ *]*\\b${fn}\\(" templates* test; then
         echo "NO SUCH FUNCTION: ${fn}()" >&2
         status=1
     fi

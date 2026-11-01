@@ -10,7 +10,7 @@ import {
     ago, api, displayTitle, drawShot, initChrome, initIntro, makeCard,
     postJson, stateWords, templateWords, toast,
 } from './app.js';
-import { DEFAULT_TARGET, installNote } from './install.js';
+import { DEFAULT_TARGET, TARGETS, installNote } from './install.js';
 import { appendLogLine } from './logview.js';
 
 initChrome();
@@ -227,14 +227,16 @@ function finish(slug, status, download) {
 /*
  * The "Runs on:" line follows the picker.
  *
- * Not decoration: the three consoles need different hardware, and somebody
+ * Not decoration: all five consoles need different hardware, and somebody
  * choosing GameCube should see the SD Gecko named before they spend twenty
  * minutes forging rather than after. public/install.js holds the wording.
  *
- * It matters most for the PlayStation, added in Prompt 30, because that is the
- * one whose answer is "not on the console you own unless you have modified
- * it". Reading `needs` straight out of install.js is what keeps this line and
- * the install note from ever disagreeing -- there is one copy of the sentence.
+ * It matters most on the two whose honest answer is "not on the console you
+ * own unless you buy something": a PlayStation needs a modchip or an ODE,
+ * and a Game Boy Advance needs a flashcart because it cannot be softmodded
+ * at all. Reading `needs` straight out of install.js is what keeps this line
+ * and the install note from ever disagreeing -- there is one copy of the
+ * sentence, and it grows a row per console rather than a branch per console.
  */
 function showRunsOn() {
     const line = $('runs-on');
@@ -246,6 +248,33 @@ function showRunsOn() {
         + 'Free, nothing to install, and you can change who sees it later.';
 }
 
+/*
+ * The console picker's options come from TARGETS, not from index.html.
+ *
+ * index.html used to name every console as a literal <option>. A sixth would
+ * have been accepted by POST /api/forge -- which validates against the same
+ * list this reads -- and impossible to choose in the browser, and no test
+ * would have noticed. public/order.test.js documents the identical bug in the
+ * gallery's template filter, which was fixed the identical way.
+ *
+ * The selected value is preserved across a refill so this can be called more
+ * than once without resetting somebody's choice.
+ */
+function fillTargets() {
+    if (!els.target) { return; }
+
+    const chosen = els.target.value || DEFAULT_TARGET;
+
+    els.target.replaceChildren(...TARGETS.map((target) => {
+        const option = document.createElement('option');
+        option.value = target;
+        option.textContent = installNote(target).pickerLabel;
+        option.selected = target === chosen;
+        return option;
+    }));
+}
+
+fillTargets();
 els.target?.addEventListener('change', showRunsOn);
 showRunsOn();
 

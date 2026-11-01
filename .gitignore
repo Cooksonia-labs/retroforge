@@ -2,10 +2,46 @@
 build/
 dist/
 
-# devkitPPC / Wii build artefacts
+# Console build artefacts, across targets.
+#
+# *.elf and *.map are the compiler's and belong to every devkitPro target;
+# *.dol is the Wii's and the GameCube's container, *.gba is the Game Boy
+# Advance's. The GBA entry is NOT redundant with dist/: devkitPro's gba_rules
+# writes the ROM beside the Makefile -- the same place the .dol appears -- and
+# toolchain/build.sh then copies it into dist/. Without this line the ROM
+# shows up as untracked in the template directory, one `git add -A` away from
+# a 64 KB binary in the history.
+#
+# The PS1's .bin/.cue need no entry: psn00bsdk writes them into build/, which
+# is already ignored above, and build.sh copies them to dist/.
 *.elf
 *.dol
 *.map
+*.gba
+# *.o, which only the PSP needs and which no other target revealed.
+#
+# devkitPro's templates do a recursive make into build/, so their objects were
+# already covered by the build/ rule above. PSPSDK takes an explicit OBJS list
+# and compiles each object BESIDE its source -- so a PSP build leaves seven .o
+# files sitting in templates-psp/top-down/source/, which nothing was ignoring.
+*.o
+# ...and NOT the build box's Dockerfile, which `*.gba` also matches.
+#
+# The pattern is an extension to a human and a suffix to git, so `*.gba`
+# silently swallowed toolchain/Dockerfile.gba -- a file that has to be
+# committed for the target to build at all. It was caught by `git add`
+# refusing it, which is the lucky version; the unlucky version is a Dockerfile
+# that is simply never committed and a build that works only on the machine it
+# was written on. Checking that the ROM was ignored was not enough: a
+# gitignore rule has to be checked for what else it caught.
+!Dockerfile.gba
+
+# PSPSDK writes these beside the Makefile too, in capitals, and they are the
+# literal filenames custom firmware looks for -- so they cannot be renamed and
+# have to be ignored by name. PARAM.SFO has no extension to match on at all.
+EBOOT.PBP
+PBOOT.PBP
+PARAM.SFO
 
 # Preview screenshots from scripts/preview.sh. Generated output, so never
 # committed -- and regenerating them costs one emulator boot. A game shipping a

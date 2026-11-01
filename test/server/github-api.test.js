@@ -276,3 +276,159 @@ test('revoke needs the app credentials and a token', async () => {
     await assert.rejects(() => revokeToken({ clientId: 'c', token: TOKEN, fetchImpl: impl }), GitHubError);
     await assert.rejects(() => revokeToken({ clientId: 'c', clientSecret: 's', token: '', fetchImpl: impl }), GitHubError);
 });
+
+/* ------------------------------------------------- transport, not refusal */
+
+/** A fetch that rejects the way undici does when a keep-alive socket is dead. */
+function deadSocket(failures, then) {
+    let n = 0;
+    const calls = [];
+    const impl = async (url, options = {}) => {
+        calls.push({ url: String(url), method: options.method ?? 'GET', options });
+        n += 1;
+        if (n <= failures) {
+            const error = new TypeError('fetch failed');
+            error.cause = new Error('other side closed');
+            throw error;
+        }
+        const answer = then(String(url), options, n);
+        return {
+            ok: answer.status >= 200 && answer.status < 300,
+            status: answer.status,
+            headers: new Headers(answer.headers ?? {}),
+            text: async () => (answer.body === undefined ? '' : JSON.stringify(answer.body)),
+        };
+    };
+    return { impl, calls };
+}
+
+test('a transport failure reports the CAUSE, not just "fetch failed"', async () => {
+    /*
+     * undici's message is the bare string "fetch failed" for every transport
+     * problem there is -- DNS, TLS, refused, socket closed mid-flight. An error
+     * that said only that sent me looking at the network for twenty minutes
+     * while the real reason sat one `.cause` away.
+     */
+    const { impl } = deadSocket(99, () => ({ status: 200 }));
+    await assert.rejects(
+        () => createGitHubApi({ token: TOKEN, fetchImpl: impl }).getRepo('o/r'),
+        (error) => {
+            assert.equal(error.status, 0);
+            assert.match(error.message, /fetch failed/);
+            assert.match(error.message, /other side closed/, 'the cause must be in the message');
+            return true;
+        },
+    );
+});
+
+test('a GET retries once on a dead socket', async () => {
+    /*
+     * The real sequence: getRepo, then a ninety-second agent session, then
+     * another call on a connection GitHub closed while we were not looking.
+     * A retry opens a fresh one.
+     */
+    const { impl, calls } = deadSocket(1, () => ({
+        status: 200, body: { full_name: 'o/r', default_branch: 'main', permissions: { push: true } },
+    }));
+
+    const repo = await createGitHubApi({ token: TOKEN, fetchImpl: impl }).getRepo('o/r');
+    assert.equal(repo.fullName, 'o/r');
+    assert.equal(calls.length, 2, 'one failure, one retry');
+});
+
+test('a GET gives up after its one retry', async () => {
+    const { impl, calls } = deadSocket(99, () => ({ status: 200 }));
+    await assert.rejects(
+        () => createGitHubApi({ token: TOKEN, fetchImpl: impl }).whoAmI(),
+        (error) => (error.status === 0),
+    );
+    assert.equal(calls.length, 2, 'not an infinite retry loop');
+});
+
+test('createPull does NOT blindly retry a POST -- it asks whether the PR landed', async () => {
+    /*
+     * THE IMPORTANT ONE. A transport failure means no response arrived; it does
+     * NOT mean the request went unprocessed. Retrying blindly can open two
+     * pull requests for one branch, which is worse than the error.
+     */
+    let posts = 0;
+    const calls = [];
+    const impl = async (url, options = {}) => {
+        const href = String(url);
+        calls.push({ url: href, method: options.method ?? 'GET' });
+
+        if (options.method === 'POST') {
+            posts += 1;
+            const error = new TypeError('fetch failed');
+            error.cause = new Error('other side closed');
+            throw error;
+        }
+        /* The lookup says the first POST DID land. */
+        return {
+            ok: true,
+            status: 200,
+            headers: new Headers({}),
+            text: async () => JSON.stringify([
+                { number: 7, html_url: 'https://github.com/o/r/pull/7' },
+            ]),
+        };
+    };
+
+    const result = await createGitHubApi({ token: TOKEN, fetchImpl: impl }).createPull({
+        fullName: 'o/r', title: 't', head: 'agent/x', base: 'main', body: 'log',
+    });
+
+    assert.equal(result.number, 7, 'the pull request the first attempt opened');
+    assert.equal(posts, 1, 'exactly ONE post -- a second would be a duplicate PR');
+    assert.ok(calls.some((c) => c.url.includes('/pulls?') && c.url.includes('head=')));
+});
+
+test('createPull retries once when the lookup shows nothing landed', async () => {
+    let posts = 0;
+    const impl = async (url, options = {}) => {
+        if (options.method === 'POST') {
+            posts += 1;
+            if (posts === 1) {
+                const error = new TypeError('fetch failed');
+                error.cause = new Error('other side closed');
+                throw error;
+            }
+            return {
+                ok: true, status: 201, headers: new Headers({}),
+                text: async () => JSON.stringify({ number: 9, html_url: 'https://github.com/o/r/pull/9' }),
+            };
+        }
+        /* No open PR: nothing landed. */
+        return { ok: true, status: 200, headers: new Headers({}), text: async () => '[]' };
+    };
+
+    const result = await createGitHubApi({ token: TOKEN, fetchImpl: impl }).createPull({
+        fullName: 'o/r', title: 't', head: 'agent/x', base: 'main', body: 'log',
+    });
+    assert.equal(result.number, 9);
+    assert.equal(posts, 2, 'one failed, one real');
+});
+
+test('findPullByHead asks for owner:branch, which is easy to get wrong', async () => {
+    const { impl, calls } = fakeFetch(() => ({
+        status: 200, body: [{ number: 3, html_url: 'https://github.com/octo/r/pull/3' }],
+    }));
+
+    const found = await createGitHubApi({ token: TOKEN, fetchImpl: impl })
+        .findPullByHead({ fullName: 'octo/r', branch: 'agent/x' });
+
+    assert.deepEqual(found, { number: 3, url: 'https://github.com/octo/r/pull/3' });
+    /* A bare branch name silently matches nothing, and every re-run then looks
+     * like the first one. */
+    assert.match(decodeURIComponent(calls[0].url), /head=octo:agent\/x/);
+    assert.match(calls[0].url, /state=open/);
+});
+
+test('findPullByHead returns null for no match, not an empty array', async () => {
+    const { impl } = fakeFetch(() => ({ status: 200, body: [] }));
+    assert.equal(
+        await createGitHubApi({ token: TOKEN, fetchImpl: impl })
+            .findPullByHead({ fullName: 'o/r', branch: 'agent/x' }),
+        null,
+    );
+});

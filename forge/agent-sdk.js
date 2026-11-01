@@ -45,7 +45,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { DEFAULT_BUILD_TIMEOUT_MS, DEFAULT_CLAUDE_TIMEOUT_MS, DEFAULT_MAX_USD, ExecError, SYSTEM_PROMPT_PATH } from './exec.js';
-import { TOOL_DESCRIPTIONS, TOOL_NAMES, createTools } from './tools.js';
+import { DESCRIBE_GAME, TOOL_DESCRIPTIONS, TOOL_NAMES, createTools } from './tools.js';
 import { mapTerminalMessage } from './sdk-result.js';
 
 export const SDK_PACKAGE = '@anthropic-ai/claude-agent-sdk';
@@ -216,6 +216,9 @@ export async function runSdkQuery({
     model = null,
     toolTimeoutMs = DEFAULT_TOOL_TIMEOUT_MS,
     art = null,
+    /* What done() asks for and whether it writes a file. Defaults to the game
+     * contract; forge/repo-worker.js passes DESCRIBE_CHANGE. */
+    describe = DESCRIBE_GAME,
 }) {
     const z = zod?.z ?? zod;
     const toolCalls = [];
@@ -226,6 +229,7 @@ export async function runSdkQuery({
         buildBudget,
         record: (call) => toolCalls.push(call),
         art,
+        describe,
     });
 
     const schemas = toolSchemas(z);
@@ -345,6 +349,18 @@ export function runClaudeViaSdk({
     maxUsd = numberOr(env.FORGE_MAX_USD, DEFAULT_MAX_USD),
     model = env.FORGE_MODEL || null,
     systemPromptPath = SYSTEM_PROMPT_PATH,
+    /*
+     * Which worker holds the session. Defaults to the game one, so every
+     * existing caller is unchanged.
+     *
+     * Prompt 32 needs a different tool set -- a task in somebody's own
+     * repository must not be offered `run_build` (which would run a Wii
+     * cross-compiler against their source tree) or `request_art`. That is a
+     * difference in TOOL WIRING, which lives in the worker, so the clean seam
+     * is which worker to spawn rather than a mode flag threaded through
+     * sdk-worker.js's game pipeline. See forge/repo-worker.js.
+     */
+    workerPath = WORKER_PATH,
 }) {
     /*
      * Request and reply go through FILES, not stdout. The SDK's child process
@@ -369,7 +385,7 @@ export function runClaudeViaSdk({
             systemPromptPath,
         }));
 
-        const argv = [WORKER_PATH, requestPath, replyPath];
+        const argv = [workerPath, requestPath, replyPath];
         const proc = spawnSync(process.execPath, argv, {
             cwd: repoRoot,
             encoding: 'utf8',

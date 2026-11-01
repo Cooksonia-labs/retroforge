@@ -15,6 +15,9 @@
  *     --visibility <l>   private | unlisted | public; omitted means unset
  *     --target <t>       wii | gc | ps1 | gba | psp; which console to build for
  *     --force            replace games/<slug>/ if it already exists
+  --owner <id>       whose GitHub connection to use for `task`. Defaults to
+                     the single-operator identity, which is the one a
+                     command-line run has.
  *     --dry-run          scaffold and assemble the instructions, then stop
  *                        before the first claude call. Spends nothing and
  *                        needs no Docker.
@@ -79,6 +82,14 @@ import { reconcileRemixCounts } from './lineage.js';
 import { renderList } from './list.js';
 import { ForgeError, MAX_REPAIR_ATTEMPTS, forge, remix } from './run.js';
 
+/* Prompt 32. The server modules are imported by the CLI here for the same
+ * reason game-json.js is shared the other way: there is one implementation of
+ * "where a connection is stored" and both entry points use it. */
+import { LOCAL_OWNER } from '../server/auth.js';
+import { createGitHubApi } from '../server/github-api.js';
+import { KEY_ENV, createTokenStore, parseTokenKey } from '../server/github-tokens.js';
+import { repoTask } from './repo-task.js';
+
 const REPO_ROOT = fileURLToPath(new URL('../', import.meta.url));
 
 const USAGE = `usage:
@@ -88,6 +99,9 @@ const USAGE = `usage:
   node forge/cli.js recount                           recheck every remix count
   node forge/cli.js review <slug> [shot.png ...]      look at a game and say
                                                       whether it matches
+  node forge/cli.js task <owner/repo> "<change>"      do one task in a
+                                                      connected GitHub repo
+                                                      and open a pull request
 
   Forging prints the path to the game's SD zip. Every run writes
   games/<slug>/game.json, including the runs that fail.
@@ -148,7 +162,7 @@ const USAGE = `usage:
  * These are `node forge/cli.js <sub>` and not a real `forge` command because
  * there is no bin yet; Prompt 36 is the installable CLI.
  */
-const SUBCOMMANDS = ['remix', 'list', 'recount', 'review'];
+const SUBCOMMANDS = ['remix', 'list', 'recount', 'review', 'task'];
 
 function parseArgs(argv) {
     const options = {
@@ -288,6 +302,23 @@ function parseArgs(argv) {
                     `review takes PNG screenshots; these are not: ${notPng.join(', ')}`,
                 );
             }
+            return options;
+        }
+
+        if (first === 'task') {
+            /*
+             * A repository and a change, same shape as remix -- and the same
+             * refusal, because "task octocat/hello" with no description would
+             * otherwise reach the agent as an empty instruction.
+             */
+            if (rest.length !== 2) {
+                throw new ForgeError(
+                    `task needs a repository and what to change, got ${rest.length} `
+                    + 'argument(s):\n'
+                    + '  node forge/cli.js task <owner/repo> "<what to change>"',
+                );
+            }
+            [options.repo, options.prompt] = rest;
             return options;
         }
 
@@ -574,6 +605,68 @@ function recountCommand() {
     return 0;
 }
 
+/**
+ * `task <owner/repo> "<change>"` -- one agent task in a connected repository.
+ *
+ * Here so the whole of Prompt 32 is drivable without a browser and without the
+ * server: the OAuth round trip is the only part that genuinely needs one, and
+ * a connection made in the browser is readable from here because both sides go
+ * through server/github-tokens.js.
+ *
+ * The owner defaults to LOCAL_OWNER, which is who a command-line run is. A
+ * server with GitHub sign-in configured stores connections under
+ * "github:<id>", so driving that connection from a shell needs --owner and is
+ * deliberately explicit rather than guessed.
+ */
+async function taskCommand(options) {
+    const key = parseTokenKey(process.env[KEY_ENV]);
+    if (!key) {
+        throw new ForgeError(
+            `${KEY_ENV} is not set, so there is no connection to read. It is the key `
+            + 'the stored access token is encrypted with -- see server/github-tokens.js.',
+        );
+    }
+
+    const owner = options.owner ?? LOCAL_OWNER;
+    const tokens = createTokenStore({
+        dir: join(REPO_ROOT, 'state', 'connections'),
+        key,
+    });
+
+    const record = tokens.load(owner);
+    if (!record) {
+        throw new ForgeError(
+            `no GitHub connection is stored for ${owner}. Connect one at `
+            + '/github/connect, or pass --owner for a different identity.',
+        );
+    }
+
+    const result = await repoTask({
+        repoRoot: REPO_ROOT,
+        workspaceRoot: join(REPO_ROOT, 'workspace'),
+        owner,
+        fullName: options.repo,
+        task: options.prompt,
+        token: record.token,
+        api: createGitHubApi({ token: record.token }),
+        deps: { say: (line) => process.stdout.write(`forge: ${line}\n`) },
+    });
+
+    process.stdout.write(`\nforge: log ${result.logPath}\n`);
+    if (!result.changed) {
+        process.stdout.write(`${result.message}\n`);
+        /*
+         * 1, not 0. Nothing went wrong and nothing was delivered either, and a
+         * script wants to tell those apart without parsing prose.
+         */
+        return 1;
+    }
+    /* Last line is the pull request URL and nothing else, so `| tail -1` is
+     * usable -- the contract the forge path keeps for its zip path. */
+    process.stdout.write(`${result.pullRequest.url}\n`);
+    return 0;
+}
+
 function main() {
     const options = parseArgs(process.argv.slice(2));
 
@@ -592,6 +685,19 @@ function main() {
     }
     if (options.command === 'review') {
         return reviewCommand(options);
+    }
+    if (options.command === 'task') {
+        /*
+         * RETURNS A PROMISE, and it is the only command that does.
+         *
+         * repoTask is async -- it awaits GitHub -- and main() is synchronous
+         * because run.js's forge loop is. Converting the spine to async to
+         * accommodate one command would put the orchestration every game goes
+         * through inside the diff, which forge/agent-sdk.js's header already
+         * declines to do for the same reason. So this branch hands back a
+         * promise and the caller at the bottom awaits whatever it gets.
+         */
+        return taskCommand(options);
     }
     if (!options.prompt) {
         process.stderr.write(`${USAGE}\n`);
@@ -625,7 +731,10 @@ function main() {
 }
 
 try {
-    process.exitCode = main();
+    /* `task` is the one command that returns a promise; everything else
+     * returns a number. Awaiting either keeps main() synchronous. */
+    const outcome = main();
+    process.exitCode = outcome instanceof Promise ? await outcome : outcome;
 } catch (error) {
     /* Named errors are the expected failures -- a prompt that cannot be a
      * directory name, a catalog that will not parse, a game that will not

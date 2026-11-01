@@ -71,8 +71,43 @@ const fail = (text) => ({ content: [{ type: 'text', text }], isError: true });
  *   art?: {generate: Function}|null,
  * }} context
  */
+/*
+ * What `done` means, per pipeline.
+ *
+ * THE DEFAULT IS THE GAME, and the repo task overrides it because both halves
+ * of this are wrong for somebody else's repository:
+ *
+ *   `file` is written INSIDE the agent's write root. On a forge that root is
+ *   games/<slug>/ and description.md belongs there. On a repository task the
+ *   root is a CLONE -- so a successful done() would drop a description.md into
+ *   a stranger's project, and forge/repo-task.js runs `git add --all`, which
+ *   would then commit it into their pull request. Caught on a live run only
+ *   because the stub's description was too short to pass the word count.
+ *
+ *   `minWords` and `hint` ask for "one paragraph of player-facing prose ...
+ *   describing the game as it is now", which is not a sentence anybody can
+ *   write about a change to a build script.
+ */
+export const DESCRIBE_GAME = {
+    file: 'description.md',
+    minWords: 15,
+    hint: 'done needs `description`: one paragraph of player-facing prose, three to '
+        + 'six sentences, describing the game as it is now. Write it and call done '
+        + 'again.',
+};
+
+export const DESCRIBE_CHANGE = {
+    /* Nothing written into the checkout. The description travels in the reply
+     * and reaches the pull request body from there. */
+    file: null,
+    minWords: 5,
+    hint: 'done needs `description`: a sentence or two saying what you changed and '
+        + 'why, for the pull request. Write it and call done again.',
+};
+
 export function createTools({
     gameDir, readRoots = [], runBuild, buildBudget, record = () => {},
+    describe = DESCRIBE_GAME,
     /*
      * The art engine, from forge/art.js. Optional: without it request_art
      * refuses with a sentence the agent can act on, rather than the tool
@@ -254,20 +289,24 @@ export function createTools({
              * truncated invocation still skips it -- which is what happened on
              * a live run. Here it is the argument of the call that ends the
              * session, so there is no path to finishing without one.
+             *
+             * What it ASKS FOR and whether it writes a FILE both come from
+             * `describe` -- see DESCRIBE_GAME and DESCRIBE_CHANGE above.
              */
-            if (typeof description !== 'string' || description.trim().split(/\s+/).length < 15) {
+            if (typeof description !== 'string'
+                || description.trim().split(/\s+/).length < describe.minWords) {
                 note('done', 'refused: description too short', false);
-                return fail(
-                    'done needs `description`: one paragraph of player-facing prose, three to ' +
-                    'six sentences, describing the game as it is now. Write it and call done ' +
-                    'again.',
-                );
+                return fail(describe.hint);
             }
-            writeFileSync(join(gameDir, 'description.md'), `${description.trim()}\n`);
+            if (describe.file) {
+                writeFileSync(join(gameDir, describe.file), `${description.trim()}\n`);
+            }
             state.description = description.trim();
             state.done = true;
             note('done', `${state.description.split(/\s+/).length} words`, true);
-            return ok('description.md written. The run is finished; stop here.');
+            return ok(describe.file
+                ? `${describe.file} written. The run is finished; stop here.`
+                : 'Recorded. The task is finished; stop here.');
         }),
     };
 

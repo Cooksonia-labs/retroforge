@@ -74,6 +74,30 @@ and **no disc at all** it stalls in exactly the same place. So don't debug the
 `.cue` on the strength of a DuckStation that won't start, and **don't re-launch
 a GUI emulator to check** — see `memory/feedback_never_repeatedly_launch_a_gui_emulator.md`.
 
+**Since Prompt 32 the agent can also work in somebody ELSE'S repository**, and
+that is the only place in this project where a credential is stored and a
+third party's code is written to. Four rules, none of them guesses:
+
+- **The agent has no git tool, and that is the enforcement.** It cannot commit
+  to the default branch because it cannot commit at all: `forge/repo-worker.js`
+  gives it read/write/list over one checkout, and `forge/git.js` does every git
+  operation from the parent after the session ends. Behind that, `commitAll`
+  requires HEAD to be a branch, to start with `agent/`, **and** not to be the
+  default branch -- and refuses outright when it cannot determine the default
+  branch, rather than guessing `main`.
+- **`done()` must not write into a clone.** The game contract writes
+  `description.md` into the agent's write root; on a repository task that root
+  is a stranger's checkout and `git add --all` would commit it. `DESCRIBE_CHANGE`
+  in `forge/tools.js` turns that off. Found on a live run, and only because the
+  stub's description was too short to pass the word count.
+- **The token never reaches argv or `.git/config`.** `GIT_ASKPASS` with the
+  token in the environment, `credential.helper` forced empty (macOS would
+  otherwise copy it into the login keychain), and a credential-free remote URL.
+  Verified on a real clone: the token appears in 0 files under `.git/`.
+- **Disconnect revokes `/applications/{id}/token`, never `/grant`.** The same
+  OAuth app performs sign-in, so `/grant` would revoke the whole authorization
+  and silently sign the user out of the product.
+
 Read this file before touching anything. It is the memory every session
 starts from.
 
@@ -92,6 +116,8 @@ starts from.
 | `games/` | Game projects, generated or authored. |
 | `scripts/` | Repo-level bash scripts, and the Python asset generators. |
 | `dist/` | Build output. Gitignored, never committed. |
+| `workspace/` | Clones of users' own GitHub repositories, one subtree per account (Prompt 32). Gitignored. The agent's write root for a repository task; **never** a place forge keeps its own files, because `git add --all` would commit them into somebody else's pull request. |
+| `state/` | Encrypted GitHub connection records (Prompt 32), mode 0600. Gitignored, and still never committed: ciphertext plus a leaked `RETROFORGE_TOKEN_KEY` is a token. |
 
 Directories appear when the prompt that needs them arrives. The map is fixed
 in advance so nothing lands somewhere improvised.

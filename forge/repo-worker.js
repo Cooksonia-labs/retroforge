@@ -7,14 +7,14 @@
  * are shared. What differs is the TOOL SET, and that difference is the whole
  * reason Prompt 32 needs its own worker:
  *
- *   run_build is REFUSED, not absent. sdk-worker.js wires it to
- *   buildGame({target}), which runs a Wii or GBA cross-compiler in Docker over
- *   the directory it is given. Pointed at a user's own repository that is at
- *   best meaningless and at worst destructive -- it would write build/ and
- *   dist/ into their checkout, which the agent would then commit. So the tool
- *   exists and explains itself, because forge/tools.js's own header makes the
- *   case: "a tool that is absent on some runs and present on others is the
- *   worst of both -- the agent cannot tell which it is in."
+ *   run_build DETECTS the toolchain, where sdk-worker.js is told the target by
+ *   the forge. Prompt 32 refused to build at all here, on the grounds that
+ *   forge "does not know how to build" somebody's own project; Prompt 33's
+ *   whole point is that it can work it out, so the refusal is gone and what is
+ *   left is a build bound to whatever forge/toolchain-detect.js finds in the
+ *   checkout. A project nothing here can build still gets a refusal -- now
+ *   carrying the detector's named reason, which is actionable where the old
+ *   sentence was not.
  *
  *   request_art is NOT WIRED. The art engine draws sprites for console games.
  *   Passing art: null is already the supported shape -- createTools documents
@@ -36,7 +36,9 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 
 import { loadSdk, loadZod, runSdkQuery } from './agent-sdk.js';
+import { buildGame } from './exec.js';
 import { DESCRIBE_CHANGE } from './tools.js';
+import { detectToolchain } from './toolchain-detect.js';
 
 const [requestPath, replyPath] = process.argv.slice(2);
 
@@ -55,7 +57,8 @@ function fail(message) {
 async function main() {
     const request = JSON.parse(readFileSync(requestPath, 'utf8'));
     const {
-        gameDir, instructions, readRoots, buildBudget, maxUsd, model, systemPromptPath,
+        gameDir, repoRoot, instructions, readRoots, buildBudget, maxUsd, model,
+        systemPromptPath,
     } = request;
 
     const [sdk, zod] = await Promise.all([
@@ -81,13 +84,46 @@ async function main() {
         maxUsd,
         model,
 
-        runBuild: () => ({
-            ok: false,
-            output: 'There is no build step for a repository task. This is somebody\'s '
-                + 'own project, not a console game, and forge does not know how to build '
-                + 'it. Make the change they asked for and stop; a human reviews the pull '
-                + 'request.',
-        }),
+        /*
+         * REAL SINCE PROMPT 33, and this replaces a refusal that said forge
+         * "does not know how to build it". It does now: the toolchain is
+         * detected from the checkout and handed to the one build entry point.
+         *
+         * Detected per CALL rather than once at startup, because the agent can
+         * CREATE the thing that makes a project detectable -- adding the
+         * Makefile, or the include line that names the rules file. A target
+         * resolved before the session began would still be refusing a build
+         * the agent had just made possible.
+         *
+         * The refusal remains for a checkout nothing here can build, and it is
+         * now the detector's own named reason rather than a generic sentence --
+         * "none of the toolchain markers this recognises; looked for ..." tells
+         * the agent something it can act on, which the old message did not.
+         */
+        runBuild: () => {
+            const detected = detectToolchain(gameDir);
+            if (!detected.ok) {
+                return {
+                    ok: false,
+                    output: `There is no build this knows how to run for this project.\n`
+                        + `${detected.reason}\n\n`
+                        + 'Make the change that was asked for and stop; a human reviews '
+                        + 'the pull request.',
+                };
+            }
+            const build = buildGame({
+                gameDir: detected.buildDir,
+                repoRoot,
+                target: detected.target,
+            });
+            return {
+                ok: build.ok,
+                /* The target is in the output because the agent cannot see it
+                 * any other way, and "it failed" is a different problem from
+                 * "it was built for the wrong console". */
+                output: `[${detected.target}, from ${detected.file}]\n${build.output ?? ''}`,
+            };
+        },
 
         /* See the header: null is the supported "no art engine" shape, and
          * createTools turns it into a tool that refuses legibly. */

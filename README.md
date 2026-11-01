@@ -118,6 +118,102 @@ human's playtest. See `templates-ps1/README.md`.
 > deliberately differ. `wii-starter/` is the Wii hardware reference and stays
 > Wii-only on purpose, so it does not carry this.
 
+## Building for the Game Boy Advance
+
+Since Prompt 31 there is a fourth target, and it is the first one that can be
+**run** by a gate in this repository:
+
+```bash
+./toolchain/build.sh --target gba templates-gba/top-down
+python3 scripts/check-gba.py dist/top-down/gba/top-down.gba
+./scripts/check-gba-boot.sh dist/top-down/gba/top-down.gba
+./scripts/package-sd.sh --target gba templates-gba/top-down
+```
+
+An ARM7TDMI, devkitARM and libtonc instead of PSn00bSDK, its own image
+(`toolchain/Dockerfile.gba`), its own tree (`templates-gba/`), and a flat
+`.gba` **ROM** — a cartridge image, with no filesystem and no loader inside
+it. The package is `dist/<game>-gba.zip`.
+
+**240×160 is the hard part, not the CPU.** It is the smallest screen of the
+five — the arena scales to a third of the Wii's, and the HUD was re-laid out
+because an 8-pixel glyph fits 30 characters on a line where the Wii fits 80.
+The renderer is mode 4: an 8-bit paletted, page-flipped framebuffer, drawn
+into by hand. libtonc's `m4_*` primitives are documented **"not clipped"**, so
+`templates-gba/top-down/source/draw.c` clips every rect, span and disc itself
+before a pixel is written; an off-screen enemy would otherwise corrupt
+whatever follows the framebuffer. There is no hardware divide and no libm, so
+distances use an integer `isqrt`.
+
+**It boots, and that is a claim with a command behind it.** `mgba-perf` runs
+the ROM for 600 frames under a null video driver
+(`toolchain/Dockerfile.mgba`), which proves the cartridge header is accepted
+and `main` does not fault — and proves nothing about what is on screen,
+because that driver renders nowhere. See the note on gates below.
+
+**A Game Boy Advance cannot be softmodded.** There is no equivalent of the
+Homebrew Channel, no exploit path, nothing to install: loading a ROM needs a
+**flashcart** (an EverDrive, an EZ-Flash) and the microSD card it takes. That
+is the hardware. An emulator such as mGBA is the no-hardware path, and the
+download button and the zip's `README.txt` both say so.
+
+## Building for the PSP
+
+Since Prompt 39 there is a fifth target, and on real hardware it is the
+easiest of all five to install:
+
+```bash
+./toolchain/build.sh --target psp templates-psp/top-down
+python3 scripts/check-pbp.py dist/top-down/psp/EBOOT.PBP
+./scripts/check-psp-boot.sh dist/top-down/psp/EBOOT.PBP
+./scripts/package-sd.sh --target psp templates-psp/top-down
+```
+
+A MIPS Allegrex, the open-source `pspdev`/PSPSDK toolchain (an Alpine image,
+so its own `Dockerfile.psp` cannot assume `apt` or bash the way the other
+boxes do), its own tree (`templates-psp/`), and an **`EBOOT.PBP`** — a
+container holding a `PARAM.SFO` that gives the firmware the game's name and a
+`DATA.PSP` that is the executable. `make` exits 0 just as happily having
+written a bare ELF, so `scripts/check-pbp.py` parses the container rather
+than trusting the exit code.
+
+**480×272 makes this the gentlest of the three ports.** At scale 1 a line
+holds 60 characters, so most of the Wii's HUD strings fit as written and
+almost none of the GBA's re-layout was needed. Graphics go through `sceGu` —
+one flat-coloured `GU_SPRITES` quad per rect, scanline spans for discs — and
+unlike the GBA, the hardware scissor does the clipping, so `draw.c` here does
+none. The framebuffer stride is 512 and not 480, which is a hardware
+alignment requirement and not a typo.
+
+**The PSP gets a real quit path**, which neither the PS1 nor the GBA target
+has: an exit-callback thread plus `sceKernelExitGame()`, so HOME returns to
+the firmware menu the way a PSP player expects. The game never polls that
+button — the firmware owns it.
+
+**Installing is genuinely drag-and-drop, with one condition.** The zip holds
+`PSP/GAME/<slug>/EBOOT.PBP`, which is already the shape custom firmware
+reads: unzip it onto the memory stick and the game appears in the menu. The
+condition is the custom firmware — **a stock PSP will not list homebrew at
+all** — and the UI says that rather than implying otherwise. PPSSPP is the
+no-hardware path.
+
+## What the emulator gates do and do not prove
+
+Two of the five targets can be run here, and **neither gate sees the
+picture.** `mgba-perf` renders to a null driver; PPSSPP's headless build at
+the pinned release (v1.20.4) takes `--screenshot` as a *comparison reference*
+and has no option to write a frame out — `--screenshot-save` exists only on
+its master branch. So both checks assert **liveness**: the program started
+and was still executing when the clock ran out.
+
+That is worth having — it catches a container that cannot be loaded and a
+`main` that faults on frame one, which the byte-level oracles cannot — and it
+is not a claim that anything was drawn. A screenshot-and-pixel-variance
+harness across all five emulators is Prompt 41's job. Until then, **how any
+of these games look and feel is a human's playtest**, and nothing in this
+repository has been run on a real Wii, GameCube, PlayStation, Game Boy
+Advance or PSP.
+
 ## On real hardware
 
 Dolphin is convenient; the console is the point. You need a Wii that has

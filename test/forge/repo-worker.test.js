@@ -24,7 +24,10 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+    existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync,
+    writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -207,4 +210,80 @@ test('the agent is given no way to reach git', () => {
         );
     }
     assert.ok(result.toolCalls.length > 0, 'and the session really did call tools');
+});
+
+/*
+ * A LONG ENOUGH DESCRIPTION, which matters: the game contract refuses anything
+ * under fifteen words, and a refused done() writes nothing either way. The bug
+ * this guards was invisible until a description passed the word count.
+ */
+const REAL_DESCRIPTION = 'This change adds a contributing guide that explains how to '
+    + 'open a pull request against this project.';
+
+test('a successful done() writes NOTHING into the checkout', () => {
+    const { root, clone } = scratchCheckout();
+
+    const result = runRepoWorker({
+        root,
+        clone,
+        script: [{ tool: 'done', args: { description: REAL_DESCRIPTION } }],
+    });
+
+    const done = result.toolCalls.find((call) => call.tool === 'done');
+    assert.equal(done.ok, true, 'the description must be accepted');
+
+    /*
+     * The game contract writes description.md into the agent's write root. Here
+     * that root is a clone of somebody's repository and forge/repo-task.js
+     * commits with `git add --all`, so this file would end up in their pull
+     * request. A live run against a real repository is what surfaced it -- and
+     * only because the stub's description had been too short to pass, which is
+     * why this test uses one that passes.
+     */
+    assert.ok(
+        !existsSync(join(clone, 'description.md')),
+        'description.md must not be written into somebody else\'s repository',
+    );
+    assert.deepEqual(readdirSync(clone).sort(), ['README.md', 'src']);
+});
+
+test('the negative control: the GAME worker still writes description.md', () => {
+    /*
+     * Without this, the assertion above would also pass if done() were simply
+     * broken for everybody. The default contract must be unchanged.
+     */
+    const { root, clone } = scratchCheckout();
+
+    const result = runClaudeViaSdk({
+        cwd: clone,
+        instructions: 'x',
+        repoRoot: root,
+        readRoots: [],
+        buildBudget: 4,
+        systemPromptPath: SYSTEM_PROMPT_PATH,
+        /* workerPath omitted: the game worker. */
+        env: {
+            ...process.env,
+            FORGE_SDK_MODULE: FAKE_SDK_PATH,
+            FORGE_ZOD_MODULE: FAKE_ZOD_PATH,
+            FORGE_FAKE_SCRIPT: JSON.stringify([
+                { tool: 'done', args: { description: REAL_DESCRIPTION } },
+            ]),
+        },
+    });
+
+    assert.equal(result.toolCalls.find((call) => call.tool === 'done').ok, true);
+    assert.ok(existsSync(join(clone, 'description.md')), 'the forge still writes it');
+});
+
+test('done() refuses a description that is too short, on both paths', () => {
+    const { root, clone } = scratchCheckout();
+    const result = runRepoWorker({
+        root, clone, script: [{ tool: 'done', args: { description: 'did it' } }],
+    });
+    const done = result.toolCalls.find((call) => call.tool === 'done');
+    assert.equal(done.ok, false);
+    /* And the repo path asks for the right thing -- a change summary, not
+     * "player-facing prose describing the game as it is now". */
+    assert.ok(!existsSync(join(clone, 'description.md')));
 });

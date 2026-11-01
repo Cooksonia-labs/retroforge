@@ -36,6 +36,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 
 import { loadSdk, loadZod, runSdkQuery } from './agent-sdk.js';
+import { DESCRIBE_CHANGE } from './tools.js';
 
 const [requestPath, replyPath] = process.argv.slice(2);
 
@@ -91,6 +92,23 @@ async function main() {
         /* See the header: null is the supported "no art engine" shape, and
          * createTools turns it into a tool that refuses legibly. */
         art: null,
+
+        /*
+         * done() RECORDS rather than writes, and this is not cosmetic.
+         *
+         * The game contract writes description.md into the agent's write root.
+         * Here that root is a CLONE of somebody's repository, and
+         * forge/repo-task.js commits with `git add --all` -- so a successful
+         * done() would put a Retro Forge description.md into their pull
+         * request. A live run against a real repository surfaced it, and only
+         * because the stub's description was too short to pass the word count:
+         * the bug was one longer sentence away from shipping.
+         *
+         * It also stops asking for "player-facing prose describing the game as
+         * it is now", which is not a sentence anybody can write about a change
+         * to a build script.
+         */
+        describe: DESCRIBE_CHANGE,
     });
 
     writeFileSync(replyPath, JSON.stringify({

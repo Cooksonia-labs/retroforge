@@ -45,7 +45,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { DEFAULT_BUILD_TIMEOUT_MS, DEFAULT_CLAUDE_TIMEOUT_MS, DEFAULT_MAX_USD, ExecError, SYSTEM_PROMPT_PATH } from './exec.js';
-import { TOOL_DESCRIPTIONS, TOOL_NAMES, createTools } from './tools.js';
+import { DESCRIBE_GAME, TOOL_DESCRIPTIONS, TOOL_NAMES, createTools } from './tools.js';
 import { mapTerminalMessage } from './sdk-result.js';
 
 export const SDK_PACKAGE = '@anthropic-ai/claude-agent-sdk';
@@ -216,6 +216,9 @@ export async function runSdkQuery({
     model = null,
     toolTimeoutMs = DEFAULT_TOOL_TIMEOUT_MS,
     art = null,
+    /* What done() asks for and whether it writes a file. Defaults to the game
+     * contract; forge/repo-worker.js passes DESCRIBE_CHANGE. */
+    describe = DESCRIBE_GAME,
 }) {
     const z = zod?.z ?? zod;
     const toolCalls = [];
@@ -226,6 +229,7 @@ export async function runSdkQuery({
         buildBudget,
         record: (call) => toolCalls.push(call),
         art,
+        describe,
     });
 
     const schemas = toolSchemas(z);

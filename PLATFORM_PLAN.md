@@ -43,15 +43,20 @@ server so Claude Code itself can drive Retro Forge as tools.
   GameCube (same toolchain, nearly free — **DONE, Prompt 29**), PS1 (PSn00bSDK
   — **DONE, Prompt 30**; the first target that shares *nothing* with the
   toolchain before it, and the first whose output needs a modded console or an
-  emulator), GBA (devkitARM +
-  libtonc), PSP (pspdev — possibly the widest real-hardware audience: CFW
-  PSPs are everywhere and installing is drag-and-drop).
-- **Wave 2:** Genesis/Mega Drive (SGDK), Game Boy/Color (GBDK-2020 — the most
-  giftable), Nintendo DS (libnds), N64 (libdragon), Dreamcast (KallistiOS).
+  emulator), GBA (devkitARM + libtonc — **DONE, Prompt 39**), PSP (pspdev —
+  possibly the widest real-hardware audience: CFW PSPs are everywhere and
+  installing is drag-and-drop — **DONE, Prompt 39**).
+- **Wave 2:** Genesis/Mega Drive (SGDK — **DONE, Prompt 40**; the first target
+  with no framebuffer at all, so scenery is tilemap cells and moving things
+  are hardware sprites, and the first whose SDK ships a `config.h` of its own),
+  Game Boy/Color (GBDK-2020 — the most giftable), Nintendo DS (libnds), N64
+  (libdragon), Dreamcast (KallistiOS).
 - **Deep cuts (marketing gold):** Virtual Boy, Vectrex, WonderSwan, the
   post-Soviet Dendy/NES, Atari 2600, Atari Lynx, Neo Geo Pocket Color.
 - Adding any console = one Dockerfile + one template port. Same shape every
-  time.
+  time — **and Prompt 40 measured the rest of it**: the shape is the same and
+  the REGISTRATION is eighteen files, two of which fail silently. CLAUDE.md's
+  picker rule carries the list.
 
 ## How it's built (the rules Claude Code lives by)
 

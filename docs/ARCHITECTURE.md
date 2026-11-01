@@ -29,6 +29,16 @@ file says "the Wii" you should read "the devkitPPC consoles"; where it
 describes a mechanism, assume the PlayStation does it differently until you
 have read otherwise.
 
+**AND THERE ARE NOW THREE MORE, each further from this document than the
+PlayStation is.** Prompts 31, 39 and 40 added the Game Boy Advance, the PSP
+and the Sega Mega Drive. This file was not widened to six columns, because the
+practice those prompts established reads better: a tree's `README.md` and
+`CUSTOMIZING.md` ARE that console's half of this document, exactly as the
+closing paragraph below says of `templates-ps1/`. For the Mega Drive in
+particular, start at `templates-genesis/top-down/source/gfx.h` — it has no
+framebuffer, so almost every mechanism described here is answered differently
+there.
+
 | | Wii / GameCube | PlayStation 1 |
 |---|---|---|
 | CPU | PowerPC 750 (Gekko/Broadway), **has an FPU** | MIPS R3000A, **no FPU at all** — `-msoft-float`, so every `float` op is a libgcc call |

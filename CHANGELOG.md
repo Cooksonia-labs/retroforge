@@ -2,6 +2,68 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 40 — the Mega Drive, and the first console with no framebuffer
+
+- **The sixth console, and the first whose SDK fought the shared game.** SGDK
+  publishes no Docker image of its own -- its readme says so and points at
+  doragasu's, which `toolchain/Dockerfile.genesis` starts FROM, pinned by
+  digest and `amd64`-only like the PS1 and PSP boxes. Five collisions between
+  the SDK and `templates/`, each found by a build failure rather than by
+  reading: SGDK ships its own `config.h` and `inc/ext/console.h` includes it
+  by name from a SUBdirectory, so the own-directory rule misses and `-Isource`
+  handed SGDK OURS -- surfacing as `conflicting types for 's8'` in a header
+  neither file mentions, because SGDK aliases `int8_t` only when `<stdint.h>`
+  has not been seen. So this tree INVERTS the staging every other port uses:
+  `source` goes on no include path and its `config.h` is staged beside the
+  shared sources, guarded by a byte-identical comparison. `<stdbool.h>` makes
+  `bool` a macro and SGDK typedefs it unguarded; its `types.h` defines a
+  `Circle` and `collide.h` defines a different one, so the SDK cannot enter a
+  translation unit that includes the game headers -- `main.c` now includes no
+  SDK header at all and `gfx.h` exposes the one fact it wanted. And `libmd`
+  has no `snprintf`, `vsnprintf` or `strncmp`: adding `-lc` resolves them and
+  then fails on `sbrk`, `write` and eight more, so `source/rf_format.c` is a
+  bounded formatter over the `%d`, `%s` and `%u` the game actually uses,
+  measured by grepping every format string in the shared tree.
+- **No framebuffer, so scenery is tilemap cells and moving things are
+  sprites.** Every other port draws pixels; this one cannot. SGDK's own
+  `bmp.h` rules out its software bitmap engine in its own words -- 256x160 and
+  "approximately 10 frames to blit an entire buffer" -- and a third of the
+  frame rate is a third of the speed of a game whose every clock is a frame
+  count. A vertical blank carries about 7.8 KB to VRAM; a 256x160 4bpp buffer
+  is 20 KB and a full-screen 40x28 tilemap is 2.2 KB, because a cell NAMES a
+  tile instead of containing one. So `draw.c` routes a rectangle by ALIGNMENT
+  rather than size -- grid-aligned in position and size means cells, anything
+  else means hardware sprites placed to the pixel -- and `config.h` rounds
+  every drawn size up to the 8-pixel grid, which is why the player and the
+  ordinary enemy are both 16 here and differ on every other console. The pause
+  veil is the one place this console wins: a VDP shadow bit halves the whole
+  display in hardware and spares high-priority pixels, so the pause text stays
+  bright over a dimmed world for free.
+- **The gate asks what the game did to the VIDEO HARDWARE, and three guards
+  that would have lied got fixed.** `-l` was the obvious oracle -- "Log 68K
+  code addresses" -- and the recompiler that writes them is x86-only, so on
+  this arm64 machine the log came out empty; `-e` is emitted from BlastEm's VDP
+  model in plain C, so `scripts/check-genesis-boot.sh` requires 40 bytes of
+  hardware events a frame, measured from 99,647 for this template against
+  4,836 for a ROM that only branches to itself. That closes the hole
+  `check-gba-boot.sh` names in mgba-perf: the inert ROM exits 0 and reaches
+  600 frames, so the exit code alone would have passed it. The checksum at
+  0x18E is SGDK's XOR over the whole file and not Sega's sum from 0x200 --
+  `check-genesis.py` failed on a good ROM until its source was read, and the
+  accident is a good one, because the Sega formula cannot see a corrupted
+  vector table and this one can. The config-guard anchor was folded away by
+  `-flto --gc-sections` and reported MISSING on a build where it was present,
+  fixed with `externally_visible` the way SGDK marks its own ROM header, and
+  the dependency proved separately by deleting the file and reading the
+  undefined reference. And `check-doc-references.sh` could not see a tree with
+  a DIGIT in its name, so `templates-ps1`'s cited paths had never been checked
+  -- the Prompt 39 widening that was verified in an all-letters tree.
+  **Done when:** all six targets build and their artifacts are distinct
+  (`ARTIFACTS want=6 count=6 distinct=6`), `check-genesis.py` and
+  `check-genesis-boot.sh` pass and reject their negative controls,
+  `make test-c` runs the top-down suite five times, and the picker lists six
+  consoles.
+
 ## Prompt 39 — the PSP, and five consoles in one dropdown
 
 - **The fifth console, and the second that can actually be run.**

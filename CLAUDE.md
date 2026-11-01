@@ -4,19 +4,20 @@
 playable game out, and the generated source is ALWAYS visible, editable and
 rebuildable by the user; never a black box.
 
-The product is **console-neutral**. Wii, GameCube, PS1, GBA and PSP all ship
-eventually; the Wii target is built FIRST because its toolchain is the
-easiest, not because the product is about the Wii. **Name nothing "Wii
+The product is **console-neutral**. Wii, GameCube, PS1, GBA, PSP and the Mega
+Drive all ship eventually; the Wii target is built FIRST because its toolchain
+is the easiest, not because the product is about the Wii. **Name nothing "Wii
 Forge."** No name, directory, class, package, env var, UI string or commit
 message treats the Wii as the product.
 
-**Five consoles ship as of Prompt 39**: Wii, GameCube, PlayStation 1, Game Boy
-Advance and PSP. `toolchain/build.sh --target wii|gc|ps1|gba|psp`, selected per
-game and recorded as `target` in its `game.json`. The Wii is the default, so
-every path that existed before is unchanged. That rule above is why the build
-image is `retroforge/toolchain` and not `retroforge/wii-toolchain` any more.
+**Six consoles ship as of Prompt 40**: Wii, GameCube, PlayStation 1, Game Boy
+Advance, PSP and the Sega Mega Drive. `toolchain/build.sh --target
+wii|gc|ps1|gba|psp|genesis`, selected per game and recorded as `target` in its
+`game.json`. The Wii is the default, so every path that existed before is
+unchanged. That rule above is why the build image is `retroforge/toolchain`
+and not `retroforge/wii-toolchain` any more.
 
-**The first two share everything; the other three share the GAME and nothing
+**The first two share everything; the other four share the GAME and nothing
 else.** Wii and GameCube are one devkitPPC image, one libogc, one `.dol`. Each
 of the others has its own image, its own SDK, its own template tree and its own
 container format — and compiles the same 1,500-odd lines of console-free game
@@ -29,8 +30,9 @@ logic out of `templates/top-down/source` against its own `config.h`.
 | `ps1` | PSn00bSDK (CMake) | `retroforge/toolchain-ps1` | `templates-ps1/` | `.bin`/`.cue` | DuckStation, not yet wired |
 | `gba` | devkitARM + libtonc | `retroforge/toolchain-gba` | `templates-gba/` | `.gba` | **mGBA, headless — liveness** |
 | `psp` | pspdev/PSPSDK | `retroforge/toolchain-psp` | `templates-psp/` | `EBOOT.PBP` | **PPSSPP, headless — liveness** |
+| `genesis` | SGDK | `retroforge/toolchain-genesis` | `templates-genesis/` | `.gen` | **BlastEm, headless — liveness AND VDP activity** |
 
-Five rules that are not guesses:
+Six rules that are not guesses:
 
 - **`-I` order cannot select a template's `config.h`.** C resolves a quoted
   include against the including file's own directory first, and the shared
@@ -38,27 +40,64 @@ Five rules that are not guesses:
   STAGES the shared sources into a directory holding no `config.h`, and each
   tree's `source/config_check.c` static-asserts that it worked. Measured all
   three ways round — the Wii config wins every time, silently.
-- **No gate here sees the PICTURE, on any console.** Two of the five can be
+  - **The Mega Drive INVERTS the staging and had to.** SGDK has a `config.h`
+    of its own, and `inc/ext/console.h` includes it by that name from a
+    SUBdirectory — so the own-directory rule misses and the `-I` list decides.
+    With `source` on that list, SGDK got OURS, and the error was
+    `conflicting types for 's8'` in a header neither file names. So that tree
+    puts `source` on NO include path and stages its own `config.h` beside the
+    shared sources instead, guarded by a byte-identical comparison. Any future
+    SDK that ships a `config.h` will need the same inversion.
+- **No gate here sees the PICTURE, on any console.** Three of the six can be
   RUN -- mGBA boots a `.gba` for 600 frames, PPSSPP boots an `EBOOT.PBP` under
-  a timeout -- and that is liveness, not output. PPSSPP's `--screenshot-save`
-  exists only on its master branch; the pinned release's `--screenshot` sets a
-  comparison reference and cannot write a frame out. A screenshot harness is
-  Prompt 41's.
-- **Only two of the five images are multi-arch.** devkitPPC and devkitARM
-  publish `arm64`, so the Wii/GC and GBA boxes run natively here. PSn00bSDK
-  and pspdev are `amd64`-only and run under QEMU. Check with
+  a timeout, BlastEm boots a `.gen` for 600 frames -- and that is liveness,
+  not output. PPSSPP's `--screenshot-save` exists only on its master branch;
+  the pinned release's `--screenshot` sets a comparison reference and cannot
+  write a frame out. A screenshot harness is Prompt 41's.
+  - **The Mega Drive's gate gets one step closer, and it is not a
+    screenshot.** BlastEm's `-e` writes a log of HARDWARE EVENTS from its VDP,
+    PSG and YM models, so the gate can tell a game that kept driving the video
+    hardware from one that booted and stopped: 99,647 bytes over 600 frames
+    against 4,836 for a ROM that only branches to itself. That closes the hole
+    `check-gba-boot.sh` names in mgba-perf, where a zero exit passes a file the
+    core could not run. It still cannot say what was on screen — headless
+    BlastEm rasterises into a malloc'd buffer with no way out.
+  - **Not `-l`, which looked like the better oracle.** BlastEm documents it as
+    "Log 68K code addresses", and the recompiler that writes those is x86-only,
+    so on this arm64 machine the interpreter runs and the log is empty. An
+    oracle that is empty locally and full in CI is worse than none.
+- **Only two of the six images are multi-arch.** devkitPPC and devkitARM
+  publish `arm64`, so the Wii/GC and GBA boxes run natively here. PSn00bSDK,
+  pspdev and the SGDK image are `amd64`-only and run under QEMU. Check with
   `docker manifest inspect` before assuming; a silently emulated build is slow
   enough to look broken.
+  - **A digest-pinned FROM and a `--platform` on `docker run` do not mix.** On
+    Docker 29 the daemon stops finding the local image and tries to pull it
+    (`pull access denied`). The platform pin belongs in the Dockerfile's FROM,
+    and `build.sh`'s arm for such a target must leave `platform_args` empty —
+    `Dockerfile.psp`'s comment predicted this and the genesis box is the one
+    that hit it.
 - **Say where the output runs, every time it is mentioned.** A stock
   PlayStation cannot boot a burned disc; a Game Boy Advance cannot be
-  softmodded at all and needs a flashcart; a stock PSP will not list homebrew.
+  softmodded at all and needs a flashcart; a stock PSP will not list homebrew;
+  a Mega Drive needs a flashcart too — **and then simply runs**, at full speed
+  on the real machine with nothing installed, which is the first entry in this
+  list whose honest answer is good news and is said as plainly as the bad.
   That is in `public/install.js` (the one copy the whole front end reads), the
   console picker, `about.html`, and the `README.txt` inside each zip.
-- **The picker is data-driven.** `public/index.html` holds one no-script
-  `<option>`; `forge.js` fills the rest from `TARGETS`. A sixth console is one
-  entry in `install.js` and `game-json.js`, and
-  `test/public/picker.test.js` fails if the list is written back into the
-  markup.
+- **The picker is data-driven, and the REST OF A CONSOLE IS NOT.**
+  `public/index.html` holds one no-script `<option>`; `forge.js` fills the rest
+  from `TARGETS`, and `test/public/picker.test.js` fails if the list is written
+  back into the markup. That part is one entry in `install.js`.
+  - **This rule used to claim a sixth console was "one entry in `install.js`
+    and `game-json.js`", and Prompt 40 measured it: thirteen JS files, plus
+    `build.sh`, `package-sd.sh`, the root `Makefile`, `smoke.sh` and
+    `ci.yml`.** Two of the JS sites fail SILENTLY rather than loudly, which is
+    why the sentence mattered: `forge/exec.js`'s artifact regex returns a null
+    path for a missing extension, and `forge/scaffold.js`'s project
+    discriminator classifies an unknown Makefile as devkitPPC and then rejects
+    the game for having no `meta.xml`. Start from the registration table in
+    Prompt 40's merge commit rather than from this rule.
 - **`psxgte` and `smd` are never linked.** PSn00bSDK's maintainer states the
   GTE library still contains Sony code, and `CLAUDE.md`'s ban is a legal
   boundary. The gate asserts 0 GTE symbols *and* 0 COP2 opcodes on the built
@@ -84,8 +123,8 @@ starts from.
 | Path | What lives there |
 |---|---|
 | `toolchain/` | The Docker build box and the scripts that drive it (`Dockerfile`, `build.sh`, `NOTES.md`). The only thing that compiles console code. |
-| `templates/` | Game templates for the **devkitPPC** consoles (Wii, GameCube) — the shared engine and the genre templates. Also holds the console-free game logic the other three trees compile. |
-| `templates-ps1/`, `templates-gba/`, `templates-psp/` | One tree per non-devkitPPC console. Siblings, not columns in `templates/README.md`: `forge/catalog.js` identifies the template table by its SHAPE, so a PS1 row in that file would offer a PS1 game to a Wii forge. |
+| `templates/` | Game templates for the **devkitPPC** consoles (Wii, GameCube) — the shared engine and the genre templates. Also holds the console-free game logic the other four trees compile. |
+| `templates-ps1/`, `templates-gba/`, `templates-psp/`, `templates-genesis/` | One tree per non-devkitPPC console. Siblings, not columns in `templates/README.md`: `forge/catalog.js` identifies the template table by its SHAPE, so a PS1 row in that file would offer a PS1 game to a Wii forge. |
 | `forge/` | The forge CLI and the agent pipeline. Node.js. |
 | `server/` | The API and build queue. Node.js. |
 | `public/` | The web front end. Plain HTML/CSS/JS, no build step. |

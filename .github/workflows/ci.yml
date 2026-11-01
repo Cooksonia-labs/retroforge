@@ -38,6 +38,54 @@ jobs:
         with:
           node-version: '20'
 
+      # SIX IMAGES DO NOT FIT ON A STOCK RUNNER, and the way you find out is
+      # not a message about disk.
+      #
+      # Prompt 39 took this job from four images to six. The sixth -- PPSSPP --
+      # compiled all 1,013 objects and then died with
+      #
+      #     ERROR: write /usr/lib/x86_64-linux-gnu/dri/crocus_dri.so:
+      #            no space left on device
+      #
+      # twenty-five minutes in, while apt-get installed the runtime's GL
+      # libraries. smoke.sh never ran at all: the step it depends on failed, so
+      # the gate reported red for a reason that had nothing to do with the code
+      # under test. An ubuntu-24.04 runner starts with roughly 14 GB free on /,
+      # and the toolchain, PS1, GBA, PSP, mGBA and PPSSPP images plus buildx's
+      # cache are past that.
+      #
+      # The preinstalled Android SDK, .NET and GHC are the bulk of what else is
+      # on that filesystem and none of them is used here -- this job compiles
+      # inside pinned containers. Removing them frees far more than the margin
+      # needed, so this is headroom rather than a squeeze.
+      #
+      # NOT /opt/hostedtoolcache wholesale, which the obvious version of this
+      # step deletes: setup-node above installs node INTO it and puts it on
+      # PATH, so clearing it would leave the later `node --check` steps with no
+      # node. Only CodeQL's copy goes.
+      #
+      # `df` on both sides because a reclamation step that silently freed
+      # nothing looks exactly like one that worked, right up until the build
+      # fails again -- and then the log cannot say which.
+      - name: Reclaim disk space for six container images
+        run: |
+          echo "--- before ---"; df -h / | tail -1
+          sudo rm -rf /usr/local/lib/android || true
+          sudo rm -rf /usr/share/dotnet || true
+          sudo rm -rf /opt/ghc /usr/local/.ghcup || true
+          sudo rm -rf /usr/local/share/boost || true
+          sudo rm -rf /usr/share/swift || true
+          sudo rm -rf /opt/hostedtoolcache/CodeQL || true
+          echo "--- after ----"; df -h / | tail -1
+          # The gate on the gate: if this somehow freed nothing, say so here
+          # rather than 25 minutes later inside a C++ compile.
+          avail_kb="$(df --output=avail / | tail -1 | tr -d ' ')"
+          echo "available: $((avail_kb / 1024 / 1024)) GiB"
+          if [ "$avail_kb" -lt 25000000 ]; then
+            echo "FATAL: only $((avail_kb / 1024 / 1024)) GiB free; six images need more." >&2
+            exit 1
+          fi
+
       - uses: docker/setup-buildx-action@v4
 
       # smoke.sh does not build the image -- it receives one. Building it here

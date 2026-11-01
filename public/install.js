@@ -12,16 +12,24 @@
  * No DOM at top level, so `node --test` can import it with no jsdom -- the
  * same rule order.js and qr-codec.js are written to.
  *
- * THE TWO CONSOLES ARE NOT THE SAME SHAPE OF PROBLEM.
+ * NO TWO OF THE FIVE CONSOLES ARE THE SAME SHAPE OF PROBLEM, which is why
+ * this is a table of five sentences and not one sentence with branches.
  *
- * A Wii has an SD slot on the front and the Homebrew Channel scans `apps/` on
- * the card. A GameCube has neither: no SD slot, and no Homebrew Channel at
- * all. Its storage goes in a MEMORY CARD slot via an SD Gecko adapter (or into
- * serial port 2 via an SD2SP2), and the loader is Swiss, which reads a .dol
- * from the card directly and has no manifest format -- which is why a
- * GameCube package carries no meta.xml. Saying "open the Homebrew Channel" to
- * a GameCube owner is not a small inaccuracy; it names a thing that does not
- * exist on their console.
+ * The closest pair shows how far apart even neighbours are. A Wii has an SD
+ * slot on the front and the Homebrew Channel scans `apps/` on the card. A
+ * GameCube -- same image, same libogc, same .dol -- has neither: no SD slot,
+ * and no Homebrew Channel at all. Its storage goes in a MEMORY CARD slot via
+ * an SD Gecko adapter (or into serial port 2 via an SD2SP2), and the loader is
+ * Swiss, which reads a .dol from the card directly and has no manifest format
+ * -- which is why a GameCube package carries no meta.xml. Saying "open the
+ * Homebrew Channel" to a GameCube owner is not a small inaccuracy; it names a
+ * thing that does not exist on their console.
+ *
+ * The other three diverge further, and in the direction that costs money:
+ * a PlayStation needs a modchip or an optical-drive emulator fitted, a Game
+ * Boy Advance needs a flashcart bought specially because it cannot be
+ * softmodded at all, and a PSP needs custom firmware but no hardware. Only
+ * the Wii and the PSP get there with software alone.
  *
  * TARGETS is duplicated from forge/game-json.js, deliberately and for the
  * reason that file duplicates server/visibility.js: this is browser code and
@@ -80,12 +88,16 @@ const NOTES = {
      * THE PLAYSTATION IS THE FIRST TARGET WHOSE HONEST ANSWER IS "NOT ON A
      * STOCK CONSOLE", AND THIS COPY SAYS SO IN THE FIRST SENTENCE.
      *
-     * The other two consoles need a softmod or an adapter, but both run the
+     * The devkitPPC pair need a softmod or a cheap adapter, but both run the
      * output on the machine somebody already owns. A PS1 does not: the drive
      * checks for a wobble groove pressed into genuine discs that a burner
      * cannot reproduce, so a burned CD-R does not boot on an unmodified
      * console at all. What does run it is an emulator, or a console with a
      * modchip or an optical-drive emulator fitted.
+     *
+     * The Game Boy Advance below is the second one with that answer and the
+     * blunter of the two -- a flashcart is the ONLY way to load a ROM -- so
+     * these two entries are the pair to keep consistent with each other.
      *
      * There is also no "SD package" here and the button must not say there
      * is: the artifact is a .bin/.cue disc image, which is a different kind

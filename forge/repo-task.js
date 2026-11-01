@@ -159,6 +159,72 @@ export function pullRequestBody({ task, fullName, branch, log, cost = null, turn
 }
 
 /**
+ * A checkout of `fullName` in the workspace, at the remote's default branch.
+ *
+ * Shared by repoTask and forge/import.js rather than written twice, because
+ * the reset half below is a decision with consequences and two copies of it
+ * would drift. Returns the directory and the base branch.
+ *
+ * @param {{workspaceRoot: string, owner: string, fullName: string,
+ *          cloneUrl: string, token?: string|null, say?: Function,
+ *          staleBranch?: string|null}} options
+ * @returns {{dir: string, base: string}}
+ */
+export function prepareClone({
+    workspaceRoot, owner, fullName, cloneUrl,
+    token = null, say = () => {}, staleBranch = null,
+}) {
+    if (!cloneUrl) {
+        throw new ForgeError(`GitHub did not give a clone URL for ${fullName}`);
+    }
+    const dir = cloneDirFor({ workspaceRoot, owner, fullName });
+
+    if (!existsSync(join(dir, '.git'))) {
+        mkdirSync(dir, { recursive: true });
+        say(`cloning ${fullName}`);
+        clone({ url: cloneUrl, dir, token });
+    } else {
+        /*
+         * REUSED CLONES ARE RESET, not merely pulled.
+         *
+         * A previous task left this checkout on an agent branch with its
+         * changes committed. Starting the next one from there would stack one
+         * task's edits onto another's and attribute both to the second pull
+         * request. So: fetch, then hard-reset onto the remote's default branch.
+         *
+         * Safe to be destructive here in a way it would never be elsewhere --
+         * this directory is forge's own clone inside workspace/, not the user's
+         * working copy, and everything in it came from the remote or from a
+         * task that has already been pushed.
+         */
+        say('resetting the existing clone');
+        gitOrThrow(['fetch', '--prune', 'origin'], { cwd: dir, token });
+        const existing = defaultBranch(dir, { token });
+        if (existing === null) {
+            throw new ForgeError(
+                `could not determine the default branch of ${fullName}, so the clone `
+                + 'cannot be reset to a known state',
+            );
+        }
+        gitOrThrow(['checkout', '--quiet', '--detach', `origin/${existing}`], { cwd: dir });
+        gitOrThrow(['reset', '--hard', `origin/${existing}`], { cwd: dir });
+        gitOrThrow(['clean', '-fdx'], { cwd: dir });
+        if (staleBranch) {
+            /* A stale local branch of the same name would make checkout -b fail. */
+            git(['branch', '--delete', '--force', staleBranch], { cwd: dir });
+        }
+    }
+
+    const base = defaultBranch(dir, { token });
+    if (base === null) {
+        throw new ForgeError(
+            `could not determine the default branch of ${fullName}`,
+        );
+    }
+    return { dir, base };
+}
+
+/**
  * The whole task.
  *
  * @param {object} options
@@ -173,6 +239,29 @@ export async function repoTask({
     task,
     token,
     api,
+    /*
+     * The agent's instructions, when the caller has something more specific to
+     * say than "do this task in this repo".
+     *
+     * forge/import.js uses it for the PLAN.md proposal, which needs an exact
+     * set of headings so that Prompt 34 can resume a project by milestone id.
+     * Defaulting to taskInstructions() keeps every existing caller unchanged,
+     * and the override is asserted in a test -- an option accepted and never
+     * forwarded would mean the agent silently got the generic prompt and wrote
+     * a PLAN.md in whatever shape it liked.
+     */
+    instructions = null,
+    /*
+     * Replace this task's own remote branch if it is already there.
+     *
+     * Off by default. On for a re-run that has established the branch is
+     * DEBRIS -- pushed by an earlier attempt that then failed before opening a
+     * pull request, which is a real sequence: the push succeeded and
+     * createPull hit a network error, leaving a branch nobody can advance. The
+     * push uses --force-with-lease, so it still refuses if the remote moved
+     * somewhere we have not seen.
+     */
+    force = false,
     now = () => new Date(),
     deps = {},
 }) {
@@ -203,46 +292,15 @@ export async function repoTask({
     }
 
     const branch = branchFor(task);
-    const dir = cloneDirFor({ workspaceRoot, owner, fullName });
 
     /* ------------------------------------------------------ 2. a clean clone */
 
-    if (!existsSync(join(dir, '.git'))) {
-        mkdirSync(dir, { recursive: true });
-        say(`cloning ${fullName}`);
-        clone({ url: repo.cloneUrl, dir, token });
-    } else {
-        /*
-         * REUSED CLONES ARE RESET, not merely pulled.
-         *
-         * A previous task left this checkout on an agent branch with its
-         * changes committed. Starting the next task from there would stack one
-         * task's edits onto another's and attribute both to the second pull
-         * request. So: fetch, then hard-reset onto the remote's default branch.
-         *
-         * Safe to be destructive here in a way it would never be elsewhere --
-         * this directory is forge's own clone inside workspace/, not the user's
-         * working copy, and everything in it came from the remote or from a
-         * task that has already been pushed.
-         */
-        say('resetting the existing clone');
-        gitOrThrow(['fetch', '--prune', 'origin'], { cwd: dir, token });
-        const base = defaultBranch(dir, { token });
-        if (base === null) {
-            throw new ForgeError(
-                `could not determine the default branch of ${fullName}, so the clone `
-                + 'cannot be reset to a known state',
-            );
-        }
-        gitOrThrow(['checkout', '--quiet', '--detach', `origin/${base}`], { cwd: dir });
-        gitOrThrow(['reset', '--hard', `origin/${base}`], { cwd: dir });
-        gitOrThrow(['clean', '-fdx'], { cwd: dir });
-        /* A stale local branch of the same name would make checkout -b fail. */
-        git(['branch', '--delete', '--force', branch], { cwd: dir });
-    }
+    const { dir, base } = prepareClone({
+        workspaceRoot, owner, fullName, cloneUrl: repo.cloneUrl,
+        token, say, staleBranch: branch,
+    });
 
     checkoutNewBranch(dir, branch);
-    const base = defaultBranch(dir, { token });
     say(`on ${branch}, from ${base}`);
 
     /* ------------------------------------------------------- 3. run the agent */
@@ -253,7 +311,7 @@ export async function repoTask({
     const session = await runAgent({
         cwd: dir,
         repoRoot,
-        instructions: taskInstructions({ task, fullName, base, branch }),
+        instructions: instructions ?? taskInstructions({ task, fullName, base, branch }),
         task,
     });
 
@@ -298,7 +356,7 @@ export async function repoTask({
         };
     }
 
-    pushBranch(dir, branch, { token });
+    pushBranch(dir, branch, { token, force });
     say(`pushed ${branch}`);
 
     const pullRequest = await api.createPull({

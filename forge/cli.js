@@ -15,6 +15,8 @@
  *     --visibility <l>   private | unlisted | public; omitted means unset
  *     --target <t>       wii | gc | ps1 | gba | psp; which console to build for
  *     --force            replace games/<slug>/ if it already exists
+  --no-plan          `import` only: build, and do not propose a PLAN.md even
+                     if the project has none
   --owner <id>       whose GitHub connection to use for `task`. Defaults to
                      the single-operator identity, which is the one a
                      command-line run has.
@@ -102,6 +104,9 @@ const USAGE = `usage:
   node forge/cli.js task <owner/repo> "<change>"      do one task in a
                                                       connected GitHub repo
                                                       and open a pull request
+  node forge/cli.js import <owner/repo | dir>          detect a homebrew
+                                                      project's toolchain and
+                                                      build it
 
   Forging prints the path to the game's SD zip. Every run writes
   games/<slug>/game.json, including the runs that fail.
@@ -162,11 +167,12 @@ const USAGE = `usage:
  * These are `node forge/cli.js <sub>` and not a real `forge` command because
  * there is no bin yet; Prompt 36 is the installable CLI.
  */
-const SUBCOMMANDS = ['remix', 'list', 'recount', 'review', 'task'];
+const SUBCOMMANDS = ['remix', 'list', 'recount', 'review', 'task', 'import'];
 
 function parseArgs(argv) {
     const options = {
         template: null, force: false, dryRun: false, headless: false, screenshots: [],
+        proposePlan: true,
         /*
          * Both null, and the CLI invents neither.
          *
@@ -244,6 +250,9 @@ function parseArgs(argv) {
                 }
                 i += 1;
                 break;
+            case '--no-plan':
+                options.proposePlan = false;
+                break;
             case '--force':
                 options.force = true;
                 break;
@@ -302,6 +311,20 @@ function parseArgs(argv) {
                     `review takes PNG screenshots; these are not: ${notPng.join(', ')}`,
                 );
             }
+            return options;
+        }
+
+        if (first === 'import') {
+            /* One thing to import. `--target` is accepted but deliberately not
+             * required -- the whole point is that it is inferred. */
+            if (rest.length !== 1) {
+                throw new ForgeError(
+                    `import takes one repository or directory, got ${rest.length}:\n`
+                    + '  node forge/cli.js import <owner/repo>\n'
+                    + '  node forge/cli.js import ./some-project',
+                );
+            }
+            [options.source] = rest;
             return options;
         }
 
@@ -606,6 +629,80 @@ function recountCommand() {
 }
 
 /**
+ * `import <owner/repo | dir>` -- make a homebrew project buildable.
+ *
+ * A GitHub repository needs a stored connection (and therefore
+ * RETROFORGE_TOKEN_KEY); a local directory needs nothing at all, which is why
+ * `forge import ./wii-starter` works on a clean clone with no configuration.
+ * The credential is only loaded for the case that needs it.
+ */
+async function importCommand(options) {
+    const { classifySource, importProject } = await import('./import.js');
+    const { repoTask } = await import('./repo-task.js');
+
+    /* Classified first, so a local directory never touches the token store.
+     * This also means a typo'd path reports as a path, not as "connect a
+     * GitHub account". */
+    const classified = classifySource(options.source, { cwd: REPO_ROOT });
+
+    let api = null;
+    let token = null;
+    let owner = LOCAL_OWNER;
+
+    if (classified.kind === 'repo') {
+        const key = parseTokenKey(process.env[KEY_ENV]);
+        if (!key) {
+            throw new ForgeError(
+                `importing ${classified.fullName} needs a connected GitHub account, and `
+                + `${KEY_ENV} is not set, so there is no connection to read. Import a `
+                + 'local directory by path instead, or connect an account.',
+            );
+        }
+        owner = options.owner ?? LOCAL_OWNER;
+        const tokens = createTokenStore({
+            dir: join(REPO_ROOT, 'state', 'connections'),
+            key,
+        });
+        const record = tokens.load(owner);
+        if (!record) {
+            throw new ForgeError(
+                `no GitHub connection is stored for ${owner}. Connect one at `
+                + '/github/connect, or pass --owner for a different identity.',
+            );
+        }
+        token = record.token;
+        api = createGitHubApi({ token });
+    }
+
+    const result = await importProject({
+        repoRoot: REPO_ROOT,
+        workspaceRoot: join(REPO_ROOT, 'workspace'),
+        source: options.source,
+        owner,
+        token,
+        api,
+        target: options.target,
+        proposePlan: options.proposePlan,
+        deps: { runTask: repoTask },
+        say: (line) => process.stdout.write(`forge: ${line}\n`),
+    });
+
+    process.stdout.write('\n');
+    process.stdout.write(`forge: ${result.target} <- ${result.file ?? 'explicit --target'}\n`);
+    if (result.plan.pullRequest) {
+        process.stdout.write(`forge: PLAN.md proposed: ${result.plan.pullRequest.url}\n`);
+    } else if (result.plan.skipped) {
+        process.stdout.write(`forge: ${result.plan.skipped}\n`);
+    }
+
+    /* Last line is the artefact and nothing else, so `| tail -1` is usable --
+     * the contract the forge path keeps for its zip and the task path for its
+     * pull request URL. */
+    process.stdout.write(`${result.artifactPath ?? '(no artefact reported)'}\n`);
+    return 0;
+}
+
+/**
  * `task <owner/repo> "<change>"` -- one agent task in a connected repository.
  *
  * Here so the whole of Prompt 32 is drivable without a browser and without the
@@ -686,6 +783,11 @@ function main() {
     if (options.command === 'review') {
         return reviewCommand(options);
     }
+    if (options.command === 'import') {
+        /* Async, like `task`, for the same reason -- it may clone and open a
+         * pull request. See the comment on that branch. */
+        return importCommand(options);
+    }
     if (options.command === 'task') {
         /*
          * RETURNS A PROMISE, and it is the only command that does.
@@ -743,7 +845,11 @@ try {
     if (error instanceof Error && /Error$/.test(error.constructor.name)
         && error.constructor !== Error) {
         process.stderr.write(`forge: ${error.message}\n`);
-        process.exitCode = 1;
+        /* Most named failures are 1. An error may ask for its own code when
+         * the distinction is useful to a script -- forge/import.js's
+         * UnknownToolchainError uses 2 for "we cannot build this", which is
+         * not the same answer as "it did not compile". */
+        process.exitCode = Number.isInteger(error.exitCode) ? error.exitCode : 1;
     } else {
         throw error;
     }

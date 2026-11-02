@@ -75,7 +75,28 @@ export function createGitHubApi({ token, fetchImpl = globalThis.fetch }) {
         throw new GitHubError('a GitHub access token is required');
     }
 
-    async function call(path, { method = 'GET', body = null, raw = false } = {}) {
+    /*
+     * ONE RETRY FOR A DEAD KEEP-ALIVE SOCKET, on GET only.
+     *
+     * Diagnosed from a real failure: `forge import` calls getRepo, then runs an
+     * agent session for ninety seconds, then calls createPull -- and the third
+     * call failed every time with
+     *
+     *     could not reach GitHub: fetch failed (other side closed)
+     *
+     * undici holds the HTTP/1.1 connection open between calls and GitHub drops
+     * an idle one long before ninety seconds are up, so the third call reused a
+     * socket that was no longer there. Prompt 32 never met it because its agent
+     * was a stub that returned in milliseconds; the gap is what is new, not the
+     * network.
+     *
+     * A retry opens a fresh connection and succeeds. Restricted to GET because
+     * a transport failure does NOT tell you whether the server processed the
+     * request -- retrying a POST could open two pull requests. createPull
+     * handles its own case below, by asking whether the work already landed.
+     */
+    async function call(path, { method = 'GET', body = null, raw = false, retries = null } = {}) {
+        const allowed = retries ?? (method === 'GET' ? 1 : 0);
         let response;
         try {
             response = await fetchImpl(path.startsWith('http') ? path : `${API}${path}`, {
@@ -88,11 +109,26 @@ export function createGitHubApi({ token, fetchImpl = globalThis.fetch }) {
                 ...(body ? { body: JSON.stringify(body) } : {}),
             });
         } catch (cause) {
-            /* A network failure, not an API refusal. Distinguished because the
+            /*
+             * A network failure, not an API refusal. Distinguished because the
              * advice differs: one is "try again", the other is "this will
-             * never work". */
+             * never work".
+             *
+             * THE CAUSE CHAIN IS INCLUDED, and the first version of this line
+             * dropped it. undici's rejection message is the bare string "fetch
+             * failed" for every transport problem there is -- DNS, TLS, a
+             * refused connection, a socket closed mid-body -- so an error that
+             * said only that sent me looking at the network while the real
+             * reason sat one `.cause` away. Node nests it; this unwraps two
+             * levels, which is as deep as undici goes.
+             */
+            const inner = cause?.cause?.message ?? cause?.cause?.code ?? null;
+            const detail = inner ? `${cause.message} (${inner})` : cause.message;
+            if (allowed > 0) {
+                return call(path, { method, body, raw, retries: allowed - 1 });
+            }
             throw new GitHubError(
-                `could not reach GitHub: ${redact(cause.message, token)}`,
+                `could not reach GitHub: ${redact(detail, token)}`,
                 { status: 0 },
             );
         }
@@ -185,6 +221,30 @@ export function createGitHubApi({ token, fetchImpl = globalThis.fetch }) {
     }
 
     /**
+     * The open pull request for a branch, or null.
+     *
+     * Needed because a task can be re-run, and the second run has to be able
+     * to tell "my proposal is already open" from "there is debris on the
+     * remote from a run that half-finished". GitHub's filter wants
+     * `owner:branch` for head, which is easy to get wrong -- a bare branch
+     * name silently matches nothing and every re-run then looks like the
+     * first.
+     */
+    async function findPullByHead({ fullName, branch }) {
+        const owner = fullName.split('/')[0];
+        const query = new URLSearchParams({
+            head: `${owner}:${branch}`,
+            state: 'open',
+            per_page: '1',
+        });
+        const { body } = await call(`/repos/${fullName}/pulls?${query}`);
+        if (!Array.isArray(body) || body.length === 0) {
+            return null;
+        }
+        return { number: body[0].number, url: body[0].html_url };
+    }
+
+    /**
      * Opens a pull request.
      *
      * THE BODY LENGTH IS HANDLED BY FAILING, NOT BY BELIEVING A CONSTANT.
@@ -205,10 +265,43 @@ export function createGitHubApi({ token, fetchImpl = globalThis.fetch }) {
             body: { title, head, base, body: text, draft },
         });
 
+        /*
+         * A TRANSPORT FAILURE ON A POST IS NOT RETRIED BLINDLY -- it is
+         * resolved by asking.
+         *
+         * `fetch failed (other side closed)` means no response arrived. It does
+         * NOT mean the request went unprocessed, so a plain retry can open two
+         * pull requests for one branch. Instead: look the branch up. If a pull
+         * request is there, the first attempt landed and this returns it; if
+         * not, nothing landed and one more attempt is safe.
+         *
+         * Reachable in normal use rather than hypothetical: a long agent
+         * session between two API calls is what stales the connection, and
+         * that is the shape of every repository task.
+         */
+        const afterTransportFailure = async (cause) => {
+            let existing = null;
+            try {
+                existing = await findPullByHead({ fullName, branch: head });
+            } catch {
+                /* The lookup failed too; fall through to one more attempt. */
+            }
+            if (existing) {
+                return { number: existing.number, url: existing.url, truncatedBody: false };
+            }
+            const { body: pr } = await attempt(body);
+            return { number: pr?.number, url: pr?.html_url, truncatedBody: false };
+        };
+
         try {
             const { body: pr } = await attempt(body);
             return { number: pr?.number, url: pr?.html_url, truncatedBody: false };
         } catch (error) {
+            /* No response arrived. Resolved by asking, not by retrying -- see
+             * afterTransportFailure above. */
+            if (error.status === 0) {
+                return afterTransportFailure(error);
+            }
             /*
              * `too[_ ]long`, both spellings, and this is not hypothetical
              * tidiness: GitHub's validation error is
@@ -240,7 +333,7 @@ export function createGitHubApi({ token, fetchImpl = globalThis.fetch }) {
         }
     }
 
-    return { whoAmI, listRepos, getRepo, createPull };
+    return { whoAmI, listRepos, getRepo, createPull, findPullByHead };
 }
 
 /**

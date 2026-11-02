@@ -311,3 +311,55 @@ test('an over-long build log is refused rather than failing later as E2BIG', () 
         InstructionsError,
     );
 });
+
+test('the lead sent to every forge agent carries no platform tooling', () => {
+    /*
+     * extractSections forwards the lead paragraphs of CLAUDE.md -- everything
+     * above the first `---` -- into the instructions of EVERY forge run, and
+     * forge/instructions.js is explicit about why the set is narrow: "padding
+     * the prompt with rules that cannot apply makes the ones that do easier to
+     * miss".
+     *
+     * Prompts 32 and 33 both broke that by accident. Documenting GitHub token
+     * encryption and a PSn00bSDK marker table in the lead put them in front of
+     * every agent writing a Wii game, who can act on none of it and is charged
+     * for all of it -- the lead reached 8,368 bytes before this was noticed,
+     * and it was only noticed because one of those sentences happened to
+     * collide with an assertion in run.test.js. Nothing was watching the size
+     * or the subject.
+     *
+     * So: the lead is about the PRODUCT and the CONSOLES. Anything that is
+     * about operating the toolchain belongs below the rule, where this file
+     * will not forward it.
+     */
+    const { lead } = extractSections(read('CLAUDE.md'));
+
+    for (const [what, pattern] of [
+        ['token encryption', /AES-256-GCM|RETROFORGE_TOKEN_KEY/],
+        ['the agent-branch rule', /DESCRIBE_CHANGE|agent\/<task>/],
+        ['the toolchain marker table', /psn00bsdk_add_executable|gamecube_rules/],
+        ['GitHub API endpoints', /applications\/\{client_id\}|findPullByHead/],
+    ]) {
+        assert.ok(
+            !pattern.test(lead),
+            `${what} is in CLAUDE.md's lead, so it is sent to every forge agent. `
+            + 'Move it below the first --- rule.',
+        );
+    }
+
+    /*
+     * And a ceiling, because the subject check only catches the mistakes it
+     * knows the shape of. 6 KB is comfortably above the lead's real content
+     * (the mission, the five consoles, the rules that bind what gets written)
+     * and well below where it had drifted.
+     */
+    assert.ok(
+        lead.length < 6000,
+        `CLAUDE.md's lead is ${lead.length} bytes and goes into every forge `
+        + 'prompt. Something that is not the mission has been added to it.',
+    );
+
+    /* Not vacuous: the lead must still contain the things it is FOR. */
+    assert.match(lead, /console-neutral/);
+    assert.match(lead, /Retro Forge/);
+});

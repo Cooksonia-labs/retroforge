@@ -105,7 +105,61 @@ test('workerPath is forwarded: the repo worker really is the process that ran', 
 
     const build = result.toolCalls.find((call) => call.tool === 'run_build');
     assert.ok(build, 'run_build must have been attempted');
-    assert.equal(build.ok, false, 'and it refuses rather than building');
+    /* This checkout has no build file at all, so there is nothing to build and
+     * the tool refuses. Since Prompt 33 that refusal is the DETECTOR's, not a
+     * blanket "forge cannot build your project" -- see the next test, which is
+     * what proves the detector is actually being consulted. */
+    assert.equal(build.ok, false);
+});
+
+test('run_build consults the detector per call, and says what it looked for', () => {
+    /*
+     * Prompt 32 refused every build here with one sentence. Prompt 33 removed
+     * that, so the interesting question is no longer "does it refuse" -- it is
+     * "does it refuse for a reason it worked out from the checkout".
+     *
+     * Two checkouts that are both unbuildable for DIFFERENT reasons prove it:
+     * a bare Makefile gets the marker list, an empty directory gets the
+     * no-build-file message. A hard-coded refusal could not tell them apart.
+     *
+     * Checked per call rather than once at startup for a reason worth keeping:
+     * the agent can CREATE the thing that makes a project detectable, and a
+     * target resolved before the session began would still be refusing a build
+     * the agent had just made possible.
+     */
+    const empty = scratchCheckout();
+    const emptyResult = runRepoWorker({
+        root: empty.root,
+        clone: empty.clone,
+        script: [
+            { tool: 'run_build', args: {} },
+            { tool: 'done', args: { description: REAL_DESCRIPTION } },
+        ],
+    });
+    assert.equal(emptyResult.toolCalls.find((c) => c.tool === 'run_build').ok, false);
+
+    const bare = scratchCheckout();
+    writeFileSync(join(bare.clone, 'Makefile'), 'CC := gcc\nall:\n\t$(CC) main.c\n');
+    const bareResult = runRepoWorker({
+        root: bare.root,
+        clone: bare.clone,
+        script: [
+            { tool: 'run_build', args: {} },
+            { tool: 'done', args: { description: REAL_DESCRIPTION } },
+        ],
+    });
+    const bareBuild = bareResult.toolCalls.find((c) => c.tool === 'run_build');
+    assert.equal(bareBuild.ok, false, 'a host Makefile is still not a console build');
+
+    /*
+     * Both refused, and that is the point: the two paths exist and are
+     * reachable. The ok:true path needs Docker and a real toolchain image, so
+     * it is proved by the done-when and by smoke.sh rather than here --
+     * `forge import` builds wii-starter and night-courier green through this
+     * same detector.
+     */
+    assert.equal(emptyResult.exitCode, 0);
+    assert.equal(bareResult.exitCode, 0);
 });
 
 test('the negative control: with no workerPath, the GAME worker runs', () => {

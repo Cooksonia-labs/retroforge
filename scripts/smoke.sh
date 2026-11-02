@@ -376,6 +376,61 @@ build_and_package() {
 # --target is deliberately absent. Passing it would make this prove nothing:
 # the whole claim is that the console is inferred.
 #
+#
+# The other half of Prompt 33's done-when: a repository CLONED from GitHub.
+#
+# OPT-IN, because unlike the wii-starter import this one needs the network and
+# a stored connection -- the same reasoning as SMOKE_DEEP and SMOKE_DISC. It
+# adds what the path import cannot prove: that a clone of a project this
+# machine has never seen is detected and built, and that the console comes out
+# DIFFERENT from the other half's. Two imports that both answered `wii` would
+# look like a working mapping and be a constant.
+#
+# --no-plan on purpose. The PLAN.md proposal is a real agent session costing
+# real money, and a gate that spends dollars per run is a gate people turn off.
+# The proposal has its own coverage in test/forge/import.test.js and was done
+# live once, with the pull request to show for it.
+#
+import_night_courier() {
+    local log rc repo
+    repo="${SMOKE_IMPORT_REPO:-Linc138/night-courier}"
+
+    if [ "${SMOKE_IMPORT:-0}" != "1" ]; then
+        skip "the clone import (stage 5)" \
+             "set SMOKE_IMPORT=1 to run it -- it needs the network and a stored
+          GitHub connection (RETROFORGE_TOKEN_KEY)"
+        return 0
+    fi
+
+    log="$(mktemp -t retroforge-import-nc.XXXXXX)"
+    say "importing $repo from GitHub with no --target"
+    rc=0
+    node forge/cli.js import "$repo" --no-plan >"$log" 2>&1 || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        echo "import of $repo failed (exit $rc):" >&2
+        sed 's/^/    /' "$log" >&2
+        rm -f "$log"
+        exit 1
+    fi
+
+    # A DIFFERENT console from wii-starter's, which is the point of having two.
+    grep -q 'detected gba from Makefile' "$log" || {
+        echo "import did not report detecting gba from $repo:" >&2
+        sed 's/^/    /' "$log" >&2
+        rm -f "$log"
+        exit 1
+    }
+    grep -q 'GBA check OK' "$log" || {
+        echo "import did not run the GBA oracle over $repo's build:" >&2
+        sed 's/^/    /' "$log" >&2
+        rm -f "$log"
+        exit 1
+    }
+
+    rm -f "$log"
+    say "$repo: cloned, detected gba, built and checked -- no --target"
+}
+
 import_wii_starter() {
     local log rc
     log="$(mktemp -t retroforge-import.XXXXXX)"
@@ -743,6 +798,7 @@ toolchain_build() {
     build_and_package_psp "templates-psp/top-down"
 
     import_wii_starter
+    import_night_courier
 
     # ---------------------------------------------------------------------
     # FIVE TARGETS, FIVE DIFFERENT ARTIFACTS -- the done-when, generalised.

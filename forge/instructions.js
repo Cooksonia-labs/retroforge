@@ -145,11 +145,18 @@ export function extractSections(markdown, wanted = CONDUCT_SECTIONS) {
     return { lead, sections };
 }
 
-function conductBlock(conduct) {
+/*
+ * Exported since Prompt 34, which assembles a different kind of instruction in
+ * forge/studio-instructions.js and needs the same two. Copying either one would
+ * let the copies drift: this is the single place that decides what "the conduct
+ * rules" means, and the size ceiling has to be the same number everywhere
+ * because it is a property of argv, not of a document.
+ */
+export function conductBlock(conduct) {
     return [conduct.lead, ...conduct.sections.map((s) => s.body)].join('\n\n');
 }
 
-function assertSize(text, what) {
+export function assertSize(text, what) {
     const bytes = Buffer.byteLength(text, 'utf8');
     if (bytes > INSTRUCTIONS_MAX_BYTES) {
         throw new InstructionsError(

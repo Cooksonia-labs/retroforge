@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# package-sd.sh [--target wii|gc|ps1|gba|psp|genesis] <game-dir>
+# package-sd.sh [--target wii|gc|ps1|gba|psp|genesis|n64] <game-dir>
 #
 # Builds dist/<game-name>-sd.zip, laid out the way the console's own loader
 # wants it on an SD card. BOTH consoles load from an SD card, so the suffix is
@@ -31,12 +31,13 @@ readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
 die() { echo "package-sd.sh: $*" >&2; exit 1; }
 
 usage() {
-    echo "usage: package-sd.sh [--target wii|gc|ps1|gba|psp|genesis] <game-dir>" >&2
+    echo "usage: package-sd.sh [--target wii|gc|ps1|gba|psp|genesis|n64] <game-dir>" >&2
     echo "  writes dist/<game-name>-sd.zip, or -ps1.zip for ps1" >&2
     echo "  wii: apps/<game-name>/{boot.dol,meta.xml,icon.png}" >&2
     echo "  gc:  <game-name>/{boot.dol,README.txt}" >&2
     echo "  ps1: <game-name>/{<game-name>.bin,<game-name>.cue,README.txt}" >&2
     echo "  genesis: <game-name>/{<game-name>.gen,README.txt}" >&2
+    echo "  n64: <game-name>/{<game-name>.z64,README.txt}" >&2
     exit 2
 }
 
@@ -48,7 +49,7 @@ game_arg=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --target)
-            [[ $# -ge 2 ]] || die "--target needs wii, gc, ps1, gba, psp or genesis"
+            [[ $# -ge 2 ]] || die "--target needs wii, gc, ps1, gba, psp, genesis or n64"
             target="$2"
             shift 2
             ;;
@@ -65,8 +66,8 @@ done
 [[ -n "$game_arg" ]] || usage
 
 case "$target" in
-    wii|gc|ps1|gba|psp|genesis) ;;
-    *) die "--target must be wii, gc, ps1, gba, psp or genesis, got '$target'" ;;
+    wii|gc|ps1|gba|psp|genesis|n64) ;;
+    *) die "--target must be wii, gc, ps1, gba, psp, genesis or n64, got '$target'" ;;
 esac
 
 [[ -d "$game_arg" ]] || die "no such directory: $game_arg"
@@ -113,6 +114,9 @@ if [[ "$target" == gba ]]; then
 elif [[ "$target" == genesis ]]; then
     gen_rel="dist/$game_name/$target/$game_name.gen"
     build_cmd="./toolchain/build.sh --target $target $game_arg"
+elif [[ "$target" == n64 ]]; then
+    z64_rel="dist/$game_name/$target/$game_name.z64"
+    build_cmd="./toolchain/build.sh --target $target $game_arg"
 elif [[ "$target" == psp ]]; then
     pbp_rel="dist/$game_name/$target/EBOOT.PBP"
     build_cmd="./toolchain/build.sh --target $target $game_arg"
@@ -133,6 +137,8 @@ elif [[ "$target" == gba ]]; then
     [[ -f "$REPO_ROOT/$gba_rel" ]] || die "missing $gba_rel -- run: $build_cmd"
 elif [[ "$target" == genesis ]]; then
     [[ -f "$REPO_ROOT/$gen_rel" ]] || die "missing $gen_rel -- run: $build_cmd"
+elif [[ "$target" == n64 ]]; then
+    [[ -f "$REPO_ROOT/$z64_rel" ]] || die "missing $z64_rel -- run: $build_cmd"
 elif [[ "$target" == psp ]]; then
     [[ -f "$REPO_ROOT/$pbp_rel" ]] || die "missing $pbp_rel -- run: $build_cmd"
 else
@@ -260,6 +266,36 @@ High scores are NOT saved -- there is no cartridge-SRAM support yet, and the
 game says so on its own title screen rather than pretending otherwise.
 EOF
     zip_root="$game_name"
+elif [[ "$target" == n64 ]]; then
+    app_dir="$stage/$game_name"
+    mkdir -p "$app_dir"
+    cp -f "$REPO_ROOT/$z64_rel" "$app_dir/$game_name.z64"
+    cat >"$app_dir/README.txt" <<EOF
+$game_name -- a Nintendo 64 game made with Retro Forge.
+
+TO PLAY IT
+
+  In an emulator:  open $game_name.z64 in an N64 emulator such as ares or
+                   mupen64plus.
+
+  On real hardware: it NEEDS A FLASHCART -- a cartridge with an SD slot, such
+                    as an EverDrive-64 or a SummerCart64. Copy the ROM onto
+                    its card.
+
+A NINTENDO 64 HAS NO WRITABLE STORAGE AND NO LOADER OF ITS OWN, so like a
+Mega Drive or a Game Boy Advance there is no free route onto the console: the
+cartridge slot is the only way in. The good news is the same as the Mega
+Drive's -- once the cartridge is there it runs on the real machine at full
+speed, with no softmod and nothing to install.
+
+The ROM is a .z64, which is the big-endian byte order the console itself
+reads. If a tool asks you to pick, that is the one; .n64 and .v64 are the
+same data byte-swapped for old PC utilities.
+
+High scores are NOT saved -- there is no Controller Pak support yet, and the
+game says so on its own title screen rather than pretending otherwise.
+EOF
+    zip_root="$game_name"
 elif [[ "$target" == psp ]]; then
     #
     # PSP/GAME/<name>/EBOOT.PBP -- THE ARCHIVE IS ALREADY THE RIGHT SHAPE.
@@ -373,6 +409,11 @@ elif target == "gba":
 elif target == "genesis":
     expected = sorted([
         f"{game}/{game}.gen",
+        f"{game}/README.txt",
+    ])
+elif target == "n64":
+    expected = sorted([
+        f"{game}/{game}.z64",
         f"{game}/README.txt",
     ])
 elif target == "psp":

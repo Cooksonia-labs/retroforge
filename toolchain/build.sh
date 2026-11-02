@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# build.sh [--target wii|gc|ps1|gba|psp|genesis] <game-dir>
+# build.sh [--target wii|gc|ps1|gba|psp|genesis|n64] <game-dir>
 #
 # Compiles a game in the Retro Forge toolchain container and copies the result
 # where the console's loader expects it:
@@ -11,6 +11,7 @@
 #     gba   dist/<game-name>/gba/<name>.gba  a flashcart or an emulator
 #     psp   dist/<game-name>/psp/EBOOT.PBP   a CFW PSP's memory stick, or PPSSPP
 #     genesis dist/<game-name>/genesis/<name>.gen  a flashcart or an emulator
+#     n64   dist/<game-name>/n64/<name>.z64      a flashcart or an emulator
 #
 # Nothing needs to be installed but Docker.
 #
@@ -20,6 +21,7 @@
 #   ./toolchain/build.sh --target gba templates-gba/top-down
 #   ./toolchain/build.sh --target psp templates-psp/top-down
 #   ./toolchain/build.sh --target genesis templates-genesis/top-down
+#   ./toolchain/build.sh --target n64 templates-n64/top-down
 #   RETROFORGE_IMAGE=retroforge/toolchain:ci ./toolchain/build.sh games/foo
 #
 # WHY THE WII PATH IS THE BARE ONE AND THE GAMECUBE GETS A SUBDIRECTORY. It is
@@ -58,6 +60,7 @@ readonly DEFAULT_IMAGE_PS1="retroforge/toolchain-ps1:dev"
 readonly DEFAULT_IMAGE_GBA="retroforge/toolchain-gba:dev"
 readonly DEFAULT_IMAGE_PSP="retroforge/toolchain-psp:dev"
 readonly DEFAULT_IMAGE_GENESIS="retroforge/toolchain-genesis:dev"
+readonly DEFAULT_IMAGE_N64="retroforge/toolchain-n64:dev"
 
 readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
@@ -73,13 +76,14 @@ IMAGE=""
 die() { echo "build.sh: $*" >&2; exit 1; }
 
 usage() {
-    echo "usage: build.sh [--target wii|gc|ps1|gba|psp|genesis] <game-dir>" >&2
+    echo "usage: build.sh [--target wii|gc|ps1|gba|psp|genesis|n64] <game-dir>" >&2
     echo "  wii  -> dist/<game-name>/boot.dol" >&2
     echo "  gc   -> dist/<game-name>/gc/boot.dol" >&2
     echo "  ps1  -> dist/<game-name>/ps1/<game-name>.cue + .bin" >&2
     echo "  gba  -> dist/<game-name>/gba/<game-name>.gba" >&2
     echo "  psp  -> dist/<game-name>/psp/EBOOT.PBP" >&2
     echo "  genesis -> dist/<game-name>/genesis/<game-name>.gen" >&2
+    echo "  n64  -> dist/<game-name>/n64/<game-name>.z64" >&2
     echo "  --target defaults to wii" >&2
     exit 2
 }
@@ -95,7 +99,7 @@ while [[ $# -gt 0 ]]; do
             # Refuse a missing value rather than eating the next argument: a
             # bare `--target games/foo` would otherwise read the game as the
             # target and then complain there is no game.
-            [[ $# -ge 2 ]] || die "--target needs wii, gc, ps1, gba, psp or genesis"
+            [[ $# -ge 2 ]] || die "--target needs wii, gc, ps1, gba, psp, genesis or n64"
             target="$2"
             shift 2
             ;;
@@ -116,8 +120,8 @@ done
 # rather than inside a container gives the typo back in one line instead of
 # buried in a build log.
 case "$target" in
-    wii|gc|ps1|gba|psp|genesis) ;;
-    *) die "--target must be wii, gc, ps1, gba, psp or genesis, got '$target'" ;;
+    wii|gc|ps1|gba|psp|genesis|n64) ;;
+    *) die "--target must be wii, gc, ps1, gba, psp, genesis or n64, got '$target'" ;;
 esac
 
 [[ -d "$game_arg" ]] || die "no such directory: $game_arg"
@@ -171,6 +175,16 @@ case "$target" in
         platform_args=()
         [[ -f "$game_dir/Makefile" ]] \
             || die "$game_arg has no Makefile -- a psp game is a PSPSDK make project"
+        ;;
+    n64)
+        IMAGE="${RETROFORGE_IMAGE_N64:-$DEFAULT_IMAGE_N64}"
+        dockerfile="Dockerfile.n64"
+        # No --platform: libdragon publishes an arm64 toolchain .deb alongside
+        # the x86_64 one, so this box is native on both. See the note at the
+        # top of toolchain/Dockerfile.n64.
+        platform_args=()
+        [[ -f "$game_dir/Makefile" ]] \
+            || die "$game_arg has no Makefile -- an n64 game is a libdragon make project"
         ;;
     genesis)
         IMAGE="${RETROFORGE_IMAGE_GENESIS:-$DEFAULT_IMAGE_GENESIS}"
@@ -472,6 +486,31 @@ elif [[ "$target" == gba ]]; then
     cp -f "$gba" "$out_dir/$game_name.gba"
     echo "build.sh: $(basename "$gba") -> $out_rel/$game_name.gba" \
          "($(wc -c <"$out_dir/$game_name.gba" | tr -d ' ') bytes)"
+elif [[ "$target" == n64 ]]; then
+    #
+    # THE GBA'S SHAPE AGAIN: a flashcart lists ROMs by filename, so the
+    # artifact keeps the game's own name.
+    #
+    # .z64 and not .n64 or .v64, which are the same data in different byte
+    # orders. n64.mk writes big-endian, which is what the console reads and
+    # what every flashcart menu expects; the other two exist because some PC
+    # tools byte-swapped them decades ago, and shipping one would be an image
+    # that looks fine and boots to a black screen.
+    z64="$game_dir/$game_name.z64"
+    if [[ ! -f "$z64" ]]; then
+        shopt -s nullglob
+        roms=("$game_dir"/*.z64)
+        shopt -u nullglob
+        case ${#roms[@]} in
+            0) die "build succeeded but produced no .z64 in $game_arg" ;;
+            1) z64="${roms[0]}" ;;
+            *) die "build produced ${#roms[@]} .z64 files in $game_arg; expected $game_name.z64" ;;
+        esac
+    fi
+
+    cp -f "$z64" "$out_dir/$game_name.z64"
+    echo "build.sh: $(basename "$z64") -> $out_rel/$game_name.z64" \
+         "($(wc -c <"$out_dir/$game_name.z64" | tr -d ' ') bytes)"
 elif [[ "$target" == genesis ]]; then
     #
     # THE GBA'S SHAPE, for the GBA's reason: a flashcart presents a directory

@@ -114,12 +114,12 @@ test('the handhelds say what they actually need, and the others do not', () => {
      * custom firmware, which is the one thing standing between "drag the
      * folder on" and a game that silently never appears.
      *
-     * THE FLASHCART CONDITION IS SHARED WITH THE MEGA DRIVE as of Prompt 40,
-     * and that is the one reverse guard below that had to be widened rather
-     * than left alone. A cartridge console has the same dead end as a GBA: no
-     * writable storage, no loader, no softmod. Widening it is a deliberate
-     * edit; the guard still refuses the four consoles that genuinely do not
-     * need one.
+     * THE FLASHCART CONDITION IS SHARED WITH THE MEGA DRIVE AND THE NINTENDO
+     * 64 as of Prompt 40, and that is the one reverse guard below that had to
+     * be widened rather than left alone. A cartridge console has the same dead
+     * end as a GBA: no writable storage, no loader, no softmod. Widening it is
+     * a deliberate edit, once per console; the guard still refuses the four
+     * that genuinely do not need one.
      */
     const gba = installNote('gba');
     assert.match(gba.note, /flashcart/i, 'the GBA note does not mention a flashcart');
@@ -146,8 +146,16 @@ test('the handhelds say what they actually need, and the others do not', () => {
     assert.match(genesis.note, /full speed|nothing to install/i,
         'the Mega Drive note does not say that it then simply runs');
 
+    const n64 = installNote('n64');
+    assert.match(n64.note, /flashcart/i,
+        'the Nintendo 64 note does not mention a flashcart');
+    assert.doesNotMatch(n64.button, /SD/i, 'a .z64 ROM is not an SD package');
+    assert.match(n64.note, /full speed|nothing to install/i,
+        'the Nintendo 64 note does not say that it then simply runs');
+
     /* And the reverse guard: nobody else inherited those conditions. */
-    for (const other of TARGETS.filter((t) => t !== 'gba' && t !== 'genesis')) {
+    const cartridges = ['gba', 'genesis', 'n64'];
+    for (const other of TARGETS.filter((t) => !cartridges.includes(t))) {
         assert.doesNotMatch(installNote(other).note, /flashcart/i, other);
     }
     for (const other of TARGETS.filter((t) => t !== 'psp')) {
@@ -201,5 +209,47 @@ test('the PS1 note is honest about a stock console', () => {
      * boot what they just downloaded. */
     for (const other of ['wii', 'gc']) {
         assert.doesNotMatch(installNote(other).note, /modchip|ODE/i, other);
+    }
+});
+
+test('the Nintendo 64 note names the one emulator that works', () => {
+    /*
+     * THE SECOND PIECE OF COPY HERE THAT HAS TO CARRY A WARNING, and the first
+     * whose warning is about an EMULATOR rather than about hardware.
+     *
+     * Every other console on the list runs in roughly any emulator, so naming
+     * one is a helpful example and nothing more. On this one it is load
+     * bearing: scripts/check-n64-boot.sh records, with citations into both
+     * source trees, that mupen64plus cannot run a ROM built here at all. It
+     * decides when the console's RDRAM holds garbage by recognising
+     * Nintendo's boot code, libdragon's open-source replacement writes the
+     * same registers in a different order, and the emulator then corrupts
+     * memory for the entire run.
+     *
+     * mupen64plus is the most widely packaged N64 emulator there is. A user
+     * who reached for it would see a black screen and conclude the game was
+     * broken, so the note has to steer them and has to say why.
+     *
+     * Asserted as "names ares" and "warns about mupen64plus" rather than as
+     * an exact sentence, so the wording can be improved without this test
+     * becoming a transcription of it -- the same call the PS1 test above
+     * makes.
+     */
+    const n64 = installNote('n64');
+    assert.match(n64.note, /\bares\b/i,
+        'the Nintendo 64 note does not name ares, the emulator that runs this');
+    assert.match(n64.note, /mupen64plus/i,
+        'the Nintendo 64 note does not warn that mupen64plus will not run it');
+    assert.match(n64.needs, /\bares\b/i,
+        'needs says "an emulator" in the abstract; on this console it has to '
+        + 'name the one that works');
+
+    /*
+     * And the reverse guard, in the shape the flashcart one above established:
+     * no other console's copy may carry an emulator-specific warning, because
+     * no other console needs one and an inherited line would be noise.
+     */
+    for (const other of TARGETS.filter((t) => t !== 'n64')) {
+        assert.doesNotMatch(installNote(other).note, /mupen64plus/i, other);
     }
 });

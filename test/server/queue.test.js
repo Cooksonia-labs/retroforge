@@ -463,6 +463,21 @@ test('a target is passed through to forge, and a nonsense one is refused', () =>
     genesisQueue.enqueue({ prompt: 'a game for the black box', target: 'genesis' });
     assert.equal(genesisForge.spawned[0].target, 'genesis');
 
+    /*
+     * And the Nintendo 64, on its own queue for the third time and for exactly
+     * the same reason. Spelled out rather than folded into a loop over
+     * TARGETS: a loop would pass with a `spawnForge` that ignored `target`
+     * entirely, because every iteration would read its own spawned[0].
+     */
+    const n64Forge = fakeForge();
+    const n64Queue = createQueue({
+        repoRoot: scratch(),
+        spawnForge: n64Forge.spawnForge,
+    });
+
+    n64Queue.enqueue({ prompt: 'a game for the cartridge box', target: 'n64' });
+    assert.equal(n64Forge.spawned[0].target, 'n64');
+
     /* A closed set, so case and near-misses are all refusals. */
     for (const bad of ['gamecube', 'GC', 'Wii', 'wii ', 'PS1', 'psx', '', 7, {}]) {
         assert.throws(

@@ -156,8 +156,12 @@ test('the refusal message names ps1, so the parser really took the new target', 
      * some other way -- the console has two names, so `megadrive` and `md`
      * are both plausible guesses at the flag. The message naming the real one
      * is what turns a wrong guess into a one-line correction.
+     *
+     * 'n64' arrived in the same prompt and has the same problem from the other
+     * direction: `nintendo64`, `64` and `nintendo-64` are all plausible, and
+     * the ROM extension is `.z64`, which invites a `--target z64` as well.
      */
-    for (const target of ['gba', 'psp', 'genesis']) {
+    for (const target of ['gba', 'psp', 'genesis', 'n64']) {
         assert.match(out, new RegExp(`\\b${target}\\b`), `${target}: ${out}`);
     }
 });

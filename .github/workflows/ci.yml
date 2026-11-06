@@ -123,11 +123,29 @@ jobs:
           cache-to: type=gha,mode=min,ignore-error=true
           provenance: false
 
+      # The libdragon box. No `platforms`, unlike the SGDK one above: this
+      # Dockerfile's FROM is plain debian:bookworm-slim and it chooses the
+      # mips64-elf toolchain .deb by `uname -m`, so it is a native build on
+      # the amd64 runner and on an arm64 laptop alike.
+      - name: Build the Nintendo 64 toolchain image
+        uses: docker/build-push-action@v7
+        with:
+          context: toolchain
+          file: toolchain/Dockerfile.n64
+          load: true
+          tags: retroforge/toolchain-n64:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=min,ignore-error=true
+          provenance: false
+
       # ---------------------------------------------------------------------
-      # THE THREE EMULATORS, and why they are allowed to be slow.
+      # THE FOUR EMULATORS, and why they are allowed to be slow.
       #
       # These are the only images in CI that are not a compiler, and they are
-      # what makes "it boots" a fact rather than a claim. mGBA is a small C
+      # what makes "it boots" a fact rather than a claim -- for three of them.
+      # The fourth, mupen64plus, makes "it loads" a fact and says so in its
+      # own step below; the N64 has no headless emulator that can finish the
+      # job, for reasons scripts/check-n64-boot.sh sets out in full. mGBA is a small C
       # build; BlastEm is a medium one whose final link is LTO over the whole
       # emulator; PPSSPP is 1,015 translation units and genuinely expensive,
       # which is what the gha cache is for -- each source is pinned to a
@@ -173,6 +191,24 @@ jobs:
           cache-to: type=gha,mode=min,ignore-error=true
           provenance: false
 
+      # mupen64plus, which is a LOAD gate rather than a boot gate and is
+      # built anyway. scripts/check-n64-boot.sh explains at length why no
+      # headless N64 emulator can run a libdragon ROM here; what this image
+      # still proves is that the emulator ingested the exact bytes the build
+      # produced, parsed our header, and started the CPU on them. Dropping
+      # the step would make boot_checks() SKIP rather than fail, which is the
+      # failure mode this file warns about everywhere else.
+      - name: Build the headless mupen64plus image
+        uses: docker/build-push-action@v7
+        with:
+          context: toolchain
+          file: toolchain/Dockerfile.mupen64plus
+          load: true
+          tags: retroforge/mupen64plus:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=min,ignore-error=true
+          provenance: false
+
       - name: Show the toolchain the image actually provides
         run: |
           docker run --rm retroforge/toolchain:ci \
@@ -188,6 +224,14 @@ jobs:
                    ls -l "$DEVKITPRO"/portlibs/wii/lib/libgrrlib.a \
                          "$DEVKITPRO"/portlibs/gamecube/lib/libgrrlib.a; \
                    ls -1 "$DEVKITPRO"/libogc/lib/wii "$DEVKITPRO"/libogc/lib/cube'
+          # And the newest box, for the same reason: no gate, just the answer
+          # in the log. Its two halves are pinned differently -- the compiler
+          # by .deb SHA256 and the library by commit -- so the version that
+          # built a red run is worth one line.
+          docker run --rm --entrypoint sh retroforge/toolchain-n64:ci \
+            -c 'mips64-elf-gcc --version | head -1; \
+                echo "N64_INST=$N64_INST"; \
+                ls -l "$N64_INST"/mips64-elf/lib/libdragon.a "$N64_INST"/include/n64.mk'
 
       # THE one check. There is deliberately NO `npm install` step: every
       # dependency is imported lazily and the suite passes with no
@@ -208,7 +252,9 @@ jobs:
           RETROFORGE_IMAGE_GBA: retroforge/toolchain-gba:ci
           RETROFORGE_IMAGE_PSP: retroforge/toolchain-psp:ci
           RETROFORGE_IMAGE_GENESIS: retroforge/toolchain-genesis:ci
+          RETROFORGE_IMAGE_N64: retroforge/toolchain-n64:ci
           RETROFORGE_IMAGE_MGBA: retroforge/mgba:ci
           RETROFORGE_IMAGE_PPSSPP: retroforge/ppsspp:ci
           RETROFORGE_IMAGE_BLASTEM: retroforge/blastem:ci
+          RETROFORGE_IMAGE_MUPEN64PLUS: retroforge/mupen64plus:ci
         run: ./scripts/smoke.sh

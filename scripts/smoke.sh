@@ -609,6 +609,96 @@ MUT
     say "$name (genesis): header parsed, checker proved to bite, config guard linked, zip verified"
 }
 
+build_and_package_n64() {
+    local dir="$1"
+    local name rom_rel elf actual expected mutant rc
+
+    name="$(basename "$dir")"
+    rom_rel="dist/$name/n64/$name.z64"
+    # libdragon's n64.mk links into $(BUILD_DIR)/$(TARGET).elf, and the
+    # template sets BUILD_DIR := build -- so unlike SGDK's fixed out/rom.out
+    # this one takes the game's own name.
+    elf="$dir/build/$name.elf"
+
+    say "building $name for n64"
+    ./toolchain/build.sh --target n64 "$dir"
+
+    # make exits 0 just as happily having linked an ELF and skipped both
+    # n64elfcompress and n64tool. check-n64.py parses the cartridge: the .z64
+    # magic, a boot address inside RDRAM, a printable title, the EverDrive
+    # configuration block, 4 KiB of boot code -- and the entrypoint agreement
+    # between the header at 0x08 and the embedded ELF's e_entry, which is this
+    # console's substitute for a checksum. See that file's docstring for why
+    # there is no checksum to recompute: libdragon's own open-source IPL3 does
+    # not verify CRC1/CRC2, so n64tool leaves both words zero.
+    python3 scripts/check-n64.py "$rom_rel"
+
+    # The negative control, on a copy, against the load-bearing check. The
+    # boot address at 0x08 is written by n64tool from the link; changing it
+    # breaks its agreement with the ELF embedded a few hundred bytes later,
+    # and nothing else in a build would notice. Four bytes, chosen because
+    # 0x80000500 is still a perfectly legal RDRAM address -- a mutation to
+    # something obviously wrong would be caught by the range check instead and
+    # would prove the wrong thing.
+    mutant="$(mktemp -t retroforge-n64.XXXXXX)"
+    cp "$rom_rel" "$mutant"
+    python3 - "$mutant" <<'MUT'
+import sys
+p = sys.argv[1]
+d = bytearray(open(p, "rb").read())
+d[0x08:0x0C] = b"\x80\x00\x05\x00"
+open(p, "wb").write(d)
+MUT
+    rc=0
+    python3 scripts/check-n64.py "$mutant" >/dev/null 2>&1 || rc=$?
+    rm -f "$mutant"
+    [ "$rc" -ne 0 ] || {
+        echo "check-n64.py ACCEPTED a ROM whose header and ELF disagree about" >&2
+        echo "the entrypoint. The pass above therefore proves nothing." >&2
+        exit 1
+    }
+
+    # The staging proof, at link time. config_check.c's assertions are all
+    # compile-time, so they vanish if the file leaves the build; main.c
+    # references this symbol, so its absence here means the guard is gone.
+    [ -f "$elf" ] || { echo "no ELF at $elf to scan" >&2; exit 1; }
+    docker run --rm --network=none -v "$PWD":/work:ro -w /work \
+        --entrypoint sh \
+        "${RETROFORGE_IMAGE_N64:-retroforge/toolchain-n64:dev}" \
+        -c 'mips64-elf-nm "$1" | grep -q rf_n64_config_checked \
+               || { echo "config_check.c is NOT linked into $1" >&2; exit 1; }' _ "$elf"
+
+    ./scripts/package-sd.sh --target n64 "$dir"
+
+    expected="$(printf '%s\n' \
+        "$name/$name.z64" \
+        "$name/README.txt" | sort)"
+    actual="$(unzip -Z1 "dist/$name-n64.zip" | grep -v '/$' | sort)"
+    if [ "$actual" != "$expected" ]; then
+        echo "N64 zip layout is wrong for $name." >&2
+        diff <(echo "$expected") <(echo "$actual") >&2 || true
+        exit 1
+    fi
+
+    # The sentence that travels with the file, twice over. A cartridge console
+    # has no softmod and no loader, so somebody without a flashcart has bought
+    # nothing -- and this README is the only thing that reaches them if they
+    # downloaded it and closed the page.
+    grep -q 'NEEDS A FLASHCART' \
+        <(unzip -p "dist/$name-n64.zip" "$name/README.txt") \
+        || { echo "$name: the N64 README no longer states the flashcart requirement" >&2; exit 1; }
+
+    # And the emulator warning, which is this console's alone. mupen64plus is
+    # the one most people have and it cannot run this ROM; a README that said
+    # only "open it in an emulator" would send them to a black screen. See
+    # scripts/check-n64-boot.sh for the cause in both source trees.
+    grep -q 'mupen64plus' \
+        <(unzip -p "dist/$name-n64.zip" "$name/README.txt") \
+        || { echo "$name: the N64 README no longer warns about mupen64plus" >&2; exit 1; }
+
+    say "$name (n64): cartridge parsed, checker proved to bite, config guard linked, zip verified"
+}
+
 build_and_package_psp() {
     local dir="$1"
     local name pbp_rel elf actual expected mutant rc
@@ -676,14 +766,24 @@ MUT
 }
 
 # ---------------------------------------------------------------------------
-# BOOT THE TWO ARTIFACTS THAT CAN BE BOOTED.
+# RUN WHAT CAN BE RUN, AND SAY WHICH KIND OF RUN IT WAS.
 #
 # This repo could not run a single thing it built until Prompt 31. Dolphin
 # cannot be driven here at all -- CLAUDE.md lists six ruled-out avenues -- and
 # DuckStation refuses to start against an OpenBIOS it has not allowlisted, so
 # wii, gc and ps1 stop at parsing bytes.
 #
-# mGBA and PPSSPP can be driven, so these two are checked by running them.
+# mGBA, PPSSPP and BlastEm boot their artifacts, so those three are checked by
+# running them.
+#
+# THE NINTENDO 64 IS A FOURTH KIND and the script calls it what it is. Its
+# check is a LOAD gate, not a boot gate: no headless N64 emulator here can run
+# a libdragon ROM to completion, ares is ruled out because it embeds
+# Nintendo's PIF ROM, and mupen64plus mis-detects libdragon's open-source boot
+# code and corrupts RDRAM for the whole run. check-n64-boot.sh carries the
+# citations into both source trees. It still asserts the emulator ingested our
+# exact bytes and started the CPU on them, which is more than an exit code.
+#
 # SKIPPED LOUDLY rather than silently when an emulator image is absent: the
 # images are built on demand and a developer may not have them, but a gate that
 # quietly does nothing is the one failure mode worth more than the check.
@@ -710,6 +810,13 @@ boot_checks() {
         ./scripts/check-genesis-boot.sh "dist/top-down/genesis/top-down.gen"
     else
         skip "the Genesis boot check" "$img is not built (docker build -f toolchain/Dockerfile.blastem -t $img toolchain)"
+    fi
+
+    img="${RETROFORGE_IMAGE_MUPEN64PLUS:-retroforge/mupen64plus:dev}"
+    if docker image inspect "$img" >/dev/null 2>&1; then
+        ./scripts/check-n64-boot.sh "dist/top-down/n64/top-down.z64"
+    else
+        skip "the N64 load check" "$img is not built (docker build -f toolchain/Dockerfile.mupen64plus -t $img toolchain)"
     fi
 }
 
@@ -760,9 +867,10 @@ toolchain_build() {
     build_and_package_gba "templates-gba/top-down"
     build_and_package_psp "templates-psp/top-down"
     build_and_package_genesis "templates-genesis/top-down"
+    build_and_package_n64 "templates-n64/top-down"
 
     # ---------------------------------------------------------------------
-    # SIX TARGETS, SIX DIFFERENT ARTIFACTS -- the done-when, generalised.
+    # SEVEN TARGETS, SEVEN DIFFERENT ARTIFACTS -- the done-when, generalised.
     #
     # The wii/gc comparison above is pairwise and inside the template loop,
     # which is right for the failure it guards: those two share a build
@@ -770,7 +878,7 @@ toolchain_build() {
     # other. The other three build in their own containers from their own
     # trees, so that particular accident cannot happen to them.
     #
-    # What CAN happen with six is subtler and worth one cheap assertion: any
+    # What CAN happen with seven is subtler and worth one cheap assertion: any
     # two of them coming out identical means something upstream collapsed two
     # builds into one. Counting the hashes is also what stops this being
     # vacuous -- an all-distinct test over an empty or one-element list passes,
@@ -789,7 +897,8 @@ toolchain_build() {
         "dist/top-down/ps1/top-down.bin" \
         "dist/top-down/gba/top-down.gba" \
         "dist/top-down/psp/EBOOT.PBP" \
-        "dist/top-down/genesis/top-down.gen")"
+        "dist/top-down/genesis/top-down.gen" \
+        "dist/top-down/n64/top-down.z64")"
     want="$(printf '%s\n' "$artifacts" | wc -l | tr -d ' ')"
     hashes="$(
         printf '%s\n' "$artifacts" | while read -r f; do
@@ -810,7 +919,7 @@ toolchain_build() {
     boot_checks
 }
 
-head1 "5/9  Sandbox, then build, package and boot: wii-starter, three templates (wii + gc), top-down (ps1, gba, psp, genesis)"
+head1 "5/9  Sandbox, then build, package and boot: wii-starter, three templates (wii + gc), top-down (ps1, gba, psp, genesis, n64)"
 if ! command -v docker >/dev/null 2>&1; then
     skip "the sandbox check and toolchain build (stage 5)" "docker is not on PATH"
 else

@@ -86,7 +86,15 @@ export const PSP_SUFFIX = '-psp.zip';
 export const GENESIS_SUFFIX = '-genesis.zip';
 
 /*
- * WHICH PACKAGE A CONSOLE'S GAME IS IN -- a map, now that there are five.
+ * And the Nintendo 64, on the reasoning a fourth time: a .z64 cartridge
+ * image in a zip is not a card package, install.js's button for it says
+ * "Download ROM", and "-sd.zip" would name a card this console has no slot
+ * for -- it has no writable storage of any kind.
+ */
+export const N64_SUFFIX = '-n64.zip';
+
+/*
+ * WHICH PACKAGE A CONSOLE'S GAME IS IN -- a map, now that there are six.
  *
  * wii and gc share one name because both load from an SD card and a game has
  * exactly one console, so only one package is ever wanted. The other three
@@ -105,6 +113,7 @@ const PACKAGE_SUFFIX_BY_TARGET = {
     gba: GBA_SUFFIX,
     psp: PSP_SUFFIX,
     genesis: GENESIS_SUFFIX,
+    n64: N64_SUFFIX,
 };
 
 /* The two forge records, re-exported so a caller never needs both modules. */
@@ -181,6 +190,7 @@ export function downloadTarget(name) {
         [GBA_SUFFIX, gbaName, 'Game Boy Advance ROM'],
         [PSP_SUFFIX, pspName, 'PSP package'],
         [GENESIS_SUFFIX, genesisName, 'Mega Drive ROM'],
+        [N64_SUFFIX, n64Name, 'Nintendo 64 ROM'],
     ]) {
         if (!name.endsWith(suffix)) {
             continue;
@@ -223,6 +233,11 @@ export function pspName(slug) {
 /** `dist/<slug>-genesis.zip`, which package-sd.sh --target genesis writes. */
 export function genesisName(slug) {
     return `${slug}${GENESIS_SUFFIX}`;
+}
+
+/** `dist/<slug>-n64.zip`, which package-sd.sh --target n64 writes. */
+export function n64Name(slug) {
+    return `${slug}${N64_SUFFIX}`;
 }
 
 /**

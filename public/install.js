@@ -29,7 +29,7 @@
  * two lists against each other so they cannot drift silently.
  */
 
-export const TARGETS = ['wii', 'gc', 'ps1', 'gba', 'psp', 'genesis'];
+export const TARGETS = ['wii', 'gc', 'ps1', 'gba', 'psp', 'genesis', 'n64'];
 
 /*
  * What a record without a target means, matching forge/game-json.js's
@@ -172,6 +172,34 @@ const NOTES = {
         button: 'Download ROM',
         needs: 'an emulator, or a Mega Drive flashcart and the SD card it takes',
         pickerLabel: 'Mega Drive / Genesis — ROM, flashcart or emulator',
+    },
+    /*
+     * THE EMULATOR IS NAMED SPECIFICALLY HERE, AND THAT IS NOT A STYLE CHOICE.
+     *
+     * Every other console on this list runs in more or less any emulator, so
+     * "such as <one>" is a helpful example. On this one it is a REQUIREMENT:
+     * scripts/check-n64-boot.sh records that mupen64plus cannot run a ROM
+     * built here at all -- it pattern-matches Nintendo's boot code to decide
+     * when RDRAM holds garbage, libdragon's open-source boot code writes the
+     * same registers in a different order, and the emulator corrupts memory
+     * for the whole run. A user who reached for the most widely packaged N64
+     * emulator would get a black screen and conclude the game was broken.
+     *
+     * So `note` says "ares", the emulator libdragon's own community targets,
+     * and `needs` repeats it rather than saying "an emulator" in the abstract.
+     * The same discipline as the PlayStation's "a stock console cannot boot a
+     * burned disc": name the constraint where somebody deciding will read it.
+     */
+    n64: {
+        label: 'Nintendo 64',
+        note: 'Open the .z64 in ares -- not every N64 emulator runs homebrew, '
+            + 'and mupen64plus will not run this one. On real hardware it '
+            + 'needs a flashcart such as an EverDrive-64 -- a cartridge '
+            + 'console has no other way to load a ROM -- and then it runs at '
+            + 'full speed with nothing to install.',
+        button: 'Download ROM',
+        needs: 'the ares emulator, or an N64 flashcart and the SD card it takes',
+        pickerLabel: 'Nintendo 64 — ROM, flashcart or ares',
     },
 };
 

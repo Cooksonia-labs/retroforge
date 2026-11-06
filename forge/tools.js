@@ -50,9 +50,9 @@ const SKIP_EXTENSIONS = [
      *
      * Kept in step with scaffold.js's DENY_EXTENSIONS by hand -- the two lists
      * answer different questions (what may be COPIED into a game, and what the
-     * agent may READ) and happen to hold the same answers. A 128 KB Mega Drive
-     * ROM is the newest entry in both. */
-    '.gba', '.pbp', '.prx', '.bin', '.cue', '.sfo', '.gen',
+     * agent may READ) and happen to hold the same answers. A 144 KB Nintendo
+     * 64 cartridge is the newest entry in both. */
+    '.gba', '.pbp', '.prx', '.bin', '.cue', '.sfo', '.gen', '.z64',
 ];
 
 /* A listing is for orienting, not for dumping a repository. */

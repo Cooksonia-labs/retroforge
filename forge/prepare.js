@@ -39,6 +39,7 @@ const TARGET_NAMES = {
     gba: 'Game Boy Advance',
     psp: 'PSP',
     genesis: 'Mega Drive',
+    n64: 'Nintendo 64',
 };
 import {
     buildInstructions,

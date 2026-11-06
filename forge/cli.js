@@ -13,7 +13,7 @@
  *     --template <name>  skip keyword matching and use this template
  *     --owner <name>     who the game belongs to, recorded in game.json
  *     --visibility <l>   private | unlisted | public; omitted means unset
- *     --target <t>       wii | gc | ps1 | gba | psp | genesis; the console
+ *     --target <t>       wii | gc | ps1 | gba | psp | genesis | n64; the console
  *     --force            replace games/<slug>/ if it already exists
  *     --dry-run          scaffold and assemble the instructions, then stop
  *                        before the first claude call. Spends nothing and
@@ -94,7 +94,7 @@ const USAGE = `usage:
 
   --template <name>  use this template instead of keyword-matching the prompt
                      (ignored by remix, which inherits the parent's)
-  --target <t>       which console: wii, gc, ps1, gba, psp or genesis.
+  --target <t>       which console: wii, gc, ps1, gba, psp, genesis or n64.
                      Defaults to wii,
                      which is what every game forged before this flag existed
                      is. Ignored by remix, which inherits the parent's console
@@ -118,6 +118,13 @@ const USAGE = `usage:
                             offer. It then runs at full speed on the real
                             machine with nothing installed, which is more than
                             a stock PlayStation or PSP manages.
+                       n64  a .z64 ROM for the Nintendo 64. Same story as the
+                            Mega Drive on hardware -- a flashcart such as an
+                            EverDrive-64 and then full speed with nothing
+                            installed. In an emulator use ares specifically:
+                            mupen64plus mis-detects libdragon's open-source
+                            boot code and corrupts memory for the whole run,
+                            so it shows a black screen for a ROM that is fine.
   --owner <name>     who the game belongs to, recorded in game.json. The
                      server passes the signed-in user; from the command line
                      there is nobody to pass, so a game forged here is

@@ -434,34 +434,25 @@ export function assertResumable(milestone, { source = 'PLAN.md' } = {}) {
 
 /* ---------------------------------------------------------------- rewriting */
 
-/**
- * Marks one milestone done, returning the whole document.
- *
- * Everything else is preserved byte for byte, including the file's own line
- * endings: this edits somebody's file, and it arrives in a pull request they
- * read. A rewrite that reformatted the document would bury the one line that
- * changed under a diff of the whole plan.
- *
- * Idempotent -- a milestone already marked done comes back unchanged rather
- * than gaining a second Status line.
- *
- * @param {string} markdown
- * @param {string} rawId
- * @returns {{markdown: string, changed: boolean}}
- */
+/** @returns {{markdown: string, changed: boolean}} */
 export function markMilestoneDone(markdown, rawId, options = {}) {
     return markMilestoneStatus(markdown, rawId, STATUS_DONE, options);
 }
 
 /**
- * Marks one milestone with any status.
+ * Marks one milestone with a status, returning the whole document.
  *
- * `in progress` exists because a session that did three quarters of a
- * milestone has to be able to say so. Writing `done` from a session whose own
- * verdict was false is the one way this machinery could lie to the next
- * session, and leaving the status ABSENT is not the alternative -- absent means
- * untouched, so a milestone somebody spent a session and real money on would
- * read as work nobody had started.
+ * Everything else is preserved byte for byte, including the file's own line
+ * endings: this edits somebody's file and it arrives in a pull request they
+ * read, so a rewrite that reformatted the document would bury the one line
+ * that changed. Idempotent -- the same status twice adds no second line.
+ *
+ * ANY status, not just `done`, because a session that did three quarters of a
+ * milestone has to be able to say so. `done` from a session whose own verdict
+ * was false is the one way this machinery could lie to the next session, and
+ * leaving the status ABSENT is not the alternative: absent means untouched, so
+ * a milestone somebody spent a session and real money on would read as work
+ * nobody had started.
  *
  * @param {string} markdown
  * @param {string} rawId

@@ -93,8 +93,8 @@ starts from.
 | `games/` | Game projects, generated or authored. |
 | `scripts/` | Repo-level bash scripts, and the Python asset generators. |
 | `dist/` | Build output. Gitignored, never committed. |
-| `workspace/` | Clones of users' own GitHub repositories, one subtree per account (Prompt 32). Gitignored. The agent's write root for a repository task; **never** a place forge keeps its own files, because `git add --all` would commit them into somebody else's pull request. |
-| `state/` | Encrypted GitHub connection records (Prompt 32), mode 0600. Gitignored, and still never committed: ciphertext plus a leaked `RETROFORGE_TOKEN_KEY` is a token. |
+| `workspace/` | Clones of users' own GitHub repositories, one subtree per account (Prompt 32). Gitignored. The agent's write root for a repository task; **never** a place forge keeps its own files, because `git add --all` would commit them into somebody else's pull request. Forge's own per-project files are SIBLINGS of a clone, not inside it -- `<repo>.task-log.md` and, since Prompt 34, `<repo>.memory.md`. |
+| `state/` | Encrypted GitHub connection records (Prompt 32), mode 0600, and the session spend ledger (Prompt 34) in `state/sessions/<yyyy-mm>.jsonl`. Gitignored, and still never committed: ciphertext plus a leaked `RETROFORGE_TOKEN_KEY` is a token. |
 
 Directories appear when the prompt that needs them arrives. The map is fixed
 in advance so nothing lands somewhere improvised.
@@ -243,6 +243,55 @@ third party's code is written to. Four rules, none of them guesses:
   Makefile says `SOURCES := source ../templates/common` and its `main.c`
   includes `game_state.h`, `sound.h` and `text.h` from there. `build.sh`'s
   in-repo mount is what resolves them; a standalone clone does not compile.
+
+## Long projects: `forge studio` (Prompt 34)
+
+**BELOW the first `---`, like the two blocks above it, and the reason is the
+same.** `forge/instructions.js` sends every forge agent only the lead and the
+*Language rules* / *Hard rules* sections, and
+`test/forge/instructions.test.js` fails if the lead passes 6,000 bytes. An
+agent reskinning a template has no use for the mechanics of a resumable
+session and is charged for every byte of them.
+
+`node forge/cli.js studio <owner/repo> --milestone M3` resumes one `PLAN.md`
+milestone with the project's own memory and ends in a pull request. Read
+**`docs/STUDIO.md`** before touching any of it. Five things from it that cost
+real time to establish:
+
+- **The project memory is a SIBLING of the clone, never inside it**, at
+  `workspace/<user>/<org>/<repo>.memory.md`. Three separate reasons:
+  `prepareClone` hard-resets a reused clone (`reset --hard`, `clean -fdx`), so
+  an uncommitted file there does not survive to the next session; `commitAll`
+  runs `git add --all`, which is the `description.md` bug one file over; and
+  committing it deliberately fails too, because session 2 branches from
+  `origin/<default>` and would read a memory missing session 1's unmerged pull
+  request. One memory per *(repository, plan)*.
+- **The agent does not write the memory, the parent does**, from `record_note`
+  calls — the same arrangement as git, and `record_note` exists on the studio
+  tool set *only*. Absent rather than present-and-refusing, which is the
+  opposite of `request_art`: an agent that can SEE the tool has been promised
+  its notes reach the next session.
+- **`done()` requires an acceptance VERDICT here**, and it is the one tool
+  argument whose absence is a refusal rather than a default. `forge` writes it
+  into `PLAN.md` and the next session believes that file, so defaulting true
+  marks unfinished work done and defaulting false throws away a finished
+  milestone whenever a model omits the field. `in progress` is the honest
+  middle; never *nothing*, since absent means untouched.
+- **The milestone separator in the plan contract is an em dash (U+2014)**,
+  which nobody types — so `forge/plan.js` requires the **id** and accepts any
+  separator or none. And nothing enforces the plan's shape: it lives in a
+  prompt and is asserted nowhere against real output, so every `PLAN.md` the
+  parser meets is model output.
+- **A studio pull request is never hardware-verified when it opens**, because
+  nothing here can run a Wii or GameCube binary. Every body therefore carries
+  a `### Hardware` section saying so in those words — a body that omitted the
+  subject would be indistinguishable from one that passed.
+
+The session spend ledger (`state/sessions/<yyyy-mm>.jsonl`) is **deliberately
+not wired into `monthlySpendCapUsdCents`**: that cap pauses the whole
+instance, and one operator's long project should not pause forging for
+strangers. A test asserts `server/queue.js` and `server/admin.js` do not
+import it.
 
 ## REPO DISCIPLINE — APPLIES TO EVERY PROMPT
 

@@ -2,6 +2,61 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 34 — long-project mode, and the GX 3D stealth starter
+
+- **Sessions accumulate now, and the file that makes them accumulate is
+  deliberately NOT in the repository.** `forge studio <owner/repo> --milestone
+  M3` reads a milestone out of the project's own `PLAN.md` -- the shape Prompt
+  33 fixed for exactly this consumer -- builds the prompt from that plus
+  everything earlier sessions recorded, runs the agent on an `agent/*` branch,
+  marks the milestone from the agent's own verdict inside the commit, and
+  appends one entry to the project memory. The memory is a SIBLING of the
+  clone for three separate reasons, each of which kills the obvious design: a
+  reused clone is hard-reset between sessions, so an uncommitted file there is
+  gone; `commitAll` runs `git add --all`, which is the `description.md` bug one
+  file over; and committing it on purpose fails too, because session 2 branches
+  from `origin/<default>` and would read a memory missing exactly session 1's
+  unmerged pull request. The parent writes it, from `record_note` calls -- the
+  same arrangement as git, because a memory a model can rewrite is a memory
+  that can lose a hardware finding in a tidy-up. `done()` requires an
+  acceptance VERDICT, the one tool argument whose absence had to be a refusal
+  rather than a default: `forge` writes it into `PLAN.md` and the next session
+  believes that file, so defaulting either way lies. The em dash in the plan
+  contract (U+2014) is not what anybody types, so the parser requires the id
+  and accepts any separator or none.
+
+- **What a session is NOT told is the design.** The milestone in full, every
+  other milestone by title only, under a line saying not to work on them -- a
+  session that can see them all starts on the next one, and a session that can
+  see no plan re-proposes architecture the project settled two sessions ago. A
+  first session is TOLD it is the first, because a prompt that merely omits the
+  memory leaves a session unable to tell "this project has decided nothing"
+  from "you were not told what it decided". Budgets are separate from the
+  forge's and derived rather than picked: $14 and ninety minutes against the
+  forge's $5 and thirty, since a measured reskin cost $5.17 over 47 turns and
+  died on that cap; six builds against a repo task's ZERO, because a session
+  writing console C against a cross compiler it cannot otherwise see cannot
+  meet "never let a session end with a broken build". Session spend now lands
+  in `state/sessions/<yyyy-mm>.jsonl` and is printed per run, and is
+  deliberately NOT fed into the monthly cap -- that cap pauses the whole
+  instance, and one operator's long project must not pause forging for
+  strangers.
+
+- **Three bugs the tests found before any of it ran for real.** A FAILED
+  session lost everything it had learned: `repoTask` throws on one, and the
+  capture only ran inside the default `runAgent` -- so in every test, which is
+  the only place the default is not used, the notes and the cost and the fact
+  the milestone had been attempted all vanished. A session that changed no
+  files still opened a pull request, because the status line forge writes into
+  `PLAN.md` was itself the diff, producing a pull request that ticked a
+  milestone off and contained no work. And the memory budget was measured in
+  BYTES and spent with a character slice, so the em dash in every note's
+  provenance made the prompt block overshoot the cap it was enforcing -- it
+  budgets by whole notes now, which also means a clipped memory never ends
+  mid-sentence. Plus the pin that should have existed already: nothing asserted
+  `SUBCOMMANDS` and `USAGE` agreed, and the help text still said "those four
+  words" with six subcommands in the list.
+
 ## Prompt 33 — import any homebrew project
 
 - **The agent can build what it clones now, and most of the work was already

@@ -4,20 +4,21 @@
 playable game out, and the generated source is ALWAYS visible, editable and
 rebuildable by the user; never a black box.
 
-The product is **console-neutral**. Wii, GameCube, PS1, GBA, PSP and the Mega
-Drive all ship eventually; the Wii target is built FIRST because its toolchain
-is the easiest, not because the product is about the Wii. **Name nothing "Wii
+The product is **console-neutral**. Wii, GameCube, PS1, GBA, PSP, the Mega
+Drive and the Nintendo 64 all ship eventually; the Wii target is built FIRST
+because its toolchain is the easiest, not because the product is about the
+Wii. **Name nothing "Wii
 Forge."** No name, directory, class, package, env var, UI string or commit
 message treats the Wii as the product.
 
-**Six consoles ship as of Prompt 40**: Wii, GameCube, PlayStation 1, Game Boy
-Advance, PSP and the Sega Mega Drive. `toolchain/build.sh --target
-wii|gc|ps1|gba|psp|genesis`, selected per game and recorded as `target` in its
-`game.json`. The Wii is the default, so every path that existed before is
+**Seven consoles ship as of Prompt 40**: Wii, GameCube, PlayStation 1, Game
+Boy Advance, PSP, the Sega Mega Drive and the Nintendo 64.
+`toolchain/build.sh --target wii|gc|ps1|gba|psp|genesis|n64`, selected per game
+and recorded as `target` in its `game.json`. The Wii is the default, so every path that existed before is
 unchanged. That rule above is why the build image is `retroforge/toolchain`
 and not `retroforge/wii-toolchain` any more.
 
-**The first two share everything; the other four share the GAME and nothing
+**The first two share everything; the other five share the GAME and nothing
 else.** Wii and GameCube are one devkitPPC image, one libogc, one `.dol`. Each
 of the others has its own image, its own SDK, its own template tree and its own
 container format — and compiles the same 1,500-odd lines of console-free game
@@ -31,8 +32,9 @@ logic out of `templates/top-down/source` against its own `config.h`.
 | `gba` | devkitARM + libtonc | `retroforge/toolchain-gba` | `templates-gba/` | `.gba` | **mGBA, headless — liveness** |
 | `psp` | pspdev/PSPSDK | `retroforge/toolchain-psp` | `templates-psp/` | `EBOOT.PBP` | **PPSSPP, headless — liveness** |
 | `genesis` | SGDK | `retroforge/toolchain-genesis` | `templates-genesis/` | `.gen` | **BlastEm, headless — liveness AND VDP activity** |
+| `n64` | libdragon | `retroforge/toolchain-n64` | `templates-n64/` | `.z64` | **mupen64plus — LOAD only; no emulator here can boot it** |
 
-Six rules that are not guesses:
+Seven rules that are not guesses:
 
 - **`-I` order cannot select a template's `config.h`.** C resolves a quoted
   include against the including file's own directory first, and the shared
@@ -48,10 +50,10 @@ Six rules that are not guesses:
     puts `source` on NO include path and stages its own `config.h` beside the
     shared sources instead, guarded by a byte-identical comparison. Any future
     SDK that ships a `config.h` will need the same inversion.
-- **No gate here sees the PICTURE, on any console.** Three of the six can be
-  RUN -- mGBA boots a `.gba` for 600 frames, PPSSPP boots an `EBOOT.PBP` under
-  a timeout, BlastEm boots a `.gen` for 600 frames -- and that is liveness,
-  not output. PPSSPP's `--screenshot-save` exists only on its master branch;
+- **No gate here sees the PICTURE, on any console.** Three of the seven can
+  be RUN -- mGBA boots a `.gba` for 600 frames, PPSSPP boots an `EBOOT.PBP`
+  under a timeout, BlastEm boots a `.gen` for 600 frames -- and that is
+  liveness, not output. PPSSPP's `--screenshot-save` exists only on its master branch;
   the pinned release's `--screenshot` sets a comparison reference and cannot
   write a frame out. A screenshot harness is Prompt 41's.
   - **The Mega Drive's gate gets one step closer, and it is not a
@@ -66,11 +68,48 @@ Six rules that are not guesses:
     "Log 68K code addresses", and the recompiler that writes those is x86-only,
     so on this arm64 machine the interpreter runs and the log is empty. An
     oracle that is empty locally and full in CI is worse than none.
-- **Only two of the six images are multi-arch.** devkitPPC and devkitARM
+  - **THE NINTENDO 64 CANNOT BE RUN AT ALL, and the cause is understood all
+    the way down — which makes it the most useful of these three dead ends.**
+    `scripts/check-n64-boot.sh` is a LOAD gate and says so in its own output.
+    - **ares is ruled out on LICENSING, not capability**, and it is the
+      emulator libdragon's community actually uses.
+      `mia/resource/resource.bml` names `Firmware/Nintendo 64/pif.ntsc.rom`
+      and `cic.6102.rom` as embedded binaries and `mia/system/nintendo-64.cpp`
+      appends them to every N64 pak. Building it would carry Nintendo's boot
+      ROM into this repo's images through a side door. cen64 was ruled out on
+      the same ground and is more honest about it — it asks the user for the
+      file rather than shipping it.
+    - **mupen64plus HLE-boots with no BIOS, and cannot run a libdragon ROM.**
+      Its `rdram.c` emulates RDRAM holding garbage during the boot ROM's
+      calibration and finds that window by pattern-matching Nintendo's IPL3,
+      under a comment that calls itself a HACK: a BROADCAST delay-register
+      write turns corruption on, a BROADCAST mode-register write turns it off.
+      libdragon's `boot/rdram.c` broadcasts MODE early in `rdram_init` and
+      DELAY later during calibration, then only writes MODE per-chip — so
+      corruption goes on and never comes off. All three CPU cores die:
+      the dynarec exits 1 with `Compile at bogus memory address: 80800000`,
+      both interpreters spin forever executing garbage. 2.5.9 has the
+      identical hack, so an older pin does not help.
+    - **Patching the emulator is deliberately not done.** A judge modified
+      until the thing it judges passes has stopped being a judge.
+    - What the gate still proves is stronger than an exit code, because every
+      assertion comes from the file on disk: the MD5 the emulator reports must
+      equal the one the script computes, the internal name must equal the 20
+      bytes at 0x20, the reported size must equal the file's length, and it
+      must reach `Starting R4300 emulator`.
+- **Only two of the seven images are multi-arch.** devkitPPC and devkitARM
   publish `arm64`, so the Wii/GC and GBA boxes run natively here. PSn00bSDK,
   pspdev and the SGDK image are `amd64`-only and run under QEMU. Check with
   `docker manifest inspect` before assuming; a silently emulated build is slow
   enough to look broken.
+  - **Two more boxes dodge the question entirely by not being images of
+    somebody else's.** GBDK-2020 and libdragon publish plain release
+    artefacts -- tarballs and `.deb` packages -- with an arm64 build of each,
+    so `Dockerfile.gb` and `Dockerfile.n64` start `FROM debian:bookworm-slim`
+    and pick the right asset by `uname -m`. Both therefore run natively here
+    AND on amd64 CI with no QEMU and no multi-arch manifest to check. That is
+    the cheapest arrangement of the three and worth preferring when upstream
+    offers it.
   - **A digest-pinned FROM and a `--platform` on `docker run` do not mix.** On
     Docker 29 the daemon stops finding the local image and tries to pull it
     (`pull access denied`). The platform pin belongs in the Dockerfile's FROM,
@@ -82,9 +121,21 @@ Six rules that are not guesses:
   softmodded at all and needs a flashcart; a stock PSP will not list homebrew;
   a Mega Drive needs a flashcart too — **and then simply runs**, at full speed
   on the real machine with nothing installed, which is the first entry in this
-  list whose honest answer is good news and is said as plainly as the bad.
-  That is in `public/install.js` (the one copy the whole front end reads), the
-  console picker, `about.html`, and the `README.txt` inside each zip.
+  list whose honest answer is good news and is said as plainly as the bad. A
+  Nintendo 64 is the same on both counts: a flashcart, and then it simply
+  runs. That is in `public/install.js` (the one copy the whole front end
+  reads), the console picker, `about.html`, and the `README.txt` inside each
+  zip.
+  - **AND THE RULE NOW REACHES EMULATORS, because of the N64.** Every other
+    console runs in roughly any emulator, so naming one is an example. On this
+    one mupen64plus — the most widely packaged N64 emulator there is — cannot
+    run a ROM built here, for the reason two rules up. So its copy names
+    **ares** as a requirement and warns about mupen64plus by name, in
+    `install.js`, in the zip's `README.txt`, in `forge/cli.js --help` and in
+    `templates-n64/README.md`. A user who reached for the obvious emulator
+    would otherwise see a black screen and conclude the game was broken.
+    `test/public/install.test.js` asserts both halves, with a reverse guard
+    that no other console inherits the warning.
 - **The picker is data-driven, and the REST OF A CONSOLE IS NOT.**
   `public/index.html` holds one no-script `<option>`; `forge.js` fills the rest
   from `TARGETS`, and `test/public/picker.test.js` fails if the list is written
@@ -96,7 +147,9 @@ Six rules that are not guesses:
     why the sentence mattered: `forge/exec.js`'s artifact regex returns a null
     path for a missing extension, and `forge/scaffold.js`'s project
     discriminator classifies an unknown Makefile as devkitPPC and then rejects
-    the game for having no `meta.xml`. Start from the registration table in
+    the game for having no `meta.xml`. The Nintendo 64 went in from that table
+    rather than from the old sentence and it was the fast half of the console.
+    Start from the registration table in
     Prompt 40's merge commit rather than from this rule.
 - **`psxgte` and `smd` are never linked.** PSn00bSDK's maintainer states the
   GTE library still contains Sony code, and `CLAUDE.md`'s ban is a legal
@@ -113,6 +166,34 @@ and **no disc at all** it stalls in exactly the same place. So don't debug the
 `.cue` on the strength of a DuckStation that won't start, and **don't re-launch
 a GUI emulator to check** — see `memory/feedback_never_repeatedly_launch_a_gui_emulator.md`.
 
+**THE GAME BOY IS BLOCKED ON ARITHMETIC, AND ITS TWO IMAGES ARE BUILT AND
+SHIPPED ANYWAY.** `toolchain/Dockerfile.gb` is GBDK-2020 4.5.0, native on
+arm64 and amd64, and `toolchain/Dockerfile.sameboy` is **the first gate in
+this repo that can see the PICTURE** — SameBoy's `tester` writes the final
+frame to a BMP, and only when it is not blank. Keep both; whatever unblocks
+the template will want them.
+
+What is missing is floating point. GBDK ships no `math.h` anywhere and none of
+its ten target libraries holds SDCC's soft-float helpers — `find /opt/gbdk
+-iname '*float*'` and `strings lib/sm83/sm83.lib | grep __fs` both return
+nothing — so a four-line program that multiplies two floats fails at link with
+`Undefined Global '___fssub'` and `lcc` exiting 1. The shared game logic is
+float throughout, so a Game Boy port needs a FIXED-POINT build of
+`templates/top-down/source`, which is a seven-console change because the
+inherited suite asserts against float values. A soft-float library for the
+sm83 would link and still be the wrong answer: 4.19 MHz, no multiply
+instruction, sixteen entities a frame. `PLATFORM_PLAN.md` has the measurements
+and the sequencing. **Do not put a fixed-point shared layer behind one
+console's branch.**
+
+**SameBoy's own guard is a MODEL differential, not two cartridges, and the
+reason is worth knowing before copying the pattern.** SameBoy's boot ROM is a
+faithful open-source replacement, so it runs the real logo check and a
+hand-assembled cartridge with a zeroed logo never executes — two probes
+produced BYTE-IDENTICAL frames because neither ever started. The 48 bytes that
+would fix that are Nintendo's bitmap. So the same ROM is run as a DMG and as a
+CGB and the two frames must DIFFER.
+
 Read this file before touching anything. It is the memory every session
 starts from.
 
@@ -123,8 +204,8 @@ starts from.
 | Path | What lives there |
 |---|---|
 | `toolchain/` | The Docker build box and the scripts that drive it (`Dockerfile`, `build.sh`, `NOTES.md`). The only thing that compiles console code. |
-| `templates/` | Game templates for the **devkitPPC** consoles (Wii, GameCube) — the shared engine and the genre templates. Also holds the console-free game logic the other four trees compile. |
-| `templates-ps1/`, `templates-gba/`, `templates-psp/`, `templates-genesis/` | One tree per non-devkitPPC console. Siblings, not columns in `templates/README.md`: `forge/catalog.js` identifies the template table by its SHAPE, so a PS1 row in that file would offer a PS1 game to a Wii forge. |
+| `templates/` | Game templates for the **devkitPPC** consoles (Wii, GameCube) — the shared engine and the genre templates. Also holds the console-free game logic the other five trees compile. |
+| `templates-ps1/`, `templates-gba/`, `templates-psp/`, `templates-genesis/`, `templates-n64/` | One tree per non-devkitPPC console. Siblings, not columns in `templates/README.md`: `forge/catalog.js` identifies the template table by its SHAPE, so a PS1 row in that file would offer a PS1 game to a Wii forge. |
 | `forge/` | The forge CLI and the agent pipeline. Node.js. |
 | `server/` | The API and build queue. Node.js. |
 | `public/` | The web front end. Plain HTML/CSS/JS, no build step. |

@@ -2,6 +2,104 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 40 — the Game Boy: two images shipped, the template blocked
+
+- **The first gate in this repo that can see the PICTURE, and it is not on the
+  console it was built for.** `toolchain/Dockerfile.sameboy` builds SameBoy's
+  `tester`, which runs a ROM for N seconds and writes the final frame to a BMP
+  -- and, in `Tester/main.c`, only when that frame is not blank, so "did
+  anything appear" is finally a question this repo can ask. It needs RGBDS
+  built from source first (`apt-cache policy rgbds` returns nothing in
+  bookworm or trixie) to assemble SameBoy's OWN boot ROMs, which are
+  open-source replacements and the only reason this image can exist at all.
+  mGBA was tried first and measured out: `mgba-perf -N -F 60 probe.gb` exits 1
+  with ZERO bytes of output while the same binary reports
+  `60 frames in 45387 microseconds` for a `.gba` -- it is the GBA benchmark
+  tool, not a general frontend. **Done when: `SameBoy guard OK: two models,
+  two different 92230-byte frames`.**
+- **Its guard is a MODEL differential, because a hand-made cartridge never
+  executes.** Every other emulator box here proves itself on a ROM built with
+  `printf`, so the judge never depends on the build box. SameBoy's boot ROM is
+  faithful enough to run the real logo check, so a cartridge with a zeroed
+  logo halts in the boot ROM -- measured: two probes, one writing BGP and one
+  touching nothing, produced BYTE-IDENTICAL frames because neither ever
+  started. The 48 bytes that would fix that are Nintendo's bitmap and
+  CLAUDE.md's original-content-only rule is a legal boundary. So the same ROM
+  is run as a DMG and as a CGB and the two frames are required to DIFFER,
+  which proves the dump tracks emulator state rather than being a fixed-size
+  blob the image would write for anything. **Done when: the DMG frame has 2
+  distinct colours and the CGB frame has 4.**
+- **The template is BLOCKED on floating point, and the blocker is telling the
+  truth about the hardware.** `toolchain/Dockerfile.gb` is GBDK-2020 4.5.0 and
+  is the only toolchain here besides devkitARM/devkitPPC with a native arm64
+  build, so it needs no QEMU on either arch. But GBDK ships no `math.h`
+  anywhere and none of its ten target libraries holds SDCC's soft-float
+  helpers, and the shared game logic is float throughout. A fixed-point build
+  of `templates/top-down/source` is the right answer and is a SEVEN-console
+  change -- the inherited suite asserts against float values -- so it is not
+  going in behind one console's branch; a soft-float library for the sm83
+  would link and still miss 60 fps on a 4.19 MHz CPU with no multiply
+  instruction. One fix did ship from this work: SDCC accepts no compound
+  literals at any `--std`, so six `(Vec2){x, y}` in the shared `enemy.c` are
+  now explicit field assignments, which every console compiles identically.
+  **Done when: `find /opt/gbdk -iname '*float*'` is empty,
+  `strings lib/sm83/sm83.lib | grep __fs` is empty, and a four-line float
+  program exits 1 with `Undefined Global '___fssub'`.**
+
+## Prompt 40 — the Nintendo 64, and a console no emulator here can run
+
+- **The seventh console, and the first that built right the first time.**
+  `toolchain/Dockerfile.n64` pins libdragon in two halves because upstream
+  publishes them two ways: the compiler is a release `.deb` with an arm64
+  build, so this box runs natively here AND on amd64 CI with no QEMU -- the
+  second after GBDK to manage that -- and the library has no releases at all
+  (`git ls-remote --tags` returns only toolchain builds), so it is pinned by
+  commit off `preview`. A SHALLOW FETCH of that one commit, not a clone: the
+  first version downloaded a decade of history and spent four hours before
+  dying on `RPC failed; curl 56 GnuTLS recv error`. libdragon ships no
+  `config.h`, so this tree uses the GBA's staging arrangement rather than the
+  Mega Drive's inversion, and `templates-n64/top-down` then compiled and
+  linked on the first attempt -- 150456 text, 28524 data, a 147456-byte
+  `.z64`. It is also the first analogue stick since the Wii, so the shared
+  `input_from_stick` finally has a caller on a console other than the one it
+  was written for. **Done when: `N64 check OK: dist/top-down/n64/top-down.z64
+  - 147456 bytes, title 'Scrap Runner', entry 0x80000400 agreed by the ELF at
+  0x1E00, 1997 bytes of IPL3, CRC1 0x00000000 CRC2 0x00000000 (not checked)`.**
+- **No checksum to recompute, so the oracle is an agreement between two
+  tools.** Every other target has a field that proves its last build step ran
+  -- the Mega Drive's SGDK checksum, the GBA's complement, the Game Boy's at
+  0x14D. A `.z64` has CRC1/CRC2 and libdragon leaves them ZERO, correctly: the
+  CRC is checked by IPL3, which on a retail cartridge is Nintendo's, and
+  libdragon ships its own open-source replacement that does not check it. A
+  checker that recomputed the CIC CRC would fail every good ROM here. So
+  `scripts/check-n64.py` cross-checks the boot address `n64tool` writes at
+  0x08 against the `e_entry` the LINKER wrote into the ELF embedded in the
+  ROM: two tools, two places, and a stale or missing payload shows up here and
+  in no other check. **Done when: three mutations each caught --
+  `THE ENTRYPOINTS DISAGREE: the header at 0x08 boots 0x80000500 and the
+  embedded ELF's e_entry is 0x80000400`, `the image starts 0x37804012 ... that
+  is a byte-swapped .v64 (Doctor V64)`, and `holds 0 non-zero bytes, under a
+  floor of 512; n64tool did not prepend an IPL3`.**
+- **The first console here that NO emulator can run, traced to the line in
+  both source trees.** ares is ruled out on LICENSING rather than capability:
+  `mia/resource/resource.bml` embeds `Firmware/Nintendo 64/pif.ntsc.rom` and
+  `cic.6102.rom`, so building it would carry Nintendo's boot ROM into this
+  repo through a side door -- the ground cen64 was already ruled out on.
+  mupen64plus needs no BIOS and fails differently: its `rdram.c` emulates
+  RDRAM holding garbage during the boot ROM's calibration and detects that
+  window by pattern-matching Nintendo's IPL3, under a comment that calls
+  itself a HACK -- broadcast DELAY turns corruption on, broadcast MODE turns
+  it off. libdragon's `boot/rdram.c` broadcasts MODE early and DELAY later,
+  then only writes MODE per-chip, so corruption goes on and never comes off.
+  All three CPU cores die and 2.5.9 has the same hack. Patching the emulator
+  would fix it and is deliberately not done: a judge modified until the thing
+  it judges passes has stopped being a judge. So the gate is a LOAD gate that
+  says so in its own output, with every assertion derived from the file rather
+  than a constant. **Done when: `N64 load OK: ... mupen64plus ingested 147456
+  bytes (MD5 D0A6E57736A1EA6EC81463315217B044), read the name 'Scrap Runner'
+  from the header, and started the Dynamic Recompiler.` and, on a megabyte of
+  zeroes, `N64 load FAILED ... mupen64plus refused the file (exit 10)`.**
+
 ## Prompt 40 — the Mega Drive, and the first console with no framebuffer
 
 - **The sixth console, and the first whose SDK fought the shared game.** SGDK

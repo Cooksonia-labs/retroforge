@@ -39,9 +39,28 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
+import { readFileSync } from 'node:fs';
+
 import { TARGETS, VISIBILITY_LEVELS } from '../../forge/game-json.js';
 
 const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
+
+/*
+ * SUBCOMMANDS read out of the SOURCE TEXT, not imported.
+ *
+ * forge/cli.js calls main() at module scope, so importing it runs the program
+ * -- which is why every test in this file spawns the process instead. The one
+ * thing a spawn cannot see is the list itself, so it is lifted from the file
+ * with a regex and then checked against the behaviour of the real binary.
+ */
+function subcommandsFromSource() {
+    const source = readFileSync(new URL('../../forge/cli.js', import.meta.url), 'utf8');
+    const match = /const SUBCOMMANDS = \[([^\]]*)\]/.exec(source);
+    assert.ok(match, 'SUBCOMMANDS is no longer declared the way this test reads it');
+    const names = [...match[1].matchAll(/'([a-z-]+)'/g)].map((m) => m[1]);
+    assert.ok(names.length >= 6, `only found ${names.length} subcommands`);
+    return names;
+}
 
 /** `node forge/cli.js ...` in the real checkout. */
 function cli(...args) {
@@ -199,3 +218,111 @@ test('--help lists both new flags, so the usage text cannot drift from the parse
  * is the same bargain forge-smoke.sh already strikes for every other
  * end-to-end property, and it beats a test suite that spawns windows.
  */
+
+/* ---- the help text and the subcommand list cannot drift apart ---- */
+
+test('every subcommand appears in --help', () => {
+    /*
+     * THE PIN THAT DID NOT EXIST. Nothing asserted that SUBCOMMANDS and USAGE
+     * agreed -- unlike TARGETS, which has three cross-checks -- so `task` and
+     * `import` shipped while the help text still said "those four words", and
+     * `studio` could have shipped undocumented with CI green.
+     *
+     * Checked against the real binary's output rather than against the source
+     * string, so a USAGE constant that stopped being printed would fail too.
+     */
+    const { code, out } = cli('--help');
+    assert.equal(code, 0);
+
+    for (const name of subcommandsFromSource()) {
+        assert.ok(
+            out.includes(`node forge/cli.js ${name}`),
+            `--help never shows "node forge/cli.js ${name}"`,
+        );
+    }
+});
+
+test('a bare subcommand name is read as a subcommand, never as a prompt', () => {
+    /*
+     * The consequence the help text promises, asserted for every name in the
+     * list rather than the four it used to mention.
+     *
+     * Two legitimate outcomes, and the test PARTITIONS them by behaviour
+     * rather than against a hardcoded list: `list` and `recount` take no
+     * arguments and succeed, and everything else refuses on arity. Both mean
+     * the word was dispatched as a subcommand. Asserting the zero-argument set
+     * is exactly those two is what stops this from being vacuous -- a new
+     * subcommand that silently accepted a bare call would widen the set and
+     * fail here, which is the question worth asking of it.
+     */
+    const zeroArg = [];
+    for (const name of subcommandsFromSource()) {
+        const { code, out } = cli(name);
+        if (code === 0) {
+            zeroArg.push(name);
+            continue;
+        }
+        assert.ok(out.length > 0, `"${name}" alone failed silently`);
+        assert.ok(
+            !/games\//.test(out),
+            `"${name}" alone looks like it started a forge: ${out.slice(0, 200)}`,
+        );
+    }
+    assert.deepEqual(
+        zeroArg.sort(), ['list', 'recount'],
+        'the set of subcommands that accept no arguments changed',
+    );
+});
+
+/* ---- studio ---- */
+
+test('studio refuses a second argument, and says where the work comes from', () => {
+    /*
+     * The difference from `task`, which takes a description. A studio
+     * session's subject is a milestone in the repository's own PLAN.md, so a
+     * description would look like it worked and be ignored.
+     */
+    const { code, out } = cli('studio', 'octocat/depot', 'do the camera');
+    assert.notEqual(code, 0);
+    assert.match(out, /studio takes one repository/);
+    assert.match(out, /PLAN\.md/);
+    assert.match(out, /--milestone/);
+});
+
+test('studio refuses no argument at all', () => {
+    const { code, out } = cli('studio');
+    assert.notEqual(code, 0);
+    assert.match(out, /studio takes one repository/);
+});
+
+test('--milestone, --plan and --memory refuse an empty or flag-shaped value', () => {
+    /*
+     * The dash check is the one that matters: without it `--milestone --force`
+     * consumes the next FLAG as a value, and the session goes looking for a
+     * milestone called "--force" -- which fails much later, with a message
+     * about a plan rather than about an argument.
+     */
+    for (const [flag, wanted] of [
+        ['--milestone', /needs a milestone id/],
+        ['--plan', /needs a path to a PLAN\.md/],
+        ['--memory', /needs a path to a project memory/],
+    ]) {
+        const trailing = cli('studio', 'octocat/depot', flag);
+        assert.notEqual(trailing.code, 0, `${flag} with nothing after it was accepted`);
+        assert.match(trailing.out, wanted);
+
+        const swallowing = cli('studio', 'octocat/depot', flag, '--force');
+        assert.notEqual(swallowing.code, 0, `${flag} swallowed the next flag`);
+        assert.match(swallowing.out, wanted);
+    }
+});
+
+test('the studio flags are documented in --help', () => {
+    const { out } = cli('--help');
+    for (const flag of ['--milestone', '--plan', '--memory']) {
+        assert.ok(out.includes(flag), `--help never mentions ${flag}`);
+    }
+    /* And the one sentence that explains why the memory is not in the repo,
+     * because that is the part somebody will otherwise try to "fix". */
+    assert.match(out, /OUTSIDE the checkout/);
+});

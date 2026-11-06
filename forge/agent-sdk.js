@@ -62,7 +62,20 @@ export const WORKER_PATH = fileURLToPath(new URL('./sdk-worker.js', import.meta.
  * mean an agent with no way to read, write or finish.
  */
 export const SERVER_NAME = 'forge';
-export const MCP_TOOL_NAMES = TOOL_NAMES.map((name) => `mcp__${SERVER_NAME}__${name}`);
+
+/** The wire name for one tool. */
+export const wireName = (name) => `mcp__${SERVER_NAME}__${name}`;
+
+/*
+ * The wire names for a SET of tools. A function since Prompt 34, because the
+ * studio pipeline has a seventh tool and the allowlist has to name it -- a tool
+ * that is registered but not allowlisted is not callable and nobody is told
+ * why, which is the same silent failure this comment block is about.
+ */
+export const mcpToolNames = (names = TOOL_NAMES) => names.map(wireName);
+
+/** The default set's wire names, kept for the callers that only need those. */
+export const MCP_TOOL_NAMES = mcpToolNames(TOOL_NAMES);
 
 /*
  * The per-call ceiling for forge's own tools. run_build is the reason it is
@@ -84,7 +97,7 @@ export const DEFAULT_TOOL_TIMEOUT_MS = DEFAULT_BUILD_TIMEOUT_MS + 60_000;
  *
  * @param {object} z the zod namespace
  */
-export function toolSchemas(z) {
+export function toolSchemas(z, { describe = DESCRIBE_GAME } = {}) {
     return {
         read_file: {
             path: z.string().describe(
@@ -115,11 +128,28 @@ export function toolSchemas(z) {
         /* No arguments: forge decides what and where to build, which is what
          * keeps one build entry point and one record of the output. */
         run_build: {},
+        record_note: {
+            kind: z.enum(['decision', 'constant', 'hardware'])
+                .describe('decision, constant, or hardware.'),
+            text: z.string().describe('One sentence, for the next session on this project.'),
+        },
         done: {
             description: z.string().describe(
                 'One paragraph of player-facing prose, three to six sentences, describing the '
                 + 'game as it now is.',
             ),
+            /*
+             * The pipeline's own extra arguments, from its `describe`
+             * contract. The studio pipeline requires an acceptance verdict
+             * here; the game and repo pipelines have no such field, because a
+             * tool argument nothing reads is an argument a model will fill in
+             * anyway and be ignored on.
+             *
+             * Spread from the contract rather than written here, so the field
+             * the schema declares and the field the handler reads are the same
+             * string in one place -- see DESCRIBE_MILESTONE in tools.js.
+             */
+            ...(describe.extra ? describe.extra(z) : {}),
         },
     };
 }
@@ -131,9 +161,13 @@ export function toolSchemas(z) {
  * the package, a credential or a cent of spend -- which matters because three
  * of these fields fail SILENTLY when wrong.
  *
- * @param {{server: object, systemPrompt: string, gameDir: string, maxUsd: number, model?: string|null}} input
+ * @param {{server: object, systemPrompt: string, gameDir: string, maxUsd: number,
+ *           model?: string|null, toolNames?: string[]}} input
  */
-export function sdkOptions({ server, systemPrompt, gameDir, maxUsd, model = null }) {
+export function sdkOptions({
+    server, systemPrompt, gameDir, maxUsd, model = null,
+    toolNames = TOOL_NAMES,
+}) {
     return {
         cwd: gameDir,
 
@@ -147,7 +181,7 @@ export function sdkOptions({ server, systemPrompt, gameDir, maxUsd, model = null
          * than the exception, and no single mistake here opens a hole.
          */
         tools: [],
-        allowedTools: MCP_TOOL_NAMES,
+        allowedTools: mcpToolNames(toolNames),
         permissionMode: 'dontAsk',
 
         mcpServers: { [SERVER_NAME]: server },
@@ -219,9 +253,19 @@ export async function runSdkQuery({
     /* What done() asks for and whether it writes a file. Defaults to the game
      * contract; forge/repo-worker.js passes DESCRIBE_CHANGE. */
     describe = DESCRIBE_GAME,
+    /*
+     * WHICH TOOLS. Defaults to the six so every existing caller is unchanged;
+     * forge/studio-worker.js passes STUDIO_TOOL_NAMES. A new tool SET rather
+     * than a mode flag is the rule forge/agent-sdk.js's header states and
+     * Prompt 32 followed -- the set decides the allowlist, the registered
+     * tools and whether createTools builds a note sink, and those three cannot
+     * be allowed to disagree.
+     */
+    toolNames = TOOL_NAMES,
 }) {
     const z = zod?.z ?? zod;
     const toolCalls = [];
+    const recorded = [];
     const { handlers, state } = createTools({
         gameDir,
         readRoots,
@@ -230,10 +274,13 @@ export async function runSdkQuery({
         record: (call) => toolCalls.push(call),
         art,
         describe,
+        /* Only the studio pipeline asks for a note sink, and only then does
+         * record_note exist. See createTools. */
+        notes: toolNames.includes('record_note') ? (n) => recorded.push(n) : null,
     });
 
-    const schemas = toolSchemas(z);
-    const tools = TOOL_NAMES.map((name) => sdk.tool(
+    const schemas = toolSchemas(z, { describe });
+    const tools = toolNames.map((name) => sdk.tool(
         name,
         TOOL_DESCRIPTIONS[name],
         schemas[name],
@@ -277,7 +324,7 @@ export async function runSdkQuery({
         );
     }
 
-    const options = sdkOptions({ server, systemPrompt, gameDir, maxUsd, model });
+    const options = sdkOptions({ server, systemPrompt, gameDir, maxUsd, model, toolNames });
     const stderrChunks = [];
 
     let terminal = null;
@@ -295,7 +342,28 @@ export async function runSdkQuery({
         }
     }
 
-    return mapTerminalMessage({ terminal, toolCalls, state, stderr: stderrChunks.join('') });
+    return {
+        ...mapTerminalMessage({ terminal, toolCalls, state, stderr: stderrChunks.join('') }),
+        /*
+         * The notes, carried out of the session so the PARENT can write them.
+         * Always an array, empty when the pipeline has no record_note -- an
+         * absent field would make "this session recorded nothing" and "this
+         * pipeline cannot record" the same thing to a caller, and only one of
+         * those is worth telling the operator about.
+         */
+        notes: recorded,
+        acceptanceMet: state.acceptanceMet,
+        /*
+         * THE TOOLS THIS SESSION ACTUALLY HAD, reported by the process that
+         * registered them -- the same principle as `pipeline`, and for a
+         * sharper reason. runClaudeViaSdk logs a pseudo-argv in place of a
+         * command line, and it cannot know the tool set: the WORKER chooses
+         * that. Built from the default constant, the log claimed the six-tool
+         * game set for every studio session, so the one record an operator
+         * reads would have said record_note was never offered.
+         */
+        toolNames: mcpToolNames(toolNames),
+    };
 }
 
 /**
@@ -428,7 +496,10 @@ export function runClaudeViaSdk({
             /* Logged in place of a command line: there is no command line. The
              * instructions go in the log under their own heading either way. */
             argv: [
-                'agent-sdk', `--tools ${MCP_TOOL_NAMES.join(',')}`,
+                /* reply.toolNames when the worker said; the default set
+                 * otherwise, which is what a worker predating this field
+                 * registers anyway. */
+                'agent-sdk', `--tools ${(reply.toolNames ?? MCP_TOOL_NAMES).join(',')}`,
                 `--max-budget-usd ${maxUsd}`,
                 ...(model ? [`--model ${model}`] : []),
                 `<${Buffer.byteLength(instructions, 'utf8')} bytes of instructions>`,

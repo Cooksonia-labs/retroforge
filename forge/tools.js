@@ -105,6 +105,60 @@ export const DESCRIBE_CHANGE = {
         + 'why, for the pull request. Write it and call done again.',
 };
 
+/*
+ * THE STUDIO CONTRACT, which is DESCRIBE_CHANGE plus one required answer.
+ *
+ * `acceptance_met` exists because forge marks the milestone in PLAN.md from
+ * it, and the next session is told what that file says. A session that
+ * finished three quarters of a milestone and reported success would hand the
+ * session after it a plan claiming work that is not there -- which is the one
+ * way this whole arrangement could lie rather than merely be unhelpful.
+ *
+ * Required rather than defaulted, in both directions. Defaulting to true marks
+ * unfinished work done; defaulting to false throws away a finished milestone
+ * every time a model omits the field. So the tool refuses and says so, and the
+ * agent answers.
+ *
+ * The description asks for a paragraph rather than DESCRIBE_CHANGE's sentence
+ * or two, because this one becomes the project's permanent log entry for the
+ * session as well as the pull request body.
+ */
+export const DESCRIBE_MILESTONE = {
+    file: null,
+    minWords: 20,
+    requireAcceptance: true,
+    hint: 'done needs two things: `description`, one paragraph on what you changed '
+        + 'and why, and `acceptance_met`, true or false, for whether the acceptance '
+        + 'line for this milestone is now satisfied. An honest false is worth more '
+        + 'than a yes -- forge writes your answer into PLAN.md and the next session '
+        + 'reads it. Add both and call done again.',
+    /* The extra argument's schema, so the tool definition and the handler that
+     * reads it cannot disagree about the field's name. agent-sdk.js merges
+     * this into done's shape; a pipeline without it sees no such field. */
+    extra: (z) => ({
+        acceptance_met: z.boolean().describe(
+            'True only if the acceptance line for this milestone is now satisfied. '
+            + 'forge writes this into PLAN.md and the next session believes it.',
+        ),
+    }),
+};
+
+/*
+ * The note kinds, duplicated from forge/memory.js ON PURPOSE -- as a literal,
+ * not an import.
+ *
+ * This file imports nothing but node:fs, node:path and the jail, and that is
+ * load-bearing: it is what lets the tool set be tested with no SDK, no zod and
+ * no credential. Importing memory.js for three strings would pull a module that
+ * reads and writes the filesystem into every tools test.
+ *
+ * The drift that duplication risks is closed by a test rather than by hope:
+ * test/forge/tools.test.js asserts this equals memory.js's NOTE_KIND_IDS, so a
+ * fourth kind added there fails here instead of becoming a tool argument the
+ * memory file has no heading for.
+ */
+export const NOTE_KINDS = ['decision', 'constant', 'hardware'];
+
 export function createTools({
     gameDir, readRoots = [], runBuild, buildBudget, record = () => {},
     describe = DESCRIBE_GAME,
@@ -115,11 +169,21 @@ export function createTools({
      * on others is the worst of both -- the agent cannot tell which it is in.
      */
     art = null,
+    /*
+     * Where a recorded note goes, for the studio pipeline. Absent means the
+     * tool is simply NOT IN THE SET -- unlike art, which is present-and-
+     * refusing, because the two cases differ: an agent told to make art when
+     * there is no engine can carry on without it, whereas an agent that can
+     * see record_note has been promised its notes reach the next session, and
+     * a tool that accepted them and dropped them would be a lie it could not
+     * detect. forge/studio-worker.js is the only caller that passes one.
+     */
+    notes = null,
 }) {
     /* What the agent has actually done, so the runner can tell a session that
      * finished from one that stopped talking. */
     const state = { builds: 0, lastBuildOk: false, done: false, description: null,
-        writes: 0, art: [] };
+        writes: 0, art: [], acceptanceMet: null, notes: 0 };
 
     const note = (tool, detail, succeeded) => {
         record({ tool, detail, ok: succeeded });
@@ -282,7 +346,7 @@ export function createTools({
             );
         }),
 
-        done: guarded('done', ({ description }) => {
+        done: guarded('done', ({ description, acceptance_met: acceptanceMet }) => {
             /*
              * The terminator, and the reason description.md stops being a
              * hope. On the headless path the agent is asked twice for it and a
@@ -298,6 +362,20 @@ export function createTools({
                 note('done', 'refused: description too short', false);
                 return fail(describe.hint);
             }
+            /*
+             * Checked BEFORE anything is recorded, so a done() missing the
+             * verdict leaves the session unfinished and retryable rather than
+             * finished with the verdict absent -- which the caller would then
+             * have to guess, and guessing it either way is the bug this field
+             * exists to prevent.
+             */
+            if (describe.requireAcceptance && typeof acceptanceMet !== 'boolean') {
+                note('done', 'refused: no acceptance verdict', false);
+                return fail(describe.hint);
+            }
+            if (describe.requireAcceptance) {
+                state.acceptanceMet = acceptanceMet;
+            }
             if (describe.file) {
                 writeFileSync(join(gameDir, describe.file), `${description.trim()}\n`);
             }
@@ -310,8 +388,49 @@ export function createTools({
         }),
     };
 
+    /*
+     * ADDED, NOT ALWAYS PRESENT. A game forge has nothing to carry to a next
+     * session -- there is no next session -- so offering it the tool would be
+     * offering a promise nothing keeps.
+     */
+    if (notes) {
+        handlers.record_note = guarded('record_note', ({ kind, text }) => {
+            /*
+             * Validated HERE rather than left to the schema's enum. The enum
+             * is what the SDK enforces on the SDK path, and this function is
+             * also the thing a test drives directly -- so a kind the memory
+             * file has no heading for must be refused by the handler, or the
+             * guard only exists on one of the two ways in.
+             */
+            if (!NOTE_KINDS.includes(kind)) {
+                note('record_note', `refused: unknown kind ${kind}`, false);
+                return fail(
+                    `kind has to be one of ${NOTE_KINDS.join(', ')} -- got "${kind}". `
+                    + 'Use decision for a choice you made, constant for a value you '
+                    + 'tuned, hardware for something you learned about the machine.',
+                );
+            }
+            if (typeof text !== 'string' || text.trim() === '') {
+                note('record_note', 'refused: empty note', false);
+                return fail('record_note needs some text. One sentence is the right size.');
+            }
+            notes({ kind, text: text.trim() });
+            state.notes += 1;
+            note('record_note', `${kind}: ${text.trim().slice(0, 60)}`, true);
+            /*
+             * The confirmation says where it went. An agent told only "ok" has
+             * no way to know whether the thing it recorded will actually be
+             * read, and the whole point of the tool is that it will be.
+             */
+            return ok(
+                `Recorded as a ${kind}. The next session on this project will be told it.`,
+            );
+        });
+    }
+
     return { handlers, state };
 }
+
 
 /*
  * The tool names, in one place, so the handler keys and the SDK allowlist
@@ -321,6 +440,18 @@ export function createTools({
 export const TOOL_NAMES = [
     'read_file', 'write_file', 'list_files', 'request_art', 'run_build', 'done',
 ];
+
+/*
+ * The studio set: the six, plus the one that makes a session cumulative.
+ *
+ * DERIVED from TOOL_NAMES rather than written out again, so a seventh tool
+ * added above cannot reach the game pipeline and quietly miss this one. The
+ * position matters only for how the list reads -- record_note belongs beside
+ * done, because both are things the agent does at the end.
+ */
+export const STUDIO_TOOL_NAMES = TOOL_NAMES.flatMap(
+    (name) => (name === 'done' ? ['record_note', name] : [name]),
+);
 
 export const TOOL_DESCRIPTIONS = {
     read_file:
@@ -349,4 +480,12 @@ export const TOOL_DESCRIPTIONS = {
         'Finish the run. Pass `description`: one paragraph of player-facing prose, three to six '
         + 'sentences, describing the game as it is now. This writes description.md and ends the '
         + 'session, so call it exactly once, last, after the game builds.',
+    record_note:
+        'Record one thing the NEXT session on this project should not have to work out again. '
+        + '`kind` is "decision" for a choice you made and why, "constant" for a value you tuned '
+        + 'and what went wrong at the other settings, or "hardware" for something you learned '
+        + 'about the real machine. `text` is one sentence. This is the only channel between '
+        + 'sessions -- anything you learn and do not record here is lost when you stop, and the '
+        + 'session after you will spend the money working it out a second time. Call it as many '
+        + 'times as you have things worth carrying; it does not end the session.',
 };

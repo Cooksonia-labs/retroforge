@@ -37,7 +37,12 @@ import {
 } from '../../forge/agent-sdk.js';
 import { mapTerminalMessage } from '../../forge/sdk-result.js';
 import { DEFAULT_BUILD_TIMEOUT_MS, SYSTEM_PROMPT_PATH, notRepairable } from '../../forge/exec.js';
-import { TOOL_NAMES } from '../../forge/tools.js';
+import {
+    DESCRIBE_GAME,
+    DESCRIBE_MILESTONE,
+    STUDIO_TOOL_NAMES,
+    TOOL_NAMES,
+} from '../../forge/tools.js';
 
 import * as fakeSdk from './fake-sdk.mjs';
 import { z as fakeZ } from './fake-zod.mjs';
@@ -454,21 +459,53 @@ test('the REAL SDK converts every schema forge declares', async (t) => {
         return;
     }
 
-    const warnings = [];
-    const onWarning = (w) => { if (w?.code === 'CLAUDE_SDK_MCP_TOOL_SCHEMA_UNCONVERTIBLE') warnings.push(w.message); };
-    process.on('warning', onWarning);
-    try {
-        const schemas = toolSchemas(zod.z ?? zod);
-        const tools = TOOL_NAMES.map((name) => sdk.tool(name, `the ${name} tool`, schemas[name], async () => ({
-            content: [{ type: 'text', text: 'ok' }],
-        })));
-        sdk.createSdkMcpServer({ name: SERVER_NAME, version: '1.0.0', tools, alwaysLoad: true });
-        await new Promise((resolve) => setImmediate(resolve));
-    } finally {
-        process.off('warning', onWarning);
-    }
+    const z = zod.z ?? zod;
 
-    assert.deepEqual(warnings, [], 'the real SDK refused one of forge\'s schemas');
+    /*
+     * BOTH PIPELINES' SCHEMAS, since Prompt 34. Checking only the game set
+     * would have left the studio set's two additions unconverted by anything:
+     * record_note, and done's boolean acceptance verdict, which only exists
+     * when the describe contract supplies it. The verdict is the one that
+     * matters -- if the SDK dropped done, a studio session could never finish.
+     */
+    const pipelines = [
+        { label: 'game', names: TOOL_NAMES, describe: DESCRIBE_GAME },
+        { label: 'studio', names: STUDIO_TOOL_NAMES, describe: DESCRIBE_MILESTONE },
+    ];
+
+    /*
+     * The anti-vacuity check, FIRST. A field that is absent converts perfectly,
+     * so "the SDK accepted the studio schemas" proves nothing unless the studio
+     * done schema really carries the extra argument.
+     */
+    const studioDone = toolSchemas(z, { describe: DESCRIBE_MILESTONE }).done;
+    assert.ok(studioDone.acceptance_met, 'the studio done schema has no acceptance_met to convert');
+    assert.equal(
+        toolSchemas(z, { describe: DESCRIBE_GAME }).done.acceptance_met,
+        undefined,
+        'the game done schema must not carry a field nothing reads',
+    );
+
+    for (const { label, names, describe } of pipelines) {
+        const warnings = [];
+        const onWarning = (w) => { if (w?.code === 'CLAUDE_SDK_MCP_TOOL_SCHEMA_UNCONVERTIBLE') warnings.push(w.message); };
+        process.on('warning', onWarning);
+        try {
+            const schemas = toolSchemas(z, { describe });
+            const tools = names.map((name) => sdk.tool(name, `the ${name} tool`, schemas[name], async () => ({
+                content: [{ type: 'text', text: 'ok' }],
+            })));
+            sdk.createSdkMcpServer({ name: SERVER_NAME, version: '1.0.0', tools, alwaysLoad: true });
+            await new Promise((resolve) => setImmediate(resolve));
+        } finally {
+            process.off('warning', onWarning);
+        }
+
+        assert.deepEqual(
+            warnings, [],
+            `the real SDK refused one of forge's ${label} schemas`,
+        );
+    }
 });
 
 test('the art engine reaches the tools, not just runSdkQuery', async () => {

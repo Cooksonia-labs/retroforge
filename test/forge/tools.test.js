@@ -24,7 +24,15 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { TOOL_DESCRIPTIONS, TOOL_NAMES, createTools } from '../../forge/tools.js';
+import {
+    DESCRIBE_MILESTONE,
+    NOTE_KINDS,
+    STUDIO_TOOL_NAMES,
+    TOOL_DESCRIPTIONS,
+    TOOL_NAMES,
+    createTools,
+} from '../../forge/tools.js';
+import { NOTE_KIND_IDS } from '../../forge/memory.js';
 
 function fixture({
     buildBudget = 4,
@@ -66,6 +74,34 @@ function fixture({
 }
 
 const text = (result) => result.content[0].text;
+
+/*
+ * The studio variant of the fixture: the seventh tool, and the done contract
+ * that requires a verdict. A separate helper rather than an option on
+ * fixture(), so that every test above keeps asserting the SIX-tool set --
+ * which is what makes "record_note is not in the game pipeline" a tested
+ * property rather than an intention.
+ */
+function studioFixture({ buildBudget = 4 } = {}) {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'retroforge-studio-tools-')));
+    test.after(() => rmSync(root, { recursive: true, force: true }));
+    const gameDir = join(root, 'clone');
+    mkdirSync(gameDir, { recursive: true });
+    writeFileSync(join(gameDir, 'PLAN.md'), '# P\n');
+
+    const calls = [];
+    const recorded = [];
+    const { handlers, state } = createTools({
+        gameDir,
+        buildBudget,
+        runBuild: () => ({ ok: true, output: 'ok' }),
+        record: (call) => calls.push(call),
+        describe: DESCRIBE_MILESTONE,
+        notes: (note) => recorded.push(note),
+    });
+    return { gameDir, handlers, state, calls, recorded };
+}
+
 
 test('the exported names match the handlers, so the allowlist cannot drift', () => {
     /*
@@ -391,13 +427,195 @@ test('a bad art request fails the tool, not the run', async () => {
         'the failed call was not recorded');
 });
 
-test('every tool name has a description, and request_art is among them', () => {
-    /* The allowlist and the descriptions are read from the same list, so a
-     * tool added to one and not the other is silently uncallable. */
+test('every tool name in every set has a description, and no description is an orphan', () => {
+    /*
+     * The allowlist and the descriptions are read from the same list, so a
+     * tool added to one and not the other is silently uncallable.
+     *
+     * BOTH SETS since Prompt 34, which added a seventh tool to the studio
+     * pipeline only. Checking TOOL_NAMES alone would have let record_note ship
+     * with no description -- the SDK would register a tool the agent is told
+     * nothing about -- and the equality is still asserted against the UNION so
+     * that a description for a tool no set contains is caught too.
+     */
     assert.ok(TOOL_NAMES.includes('request_art'));
-    for (const name of TOOL_NAMES) {
+    assert.ok(STUDIO_TOOL_NAMES.includes('record_note'));
+
+    const everyName = [...new Set([...TOOL_NAMES, ...STUDIO_TOOL_NAMES])];
+    for (const name of everyName) {
         assert.equal(typeof TOOL_DESCRIPTIONS[name], 'string', `${name} has no description`);
         assert.ok(TOOL_DESCRIPTIONS[name].length > 40, `${name}'s description is a stub`);
     }
-    assert.deepEqual(Object.keys(TOOL_DESCRIPTIONS).sort(), [...TOOL_NAMES].sort());
+    assert.deepEqual(Object.keys(TOOL_DESCRIPTIONS).sort(), everyName.sort());
+});
+
+test('the studio set is the game set plus record_note, and nothing else', () => {
+    /*
+     * Derived rather than written out, so a tool added to TOOL_NAMES reaches
+     * both pipelines. This asserts the derivation, which is the thing that
+     * would silently stop being true if somebody replaced it with a literal.
+     */
+    assert.deepEqual(
+        STUDIO_TOOL_NAMES.filter((n) => n !== 'record_note'),
+        TOOL_NAMES,
+    );
+    assert.equal(STUDIO_TOOL_NAMES.length, TOOL_NAMES.length + 1);
+    /* Beside done, because both are things the agent does at the end. */
+    assert.equal(
+        STUDIO_TOOL_NAMES.indexOf('record_note'),
+        STUDIO_TOOL_NAMES.indexOf('done') - 1,
+    );
+});
+
+test('the note kinds the tool accepts are the kinds the memory file has headings for', () => {
+    /*
+     * tools.js duplicates this list as a literal rather than importing
+     * memory.js, so that the tool set stays testable with no filesystem module
+     * in the graph. This is the test that makes the duplication safe: a fourth
+     * kind added to memory.js fails here instead of becoming a tool argument
+     * with nowhere to be written.
+     */
+    assert.deepEqual([...NOTE_KINDS].sort(), [...NOTE_KIND_IDS].sort());
+});
+
+/* ---- record_note, and the pipeline that does not have it ---- */
+
+test('record_note is NOT in the game pipeline at all', () => {
+    /*
+     * Absent, not present-and-refusing -- which is the opposite of how
+     * request_art handles a missing art engine, and deliberately so. An agent
+     * told to make art with no engine can carry on without it; an agent that
+     * can SEE record_note has been promised its notes reach the next session,
+     * and a tool that accepted them and dropped them would be a lie it had no
+     * way to detect. A game forge has no next session.
+     */
+    const { handlers } = fixture();
+    assert.equal(handlers.record_note, undefined);
+    assert.ok(!TOOL_NAMES.includes('record_note'));
+});
+
+test('record_note hands the note to the sink and says where it went', async () => {
+    const { handlers, recorded, state } = studioFixture();
+
+    const result = await handlers.record_note({
+        kind: 'constant',
+        text: 'CAMERA_LAG 0.18 -- at 0.30 the camera reads as ice.',
+    });
+
+    assert.ok(!result.isError, text(result));
+    /* The confirmation names the destination: an agent told only "ok" cannot
+     * tell whether the thing it recorded will actually be read. */
+    assert.match(text(result), /next session on this project will be told it/);
+    assert.deepEqual(recorded, [{
+        kind: 'constant',
+        text: 'CAMERA_LAG 0.18 -- at 0.30 the camera reads as ice.',
+    }]);
+    assert.equal(state.notes, 1);
+});
+
+test('record_note can be called repeatedly and does not end the session', async () => {
+    const { handlers, recorded, state } = studioFixture();
+    await handlers.record_note({ kind: 'decision', text: 'One.' });
+    await handlers.record_note({ kind: 'decision', text: 'Two.' });
+    await handlers.record_note({ kind: 'hardware', text: 'Three.' });
+
+    assert.equal(recorded.length, 3);
+    assert.equal(state.notes, 3);
+    assert.equal(state.done, false, 'record_note must not finish the session');
+});
+
+test('record_note refuses an unknown kind, listing the kinds there are', async () => {
+    const { handlers, recorded, calls } = studioFixture();
+    const result = await handlers.record_note({ kind: 'opinion', text: 'I like it.' });
+
+    assert.ok(result.isError);
+    assert.match(text(result), /decision, constant, hardware/);
+    assert.deepEqual(recorded, [], 'nothing should have been recorded');
+    assert.ok(calls.some((c) => c.tool === 'record_note' && c.ok === false),
+        'the refusal was not recorded as a call');
+});
+
+test('record_note refuses an empty note rather than writing a blank bullet', async () => {
+    const { handlers, recorded } = studioFixture();
+    for (const empty of [undefined, '', '   ', '\n']) {
+        const result = await handlers.record_note({ kind: 'decision', text: empty });
+        assert.ok(result.isError, `"${empty}" should have been refused`);
+    }
+    assert.deepEqual(recorded, []);
+});
+
+/* ---- the acceptance verdict ---- */
+
+test('done refuses without an acceptance verdict, and the session stays unfinished', async () => {
+    /*
+     * Checked before anything is recorded, so a done() missing the verdict is
+     * retryable rather than finished-with-the-verdict-absent -- which the
+     * caller would then have to guess, and guessing either way is the bug the
+     * field exists to prevent.
+     */
+    const { handlers, state } = studioFixture();
+    const paragraph = 'Added the watchman, its patrol waypoints and the vision cone, '
+        + 'and tuned the cone to half a radian after the crate stopped hiding the courier.';
+
+    const result = await handlers.done({ description: paragraph });
+    assert.ok(result.isError);
+    assert.match(text(result), /acceptance_met/);
+    assert.equal(state.done, false);
+    assert.equal(state.acceptanceMet, null);
+});
+
+test('done refuses a non-boolean verdict rather than coercing it', async () => {
+    /*
+     * "false", 0 and "no" are all truthy-or-falsy in ways that disagree with
+     * each other. A coerced verdict is how an unfinished milestone gets marked
+     * done.
+     */
+    const { handlers, state } = studioFixture();
+    const paragraph = 'Added the watchman, its patrol waypoints and the vision cone, '
+        + 'and tuned the cone to half a radian after the crate stopped hiding the courier.';
+
+    for (const bad of ['true', 'false', 1, 0, null, 'yes']) {
+        const result = await handlers.done({ description: paragraph, acceptance_met: bad });
+        assert.ok(result.isError, `${JSON.stringify(bad)} should have been refused`);
+        assert.equal(state.done, false);
+    }
+});
+
+test('done records both halves of the verdict, true and false alike', async () => {
+    const paragraph = 'Added the watchman, its patrol waypoints and the vision cone, '
+        + 'and tuned the cone to half a radian after the crate stopped hiding the courier.';
+
+    for (const verdict of [true, false]) {
+        const { handlers, state } = studioFixture();
+        const result = await handlers.done({ description: paragraph, acceptance_met: verdict });
+        assert.ok(!result.isError, text(result));
+        assert.equal(state.done, true);
+        assert.equal(state.acceptanceMet, verdict);
+        assert.match(state.description, /^Added the watchman/);
+    }
+});
+
+test('done on the studio path writes no file into the checkout', async () => {
+    /*
+     * The description.md lesson, which cost a live run to find. Here the
+     * agent's write root is a CLONE and forge commits with `git add --all`, so
+     * a file written by done() would land in somebody's pull request.
+     */
+    const { handlers, gameDir } = studioFixture();
+    const paragraph = 'Added the watchman, its patrol waypoints and the vision cone, '
+        + 'and tuned the cone to half a radian after the crate stopped hiding the courier.';
+
+    await handlers.done({ description: paragraph, acceptance_met: true });
+    assert.equal(DESCRIBE_MILESTONE.file, null);
+    assert.ok(!existsSync(join(gameDir, 'description.md')));
+});
+
+test('done still refuses a one-line description on the studio path', async () => {
+    /* It becomes the project's permanent log entry as well as the PR body, so
+     * the word count is higher here than DESCRIBE_CHANGE's. */
+    const { handlers, state } = studioFixture();
+    const result = await handlers.done({ description: 'Did the thing.', acceptance_met: true });
+    assert.ok(result.isError);
+    assert.equal(state.done, false);
+    assert.equal(state.acceptanceMet, null, 'a refused done must not record a verdict');
 });

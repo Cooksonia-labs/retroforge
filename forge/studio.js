@@ -39,6 +39,7 @@ import { fileURLToPath } from 'node:url';
 import { runClaudeViaSdk } from './agent-sdk.js';
 import { ForgeError } from './errors.js';
 import { hasChanges } from './git.js';
+import { describeMonth, monthOf, monthToDate, recordSession } from './ledger.js';
 import { PLAN_FILE, classifySource } from './import.js';
 import {
     appendEntry,
@@ -402,6 +403,36 @@ export async function studioSession({
     }, { project: plan.title ?? fullName });
 
     say(`memory: session ${sessionNumber} appended to ${displayPath(written.path, repoRoot)}`);
+
+    /*
+     * THE LEDGER, and then the month's total said out loud.
+     *
+     * Deliberately NOT fed into server/queue.js's monthly cap -- see
+     * forge/ledger.js for why that is a product decision this prompt was not
+     * asked to make. What it does buy is that "what has this instance spent on
+     * studio this month" has an answer at all, and an unanswerable question is
+     * how a bill becomes a surprise.
+     */
+    recordSession({
+        repoRoot,
+        entry: {
+            at: started.toISOString(),
+            kind: 'studio',
+            owner,
+            repo: fullName,
+            plan: planPath,
+            milestone: chosen.id,
+            costUsd,
+            tokens: typeof session?.tokens === 'number' ? session.tokens : null,
+            turns,
+            pullRequest: outcome?.pullRequest?.url ?? null,
+            outcome: failure ? 'failed' : (outcome?.changed === false ? 'no-change' : 'opened'),
+        },
+    });
+    say(`spend: ${describeMonth({
+        month: monthOf(started),
+        ...monthToDate({ repoRoot, when: started, kind: 'studio' }),
+    })}`);
     if (notes.length === 0) {
         /*
          * Worth saying. A session that recorded nothing is the one that makes

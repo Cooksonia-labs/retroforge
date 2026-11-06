@@ -252,6 +252,29 @@ export async function repoTask({
      */
     instructions = null,
     /*
+     * FOUR SEAMS FOR A CALLER THAT NEEDS MORE THAN A DIFFERENT PROMPT, added
+     * in Prompt 34 and all defaulting to exactly what this function did
+     * before.
+     *
+     * A studio session is this sequence with four sentences changed: its
+     * instructions cannot be written until the clone exists, because they
+     * quote the repository's own PLAN.md; it has one file of its own to add to
+     * the tree before the commit; and its commit subject and pull request
+     * should name a milestone rather than a task.
+     *
+     * The alternative was for forge/studio.js to compose prepareClone,
+     * checkoutNewBranch, commitAll, pushBranch and createPull itself. That
+     * would have duplicated the parts worth not duplicating -- the canPush
+     * refusal BEFORE any spend, and `changed: false` as a real outcome rather
+     * than an error -- and the second copy is the one that would miss the next
+     * fix. Four defaulted parameters leave this path byte-identical for every
+     * caller that does not pass them.
+     */
+    beforeCommit = null,
+    commitSubject = null,
+    pullTitle = null,
+    pullBody = null,
+    /*
      * Replace this task's own remote branch if it is already there.
      *
      * Off by default. On for a re-run that has established the branch is
@@ -308,10 +331,19 @@ export async function repoTask({
     const logPath = `${dir}.task-log.md`;
     const started = now();
 
+    /*
+     * A FUNCTION when the instructions depend on the checkout. A studio
+     * session's prompt quotes the repository's PLAN.md, which does not exist
+     * until prepareClone has run -- so a string could not carry it.
+     */
+    const resolvedInstructions = typeof instructions === 'function'
+        ? instructions({ dir, base, branch })
+        : instructions ?? taskInstructions({ task, fullName, base, branch });
+
     const session = await runAgent({
         cwd: dir,
         repoRoot,
-        instructions: instructions ?? taskInstructions({ task, fullName, base, branch }),
+        instructions: resolvedInstructions,
         task,
     });
 
@@ -332,7 +364,23 @@ export async function repoTask({
 
     /* -------------------------------------------- 4. commit, push, pull request */
 
-    const committed = commitAll(dir, commitMessage({ task }), {
+    /*
+     * The caller's own last edit, INSIDE the tree and before the commit, which
+     * is the only point at which a file of forge's can legitimately be added
+     * to somebody's branch. A studio session marks its milestone in PLAN.md
+     * here, so the status the next session reads arrives in the same pull
+     * request as the work it describes -- not as a second commit nobody
+     * reviewed.
+     *
+     * Deliberately not a place to write forge's bookkeeping: the session log
+     * and the project memory both live beside the clone, for the `git add
+     * --all` reason the header gives.
+     */
+    if (beforeCommit) {
+        beforeCommit({ dir, base, branch, session });
+    }
+
+    const committed = commitAll(dir, commitSubject ?? commitMessage({ task }), {
         expectedBranch: branch,
         token,
     });
@@ -359,19 +407,22 @@ export async function repoTask({
     pushBranch(dir, branch, { token, force });
     say(`pushed ${branch}`);
 
+    const log = readFileSync(logPath, 'utf8');
     const pullRequest = await api.createPull({
         fullName,
-        title: oneLine(task).slice(0, 72),
+        title: oneLine(pullTitle ?? task).slice(0, 72),
         head: branch,
         base,
-        body: pullRequestBody({
-            task,
-            fullName,
-            branch,
-            log: readFileSync(logPath, 'utf8'),
-            cost: typeof session.costUsd === 'number' ? session.costUsd : null,
-            turns: typeof session.turns === 'number' ? session.turns : null,
-        }),
+        body: pullBody
+            ? pullBody({ fullName, branch, base, log, session })
+            : pullRequestBody({
+                task,
+                fullName,
+                branch,
+                log,
+                cost: typeof session.costUsd === 'number' ? session.costUsd : null,
+                turns: typeof session.turns === 'number' ? session.turns : null,
+            }),
     });
 
     return {

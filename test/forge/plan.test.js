@@ -24,6 +24,7 @@ import {
     PlanError,
     assertResumable,
     markMilestoneDone,
+    markMilestoneStatus,
     milestoneById,
     nextOpenMilestone,
     parsePlan,
@@ -377,4 +378,49 @@ test('a milestone already done refuses to be resumed, and says how to reopen it'
         assert.match(error.message, /Status line/);
         return true;
     });
+});
+
+test('a milestone can be marked in progress, which is not done', () => {
+    /*
+     * The honest middle. A session that did three quarters of a milestone has
+     * to be able to say so, and leaving the status ABSENT is not the
+     * alternative -- absent means untouched, so a milestone somebody spent a
+     * session and real money on would read as work nobody had started.
+     */
+    const { markdown, changed } = markMilestoneStatus(GOOD, 'M1', 'in progress');
+    assert.equal(changed, true);
+
+    const plan = parsePlan(markdown);
+    assert.equal(plan.milestones[0].status, 'in progress');
+    assert.equal(plan.milestones[0].done, false);
+    assert.equal(nextOpenMilestone(plan).id, 'M1', 'in progress must stay the next open one');
+});
+
+test('a status can be revised, in either direction, without a second line', () => {
+    const inProgress = markMilestoneStatus(GOOD, 'M2', 'in progress').markdown;
+    const done = markMilestoneStatus(inProgress, 'M2', 'done').markdown;
+    assert.equal(parsePlan(done).milestones[1].done, true);
+    assert.equal((done.match(/Status:/g) ?? []).length, 1);
+
+    /* And back, because a milestone that turned out not to be finished has to
+     * be reopenable by the thing that closed it. */
+    const reopened = markMilestoneStatus(done, 'M2', 'in progress').markdown;
+    assert.equal(parsePlan(reopened).milestones[1].done, false);
+    assert.equal((reopened.match(/Status:/g) ?? []).length, 1);
+});
+
+test('rewriting a status to the same value changes nothing', () => {
+    const once = markMilestoneStatus(GOOD, 'M1', 'in progress').markdown;
+    const again = markMilestoneStatus(once, 'M1', 'in progress');
+    assert.equal(again.changed, false);
+    assert.equal(again.markdown, once);
+});
+
+test('an empty status is refused rather than written as a blank line', () => {
+    for (const bad of ['', '   ', null, 7]) {
+        assert.throws(() => markMilestoneStatus(GOOD, 'M1', bad), (error) => {
+            assert.match(error.message, /needs a word/);
+            return true;
+        }, `${JSON.stringify(bad)} should be refused`);
+    }
 });

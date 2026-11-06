@@ -449,16 +449,40 @@ export function assertResumable(milestone, { source = 'PLAN.md' } = {}) {
  * @param {string} rawId
  * @returns {{markdown: string, changed: boolean}}
  */
-export function markMilestoneDone(markdown, rawId, { source = 'PLAN.md' } = {}) {
+export function markMilestoneDone(markdown, rawId, options = {}) {
+    return markMilestoneStatus(markdown, rawId, STATUS_DONE, options);
+}
+
+/**
+ * Marks one milestone with any status.
+ *
+ * `in progress` exists because a session that did three quarters of a
+ * milestone has to be able to say so. Writing `done` from a session whose own
+ * verdict was false is the one way this machinery could lie to the next
+ * session, and leaving the status ABSENT is not the alternative -- absent means
+ * untouched, so a milestone somebody spent a session and real money on would
+ * read as work nobody had started.
+ *
+ * @param {string} markdown
+ * @param {string} rawId
+ * @param {string} status
+ * @returns {{markdown: string, changed: boolean}}
+ */
+export function markMilestoneStatus(markdown, rawId, status, { source = 'PLAN.md' } = {}) {
+    if (typeof status !== 'string' || status.trim() === '') {
+        throw new PlanError('a milestone status needs a word -- "done", or what is left to do');
+    }
+    const wanted = status.trim();
+
     const plan = parsePlan(markdown, { source });
     const milestone = milestoneById(plan, rawId);
-    if (milestone.done) {
+    if (milestone.status !== null && milestone.status === wanted) {
         return { markdown, changed: false };
     }
 
     const eol = lineEndingOf(markdown);
     const lines = splitLines(markdown);
-    const statusText = `**Status:** ${STATUS_DONE}`;
+    const statusText = `**Status:** ${wanted}`;
 
     /* An existing Status line that says something else ("in progress") is
      * REPLACED rather than added to, so a milestone never carries two. */

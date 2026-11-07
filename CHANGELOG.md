@@ -117,6 +117,56 @@ Three lines per prompt, newest first.
   constant, which compiled perfectly on the host -- that build never includes
   controls.h -- and only the cross compiler caught.
 
+- **Two bugs found the same way: by reading what a real session was actually
+  sent, rather than by any test.** `parsePlan` read the acceptance from the
+  `**Acceptance:**` LINE, and every document here is hard-wrapped at about 79
+  columns -- so the starter's own plan gave M1's acceptance as "`...--target
+  wii` and", a criterion ending in the word "and", with M3's two other
+  conditions gone. `done()` asks the agent to judge that text and `forge`
+  writes the verdict into PLAN.md where the next session believes it, so a
+  fragment is a milestone marked done against a criterion nobody stated.
+  `markMilestoneStatus` then spliced `**Status:** done` in after that first
+  line -- INSIDE the sentence. Both now share one `endsAcceptance()`: a
+  paragraph ends at a blank line, another bold field, or a heading, and
+  deliberately NOT at a list item, since a bulleted acceptance is one criterion
+  in parts. The corpus missed it because every acceptance fixture fit on one
+  line: it varied the separator, the heading level, the ordering, duplicate ids
+  and CRLF, and never varied wrapping. The new pin is on the SHIPPED plan --
+  no acceptance may end on a dangling conjunction -- because the artifact
+  triggered the bug on all five of its milestones while every fixture stayed
+  green.
+
+- **The studio path had been sending the GAME system prompt, and nothing could
+  have noticed.** It passed no `systemPromptPath`, so it took the default:
+  21,772 bytes of "customise a Wii game template" for an agent writing GX 3D in
+  somebody else's repository. Not just 11 KB of waste on every turn of a
+  90-minute session -- it carried a `request_art` contract for a tool the
+  studio set does not have, and an instruction to finish by writing
+  `description.md`, which `DESCRIBE_MILESTONE` **refuses** because that write
+  root is a stranger's checkout. An agent told to do things its tooling blocks
+  spends turns fighting it. `forge/studio-prompt.md` (10,121 bytes) replaces it,
+  with every GX and `gu*` signature read out of the container's headers and
+  gated the same way the game prompt's are -- plus a macro exception for
+  `guMtxConcat`, which `gu.h` `#define`s to `c_guMtxConcat` or
+  `ps_guMtxConcat`, so grepping for a prototype finds nothing and a symbol
+  checker would call a real API absent. The load-bearing test is the WIRING
+  one, since a wrong-but-plausible prompt fails nothing: `studio.js` must pass
+  that constant and name the game prompt nowhere, and a second test refuses the
+  lazy fix of pointing it at `system-prompt.md`.
+
+- **It also says to verify, which no prompt here had said to a studio agent.**
+  `forge` does not run the project's tests before it commits -- the pull
+  request is the gate and a human is the reviewer -- so until CI runs, the
+  agent's verdict is the only evidence attached to the work, and the old prompt
+  never once told it to run anything. The new section names the two ways a
+  verification lies: reading a *wrapper's* exit code, because a pipeline
+  reports the LAST command's status and a suite that died then shows success
+  with no output; and reading a pass without its SKIPPED count. Every new guard
+  in this prompt is proved to bite -- 18 mutations, 18 caught, 0 survived,
+  across the cone and slab maths, the stealth meter, `perf_held_sixty`, the
+  memory heading parse, the capture recompute, the prompt budget, both halves
+  of the acceptance fix, and the prompt wiring itself.
+
 ## Prompt 33 — import any homebrew project
 
 - **The agent can build what it clones now, and most of the work was already

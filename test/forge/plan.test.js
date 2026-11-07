@@ -18,6 +18,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import {
     PLAN_MAX_BYTES,
@@ -422,5 +423,167 @@ test('an empty status is refused rather than written as a blank line', () => {
             assert.match(error.message, /needs a word/);
             return true;
         }, `${JSON.stringify(bad)} should be refused`);
+    }
+});
+
+/* ---- the acceptance is a PARAGRAPH, which the corpus above never tested ---- */
+
+/*
+ * EVERY ACCEPTANCE IN THE CORPUS ABOVE FITS ON ONE LINE, and that is why two
+ * real bugs shipped past it.
+ *
+ * The corpus varies the separator, the heading level, the ordering, duplicate
+ * ids, a missing acceptance, an empty body and CRLF -- and never varies
+ * wrapping. Every document in this repository is hard-wrapped at about 79
+ * columns, so a real acceptance is almost always several lines; the parser took
+ * only the first, and `markMilestoneStatus` spliced `**Status:**` in after it.
+ *
+ * What that produced, on the plan this repository ships:
+ *
+ *     M1 -> "`./toolchain/build.sh templates/stealth-3d --target wii` and"
+ *
+ * an acceptance ending in the word "and" -- and a plan whose criterion read
+ * "...recorded in the project / **Status:** done / memory as a hardware
+ * finding...". `done()` asks an agent to judge that text and `forge` writes the
+ * verdict where the next session believes it, so a fragment is a milestone
+ * marked done against a criterion nobody stated.
+ *
+ * This block is the dimension that was missing. Several of these assertions
+ * fail on the old code; `assert.doesNotMatch(.../\band$/)` is the cheapest one
+ * that does.
+ */
+
+const WRAPPED = `# Lamplight
+
+## Milestones
+
+### M1 ${EM} The depot stands up
+
+A room in GX.
+
+**Acceptance:** \`./toolchain/build.sh\` and \`--target gc\` both produce a DOL
+that passes \`scripts/check-dol.py\`, the two binaries differ, and
+\`scripts/check-model-build.sh\` proves the meshes reach the binary.
+
+### M2 ${EM} One watchman
+
+A patrol.
+
+**Acceptance:** the suite asserts the cone cannot see behind the watchman
+or through a crate.
+
+**Status:** done
+
+More body after the status, which is legal and must not be swallowed.
+`;
+
+test('a hard-wrapped acceptance is read whole, not cut at the first line', () => {
+    const plan = parsePlan(WRAPPED);
+    const m1 = milestoneById(plan, 'M1');
+
+    assert.match(m1.acceptance, /check-model-build\.sh. proves the meshes reach the binary\.$/);
+    /* The symptom, pinned directly: the old parser's answer ended in "and". */
+    assert.doesNotMatch(m1.acceptance, /\band$/);
+    /* And joined with spaces rather than newlines -- the only consumer
+     * interpolates it into a numbered rule, where a mid-clause line break
+     * reads as the end of the rule. */
+    assert.ok(!m1.acceptance.includes('\n'), 'the acceptance should be one line of text');
+});
+
+test('the acceptance paragraph stops at a blank line, a Status line and the next heading', () => {
+    const plan = parsePlan(WRAPPED);
+    const m2 = milestoneById(plan, 'M2');
+
+    assert.match(m2.acceptance, /cannot see behind the watchman or through a crate\.$/);
+    /* Three things it must NOT have eaten. */
+    assert.doesNotMatch(m2.acceptance, /Status/);
+    assert.doesNotMatch(m2.acceptance, /must not be swallowed/);
+    assert.doesNotMatch(m2.acceptance, /M1|depot/);
+
+    /* And the Status line that closed the paragraph was still READ -- the
+     * closing line has to fall through to the status match, not be consumed. */
+    assert.equal(m2.status, 'done');
+    assert.equal(m2.done, true);
+});
+
+test('a status is inserted AFTER the whole paragraph, so the sentence survives', () => {
+    const { markdown } = markMilestoneStatus(WRAPPED, 'M1', 'in progress');
+
+    /* The sentence is intact: no line of the acceptance is followed by the
+     * status line except its LAST one. */
+    assert.match(
+        markdown,
+        /proves the meshes reach the binary\.\n\*\*Status:\*\* in progress/,
+    );
+    assert.doesNotMatch(markdown, /--target gc` both produce a DOL\n\*\*Status:/);
+
+    /* And the acceptance reads the same after marking as before it, which is
+     * the round trip the next session depends on. */
+    const before = milestoneById(parsePlan(WRAPPED), 'M1').acceptance;
+    const after = milestoneById(parsePlan(markdown), 'M1').acceptance;
+    assert.equal(after, before);
+});
+
+test('an acceptance written as a list keeps every item', () => {
+    const listed = `# P
+
+## Milestones
+
+### M1 ${EM} Thing
+
+Body.
+
+**Acceptance:** all three of these:
+- the build is green
+- the suite covers the cone
+- a capture exists
+`;
+    const m1 = milestoneById(parsePlan(listed), 'M1');
+    for (const part of ['the build is green', 'covers the cone', 'a capture exists']) {
+        assert.ok(m1.acceptance.includes(part), `the acceptance lost "${part}"`);
+    }
+});
+
+test('**Acceptance:** alone on its line takes the text beneath it', () => {
+    const under = `# P
+
+## Milestones
+
+### M1 ${EM} Thing
+
+Body.
+
+**Acceptance:**
+the DOL boots and the room is on screen.
+`;
+    assert.equal(
+        milestoneById(parsePlan(under), 'M1').acceptance,
+        'the DOL boots and the room is on screen.',
+    );
+});
+
+/*
+ * THE ARTEFACT, not a fixture. This is the assertion that would actually have
+ * caught it: the plan this repository ships is hard-wrapped, so it triggered
+ * the bug on every one of its five milestones while every fixture stayed
+ * green. A plan file in the tree is a plan the parser has to read correctly.
+ */
+test('every acceptance in the shipped starter plan is a whole sentence', () => {
+    const shipped = readFileSync(
+        new URL('../../templates/stealth-3d/PLAN.md', import.meta.url),
+        'utf8',
+    );
+    const plan = parsePlan(shipped, { source: 'templates/stealth-3d/PLAN.md' });
+    assert.ok(plan.milestones.length >= 3, 'the shipped plan should have milestones');
+
+    for (const m of plan.milestones) {
+        assert.ok(m.acceptance, `${m.id} has no acceptance`);
+        /* Ends like a sentence, and not on a conjunction or a comma -- which is
+         * what a paragraph cut at column 79 looks like. */
+        assert.match(m.acceptance, /[.!?]$/, `${m.id}'s acceptance does not end a sentence`);
+        assert.doesNotMatch(
+            m.acceptance, /\b(and|or|the|a|of|that|with|is|in|to)$/,
+            `${m.id}'s acceptance ends on a dangling word, so it was truncated`,
+        );
     }
 });

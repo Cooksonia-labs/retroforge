@@ -92,6 +92,41 @@ const TITLE_HEADING = /^#\s+(.+?)\s*$/;
 const ACCEPTANCE_LINE = /^\s*(?:\*\*)?Acceptance:(?:\*\*)?\s*(.*)$/i;
 
 /*
+ * THE ACCEPTANCE IS A PARAGRAPH, NOT A LINE, and reading it as a line was a
+ * real bug rather than a tidy-up.
+ *
+ * The contract's prose is hard-wrapped at about 79 columns -- every document in
+ * this repository is -- so `**Acceptance:** ...` almost never fits on the line
+ * that starts it. Taking only that line gave M1's acceptance as
+ *
+ *     "`./toolchain/build.sh templates/stealth-3d --target wii` and"
+ *
+ * which ends in the word "and", and gave M3's as a clause with its two other
+ * conditions missing. That text is what `done()` asks the agent to judge, and
+ * `forge` writes the verdict into PLAN.md where the NEXT session believes it --
+ * so a fragment here is not a cosmetic truncation, it is a milestone marked
+ * done against a criterion nobody stated.
+ *
+ * It also put `**Status:** done` INSIDE the sentence, because the insertion
+ * point was "the line after the acceptance line".
+ *
+ * Not caught by the malformed-plan corpus because every fixture in it had a
+ * one-line acceptance: the corpus varied the separator, the heading level, the
+ * ordering, duplicate ids and CRLF, and never varied the one dimension these
+ * two bugs lived in. Wrapping is now a fixture.
+ *
+ * A paragraph ends at a blank line, at another bold field (`**Status:**`), or
+ * at any heading. Deliberately NOT at a list item: an acceptance written as a
+ * bulleted list is a single criterion in several parts, and dropping the parts
+ * is the bug this exists to fix.
+ */
+function endsAcceptance(line) {
+    return line.trim() === ''
+        || /^\s*(?:\*\*)?[A-Z][A-Za-z ]{0,30}:(?:\*\*)/.test(line)
+        || /^#{1,6}\s/.test(line);
+}
+
+/*
  * `**Status:** done`. NOT part of Prompt 33's contract -- this file introduces
  * it, because a milestone has to be able to say it is finished and the contract
  * gave it nowhere to say so. A sibling of the Acceptance line was chosen over a
@@ -176,6 +211,14 @@ export function parsePlan(markdown, { source = 'PLAN.md' } = {}) {
     const closeMilestone = () => {
         if (current) {
             current.milestone.body = block(current.body);
+            /* Space-joined, because the lines are one hard-wrapped sentence and
+             * the only consumer interpolates it into a sentence of its own.
+             * Keeping the newlines would put a line break mid-clause in the
+             * middle of a numbered rule. */
+            if (current.acceptanceLines) {
+                const joined = current.acceptanceLines.join(' ').replace(/\s+/g, ' ').trim();
+                current.milestone.acceptance = joined === '' ? null : joined;
+            }
             milestones.push(current.milestone);
             current = null;
         }
@@ -236,7 +279,27 @@ export function parsePlan(markdown, { source = 'PLAN.md' } = {}) {
         if (current) {
             const acceptance = ACCEPTANCE_LINE.exec(line);
             if (acceptance && current.milestone.acceptance === null) {
-                current.milestone.acceptance = acceptance[1].trim() || null;
+                /* Opened even when the first line is empty -- `**Acceptance:**`
+                 * alone on its line with the text under it is legal prose and
+                 * is how a long criterion often gets written. */
+                current.acceptanceLines = acceptance[1].trim() === ''
+                    ? [] : [acceptance[1].trim()];
+                current.acceptanceOpen = true;
+                current.body.push(line);
+                return;
+            }
+            if (current.acceptanceOpen) {
+                if (endsAcceptance(line)) {
+                    current.acceptanceOpen = false;
+                    /* Falls through, so the line that CLOSED the paragraph is
+                     * still offered to the status match below -- `**Status:**`
+                     * directly under the acceptance is the shape this file
+                     * writes itself. */
+                } else {
+                    current.acceptanceLines.push(line.trim());
+                    current.body.push(line);
+                    return;
+                }
             }
             const status = STATUS_LINE.exec(line);
             if (status && current.milestone.status === null) {
@@ -502,7 +565,16 @@ export function markMilestoneStatus(markdown, rawId, status, { source = 'PLAN.md
             break;
         }
         if (ACCEPTANCE_LINE.test(lines[i])) {
+            /* PAST THE WHOLE PARAGRAPH, not past its first line. The acceptance
+             * is hard-wrapped, so `i + 1` spliced `**Status:** done` into the
+             * middle of the sentence -- leaving a plan whose criterion reads
+             * "...recorded in the project / **Status:** done / memory as a
+             * hardware finding...", which is both unreadable and no longer
+             * parses as one acceptance. */
             insertAt = i + 1;
+            while (insertAt < lines.length && !endsAcceptance(lines[insertAt])) {
+                insertAt += 1;
+            }
             break;
         }
     }

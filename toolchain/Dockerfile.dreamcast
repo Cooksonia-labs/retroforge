@@ -79,11 +79,31 @@ ARG GNU_MIRROR=mirrors.kernel.org
 #
 # The package list follows upstream's Dockerfile. `bash` is not optional:
 # dc-chain's scripts are bash, and alpine's /bin/sh is busybox ash.
+#
+# `coreutils` IS NOT OPTIONAL EITHER, and leaving it out cost an hour of CI per
+# attempt before anything was learned.
+#
+# The top-level `make` at ${KOS_BASE} builds utils/ as well as the library, and
+# utils/pvrtex's Makefile has
+#
+#     README: readme_unformatted.txt
+#     	fmt -s readme_unformatted.txt > README
+#
+# `fmt` is a coreutils program and alpine's busybox does NOT provide it, so the
+# rule died with **exit 127 -- command not found** and took `_dir_utils`, the
+# whole image, and `scripts/smoke.sh` with it. The gate was SKIPPED rather than
+# run, on this branch and on main, which is the worst shape a CI failure can
+# take: a red check that proves nothing either way.
+#
+# Verified rather than guessed, because a missing-package diagnosis is cheap to
+# get wrong: `docker run --rm alpine:3.20 sh -c 'command -v fmt'` finds
+# nothing, and after `apk add coreutils` it is /usr/bin/fmt (GNU coreutils
+# 9.5).
 RUN set -eux; \
     apk add --no-cache \
         build-base gmp-dev mpfr-dev mpc1-dev patch bash texinfo flex bison \
         curl wget git subversion elfutils-dev libjpeg-turbo-dev libpng-dev \
-        python3 make cmake
+        python3 make cmake coreutils
 
 ENV KOS_BASE=/opt/toolchains/dc/kos
 ENV DC_TOOLS=/opt/toolchains/dc

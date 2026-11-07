@@ -140,10 +140,13 @@ Three lines per prompt, newest first.
   have noticed.** It passed no `systemPromptPath`, so it took the default:
   21,772 bytes of "customise a Wii game template" for an agent writing GX 3D in
   somebody else's repository. Not just 11 KB of waste on every turn of a
-  90-minute session -- it carried a `request_art` contract for a tool the
-  studio set does not have, and an instruction to finish by writing
-  `description.md`, which `DESCRIBE_MILESTONE` **refuses** because that write
-  root is a stranger's checkout. An agent told to do things its tooling blocks
+  90-minute session -- it carried a `request_art` contract and an instruction
+  to finish by writing `description.md`, which `DESCRIBE_MILESTONE` **refuses**
+  because that write root is a stranger's checkout. (`request_art` IS on the
+  studio set, which I had wrong at first: `STUDIO_TOOL_NAMES` derives from
+  `TOOL_NAMES` and the worker leaves it unwired so it refuses. Sending its
+  contract is therefore worse rather than better -- a contract reads as a
+  promise.) An agent told to do things its tooling blocks
   spends turns fighting it. `forge/studio-prompt.md` (10,121 bytes) replaces it,
   with every GX and `gu*` signature read out of the container's headers and
   gated the same way the game prompt's are -- plus a macro exception for

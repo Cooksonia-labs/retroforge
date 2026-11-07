@@ -12,10 +12,18 @@
  * This file exists because the studio path was sending the GAME prompt. There
  * was no `systemPromptPath` on the studio branch, so it took
  * runClaudeViaSdk's default -- 21,772 bytes of "customise a Wii game
- * template", complete with a `request_art` contract for a tool a studio
- * session does not have and an instruction to finish by writing
- * `description.md`, which the studio pipeline explicitly refuses because that
- * write root is a stranger's checkout.
+ * template", complete with a `request_art` contract and an instruction to
+ * finish by writing `description.md`, which the studio pipeline explicitly
+ * refuses because that write root is a stranger's checkout.
+ *
+ * CORRECTED: `request_art` IS on the studio tool list. STUDIO_TOOL_NAMES is
+ * derived from TOOL_NAMES, so it inherits all six -- and studio-worker.js
+ * leaves it unwired, which createTools turns into a tool that REFUSES
+ * legibly. Present-and-refusing is deliberate and CLAUDE.md contrasts it with
+ * record_note for exactly that reason. The conclusion is unchanged and the
+ * reason is sharper: sending an agent the CONTRACT for a tool that will refuse
+ * is worse than not mentioning the tool, because it reads as a promise. The
+ * studio prompt names it in one line, as a refusal.
  *
  * None of that fails anything. A wrong-but-plausible system prompt produces a
  * session that merely works less well, and the only way it was found was by
@@ -105,7 +113,8 @@ const VERIFIED_IN_HEADERS = {
 const MACRO_NOT_FUNCTION = ['guMtxConcat'];
 
 const REQUIRED_SECTIONS = [
-    'Role', 'Scope', 'Verify', 'The verdict', 'Content rules', 'Cheatsheet',
+    'Role', 'Scope', 'What you can and cannot verify', 'The verdict',
+    'Content rules', 'Cheatsheet',
 ];
 
 function platformSymbols() {
@@ -191,10 +200,10 @@ test('it does NOT carry the game prompt\'s subjects', () => {
      * worse than silence, because the agent spends turns fighting its tooling.
      */
     const gameOnly = [
-        'request_art',          // not on the studio tool set at all
         'description.md',       // DESCRIBE_MILESTONE turns this off
         'REAL-GAME BAR',        // a studio project is judged by its acceptance
         "game's identity",      // a user's repository has no forge identity
+        'power-of-two',         // part of request_art's contract
     ];
     /* `game.json` was in this list and the vacuity guard below REJECTED it --
      * the game prompt never names the file, it talks about identity instead.
@@ -204,6 +213,27 @@ test('it does NOT carry the game prompt\'s subjects', () => {
             `${subject} is not in the game prompt, so this assertion is vacuous`);
         assert.ok(!FLAT.includes(subject),
             `the studio prompt should not mention ${subject}`);
+    }
+});
+
+test('request_art is named as a REFUSAL, never with its contract', () => {
+    /*
+     * It IS on the studio tool list -- STUDIO_TOOL_NAMES derives from
+     * TOOL_NAMES -- and studio-worker.js leaves it unwired, so createTools
+     * gives the agent a tool that refuses. An agent that can SEE a tool and
+     * has been told how to use it will plan around it and lose turns, so the
+     * prompt names it once, as a refusal, and never teaches the contract.
+     */
+    const tools = readFileSync(join(REPO, 'forge/tools.js'), 'utf8');
+    assert.match(tools, /export const STUDIO_TOOL_NAMES = TOOL_NAMES\.flatMap/,
+        'if the studio set stops deriving from TOOL_NAMES, re-check whether '
+        + 'request_art is still on it before changing the prompt');
+
+    assert.match(FLAT, /`request_art` is on your tool list and will refuse/);
+    /* The contract's giveaway details must be absent. */
+    for (const detail of ['power-of-two', 'creature', '_png']) {
+        assert.ok(!FLAT.includes(detail),
+            `the prompt should not teach request_art's contract (${detail})`);
     }
 });
 
@@ -222,10 +252,46 @@ test('it tells the agent to verify, and how not to be fooled by a wrapper', () =
      * attached to the work until CI runs -- and the old prompt never once said
      * to run anything.
      */
-    assert.match(FLAT, /Run the project's own build and its own tests/);
-    assert.match(FLAT, /never a wrapper's/);
-    assert.match(FLAT, /LAST command's exit code/);
-    assert.match(FLAT, /skipped count/);
+    /*
+     * REWRITTEN after session 1 of the real run reported that it had "only
+     * file tools (no shell, and run_build refuses this repo because the root
+     * Makefile has no toolchain markers)".
+     *
+     * The first draft of this section told the agent to run the project's
+     * tests and warned it not to read a pipeline's exit code -- instructions
+     * it has NO TOOL to follow. That is the same error the game prompt was
+     * replaced for: telling an agent to do what its tooling blocks. The honest
+     * version says there is no shell, names the one executable tool, and makes
+     * the deliverable a report that says what was not verified.
+     */
+    assert.match(FLAT, /\*\*You have no shell\.\*\*/);
+    assert.match(FLAT, /cannot run the test suite at all/);
+    assert.match(FLAT, /`run_build` is the one thing you can execute/);
+    assert.match(FLAT, /refuses legibly/);
+    assert.match(FLAT, /Say what you did not verify, by name/);
+    /*
+     * And it must NOT carry shell advice it cannot act on. These are real
+     * rules -- they are in CLAUDE.md and they matter to a human reading a
+     * gate -- but an agent with no shell cannot pipe anything anywhere, so
+     * here they are padding that makes the actionable lines harder to find.
+     */
+    /*
+     * NARROWED TWICE, and both times for the same reason: a denylist over
+     * PROSE matches the sentence that DENIES the thing as readily as the one
+     * that recommends it.
+     *
+     * `grep` hit the guMtxConcat paragraph, which explains why grepping for a
+     * prototype fails. `npm test` hit "There is no `make`, no `npm test`" --
+     * the honest line this section was rewritten to add. So the patterns have
+     * to be advice-SHAPED, not the bare names of the things being advised
+     * against.
+     */
+    for (const shellism of [
+        'pipeline reports', 'pipe a test run', 'Write the output to a file',
+    ]) {
+        assert.ok(!FLAT.includes(shellism),
+            `the prompt gives shell advice (${shellism}) to an agent with no shell`);
+    }
 });
 
 test('the content rule covers every output channel, not just code', () => {

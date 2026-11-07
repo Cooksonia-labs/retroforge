@@ -175,12 +175,20 @@ missing and nothing noticed.
 The studio path had no `systemPromptPath` of its own, so it took
 `runClaudeViaSdk`'s default: 21,772 bytes of **game-writing** instruction. A
 GRRLIB 2D draw-call cheatsheet for an agent writing GX 3D; a `request_art`
-contract for a tool the studio set does not have; the REAL-GAME BAR, which a
-milestone's acceptance replaces; and an instruction to finish by writing
-`description.md`, which `DESCRIBE_MILESTONE` **refuses** precisely because that
-write root is a stranger's checkout. So it was not merely 11 KB of waste per
-turn — it told the agent to do two things the pipeline then blocked, which is
-how a model ends up fighting its own tooling.
+contract; the REAL-GAME BAR, which a milestone's acceptance replaces; and an
+instruction to finish by writing `description.md`, which `DESCRIBE_MILESTONE`
+**refuses** precisely because that write root is a stranger's checkout. So it
+was not merely 11 KB of waste per turn — it told the agent to do things the
+pipeline then blocked, which is how a model ends up fighting its own tooling.
+
+`request_art` **is** on the studio tool list, which I had wrong at first:
+`STUDIO_TOOL_NAMES` derives from `TOOL_NAMES`, and `studio-worker.js` leaves
+it unwired so `createTools` makes it refuse. That does not weaken the argument,
+it sharpens it — sending an agent the *contract* for a tool that will refuse is
+worse than never naming the tool, because a contract reads as a promise. The
+studio prompt names it once, as a refusal, and a test asserts the contract's
+giveaway details (`power-of-two`, the `_png` symbol, the `kind` enum) are
+absent.
 
 None of that fails anything. A wrong-but-plausible system prompt produces a
 session that merely works less well, and it was found by reading the bytes a
@@ -191,12 +199,22 @@ laziest fix of pointing `STUDIO_PROMPT_PATH` at `system-prompt.md`.
 
 What the studio prompt says that the game prompt does not:
 
-- **Verify before you report**, with the two ways a verification lies: reading
-  a *wrapper's* exit code (a pipeline reports the LAST command's status, so a
-  suite that died shows success and no output) and reading a pass without its
-  **skipped** count. This matters more here than anywhere: `forge` does not run
-  the project's tests before it commits, so until CI runs, the agent's verdict
-  is the only evidence attached to the work.
+- **What it can and cannot verify — because it has no shell.** The tools are
+  `read_file`, `write_file`, `list_files`, `run_build`, `record_note` and
+  `done`. No `make`, no `npm`, no `python3`, so on most projects the suite
+  **cannot be run at all**, and `run_build` refuses outright where no toolchain
+  is detectable — which includes this repository, whose root makefile is a host
+  test harness. Since `forge` does not run the tests either, the agent's report
+  is the only thing between an untested change and a reviewer who assumes
+  otherwise, so the prompt's demand is that it name what it did not verify.
+
+  **The first draft of that section got this wrong**, and session 1 of the real
+  run is what caught it: it told the agent to run the project's tests and
+  warned it not to read a pipeline's exit code — instructions with no tool
+  behind them, which is precisely the error the game prompt was replaced for.
+  The session's own note read *"only file tools (no shell, and run_build
+  refuses this repo because the root Makefile has no toolchain markers)"*,
+  which is the memory system earning its place on its first run.
 - **The verdict is required and has no default**, with what it costs — the next
   session believes the plan file.
 - **A GX 3D cheatsheet**, every signature read out of the container's headers,

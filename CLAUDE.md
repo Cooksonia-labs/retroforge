@@ -286,18 +286,27 @@ real time to establish:
 - **A studio session gets `forge/studio-prompt.md`, and the wiring is what is
   gated.** It had none at first and silently took `runClaudeViaSdk`'s default --
   21,772 bytes of *game-writing* instruction, including a `request_art`
-  contract for a tool the studio set does not have and an order to write
-  `description.md`, which `DESCRIBE_MILESTONE` refuses because that root is a
-  stranger's checkout. A wrong-but-plausible system prompt fails nothing, so
+  contract and an order to write `description.md`, which `DESCRIBE_MILESTONE`
+  refuses because that root is a stranger's checkout. (`request_art` *is* on
+  the studio set — `STUDIO_TOOL_NAMES` derives from `TOOL_NAMES` — and is left
+  unwired so it refuses. That makes sending its contract worse rather than
+  better: a contract reads as a promise.) A wrong-but-plausible system prompt
+  fails nothing, so
   `test/forge/studio-prompt.test.js` asserts `studio.js` passes THAT constant
   and names the game prompt nowhere -- and refuses the lazy fix of pointing it
   at `system-prompt.md`.
-- **`forge` does not run the project's tests before it commits.** The pull
-  request is the gate and a human is the reviewer, so until CI runs the agent's
-  verdict is the only evidence attached to the work. That is why the studio
-  prompt spends a whole section on verifying, including the two ways a
-  verification lies here: a *wrapper's* exit code, and a pass whose SKIPPED
-  count nobody read.
+- **A studio agent has NO SHELL, so for most projects it cannot run the tests
+  at all.** Its tools are `read_file`, `write_file`, `list_files`, `run_build`,
+  `record_note`, `done` — and `run_build` detects a toolchain, so it *refuses*
+  on a repository whose root makefile is a host test harness, which is exactly
+  what this one is. `forge` does not run the tests either: it commits what the
+  agent leaves and opens the pull request. So until CI runs, the agent's report
+  is the only thing between an untested change and a reviewer who assumes
+  otherwise, and the prompt's job is to make it say what it did **not** verify,
+  by name. The first draft told it to run `make test` and not to read a
+  pipeline's exit code — advice it has no tool to follow, which is the same
+  error the game prompt was replaced for. Found by session 1 of the real run
+  reporting it.
 - **A studio pull request is never hardware-verified when it opens**, because
   nothing here can run a Wii or GameCube binary. Every body therefore carries
   a `### Hardware` section saying so in those words — a body that omitted the

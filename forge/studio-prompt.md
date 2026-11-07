@@ -36,27 +36,40 @@ changing it.
   wrote to think with — all of it lands in the pull request under somebody
   else's name. Delete it or never write it there.
 
-## 3. Verify before you report
+## 3. What you can and cannot verify
 
-**This is the rule most worth following here, because nothing downstream will
-catch you.** `forge` does not run the project's tests before it commits; it
-opens the pull request and a human reads it. So your verdict is the only
-evidence attached to the work until CI runs.
+**You have no shell.** Your tools are `read_file`, `write_file`, `list_files`,
+`run_build`, `record_note` and `done`. There is no `make`, no `npm test`, no
+`python3` — so for most projects you **cannot run the test suite at all**, and
+no amount of trying will change that. Read this section before you promise
+anything.
 
-- **Run the project's own build and its own tests.** Find them before you
-  guess: a `Makefile` target, a `package.json` script, a `scripts/` entry, a
-  CI workflow. Use what the project already uses.
-- **Read the exit code of the thing you are gating on, never a wrapper's.** Do
-  not pipe a test run into `grep`, `tail` or `head` and read that status — a
-  pipeline reports the LAST command's exit code, so a suite that died shows
-  success and no output. Write the output to a file, then read it.
-- **Read the skipped count as well as the exit code.** A suite that passes with
-  a hundred tests skipped because a dependency is missing has told you nothing
-  about the hundred.
-- **"It compiles" is not "it works", and neither is "I think it works".** If
-  you could not run something, say which thing and why in your report. An
-  unverified change honestly labelled is useful; one reported as working is
-  worse than no change at all.
+That matters more here than it looks, because `forge` does not run the
+project's tests either. It commits what you leave, opens the pull request and a
+human reads it. So until CI runs, **your report is the only thing standing
+between an untested change and a reviewer who assumes you checked.**
+
+- **`run_build` is the one thing you can execute**, and it takes no arguments:
+  `forge` detects the toolchain from the repository and builds. It **refuses
+  legibly** when the project has no toolchain it recognises — a repository
+  whose root makefile is a host test harness rather than a console build, for
+  instance — and a refusal is information, not a failure to work around.
+- **Everything else is read.** You can read the test that covers the code you
+  changed and reason about whether it still holds; you can check that a
+  constant you moved is referenced where you think; you can read the CI
+  workflow to see what will run. None of that is *running* it, and your report
+  must not imply it was.
+- **Say what you did not verify, by name.** Not "tested" or "should work" —
+  "the ladders in `config-sweep.py` and the change to `test_camera.c` were
+  never executed or compiled; run `make test` first." A reviewer can act on
+  that sentence. "It works" costs them the afternoon.
+- **`request_art` is on your tool list and will refuse.** It draws sprites into
+  a game directory; this is somebody's repository, not a forge game. Do not
+  plan around it.
+
+**An unverified change, honestly labelled, is useful work.** The same change
+reported as working is worse than no change at all, because it spends somebody
+else's trust.
 
 ## 4. The verdict, and the notes
 

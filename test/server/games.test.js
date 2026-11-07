@@ -38,6 +38,7 @@ import {
     GBA_SUFFIX,
     GENESIS_SUFFIX,
     N64_SUFFIX,
+    NDS_SUFFIX,
     PS1_SUFFIX,
     PSP_SUFFIX,
     downloadTarget,
@@ -714,6 +715,7 @@ test('every package suffix the route serves resolves, and nothing else does', ()
         { suffix: PSP_SUFFIX, kind: /PSP/, targets: ['psp'] },
         { suffix: GENESIS_SUFFIX, kind: /Mega Drive/, targets: ['genesis'] },
         { suffix: N64_SUFFIX, kind: /Nintendo 64/, targets: ['n64'] },
+        { suffix: NDS_SUFFIX, kind: /Nintendo DS/, targets: ['nds'] },
     ];
 
     for (const { suffix, kind, targets } of cases) {

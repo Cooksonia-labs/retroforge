@@ -699,6 +699,90 @@ MUT
     say "$name (n64): cartridge parsed, checker proved to bite, config guard linked, zip verified"
 }
 
+build_and_package_nds() {
+    local dir="$1"
+    local name rom_rel elf actual expected mutant rc
+
+    name="$(basename "$dir")"
+    rom_rel="dist/$name/nds/$name.nds"
+    # ds_rules links $(OUTPUT).elf beside the Makefile, not under build/,
+    # which is where the GBA's lands too -- both come from devkitPro's
+    # two-pass template and differ from libdragon's build/<name>.elf.
+    elf="$dir/$name.elf"
+
+    say "building $name for nds"
+    ./toolchain/build.sh --target nds "$dir"
+
+    # make exits 0 just as happily having linked an ELF and skipped ndstool.
+    # check-nds.py parses the container: the header CRC, the LOGO CRC, the
+    # banner CRC, and that the ARM9 and ARM7 binaries the header points at are
+    # actually inside the file. THREE recomputed checksums, which is more than
+    # any other target here has.
+    python3 scripts/check-nds.py "$rom_rel"
+
+    # The negative control, on a copy, against the load-bearing check. One
+    # byte of the ROM VERSION field at 0x1E -- a field nothing reads, chosen
+    # deliberately: it is inside the range the header CRC at 0x15E covers and
+    # outside every other assertion, so only the checksum can catch it. A
+    # mutation to a field with its own check would prove the wrong thing.
+    mutant="$(mktemp -t retroforge-nds.XXXXXX)"
+    cp "$rom_rel" "$mutant"
+    python3 - "$mutant" <<'MUT'
+import sys
+p = sys.argv[1]
+d = bytearray(open(p, "rb").read())
+d[0x1E] ^= 0xFF
+open(p, "wb").write(d)
+MUT
+    rc=0
+    python3 scripts/check-nds.py "$mutant" >/dev/null 2>&1 || rc=$?
+    rm -f "$mutant"
+    [ "$rc" -ne 0 ] || {
+        echo "check-nds.py ACCEPTED a ROM with a wrong header checksum." >&2
+        echo "The pass above therefore proves nothing. Fix the checker." >&2
+        exit 1
+    }
+
+    # The staging proof, at link time. config_check.c's assertions are all
+    # compile-time, so they vanish if the file leaves the build; main.c
+    # references this symbol, so its absence here means the guard is gone.
+    [ -f "$elf" ] || { echo "no ELF at $elf to scan" >&2; exit 1; }
+    docker run --rm --network=none -v "$PWD":/work:ro -w /work \
+        "${RETROFORGE_IMAGE_GBA:-retroforge/toolchain-gba:dev}" \
+        sh -c 'arm-none-eabi-nm "$1" | grep -q rf_nds_config_checked \
+               || { echo "config_check.c is NOT linked into $1" >&2; exit 1; }' _ "$elf"
+
+    ./scripts/package-sd.sh --target nds "$dir"
+
+    expected="$(printf '%s\n' \
+        "$name/$name.nds" \
+        "$name/README.txt" | sort)"
+    actual="$(unzip -Z1 "dist/$name-nds.zip" | grep -v '/$' | sort)"
+    if [ "$actual" != "$expected" ]; then
+        echo "NDS zip layout is wrong for $name." >&2
+        diff <(echo "$expected") <(echo "$actual") >&2 || true
+        exit 1
+    fi
+
+    # The sentence that travels with the file. A DS needs a flashcard, and
+    # this README is the only thing that reaches somebody who downloaded the
+    # zip and closed the page.
+    grep -q 'NEEDS A FLASHCARD' \
+        <(unzip -p "dist/$name-nds.zip" "$name/README.txt") \
+        || { echo "$name: the NDS README no longer states the flashcard requirement" >&2; exit 1; }
+
+    # And the GOOD news, which is this console's alone among the cartridge
+    # targets and is the thing a copy edit would trim first. Every other
+    # cartridge machine here ends on a dead end; a DS flashcard is cheaper
+    # than the console. test/public/install.test.js asserts the same claim in
+    # the web copy.
+    grep -q 'EASIEST CONSOLE' \
+        <(unzip -p "dist/$name-nds.zip" "$name/README.txt") \
+        || { echo "$name: the NDS README no longer says its hardware is the easy case" >&2; exit 1; }
+
+    say "$name (nds): container parsed, three CRCs recomputed, checker proved to bite, config guard linked, zip verified"
+}
+
 build_and_package_psp() {
     local dir="$1"
     local name pbp_rel elf actual expected mutant rc
@@ -776,6 +860,15 @@ MUT
 # mGBA, PPSSPP and BlastEm boot their artifacts, so those three are checked by
 # running them.
 #
+# THE NINTENDO 64 AND THE NINTENDO DS ARE TWO MORE KINDS, and the script
+# calls each what it is rather than lumping them in with the three above.
+#
+# The DS's is a RUN gate: DeSmuME accepts the cartridge, reads our header out
+# of it and executes it for ten seconds without faulting, which is more than
+# the N64's load gate manages -- and it cannot say anything appeared, because
+# Debian's DeSmuME is 0.9.11 and renders devkitPro's OWN example blank too.
+# scripts/check-nds-boot.sh has that measurement with its control.
+#
 # THE NINTENDO 64 IS A FOURTH KIND and the script calls it what it is. Its
 # check is a LOAD gate, not a boot gate: no headless N64 emulator here can run
 # a libdragon ROM to completion, ares is ruled out because it embeds
@@ -817,6 +910,13 @@ boot_checks() {
         ./scripts/check-n64-boot.sh "dist/top-down/n64/top-down.z64"
     else
         skip "the N64 load check" "$img is not built (docker build -f toolchain/Dockerfile.mupen64plus -t $img toolchain)"
+    fi
+
+    img="${RETROFORGE_IMAGE_DESMUME:-retroforge/desmume:dev}"
+    if docker image inspect "$img" >/dev/null 2>&1; then
+        ./scripts/check-nds-boot.sh "dist/top-down/nds/top-down.nds"
+    else
+        skip "the NDS run check" "$img is not built (docker build -f toolchain/Dockerfile.desmume -t $img toolchain)"
     fi
 }
 
@@ -868,9 +968,10 @@ toolchain_build() {
     build_and_package_psp "templates-psp/top-down"
     build_and_package_genesis "templates-genesis/top-down"
     build_and_package_n64 "templates-n64/top-down"
+    build_and_package_nds "templates-nds/top-down"
 
     # ---------------------------------------------------------------------
-    # SEVEN TARGETS, SEVEN DIFFERENT ARTIFACTS -- the done-when, generalised.
+    # EIGHT TARGETS, EIGHT DIFFERENT ARTIFACTS -- the done-when, generalised.
     #
     # The wii/gc comparison above is pairwise and inside the template loop,
     # which is right for the failure it guards: those two share a build
@@ -878,7 +979,7 @@ toolchain_build() {
     # other. The other three build in their own containers from their own
     # trees, so that particular accident cannot happen to them.
     #
-    # What CAN happen with seven is subtler and worth one cheap assertion: any
+    # What CAN happen with eight is subtler and worth one cheap assertion: any
     # two of them coming out identical means something upstream collapsed two
     # builds into one. Counting the hashes is also what stops this being
     # vacuous -- an all-distinct test over an empty or one-element list passes,
@@ -898,7 +999,8 @@ toolchain_build() {
         "dist/top-down/gba/top-down.gba" \
         "dist/top-down/psp/EBOOT.PBP" \
         "dist/top-down/genesis/top-down.gen" \
-        "dist/top-down/n64/top-down.z64")"
+        "dist/top-down/n64/top-down.z64" \
+        "dist/top-down/nds/top-down.nds")"
     want="$(printf '%s\n' "$artifacts" | wc -l | tr -d ' ')"
     hashes="$(
         printf '%s\n' "$artifacts" | while read -r f; do
@@ -919,7 +1021,7 @@ toolchain_build() {
     boot_checks
 }
 
-head1 "5/9  Sandbox, then build, package and boot: wii-starter, three templates (wii + gc), top-down (ps1, gba, psp, genesis, n64)"
+head1 "5/9  Sandbox, then build, package and boot: wii-starter, three templates (wii + gc), top-down (ps1, gba, psp, genesis, n64, nds)"
 if ! command -v docker >/dev/null 2>&1; then
     skip "the sandbox check and toolchain build (stage 5)" "docker is not on PATH"
 else

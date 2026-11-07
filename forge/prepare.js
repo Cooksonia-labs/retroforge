@@ -40,6 +40,7 @@ const TARGET_NAMES = {
     psp: 'PSP',
     genesis: 'Mega Drive',
     n64: 'Nintendo 64',
+    nds: 'Nintendo DS',
 };
 import {
     buildInstructions,

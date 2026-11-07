@@ -49,7 +49,7 @@ export const DENY_EXTENSIONS = [
      * through into a forged game. Found by forging one and looking at what
      * landed in the directory, not by reading this list.
      */
-    '.gba', '.pbp', '.prx', '.bin', '.cue', '.sfo', '.gen', '.z64',
+    '.gba', '.pbp', '.prx', '.bin', '.cue', '.sfo', '.gen', '.z64', '.nds',
 ];
 export const DENY_NAMES = ['icon.png', '.DS_Store'];
 
@@ -332,7 +332,14 @@ export function applyRename({
     /*
      * A MARKER PER NON-devkitPPC MAKEFILE, and the Genesis one is `makefile.gen`
      * -- the SGDK makefile every templates-genesis Makefile delegates to. The
-     * Nintendo 64's is `n64.mk`, libdragon's equivalent, for the same reason.
+     * Nintendo 64's is `n64.mk`, libdragon's equivalent, for the same reason,
+     * and the Nintendo DS's is `ds_rules`.
+     *
+     * `ds_rules` is the one that could NOT be shortened to a shared pattern
+     * with the GBA's: both come from devkitARM and sit side by side in the
+     * same image, so `gba_rules` and `ds_rules` differ by exactly the part
+     * that says which console it is. Matching `_rules` would classify both as
+     * one thing, which is precisely the distinction this test exists to make.
      *
      * The two are matched by their own names and NOT by one pattern covering
      * both: `makefile.gen` and `n64.mk` have no shared substring that a
@@ -345,7 +352,8 @@ export function applyRename({
      * lacking a Homebrew Channel manifest that its console cannot use.
      */
     const devkitPpcProject = !cmakeProject
-        && !/gba_rules|PSPSDK|build\.mak|makefile\.gen|n64\.mk/.test(makefileText);
+        && !/gba_rules|ds_rules|PSPSDK|build\.mak|makefile\.gen|n64\.mk/.test(
+            makefileText);
 
     const kind = cmakeProject ? 'CMake' : 'make';
 

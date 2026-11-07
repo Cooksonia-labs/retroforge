@@ -139,13 +139,16 @@ jobs:
           provenance: false
 
       # ---------------------------------------------------------------------
-      # THE FOUR EMULATORS, and why they are allowed to be slow.
+      # THE FIVE EMULATORS, and why they are allowed to be slow.
       #
       # These are the only images in CI that are not a compiler, and they are
       # what makes "it boots" a fact rather than a claim -- for three of them.
       # The fourth, mupen64plus, makes "it loads" a fact and says so in its
       # own step below; the N64 has no headless emulator that can finish the
-      # job, for reasons scripts/check-n64-boot.sh sets out in full. mGBA is a small C
+      # job, for reasons scripts/check-n64-boot.sh sets out in full. The
+      # fifth, DeSmuME, makes "it runs for ten seconds without faulting" a
+      # fact -- and is the only one of the five that is an apt install rather
+      # than a source build, because Debian still ships it. mGBA is a small C
       # build; BlastEm is a medium one whose final link is LTO over the whole
       # emulator; PPSSPP is 1,015 translation units and genuinely expensive,
       # which is what the gha cache is for -- each source is pinned to a
@@ -209,6 +212,23 @@ jobs:
           cache-to: type=gha,mode=min,ignore-error=true
           provenance: false
 
+      # DeSmuME, which is a RUN gate rather than a boot gate and is the
+      # cheapest image here -- an apt install, no compiler involved. Kept even
+      # though it cannot render a modern libnds ROM: what it still proves is
+      # that the cartridge is accepted, its header is ours, and ten seconds of
+      # execution produce no fault. Dropping the step would make boot_checks()
+      # SKIP rather than fail.
+      - name: Build the headless DeSmuME image
+        uses: docker/build-push-action@v7
+        with:
+          context: toolchain
+          file: toolchain/Dockerfile.desmume
+          load: true
+          tags: retroforge/desmume:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=min,ignore-error=true
+          provenance: false
+
       - name: Show the toolchain the image actually provides
         run: |
           docker run --rm retroforge/toolchain:ci \
@@ -257,4 +277,5 @@ jobs:
           RETROFORGE_IMAGE_PPSSPP: retroforge/ppsspp:ci
           RETROFORGE_IMAGE_BLASTEM: retroforge/blastem:ci
           RETROFORGE_IMAGE_MUPEN64PLUS: retroforge/mupen64plus:ci
+          RETROFORGE_IMAGE_DESMUME: retroforge/desmume:ci
         run: ./scripts/smoke.sh

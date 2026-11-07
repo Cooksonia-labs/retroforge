@@ -114,12 +114,19 @@ test('the handhelds say what they actually need, and the others do not', () => {
      * custom firmware, which is the one thing standing between "drag the
      * folder on" and a game that silently never appears.
      *
-     * THE FLASHCART CONDITION IS SHARED WITH THE MEGA DRIVE AND THE NINTENDO
-     * 64 as of Prompt 40, and that is the one reverse guard below that had to
-     * be widened rather than left alone. A cartridge console has the same dead
-     * end as a GBA: no writable storage, no loader, no softmod. Widening it is
-     * a deliberate edit, once per console; the guard still refuses the four
-     * that genuinely do not need one.
+     * THE FLASHCART CONDITION IS SHARED WITH THE MEGA DRIVE, THE NINTENDO 64
+     * AND THE NINTENDO DS as of Prompt 40, and that is the one reverse guard
+     * below that had to be widened rather than left alone. A cartridge console
+     * has the same dead end as a GBA: no writable storage, no loader, no
+     * softmod. Widening it is a deliberate edit, once per console; the guard
+     * still refuses the four that genuinely do not need one.
+     *
+     * MATCHED AS /flashcar[dt]/, WHICH IS NOT PEDANTRY. A DS loader is called
+     * a flashCARD and the other three take a flashCART, and the first version
+     * of this guard matched only "flashcart" -- so the DS's note passed the
+     * reverse assertion by ACCIDENT, on a spelling difference, while saying
+     * exactly the thing the guard exists to find. A near miss that passes is
+     * worse than one that fails.
      */
     const gba = installNote('gba');
     assert.match(gba.note, /flashcart/i, 'the GBA note does not mention a flashcart');
@@ -147,16 +154,31 @@ test('the handhelds say what they actually need, and the others do not', () => {
         'the Mega Drive note does not say that it then simply runs');
 
     const n64 = installNote('n64');
-    assert.match(n64.note, /flashcart/i,
+    assert.match(n64.note, /flashcar[dt]/i,
         'the Nintendo 64 note does not mention a flashcart');
     assert.doesNotMatch(n64.button, /SD/i, 'a .z64 ROM is not an SD package');
     assert.match(n64.note, /full speed|nothing to install/i,
         'the Nintendo 64 note does not say that it then simply runs');
 
+    const nds = installNote('nds');
+    assert.match(nds.note, /flashcar[dt]/i,
+        'the Nintendo DS note does not mention a flashcard');
+    assert.doesNotMatch(nds.button, /SD/i, 'a .nds ROM is not an SD package');
+    /*
+     * And the thing that is TRUE OF THIS CONSOLE AND NO OTHER: its real
+     * hardware is the easy case. Every other cartridge target's note ends on
+     * a dead end; a DS flashcard is cheaper than the console and needs no
+     * softmod, so a note that merely said "needs a flashcard" would read as
+     * the same bad news and would be underselling the one target where
+     * playing on hardware is genuinely easy.
+     */
+    assert.match(nds.note, /cheapest|simply runs|no softmod/i,
+        'the Nintendo DS note does not say that its hardware is the easy case');
+
     /* And the reverse guard: nobody else inherited those conditions. */
-    const cartridges = ['gba', 'genesis', 'n64'];
+    const cartridges = ['gba', 'genesis', 'n64', 'nds'];
     for (const other of TARGETS.filter((t) => !cartridges.includes(t))) {
-        assert.doesNotMatch(installNote(other).note, /flashcart/i, other);
+        assert.doesNotMatch(installNote(other).note, /flashcar[dt]/i, other);
     }
     for (const other of TARGETS.filter((t) => t !== 'psp')) {
         assert.doesNotMatch(installNote(other).note, /custom firmware/i, other);
@@ -252,4 +274,19 @@ test('the Nintendo 64 note names the one emulator that works', () => {
     for (const other of TARGETS.filter((t) => t !== 'n64')) {
         assert.doesNotMatch(installNote(other).note, /mupen64plus/i, other);
     }
+
+    /*
+     * AND THE NINTENDO DS IS THE CONTROL FOR THAT WHOLE TEST, which is worth
+     * one assertion rather than being left implicit. It is the other console
+     * added in the same prompt, it is also emulated by more than one program,
+     * and DeSmuME and melonDS both run homebrew with no copyrighted boot ROM
+     * -- so it has nothing to warn about, and its note naming an emulator is
+     * an EXAMPLE where the N64's is a requirement. If a future edit copied
+     * the N64's warning across out of symmetry, this is what would catch it.
+     */
+    const nds = installNote('nds');
+    assert.match(nds.note, /melonDS|DeSmuME/i,
+        'the Nintendo DS note does not name an emulator at all');
+    assert.doesNotMatch(nds.note, /will not run|black screen/i,
+        'the Nintendo DS note carries an emulator warning it does not need');
 });

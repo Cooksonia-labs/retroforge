@@ -29,7 +29,8 @@
  * two lists against each other so they cannot drift silently.
  */
 
-export const TARGETS = ['wii', 'gc', 'ps1', 'gba', 'psp', 'genesis', 'n64'];
+export const TARGETS =
+    ['wii', 'gc', 'ps1', 'gba', 'psp', 'genesis', 'n64', 'nds'];
 
 /*
  * What a record without a target means, matching forge/game-json.js's
@@ -200,6 +201,33 @@ const NOTES = {
         button: 'Download ROM',
         needs: 'the ares emulator, or an N64 flashcart and the SD card it takes',
         pickerLabel: 'Nintendo 64 — ROM, flashcart or ares',
+    },
+    /*
+     * THE EASIEST REAL HARDWARE OF THE EIGHT, and the note says so because
+     * that is the honest answer here rather than a caveat.
+     *
+     * Every other cartridge console on this list needs a flashcart that costs
+     * more than the console. A DS flashcard is the cheapest and most widely
+     * sold loader of any machine here, takes an ordinary microSD, and needs no
+     * softmod -- so unlike the PlayStation, the PSP and the Game Boy Advance
+     * there is nothing standing between somebody and playing this on the real
+     * thing.
+     *
+     * And no emulator warning, unlike the Nintendo 64's. DeSmuME and melonDS
+     * both run homebrew with no copyrighted boot ROM, so there is no trap to
+     * steer anybody around. `needs` says "a DS flashcard and a microSD" rather
+     * than "a flashcard" in the abstract, because the microSD is the part
+     * people already own and do not realise counts.
+     */
+    nds: {
+        label: 'Nintendo DS',
+        note: 'Open the .nds in an emulator such as melonDS or DeSmuME. On '
+            + 'real hardware it needs a flashcard -- a cartridge with a '
+            + 'microSD slot -- which is the cheapest loader of any console '
+            + 'here, needs no softmod, and then simply runs.',
+        button: 'Download ROM',
+        needs: 'an emulator, or a DS flashcard and any microSD card',
+        pickerLabel: 'Nintendo DS — ROM, flashcard or emulator',
     },
 };
 

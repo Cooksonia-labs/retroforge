@@ -478,6 +478,17 @@ test('a target is passed through to forge, and a nonsense one is refused', () =>
     n64Queue.enqueue({ prompt: 'a game for the cartridge box', target: 'n64' });
     assert.equal(n64Forge.spawned[0].target, 'n64');
 
+    /* And the handheld with two screens, on its own queue for the fourth
+     * time. Same reason as the three above. */
+    const ndsForge = fakeForge();
+    const ndsQueue = createQueue({
+        repoRoot: scratch(),
+        spawnForge: ndsForge.spawnForge,
+    });
+
+    ndsQueue.enqueue({ prompt: 'a game for the two-screen box', target: 'nds' });
+    assert.equal(ndsForge.spawned[0].target, 'nds');
+
     /* A closed set, so case and near-misses are all refusals. */
     for (const bad of ['gamecube', 'GC', 'Wii', 'wii ', 'PS1', 'psx', '', 7, {}]) {
         assert.throws(

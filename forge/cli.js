@@ -13,7 +13,8 @@
  *     --template <name>  skip keyword matching and use this template
  *     --owner <name>     who the game belongs to, recorded in game.json
  *     --visibility <l>   private | unlisted | public; omitted means unset
- *     --target <t>       wii | gc | ps1 | gba | psp | genesis | n64; the console
+ *     --target <t>       wii | gc | ps1 | gba | psp | genesis | n64 | nds;
+ *                        the console
  *     --force            replace games/<slug>/ if it already exists
  *     --dry-run          scaffold and assemble the instructions, then stop
  *                        before the first claude call. Spends nothing and
@@ -94,7 +95,8 @@ const USAGE = `usage:
 
   --template <name>  use this template instead of keyword-matching the prompt
                      (ignored by remix, which inherits the parent's)
-  --target <t>       which console: wii, gc, ps1, gba, psp, genesis or n64.
+  --target <t>       which console: wii, gc, ps1, gba, psp, genesis, n64 or
+                     nds.
                      Defaults to wii,
                      which is what every game forged before this flag existed
                      is. Ignored by remix, which inherits the parent's console
@@ -125,6 +127,13 @@ const USAGE = `usage:
                             mupen64plus mis-detects libdragon's open-source
                             boot code and corrupts memory for the whole run,
                             so it shows a black screen for a ROM that is fine.
+                       nds  a .nds ROM for the Nintendo DS. On hardware it
+                            needs a flashcard -- a cartridge with a microSD
+                            slot -- which are the cheapest and most widely
+                            sold loader of any console here. In an emulator
+                            DeSmuME or melonDS both work: unlike the N64,
+                            this console's emulators need no copyrighted boot
+                            ROM, so there is nothing to warn about.
   --owner <name>     who the game belongs to, recorded in game.json. The
                      server passes the signed-in user; from the command line
                      there is nobody to pass, so a game forged here is

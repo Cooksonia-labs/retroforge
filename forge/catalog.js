@@ -37,6 +37,32 @@ export const PROSE_LABELS = [
  * restructured and the scorer is reading something other than it thinks. */
 const MIN_PROSE_LABELS = 3;
 
+/*
+ * A DIRECTORY IN templates/ THAT IS NOT A FORGE TEMPLATE.
+ *
+ * `stealth-3d` is a Studio starter -- the subject of `forge studio`, a 3D
+ * stealth project the plan describes in months -- and it must NOT be in the
+ * catalog table, for two reasons that both matter.
+ *
+ * pickTemplate() scores the catalog's prose against a user's prompt, so a
+ * column here would let "a stealth game about my cat" land a months-long 3D
+ * engine project on somebody expecting a sixty-second forge. That is the same
+ * error class CLAUDE.md already names for the sibling trees -- "a PS1 row in
+ * that file would offer a PS1 game to a Wii forge".
+ *
+ * And it does not meet the REAL-GAME BAR templates/README.md opens with: no
+ * boss, no win-and-lose endings, no fifteen minutes before anything repeats.
+ * It is not supposed to. A starter whose job is to demonstrate a chase camera
+ * and a vision cone is a different kind of thing from a game, and listing it
+ * beside three complete ones would misdescribe both.
+ *
+ * THE RULE, which test/forge/catalog.test.js enforces: a directory under
+ * templates/ is either a forge template WITH a catalog column, or a declared
+ * starter WITHOUT one. An undeclared directory with no column is still red --
+ * which is what that test was written for and what it keeps doing.
+ */
+export const STUDIO_STARTERS = ['stealth-3d'];
+
 const TEMPLATE_NAME_CELL = /^\*\*([a-z0-9][a-z0-9-]*)\*\*$/;
 
 export class CatalogError extends Error {}
@@ -228,6 +254,28 @@ export function parseCatalog(markdown) {
 export function templateByName(catalog, name) {
     const found = catalog.templates.find((t) => t.name === name);
     if (!found) {
+        /*
+         * A STARTER GETS ITS OWN REFUSAL, NAMING THE REMEDY.
+         *
+         * `--template stealth-3d` is a reasonable thing to type -- the
+         * directory is right there in templates/ -- and "no template called
+         * stealth-3d. Known: platformer, pointer-shooter, top-down" would be
+         * both true and useless, because the answer is not "it does not
+         * exist", it is "it exists and this is the wrong command for it".
+         *
+         * That is the lesson of 8c6ebc7, `fix(server): the Studio refusal was
+         * a dead end, and was also wrong`: a refusal that names no remedy
+         * sends somebody looking in the wrong place.
+         */
+        if (STUDIO_STARTERS.includes(name)) {
+            throw new CatalogError(
+                `"${name}" is a Studio starter, not a forge template. It is a `
+                + 'long project rather than something to reskin in one run, so '
+                + 'it is deliberately not in the catalog and cannot be matched '
+                + 'to a prompt. Work on it with `forge studio <owner/repo> '
+                + `--plan templates/${name}/PLAN.md\`.`,
+            );
+        }
         throw new CatalogError(
             `no template called "${name}" in the catalog. Known: ` +
             `${catalog.names.join(', ')}`,

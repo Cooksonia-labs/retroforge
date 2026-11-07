@@ -175,6 +175,21 @@ test('the handhelds say what they actually need, and the others do not', () => {
     assert.match(nds.note, /cheapest|simply runs|no softmod/i,
         'the Nintendo DS note does not say that its hardware is the easy case');
 
+    /*
+     * And the Dreamcast, which is the ONE console whose hardware story has no
+     * "but" at all -- a stock machine boots a burned CD-R. So it must NOT say
+     * flashcart (it needs none) and must not be in the cartridge list below,
+     * and it must say what it does need instead.
+     */
+    const dreamcast = installNote('dreamcast');
+    assert.match(dreamcast.note, /CD-R/,
+        'the Dreamcast note does not mention the burned disc it actually needs');
+    assert.match(dreamcast.note, /no modchip|no softmod|stock/i,
+        'the Dreamcast note does not say a STOCK console boots it, which is '
+        + 'the only reason this target is interesting');
+    assert.match(dreamcast.needs, /CD-R|burner/i,
+        'needs does not name the blank disc and the burner');
+
     /* And the reverse guard: nobody else inherited those conditions. */
     const cartridges = ['gba', 'genesis', 'n64', 'nds'];
     for (const other of TARGETS.filter((t) => !cartridges.includes(t))) {

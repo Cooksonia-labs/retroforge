@@ -699,6 +699,109 @@ MUT
     say "$name (n64): cartridge parsed, checker proved to bite, config guard linked, zip verified"
 }
 
+build_and_package_dreamcast() {
+    local dir="$1"
+    local name elf_rel bin_rel elf actual expected mutant rc
+
+    name="$(basename "$dir")"
+    elf_rel="dist/$name/dreamcast/$name.elf"
+    bin_rel="dist/$name/dreamcast/1ST_READ.BIN"
+    elf="$dir/$name.elf"
+
+    say "building $name for dreamcast"
+    ./toolchain/build.sh --target dreamcast "$dir"
+
+    # make exits 0 just as happily having linked an ELF and skipped either
+    # objcopy or scramble. check-dreamcast.py DESCRAMBLES the binary in Python
+    # -- the algorithm transcribed from KallistiOS's own scramble.c -- and
+    # compares it to the ELF's loadable image. That is the only check that can
+    # tell the three silent failures apart: scramble skipped, objcopy skipped,
+    # or a stale binary beside a rebuilt ELF.
+    python3 scripts/check-dreamcast.py "$elf_rel" "$bin_rel"
+
+    # THE NEGATIVE CONTROL IS THE UNSCRAMBLED FILE, which is the failure this
+    # console actually has. Feeding the checker the ELF's own flattened image
+    # in place of the scrambled one is exactly what a build with `scramble`
+    # missing produces -- and it is a file of the right size, with no header
+    # to give it away.
+    mutant="$(mktemp -t retroforge-dc.XXXXXX)"
+    python3 - "$elf_rel" "$mutant" <<'MUT'
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("chk", "scripts/check-dreamcast.py")
+chk = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(chk)
+elf = open(sys.argv[1], "rb").read()
+_entry, _low, image = chk.elf_load_image(elf)
+# The same bytes `objcopy -O binary` would write, and NOT scrambled.
+open(sys.argv[2], "wb").write(image)
+MUT
+    rc=0
+    python3 scripts/check-dreamcast.py "$elf_rel" "$mutant" >"$mutant.out" 2>&1 || rc=$?
+    if [ "$rc" -eq 0 ]; then
+        echo "check-dreamcast.py ACCEPTED an UNSCRAMBLED binary, which is what a" >&2
+        echo "build with scramble missing produces. The pass above proves nothing." >&2
+        rm -f "$mutant" "$mutant.out"
+        exit 1
+    fi
+    # And that it said WHY, rather than failing for some incidental reason --
+    # the message is the only thing that will save the next person ten minutes.
+    grep -q 'WITHOUT descrambling' "$mutant.out" || {
+        echo "check-dreamcast.py rejected the unscrambled binary but did not" >&2
+        echo "identify it as unscrambled. Its diagnosis is what makes it useful:" >&2
+        sed 's/^/    /' "$mutant.out" >&2
+        rm -f "$mutant" "$mutant.out"
+        exit 1
+    }
+    rm -f "$mutant" "$mutant.out"
+
+    # The staging proof, at link time. config_check.c's assertions are all
+    # compile-time, so they vanish if the file leaves the build; main.c
+    # references this symbol, so its absence here means the guard is gone.
+    #
+    # It matters MORE on this console than on any other: the staging proof
+    # here is a #error on a marker macro rather than a value assertion, for
+    # the reason config_check.c sets out at length, so this grep is the only
+    # thing that notices the whole guard going missing.
+    [ -f "$elf" ] || { echo "no ELF at $elf to scan" >&2; exit 1; }
+    docker run --rm --network=none -v "$PWD":/work:ro -w /work \
+        "${RETROFORGE_IMAGE_DREAMCAST:-retroforge/toolchain-dreamcast:dev}" \
+        sh -c '. "$KOS_BASE/environ.sh" >/dev/null 2>&1; \
+               sh-elf-nm "$1" | grep -q rf_dreamcast_config_checked \
+               || { echo "config_check.c is NOT linked into $1" >&2; exit 1; }' _ "$elf"
+
+    ./scripts/package-sd.sh --target dreamcast "$dir"
+
+    expected="$(printf '%s\n' \
+        "$name/1ST_READ.BIN" \
+        "$name/$name.elf" \
+        "$name/README.txt" | sort)"
+    actual="$(unzip -Z1 "dist/$name-dreamcast.zip" | grep -v '/$' | sort)"
+    if [ "$actual" != "$expected" ]; then
+        echo "Dreamcast zip layout is wrong for $name." >&2
+        diff <(echo "$expected") <(echo "$actual") >&2 || true
+        exit 1
+    fi
+
+    # The two sentences that travel with the file, and they pull in opposite
+    # directions -- which is why both are checked rather than one.
+    #
+    # The GOOD news is this console's alone: a stock machine boots a burned
+    # CD-R, so the README must not read like the other cartridge targets'
+    # dead ends.
+    grep -q 'NEEDS NOTHING' \
+        <(unzip -p "dist/$name-dreamcast.zip" "$name/README.txt") \
+        || { echo "$name: the Dreamcast README no longer says a stock console boots it" >&2; exit 1; }
+
+    # And the LIMIT, which is the part a cheerful copy edit would drop: this
+    # zip is a disc KIT and not a bootable image, because IP.BIN carries
+    # Sega's licence text and is deliberately not generated here.
+    grep -q 'NOT INCLUDED: IP.BIN' \
+        <(unzip -p "dist/$name-dreamcast.zip" "$name/README.txt") \
+        || { echo "$name: the Dreamcast README no longer says IP.BIN is not included" >&2; exit 1; }
+
+    say "$name (dreamcast): ELF parsed, binary descrambled and matched, checker proved to bite, config guard linked, zip verified"
+}
+
 build_and_package_nds() {
     local dir="$1"
     local name rom_rel elf actual expected mutant rc
@@ -918,6 +1021,24 @@ boot_checks() {
     else
         skip "the NDS run check" "$img is not built (docker build -f toolchain/Dockerfile.desmume -t $img toolchain)"
     fi
+
+    #
+    # THE DREAMCAST HAS NO EMULATOR GATE, AND THAT IS SAID HERE RATHER THAN
+    # LEFT AS A GAP IN THE LIST.
+    #
+    # It is the third console in that position, after the Wii/GameCube and the
+    # PlayStation, and unlike those two the reason is budget rather than a
+    # blocker: Flycast is a large SDL/OpenGL build and lxdream -- which does
+    # have `-H` for headless and `-t` for a run time -- was last released in
+    # 2011. Neither has been attempted here, so nothing is claimed about
+    # either. CLAUDE.md's table says `none` for this target for the same
+    # reason it does for the Wii.
+    #
+    # What the console DOES have is the strongest byte oracle in the repo:
+    # scripts/check-dreamcast.py descrambles the binary and compares it to the
+    # ELF, so the two artifacts are proven to be the same program.
+    #
+    skip "the Dreamcast boot check" "no headless Dreamcast emulator is wired up yet -- see the note in boot_checks()"
 }
 
 toolchain_build() {
@@ -969,9 +1090,10 @@ toolchain_build() {
     build_and_package_genesis "templates-genesis/top-down"
     build_and_package_n64 "templates-n64/top-down"
     build_and_package_nds "templates-nds/top-down"
+    build_and_package_dreamcast "templates-dreamcast/top-down"
 
     # ---------------------------------------------------------------------
-    # EIGHT TARGETS, EIGHT DIFFERENT ARTIFACTS -- the done-when, generalised.
+    # NINE TARGETS, NINE DIFFERENT ARTIFACTS -- the done-when, generalised.
     #
     # The wii/gc comparison above is pairwise and inside the template loop,
     # which is right for the failure it guards: those two share a build
@@ -979,7 +1101,7 @@ toolchain_build() {
     # other. The other three build in their own containers from their own
     # trees, so that particular accident cannot happen to them.
     #
-    # What CAN happen with eight is subtler and worth one cheap assertion: any
+    # What CAN happen with nine is subtler and worth one cheap assertion: any
     # two of them coming out identical means something upstream collapsed two
     # builds into one. Counting the hashes is also what stops this being
     # vacuous -- an all-distinct test over an empty or one-element list passes,
@@ -1000,7 +1122,8 @@ toolchain_build() {
         "dist/top-down/psp/EBOOT.PBP" \
         "dist/top-down/genesis/top-down.gen" \
         "dist/top-down/n64/top-down.z64" \
-        "dist/top-down/nds/top-down.nds")"
+        "dist/top-down/nds/top-down.nds" \
+        "dist/top-down/dreamcast/top-down.elf")"
     want="$(printf '%s\n' "$artifacts" | wc -l | tr -d ' ')"
     hashes="$(
         printf '%s\n' "$artifacts" | while read -r f; do
@@ -1021,7 +1144,7 @@ toolchain_build() {
     boot_checks
 }
 
-head1 "5/9  Sandbox, then build, package and boot: wii-starter, three templates (wii + gc), top-down (ps1, gba, psp, genesis, n64, nds)"
+head1 "5/9  Sandbox, then build, package and boot: wii-starter, three templates (wii + gc), top-down (ps1, gba, psp, genesis, n64, nds, dreamcast)"
 if ! command -v docker >/dev/null 2>&1; then
     skip "the sandbox check and toolchain build (stage 5)" "docker is not on PATH"
 else

@@ -103,7 +103,16 @@ export const N64_SUFFIX = '-n64.zip';
 export const NDS_SUFFIX = '-nds.zip';
 
 /*
- * WHICH PACKAGE A CONSOLE'S GAME IS IN -- a map, now that there are seven.
+ * And the Dreamcast, which is the ONE console here whose package is a disc
+ * the owner can actually burn. A stock PlayStation refuses a CD-R and a
+ * stock PSP refuses homebrew; a stock Dreamcast boots one, with no modchip
+ * and no softmod. So the zip is a disc kit rather than a card package, and
+ * install.js's button says "Download disc kit".
+ */
+export const DREAMCAST_SUFFIX = '-dreamcast.zip';
+
+/*
+ * WHICH PACKAGE A CONSOLE'S GAME IS IN -- a map, now that there are eight.
  *
  * wii and gc share one name because both load from an SD card and a game has
  * exactly one console, so only one package is ever wanted. The other three
@@ -124,6 +133,7 @@ const PACKAGE_SUFFIX_BY_TARGET = {
     genesis: GENESIS_SUFFIX,
     n64: N64_SUFFIX,
     nds: NDS_SUFFIX,
+    dreamcast: DREAMCAST_SUFFIX,
 };
 
 /* The two forge records, re-exported so a caller never needs both modules. */
@@ -202,6 +212,7 @@ export function downloadTarget(name) {
         [GENESIS_SUFFIX, genesisName, 'Mega Drive ROM'],
         [N64_SUFFIX, n64Name, 'Nintendo 64 ROM'],
         [NDS_SUFFIX, ndsName, 'Nintendo DS ROM'],
+        [DREAMCAST_SUFFIX, dreamcastName, 'Dreamcast disc kit'],
     ]) {
         if (!name.endsWith(suffix)) {
             continue;
@@ -254,6 +265,11 @@ export function n64Name(slug) {
 /** `dist/<slug>-nds.zip`, which package-sd.sh --target nds writes. */
 export function ndsName(slug) {
     return `${slug}${NDS_SUFFIX}`;
+}
+
+/** `dist/<slug>-dreamcast.zip`, which package-sd.sh --target dreamcast writes. */
+export function dreamcastName(slug) {
+    return `${slug}${DREAMCAST_SUFFIX}`;
 }
 
 /**

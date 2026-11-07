@@ -41,6 +41,7 @@ const TARGET_NAMES = {
     genesis: 'Mega Drive',
     n64: 'Nintendo 64',
     nds: 'Nintendo DS',
+    dreamcast: 'Dreamcast',
 };
 import {
     buildInstructions,

@@ -13,8 +13,8 @@
  *     --template <name>  skip keyword matching and use this template
  *     --owner <name>     who the game belongs to, recorded in game.json
  *     --visibility <l>   private | unlisted | public; omitted means unset
- *     --target <t>       wii | gc | ps1 | gba | psp | genesis | n64 | nds;
- *                        the console
+ *     --target <t>       wii | gc | ps1 | gba | psp | genesis | n64 | nds |
+ *                        dreamcast; the console
  *     --force            replace games/<slug>/ if it already exists
  *     --dry-run          scaffold and assemble the instructions, then stop
  *                        before the first claude call. Spends nothing and
@@ -95,8 +95,8 @@ const USAGE = `usage:
 
   --template <name>  use this template instead of keyword-matching the prompt
                      (ignored by remix, which inherits the parent's)
-  --target <t>       which console: wii, gc, ps1, gba, psp, genesis, n64 or
-                     nds.
+  --target <t>       which console: wii, gc, ps1, gba, psp, genesis, n64,
+                     nds or dreamcast.
                      Defaults to wii,
                      which is what every game forged before this flag existed
                      is. Ignored by remix, which inherits the parent's console
@@ -134,6 +134,15 @@ const USAGE = `usage:
                             DeSmuME or melonDS both work: unlike the N64,
                             this console's emulators need no copyrighted boot
                             ROM, so there is nothing to warn about.
+                       dreamcast
+                            a disc kit -- the scrambled 1ST_READ.BIN a console
+                            runs, plus the .elf an emulator loads. THE ONLY
+                            target here whose real hardware needs nothing
+                            bought and nothing modified: a stock Dreamcast
+                            boots a burned CD-R. Making the disc bootable
+                            needs an IP.BIN, which carries Sega's licence text
+                            and is not generated here; the zip's README says
+                            what to do.
   --owner <name>     who the game belongs to, recorded in game.json. The
                      server passes the signed-in user; from the command line
                      there is nobody to pass, so a game forged here is

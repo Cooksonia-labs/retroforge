@@ -161,7 +161,7 @@ test('the refusal message names ps1, so the parser really took the new target', 
      * direction: `nintendo64`, `64` and `nintendo-64` are all plausible, and
      * the ROM extension is `.z64`, which invites a `--target z64` as well.
      */
-    for (const target of ['gba', 'psp', 'genesis', 'n64', 'nds']) {
+    for (const target of ['gba', 'psp', 'genesis', 'n64', 'nds', 'dreamcast']) {
         assert.match(out, new RegExp(`\\b${target}\\b`), `${target}: ${out}`);
     }
 });

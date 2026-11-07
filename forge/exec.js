@@ -564,10 +564,12 @@ export function buildGame({
      * reads the ONE line build.sh commits to rather than scanning the whole
      * compiler log for anything that looks like a path.
      *
-     * EIGHT CONSOLES, SEVEN EXTENSIONS. wii and gc share .dol; ps1 is .cue (the
+     * NINE CONSOLES, EIGHT EXTENSIONS. wii and gc share .dol; ps1 is .cue (the
      * half of its pair an emulator is pointed at); gba is .gba; genesis is
-     * .gen; n64 is .z64; nds is .nds; psp is .PBP, and that capital is not a
-     * typo -- custom firmware
+     * .gen; n64 is .z64; nds is .nds; dreamcast is .elf (the half an EMULATOR
+     * is pointed at, with 1ST_READ.BIN beside it for a disc -- the same
+     * pick-one-of-a-pair the PlayStation needs); psp is .PBP, and that
+     * capital is not a typo -- custom firmware
      * looks for the literal filename EBOOT.PBP, so build.sh copies it under
      * exactly that name and this has to match it. A lowercase alternation
      * would silently return null for every PSP build, which is the shape of
@@ -584,8 +586,8 @@ export function buildGame({
      * alternation that accepted all three would hand an emulator a file it
      * cannot boot while this function reported success.
      */
-    const found =
-        result.output.match(/-> (dist\/\S+\.(?:dol|cue|gba|gen|z64|nds|PBP))/);
+    const found = result.output.match(
+        /-> (dist\/\S+\.(?:dol|cue|gba|gen|z64|nds|elf|PBP))/);
     return { ...result, artifactPath: found ? found[1] : null };
 }
 

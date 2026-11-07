@@ -489,6 +489,17 @@ test('a target is passed through to forge, and a nonsense one is refused', () =>
     ndsQueue.enqueue({ prompt: 'a game for the two-screen box', target: 'nds' });
     assert.equal(ndsForge.spawned[0].target, 'nds');
 
+    /* And the one that burns to a disc, on its own queue for the fifth time.
+     * Same reason as the four above. */
+    const dcForge = fakeForge();
+    const dcQueue = createQueue({
+        repoRoot: scratch(),
+        spawnForge: dcForge.spawnForge,
+    });
+
+    dcQueue.enqueue({ prompt: 'a game for the swirl box', target: 'dreamcast' });
+    assert.equal(dcForge.spawned[0].target, 'dreamcast');
+
     /* A closed set, so case and near-misses are all refusals. */
     for (const bad of ['gamecube', 'GC', 'Wii', 'wii ', 'PS1', 'psx', '', 7, {}]) {
         assert.throws(

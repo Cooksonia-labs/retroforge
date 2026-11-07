@@ -208,6 +208,37 @@ TDNDS_BASE  := arena stages enemy input run spawn
 TDNDS_SRC        := $(addprefix $(TDNDS_STAGE)/,$(addsuffix .c,$(TDNDS_BASE)))
 TDNDS_STAGED_HDR := $(addprefix $(TDNDS_STAGE)/,$(addsuffix .h,$(TDNDS_BASE)))
 
+# ---------------------------------------------------------------------------
+# And the Dreamcast group, Prompt 40's fourth -- AND THE ONLY ONE WHOSE
+# CONSTANTS ARE THE WII'S.
+#
+# A Dreamcast screen is 640x480 and so is a Wii's, so templates-dreamcast's
+# config.h is the shared one's geometry unchanged. This group does the same
+# job as the other seven: compile the inherited test/top-down/ suite against
+# this tree's config.h and run it, so a retune that makes a late stage
+# unoutrunnable fails on the host.
+#
+# WHAT IS DIFFERENT HERE IS THE STAGING PROOF, NOT THIS GROUP. Every other
+# tree's source/config_check.c detects a broken staging by asserting values
+# that DIFFER from the Wii's; on this console those values are the same, so
+# that mechanism silently stops working. templates-dreamcast's config_check.c
+# uses a MARKER macro instead -- see the long notes in it and in its
+# config.h. This group is what still exercises the numbers.
+#
+# A NOTE AGAINST A PLAUSIBLE WRONG IDEA, because it was written here first
+# and measured afterwards: comparing this group's output against the
+# `wii/gc` group's proves nothing. Every group reports the same CHECK COUNTS
+# -- 4107 for arena, 1105 for stages and so on -- because the suite runs a
+# fixed number of assertions regardless of what the constants are. Only
+# pass-versus-fail differs. There is no cross-group differential to read.
+# ---------------------------------------------------------------------------
+TDDC_DIR   := templates-dreamcast/top-down/source
+TDDC_STAGE := $(BUILD_DIR)/tddc-shared
+TDDC_BASE  := arena stages enemy input run spawn
+
+TDDC_SRC        := $(addprefix $(TDDC_STAGE)/,$(addsuffix .c,$(TDDC_BASE)))
+TDDC_STAGED_HDR := $(addprefix $(TDDC_STAGE)/,$(addsuffix .h,$(TDDC_BASE)))
+
 COMMON_OBJ := $(patsubst $(COMMON)/%.c,$(OBJ_DIR)/common_%.o,$(COMMON_SRC))
 PS_OBJ     := $(patsubst $(PS_DIR)/%.c,$(OBJ_DIR)/ps_%.o,$(PS_SRC))
 PLAT_OBJ   := $(patsubst $(PLAT_DIR)/%.c,$(OBJ_DIR)/plat_%.o,$(PLAT_SRC))
@@ -232,6 +263,8 @@ TDN64_OBJ  := $(patsubst $(TDN64_STAGE)/%.c,$(OBJ_DIR)/tdn64_%.o,$(TDN64_SRC)) \
               $(OBJ_DIR)/tdn64own_config_check.o
 TDNDS_OBJ  := $(patsubst $(TDNDS_STAGE)/%.c,$(OBJ_DIR)/tdnds_%.o,$(TDNDS_SRC)) \
               $(OBJ_DIR)/tdndsown_config_check.o
+TDDC_OBJ   := $(patsubst $(TDDC_STAGE)/%.c,$(OBJ_DIR)/tddc_%.o,$(TDDC_SRC)) \
+              $(OBJ_DIR)/tddcown_config_check.o
 
 COMMON_TESTS := $(wildcard $(TEST_DIR)/common/test_*.c)
 PS_TESTS     := $(wildcard $(TEST_DIR)/pointer-shooter/test_*.c)
@@ -256,9 +289,11 @@ TDPSP_BIN  := $(patsubst $(TEST_DIR)/top-down/test_%.c,$(BIN_DIR)/tdpsp_%,$(TD_T
 TDGEN_BIN  := $(patsubst $(TEST_DIR)/top-down/test_%.c,$(BIN_DIR)/tdgen_%,$(TD_TESTS))
 TDN64_BIN  := $(patsubst $(TEST_DIR)/top-down/test_%.c,$(BIN_DIR)/tdn64_%,$(TD_TESTS))
 TDNDS_BIN  := $(patsubst $(TEST_DIR)/top-down/test_%.c,$(BIN_DIR)/tdnds_%,$(TD_TESTS))
+TDDC_BIN   := $(patsubst $(TEST_DIR)/top-down/test_%.c,$(BIN_DIR)/tddc_%,$(TD_TESTS))
 
 TEST_BIN := $(COMMON_BIN) $(PS_BIN) $(PLAT_BIN) $(TD_BIN) $(TDPS1_BIN) \
-            $(TDGBA_BIN) $(TDPSP_BIN) $(TDGEN_BIN) $(TDN64_BIN) $(TDNDS_BIN)
+            $(TDGBA_BIN) $(TDPSP_BIN) $(TDGEN_BIN) $(TDN64_BIN) $(TDNDS_BIN) \
+            $(TDDC_BIN)
 
 INC_COMMON := -I$(COMMON) -I$(TEST_DIR)
 INC_PS     := $(INC_COMMON) -I$(PS_DIR)
@@ -281,6 +316,8 @@ INC_TDN64  := $(INC_COMMON) -I$(TDN64_DIR) -I$(TDN64_STAGE) \
              -DRF_TEST_GROUP='"n64"'
 INC_TDNDS  := $(INC_COMMON) -I$(TDNDS_DIR) -I$(TDNDS_STAGE) \
              -DRF_TEST_GROUP='"nds"'
+INC_TDDC   := $(INC_COMMON) -I$(TDDC_DIR) -I$(TDDC_STAGE) \
+             -DRF_TEST_GROUP='"dreamcast"'
 
 # The JavaScript half: node's own test runner and nothing else. Files are
 # listed explicitly rather than discovered by `node --test test/forge/` so
@@ -370,14 +407,16 @@ $(OBJ_DIR)/tdps1own_%.o: $(TDPS1_DIR)/%.c $(TDPS1_STAGED_HDR) | $(OBJ_DIR)
 # make deletes the staged copies as intermediates and then declines to rebuild
 # the missing ones, so the NEXT run compiles nothing and reports success over
 # stale objects.
-$(TDGBA_STAGE) $(TDPSP_STAGE) $(TDGEN_STAGE) $(TDN64_STAGE) $(TDNDS_STAGE):
+$(TDGBA_STAGE) $(TDPSP_STAGE) $(TDGEN_STAGE) $(TDN64_STAGE) $(TDNDS_STAGE) \
+$(TDDC_STAGE):
 	@mkdir -p $@
 
 .PRECIOUS: $(TDGBA_STAGE)/%.c $(TDGBA_STAGE)/%.h \
            $(TDPSP_STAGE)/%.c $(TDPSP_STAGE)/%.h \
            $(TDGEN_STAGE)/%.c $(TDGEN_STAGE)/%.h \
            $(TDN64_STAGE)/%.c $(TDN64_STAGE)/%.h \
-           $(TDNDS_STAGE)/%.c $(TDNDS_STAGE)/%.h
+           $(TDNDS_STAGE)/%.c $(TDNDS_STAGE)/%.h \
+           $(TDDC_STAGE)/%.c $(TDDC_STAGE)/%.h
 
 $(TDGBA_STAGE)/%.c: $(TD_DIR)/%.c | $(TDGBA_STAGE)
 	@cmp -s $< $@ 2>/dev/null || cp $< $@
@@ -409,6 +448,12 @@ $(TDNDS_STAGE)/%.c: $(TD_DIR)/%.c | $(TDNDS_STAGE)
 $(TDNDS_STAGE)/%.h: $(TD_DIR)/%.h | $(TDNDS_STAGE)
 	@cmp -s $< $@ 2>/dev/null || cp $< $@
 
+$(TDDC_STAGE)/%.c: $(TD_DIR)/%.c | $(TDDC_STAGE)
+	@cmp -s $< $@ 2>/dev/null || cp $< $@
+
+$(TDDC_STAGE)/%.h: $(TD_DIR)/%.h | $(TDDC_STAGE)
+	@cmp -s $< $@ 2>/dev/null || cp $< $@
+
 $(OBJ_DIR)/tdgba_%.o: $(TDGBA_STAGE)/%.c $(TDGBA_STAGED_HDR) | $(OBJ_DIR)
 	$(CC) $(CFLAGS) $(INC_TDGBA) -MMD -MP -c -o $@ $<
 
@@ -432,6 +477,12 @@ $(OBJ_DIR)/tdnds_%.o: $(TDNDS_STAGE)/%.c $(TDNDS_STAGED_HDR) | $(OBJ_DIR)
 
 $(OBJ_DIR)/tdndsown_%.o: $(TDNDS_DIR)/%.c $(TDNDS_STAGED_HDR) | $(OBJ_DIR)
 	$(CC) $(CFLAGS) $(INC_TDNDS) -MMD -MP -c -o $@ $<
+
+$(OBJ_DIR)/tddc_%.o: $(TDDC_STAGE)/%.c $(TDDC_STAGED_HDR) | $(OBJ_DIR)
+	$(CC) $(CFLAGS) $(INC_TDDC) -MMD -MP -c -o $@ $<
+
+$(OBJ_DIR)/tddcown_%.o: $(TDDC_DIR)/%.c $(TDDC_STAGED_HDR) | $(OBJ_DIR)
+	$(CC) $(CFLAGS) $(INC_TDDC) -MMD -MP -c -o $@ $<
 
 $(OBJ_DIR)/tdpsp_%.o: $(TDPSP_STAGE)/%.c $(TDPSP_STAGED_HDR) | $(OBJ_DIR)
 	$(CC) $(CFLAGS) $(INC_TDPSP) -MMD -MP -c -o $@ $<
@@ -476,6 +527,9 @@ $(OBJ_DIR)/test_tdn64_%.o: $(TEST_DIR)/top-down/test_%.c $(TDN64_STAGED_HDR) | $
 $(OBJ_DIR)/test_tdnds_%.o: $(TEST_DIR)/top-down/test_%.c $(TDNDS_STAGED_HDR) | $(OBJ_DIR)
 	$(CC) $(CFLAGS) $(INC_TDNDS) -MMD -MP -c -o $@ $<
 
+$(OBJ_DIR)/test_tddc_%.o: $(TEST_DIR)/top-down/test_%.c $(TDDC_STAGED_HDR) | $(OBJ_DIR)
+	$(CC) $(CFLAGS) $(INC_TDDC) -MMD -MP -c -o $@ $<
+
 # A shared test links only the shared objects: if a test in test/common/
 # needed a template's code, it would not be a shared test.
 $(BIN_DIR)/common_%: $(OBJ_DIR)/test_common_%.o $(COMMON_OBJ) | $(BIN_DIR)
@@ -508,8 +562,12 @@ $(BIN_DIR)/tdn64_%: $(OBJ_DIR)/test_tdn64_%.o $(COMMON_OBJ) $(TDN64_OBJ) | $(BIN
 $(BIN_DIR)/tdnds_%: $(OBJ_DIR)/test_tdnds_%.o $(COMMON_OBJ) $(TDNDS_OBJ) | $(BIN_DIR)
 	$(CC) $(CFLAGS) -o $@ $^
 
+$(BIN_DIR)/tddc_%: $(OBJ_DIR)/test_tddc_%.o $(COMMON_OBJ) $(TDDC_OBJ) | $(BIN_DIR)
+	$(CC) $(CFLAGS) -o $@ $^
+
 ALL_OBJ := $(COMMON_OBJ) $(PS_OBJ) $(PLAT_OBJ) $(TD_OBJ) $(TDPS1_OBJ) \
   $(TDGBA_OBJ) $(TDPSP_OBJ) $(TDGEN_OBJ) $(TDN64_OBJ) $(TDNDS_OBJ) \
+  $(TDDC_OBJ) \
   $(patsubst $(TEST_DIR)/common/test_%.c,$(OBJ_DIR)/test_common_%.o,$(COMMON_TESTS)) \
   $(patsubst $(TEST_DIR)/pointer-shooter/test_%.c,$(OBJ_DIR)/test_ps_%.o,$(PS_TESTS)) \
   $(patsubst $(TEST_DIR)/platformer/test_%.c,$(OBJ_DIR)/test_plat_%.o,$(PLAT_TESTS)) \
@@ -519,7 +577,8 @@ ALL_OBJ := $(COMMON_OBJ) $(PS_OBJ) $(PLAT_OBJ) $(TD_OBJ) $(TDPS1_OBJ) \
   $(patsubst $(TEST_DIR)/top-down/test_%.c,$(OBJ_DIR)/test_tdpsp_%.o,$(TD_TESTS)) \
   $(patsubst $(TEST_DIR)/top-down/test_%.c,$(OBJ_DIR)/test_tdgen_%.o,$(TD_TESTS)) \
   $(patsubst $(TEST_DIR)/top-down/test_%.c,$(OBJ_DIR)/test_tdn64_%.o,$(TD_TESTS)) \
-  $(patsubst $(TEST_DIR)/top-down/test_%.c,$(OBJ_DIR)/test_tdnds_%.o,$(TD_TESTS))
+  $(patsubst $(TEST_DIR)/top-down/test_%.c,$(OBJ_DIR)/test_tdnds_%.o,$(TD_TESTS)) \
+  $(patsubst $(TEST_DIR)/top-down/test_%.c,$(OBJ_DIR)/test_tddc_%.o,$(TD_TESTS))
 
 -include $(ALL_OBJ:.o=.d)
 

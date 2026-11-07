@@ -30,7 +30,7 @@
  */
 
 export const TARGETS =
-    ['wii', 'gc', 'ps1', 'gba', 'psp', 'genesis', 'n64', 'nds'];
+    ['wii', 'gc', 'ps1', 'gba', 'psp', 'genesis', 'n64', 'nds', 'dreamcast'];
 
 /*
  * What a record without a target means, matching forge/game-json.js's
@@ -228,6 +228,37 @@ const NOTES = {
         button: 'Download ROM',
         needs: 'an emulator, or a DS flashcard and any microSD card',
         pickerLabel: 'Nintendo DS — ROM, flashcard or emulator',
+    },
+    /*
+     * THE ONLY ENTRY ON THIS LIST WHOSE HARDWARE STORY HAS NO "BUT".
+     *
+     * Every other console needs something bought or something broken into: a
+     * softmodded Wii, an SD Gecko, a modchip or an ODE for the PlayStation,
+     * custom firmware for the PSP, a flashcart for the GBA, Mega Drive and
+     * N64, a flashcard for the DS. A stock Dreamcast boots a burned CD-R.
+     * Nothing installed, nothing opened, nothing voided.
+     *
+     * So `note` leads with that rather than burying it, and `needs` names a
+     * blank CD-R and a burner -- which is the whole shopping list.
+     *
+     * WHAT IT DOES NOT PROMISE is that this repo produced a finished disc
+     * image. The zip is a disc KIT: the scrambled binary under the name the
+     * bootstrap looks for, plus the .elf an emulator loads, plus
+     * instructions. Making the disc bootable needs an IP.BIN, which carries
+     * Sega's licence text and is therefore not generated here -- the same
+     * line templates-ps1 draws about the PlayStation's licence sector. The
+     * README in the zip says so plainly, and so does `button`: a kit, not an
+     * image.
+     */
+    dreamcast: {
+        label: 'Dreamcast',
+        note: 'A stock Dreamcast boots a burned CD-R -- no modchip, no '
+            + 'softmod, nothing installed, which is true of no other console '
+            + 'here. The zip is a disc kit: burn it following the included '
+            + 'README, or just open the .elf in Flycast.',
+        button: 'Download disc kit',
+        needs: 'a blank CD-R and a burner, or the Flycast emulator',
+        pickerLabel: 'Dreamcast — burn a CD-R, or an emulator',
     },
 };
 

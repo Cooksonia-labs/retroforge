@@ -51,6 +51,10 @@ export const DENY_EXTENSIONS = [
      */
     '.gba', '.pbp', '.prx', '.bin', '.cue', '.sfo', '.gen', '.z64', '.nds',
 ];
+/* 1ST_READ.BIN is caught by '.bin' above. '.elf' is NOT in that list and
+ * must not be: forge/scaffold.js's own deny list is about what may be
+ * COPIED into a game, and templates-dreamcast's deliverable IS an .elf --
+ * banning it would make that console's package impossible to assemble. */
 export const DENY_NAMES = ['icon.png', '.DS_Store'];
 
 /*
@@ -333,7 +337,9 @@ export function applyRename({
      * A MARKER PER NON-devkitPPC MAKEFILE, and the Genesis one is `makefile.gen`
      * -- the SGDK makefile every templates-genesis Makefile delegates to. The
      * Nintendo 64's is `n64.mk`, libdragon's equivalent, for the same reason,
-     * and the Nintendo DS's is `ds_rules`.
+     * the Nintendo DS's is `ds_rules`, and the Dreamcast's is `kos-cc` --
+     * KallistiOS's compiler wrapper, which that tree's Makefile names in
+     * its own compile rule rather than inheriting from an SDK rules file.
      *
      * `ds_rules` is the one that could NOT be shortened to a shared pattern
      * with the GBA's: both come from devkitARM and sit side by side in the
@@ -352,8 +358,8 @@ export function applyRename({
      * lacking a Homebrew Channel manifest that its console cannot use.
      */
     const devkitPpcProject = !cmakeProject
-        && !/gba_rules|ds_rules|PSPSDK|build\.mak|makefile\.gen|n64\.mk/.test(
-            makefileText);
+        && !/gba_rules|ds_rules|PSPSDK|build\.mak|makefile\.gen|n64\.mk|kos-cc/
+            .test(makefileText);
 
     const kind = cmakeProject ? 'CMake' : 'make';
 

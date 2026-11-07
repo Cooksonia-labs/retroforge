@@ -133,10 +133,31 @@ RUN set -eux; \
 # library does not rebuild two GCCs -- upstream's README asks for exactly that
 # separation and it is the difference between a five-minute and a multi-hour
 # rebuild.
+#
+# `build build-arm`, AND BOTH TARGETS ARE REQUIRED. `make build` on its own
+# builds the SH-4 toolchain ONLY -- dc-chain's own Makefile at v2.2.2 says so
+# in two lines:
+#
+#     default: build
+#     all: build build-arm gdb
+#
+# so `build-arm` is a sibling target, not a stage of `build`. With it missing
+# the layer still succeeded, PATH still pointed at ${DC_TOOLS}/arm-eabi/bin,
+# and the failure surfaced two layers later as
+#
+#     FATAL: 'arm-eabi-gcc' is not on PATH.
+#
+# fifty minutes in, after the verification block had already confirmed every
+# KallistiOS artifact and all three sh-elf tools. The comment above always said
+# TWO compilers and said why -- KallistiOS links an AICA driver into every
+# program -- so this is the command catching up with the stated intent.
+#
+# `gdb` is deliberately NOT added: nothing here debugs on hardware, and it is a
+# third build.
 # ---------------------------------------------------------------------------
 RUN set -eux; \
     cd "${KOS_BASE}/utils/dc-chain"; \
-    make build toolchain_profile=stable makejobs="$(nproc)" \
+    make build build-arm toolchain_profile=stable makejobs="$(nproc)" \
         gnu_mirror="${GNU_MIRROR}"; \
     rm -rf "${KOS_BASE}/utils/dc-chain/build" \
            "${KOS_BASE}/utils/dc-chain/dl"

@@ -61,7 +61,7 @@ BIN_DIR   := $(BUILD_DIR)/bin
 # all.
 COMMON_SRC := $(COMMON)/collide.c $(COMMON)/collide3.c $(COMMON)/sprite.c \
               $(COMMON)/hiscore.c $(COMMON)/art.c $(COMMON)/controls_math.c \
-              $(COMMON)/game_state.c
+              $(COMMON)/game_state.c $(COMMON)/perf.c
 
 # One group per template: where its sources are, and which of them are
 # host-buildable. main.c and hud.c are the only files in a template that

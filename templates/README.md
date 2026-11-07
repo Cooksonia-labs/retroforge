@@ -109,7 +109,7 @@ levels stop being clearable.
 | `RUN_SPEED` | `3.4f` | `3.4f`–**unbounded** | Below `3.4f` the late stages' enemies outrun you — `test_stages.c:141`. Nothing bounds it above: at `20.0f` the arena is crossed in four frames and the suite is content. |
 | `SPAWN_CLEARANCE` | `96.0f` | `96.0f` only, as the arena stands | At `40.0f` and below, things can appear close enough to be an unavoidable hit — `test_arena.c:141`, *"must not spawn touching them"*. At `200.0f` the arena can no longer hold the enemies the curve asks for — `test_arena.c:352`. At `400.0f` it is wider than the arena — `test_arena.c:81`. Raise it only alongside `ARENA_MARGIN`/`MAX_ENEMIES_CAP`. |
 | `PICKUP_SPAWN_FRAMES` | `70` | `1`–`70` | At `200`+ a stage cannot put enough pickups in the arena during its clock to meet the quota, so it becomes unclearable — `test_stages.c:230`. |
-| `STICK_DEADZONE` | `0.25f` | `0.1f`–`0.55f` | At `0.0f` a worn stick drifts the player into an enemy while nobody is touching it — `test_input.c:140`. At `0.95f` the stick barely responds — `test_input.c:142`. |
+| `STICK_DEADZONE` | `0.25f` | `0.1f`–`0.55f` | At `0.0f` a worn stick drifts the player into an enemy while nobody is touching it — `test/top-down/test_input.c:140`. At `0.95f` the stick barely responds — `test/top-down/test_input.c:142`. |
 
 ---
 

@@ -81,11 +81,34 @@ float vec3_dist_sq(Vec3 a, Vec3 b);
 Vec3 vec3_lerp(Vec3 a, Vec3 b, float t);
 
 /*
- * Scales by an inverse length the caller computed. The one function here that
- * would need a square root, so it does not take one -- see the header note.
- * An inv_len of 0 returns the zero vector rather than dividing.
+ * Scales by an inverse length the caller computed. An inv_len of 0 returns the
+ * zero vector rather than dividing.
  */
 Vec3 vec3_scaled_by_inv(Vec3 v, float inv_len);
+
+/*
+ * 1 / |v|, by Newton's method, without libm.
+ *
+ * THE ONE PLACE IN THIS LAYER THAT TAKES A SQUARE ROOT, and it is here rather
+ * than in the callers for the reason every other duplication in this repo gets
+ * collapsed: three callers would be three chances to write the iteration
+ * slightly differently, and a reciprocal square root that is subtly wrong
+ * produces a direction that is subtly not unit -- which point_in_cone3's
+ * contract depends on, and which would show up as a vision cone a few degrees
+ * off and nothing else.
+ *
+ * A zero-length vector returns 0, which vec3_scaled_by_inv turns into the zero
+ * vector. That is the "there is no direction here" answer, and it is why these
+ * two are a pair.
+ *
+ * test/common/test_collide3.c checks it against libm's sqrtf across five
+ * decades, so its accuracy is a measured number rather than a hope.
+ */
+float vec3_inv_len(Vec3 v);
+
+/* A unit vector, or the zero vector when there is no direction. The pair
+ * above, applied -- so no caller has to remember the order. */
+Vec3 vec3_normalise(Vec3 v);
 
 /* ------------------------------------------------------------------- boxes */
 

@@ -53,20 +53,21 @@ games/*/preview/
 # A game shipping a hand-drawn icon instead can `git add -f` it.
 icon.png
 
-# Baked meshes, from scripts/obj2gx.py.
+# Baked meshes are NOT ignored, and the reason is devkitPro's base_rules.
 #
-# The .obj beside each one IS committed -- it is the editable source, and
-# "the generated source is ALWAYS visible, editable and rebuildable" is the
-# first line of CLAUDE.md. This is its compiled form: a Makefile rule re-bakes
-# it on every build, python3 being in the toolchain image, so a committed copy
-# could only ever be a stale duplicate of a file the build already produces.
+# scripts/obj2gx.py turns an .obj into the flat vertex arrays GX draws from.
+# The obvious arrangement -- .obj committed, .bin produced by a Makefile rule
+# -- does not work: base_rules collects everything in $(DATA) on its FIRST
+# pass, before any rule in the project Makefile has run, so a .bin generated
+# during the build is invisible to the build that generated it. (And an .obj
+# left in data/ is collected too, as `courier.obj.o`, with no rule to make it.)
 #
-# NOT `*.bin`, which the PS1's disc image also uses -- that one is already
-# covered by build/ and is a different kind of thing entirely. Scoped to the
-# data directories where meshes live, so a .bin somewhere else still has to be
-# dealt with deliberately.
-templates*/*/data/*.bin
-games/*/data/*.bin
+# So the .obj lives in assets/ as the editable source and the .bin lives in
+# data/ as a committed build INPUT -- the same bargain .gitignore's note above
+# describes for a file "committed for the target to build at all". What stops
+# the two drifting is a gate rather than a convention: scripts/
+# check-model-build.sh re-bakes every .obj and compares bytes, and smoke.sh
+# runs it.
 
 # Node.
 #

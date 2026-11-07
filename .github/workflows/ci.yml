@@ -38,6 +38,57 @@ jobs:
         with:
           node-version: '20'
 
+      # ---------------------------------------------------------------------
+      # RECLAIM DISK BEFORE BUILDING ANYTHING, AND ASSERT THAT IT WORKED.
+      #
+      # This job builds TWELVE container images -- seven toolchains and five
+      # emulators. An ubuntu-24.04 runner starts with roughly 14 GB free on
+      # `/`, and that is not enough: the run that added the Nintendo 64 died
+      # on the SIXTH image with
+      #
+      #     ERROR: write /opt/libdragon/share/man/man1/mips64-elf-g++.1:
+      #            no space left on device
+      #
+      # WHICH IS WORSE THAN A SLOW BUILD, because scripts/smoke.sh -- the
+      # actual gate -- is a later step and never ran at all. The run reported
+      # red for a reason with nothing to do with the code under test, and the
+      # same commit passed locally. The temptation is to debug the image.
+      #
+      # The preinstalled SDKs are the bulk and none of them is needed inside a
+      # container. Two traps in the snippet that circulates for this:
+      #
+      #   - do NOT delete /opt/hostedtoolcache wholesale. actions/setup-node
+      #     above installs node INTO it and puts it on PATH, so clearing it
+      #     trades a disk failure for a missing interpreter. Only CodeQL's
+      #     subdirectory goes.
+      #   - ASSERT the result. A step that silently freed nothing looks
+      #     exactly like one that worked, until the build dies again -- and
+      #     then the log cannot say which happened. Hence the df on both sides
+      #     and the floor below.
+      # ---------------------------------------------------------------------
+      - name: Reclaim disk for twelve container images
+        run: |
+          echo "--- before"
+          df -h /
+          before=$(df --output=avail -BG / | tail -1 | tr -dc '0-9')
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc \
+                      /usr/local/.ghcup /usr/local/share/boost /usr/share/swift \
+                      /opt/hostedtoolcache/CodeQL || true
+          echo "--- after"
+          df -h /
+          after=$(df --output=avail -BG / | tail -1 | tr -dc '0-9')
+          echo "reclaimed $((after - before)) GiB; ${after} GiB free"
+          # 30 GiB is above the measured need for twelve images and well below
+          # what the deletions above free on a healthy runner (~37 GiB).
+          if [ "$after" -lt 30 ]; then
+            echo "FATAL: only ${after} GiB free after reclamation." >&2
+            echo "       Twelve images do not fit. The runner image changed," >&2
+            echo "       or one of the paths above no longer exists." >&2
+            exit 1
+          fi
+          # node must still be reachable -- the second trap above.
+          node --version
+
       - uses: docker/setup-buildx-action@v4
 
       # smoke.sh does not build the image -- it receives one. Building it here
@@ -169,6 +220,32 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=min,ignore-error=true
           provenance: false
+
+      # ---------------------------------------------------------------------
+      # DROP THE BUILD CACHE BETWEEN THE TWO GROUPS, and report what is left.
+      #
+      # Reclaiming before the builds is necessary and is not sufficient on its
+      # own: `load: true` means every image exists twice for a while -- once
+      # as the tarball buildx exports and once in the daemon -- and buildx's
+      # local cache keeps every intermediate layer of seven toolchains on top
+      # of that. The Dreamcast's alone carries two GCC bootstraps.
+      #
+      # `-af` is safe here specifically because `cache-from: type=gha` means
+      # reuse comes from the GitHub cache rather than from this disk, so
+      # throwing the local copy away costs nothing on a later run.
+      #
+      # The loaded images survive a cache prune; only build intermediates go.
+      # The df is printed rather than asserted -- a tight-but-sufficient run
+      # should not fail, but the number has to be in the log so that the next
+      # image added here can be sized against something real.
+      # ---------------------------------------------------------------------
+      - name: Drop the build cache before the emulator images
+        run: |
+          docker buildx prune -af >/dev/null 2>&1 || true
+          docker image ls --format '{{.Repository}}:{{.Tag}} {{.Size}}' \
+            | grep '^retroforge/' | sort
+          df -h /
+          echo "free: $(df --output=avail -BG / | tail -1 | tr -dc '0-9') GiB before five emulator images"
 
       # ---------------------------------------------------------------------
       # THE FIVE EMULATORS, and why they are allowed to be slow.

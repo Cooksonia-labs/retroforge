@@ -38,6 +38,7 @@ import { fileURLToPath } from 'node:url';
 
 import { runClaudeViaSdk } from './agent-sdk.js';
 import { ForgeError } from './errors.js';
+import { STUDIO_PROMPT_PATH } from './exec.js';
 import { hasChanges } from './git.js';
 import { describeMonth, monthOf, monthToDate, recordSession } from './ledger.js';
 import { PLAN_FILE, classifySource } from './import.js';
@@ -281,6 +282,9 @@ export async function studioSession({
             readRoots: [],
             buildBudget,
             workerPath: STUDIO_WORKER_PATH,
+            /* The studio prompt, not the game one. See STUDIO_PROMPT_PATH in
+             * forge/exec.js for why they are separate files. */
+            systemPromptPath: STUDIO_PROMPT_PATH,
             maxUsd,
             timeoutMs,
             env,

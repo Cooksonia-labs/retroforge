@@ -269,6 +269,161 @@
     </section>
 
     <section class="panel faq block">
+      <h2>Playing a game — Mega Drive</h2>
+      <div>
+        <p><b>A flashcart, and then it simply runs.</b> A Mega Drive has no writable
+          storage and no loader of its own, so like a Game Boy Advance the cartridge
+          slot is the only way in — a <b>flashcart</b> such as a Mega EverDrive, with
+          an SD slot. But unlike every other console on this page, once the cartridge
+          is in there is nothing else: full speed, real hardware, nothing installed
+          and nothing to soft-modify.</p>
+        <ol class="steps">
+          <li><b>Download the ROM.</b> A single <code>.gen</code> file in a zip with
+            a README.</li>
+          <li><b>In an emulator:</b> open the <code>.gen</code> in BlastEm.</li>
+          <li><b>On hardware:</b> copy the <code>.gen</code> onto the flashcart's SD
+            card and pick it from the cart's menu.</li>
+        </ol>
+        <dl class="kv">
+          <dt>On a stock console</dt><dd><b>Nothing to do</b> — there is no slot to
+            put a file in. The flashcart is the hardware that makes it possible.</dd>
+          <dt>Emulator</dt><dd>BlastEm. Needs no BIOS image.</dd>
+          <dt>Screen</dt><dd>320&times;224. The one console here with no framebuffer
+            at all: scenery is tilemap cells and everything that moves is a hardware
+            sprite.</dd>
+          <dt>PAL consoles</dt><dd>The ROM is region-free, and a 50&nbsp;Hz machine
+            runs the game about a sixth slower — every clock in it is a frame
+            count.</dd>
+          <dt>High scores</dt><dd><b>Not saved.</b> The game says so on its own title
+            screen.</dd>
+        </dl>
+        <p class="note"><b>The strongest run check on this page.</b> Every ROM is
+          booted headless for six hundred frames <i>and</i> its hardware activity is
+          measured — the emulator logs what the game writes to the video chip, so a
+          ROM that booted and then stopped is told apart from one that kept drawing.
+          It still cannot say what was on screen.</p>
+      </div>
+    </section>
+
+    <section class="panel faq block">
+      <h2>Playing a game — Nintendo 64</h2>
+      <div>
+        <p><b>A flashcart, and then it simply runs — and one emulator warning worth
+          reading first.</b> The hardware story is the Mega Drive's: no writable
+          storage, no loader, so an EverDrive-64 or SummerCart64 is the only route
+          in, and then it runs at full speed with nothing installed.</p>
+        <ol class="steps">
+          <li><b>Download the ROM.</b> A single <code>.z64</code> file in a zip with
+            a README. <code>.z64</code> is the byte order the console itself reads;
+            if a tool offers <code>.n64</code> or <code>.v64</code>, those are the
+            same data rearranged for old PC utilities.</li>
+          <li><b>In an emulator:</b> use <b>ares</b> specifically.</li>
+          <li><b>On hardware:</b> copy the <code>.z64</code> onto the flashcart's SD
+            card.</li>
+        </ol>
+        <dl class="kv">
+          <dt>Emulator</dt><dd><b>ares. Not mupen64plus</b> — and that is not a
+            preference. mupen64plus works out when the console's memory holds
+            garbage by recognising Nintendo's boot code, and these ROMs use an
+            open-source replacement that writes the same hardware registers in a
+            different order. The emulator then corrupts memory for the whole run and
+            shows a black screen. The ROM is fine; that emulator is not, for this
+            ROM.</dd>
+          <dt>Screen</dt><dd>320&times;240, the same as the PlayStation's.</dd>
+          <dt>Controls</dt><dd>The <b>analogue stick works</b>, and is preferred over
+            the D-pad when you push it. This is the first console after the Wii where
+            that is true.</dd>
+          <dt>High scores</dt><dd><b>Not saved.</b> There is no Controller Pak
+            support yet.</dd>
+        </dl>
+        <p class="note"><b>This one has not been run at all, and the reason is
+          documented rather than guessed.</b> No emulator available to the build
+          machine can boot it: ares embeds Nintendo's boot ROM, which this project
+          will not carry, and mupen64plus fails for the reason above in all three of
+          its CPU modes. What is checked is that the cartridge is accepted by an
+          emulator, that the bytes it reads are exactly the bytes built, and that its
+          two halves agree about where the program starts.</p>
+      </div>
+    </section>
+
+    <section class="panel faq block">
+      <h2>Playing a game — Nintendo DS</h2>
+      <div>
+        <p><b>The cheapest real hardware on this page, by a wide margin.</b> A DS
+          <b>flashcard</b> is a DS-shaped cartridge with a microSD slot. It costs less
+          than the console, takes a card you probably already own, needs no softmod
+          and voids nothing. Every other cartridge machine here needs a flashcart
+          costing several times more.</p>
+        <ol class="steps">
+          <li><b>Download the ROM.</b> A single <code>.nds</code> file in a zip with
+            a README.</li>
+          <li><b>In an emulator:</b> melonDS or DeSmuME. Either works and neither
+            needs a file from a real console.</li>
+          <li><b>On hardware:</b> copy the <code>.nds</code> anywhere on the
+            flashcard's microSD, put the card in the DS, and start it from the
+            flashcard's own menu.</li>
+        </ol>
+        <dl class="kv">
+          <dt>On a stock console</dt><dd><b>Nothing to install.</b> The flashcard is
+            the loader.</dd>
+          <dt>Screens</dt><dd>Two, and <b>the game is on the bottom one</b> — the
+            touch screen. That is deliberate: it puts the game's coordinates and the
+            touch screen's coordinates in the same place. The top screen shows the
+            controls.</dd>
+          <dt>High scores</dt><dd><b>Not saved.</b> A DS writes to the save chip in
+            its own cartridge, and a flashcard emulates whichever kind its menu was
+            told to — so the game cannot know what it would be writing to.</dd>
+        </dl>
+        <p class="note"><b>Run, but not seen.</b> Every ROM is executed in DeSmuME
+          for ten seconds without faulting, and the header the emulator reads has to
+          match the file byte for byte. What that emulator cannot do is draw it: the
+          version packaged for the build machine is from 2015 and the library these
+          games are built with was rewritten in 2023 — devkitPro's own example
+          program comes back blank in it too, which is how we know it is the emulator
+          and not the game.</p>
+      </div>
+    </section>
+
+    <section class="panel faq block">
+      <h2>Playing a game — Dreamcast</h2>
+      <div>
+        <p><b>The one console on this page that needs nothing bought and nothing
+          broken into.</b> A stock, unmodified Dreamcast boots a burned CD-R. No
+          modchip, no softmod, no custom firmware, no flashcart, nothing installed.
+          Every other machine here needs at least one of those.</p>
+        <ol class="steps">
+          <li><b>Download the disc kit.</b> The button says <b>Download disc kit</b>
+            rather than "ROM", because that is what it is: the scrambled binary a
+            console runs, the <code>.elf</code> an emulator loads, and a README.</li>
+          <li><b>In an emulator:</b> open the <code>.elf</code> in Flycast. Most
+            Dreamcast emulators load an ELF directly.</li>
+          <li><b>On hardware:</b> build a bootable disc image from the kit and burn
+            it to a CD-R. The README in the zip has the detail.</li>
+        </ol>
+        <dl class="kv">
+          <dt>What is NOT in the zip</dt><dd><b>IP.BIN</b>, the bootstrap that makes
+            a disc bootable. It contains Sega's licence text, so this project does not
+            generate one — the same line we draw around the PlayStation's licence
+            sector. KallistiOS's own <code>makeip</code> tool will build one.</dd>
+          <dt>Screen</dt><dd>640&times;480 — the same as the Wii's, and the only
+            console here where the game's numbers needed no scaling at all.</dd>
+          <dt>Controls</dt><dd>The <b>analogue stick works</b> and is preferred when
+            deflected. Every Dreamcast shipped with one.</dd>
+          <dt>High scores</dt><dd><b>Not saved.</b> A Dreamcast saves to a VMU and
+            there is no VMU code yet.</dd>
+        </dl>
+        <p class="note"><b>Not run at all, and that is a gap rather than a
+          blocker.</b> No headless Dreamcast emulator is wired into the build
+          machine — Flycast is a large graphical build and the one emulator with a
+          headless mode was last released in 2011. Neither has been attempted, so
+          nothing is claimed about either. What this console does have is the
+          strictest file check on the page: the scrambled binary is unscrambled again
+          and compared against the program it came from, so the two halves of the kit
+          are proven to be the same game.</p>
+      </div>
+    </section>
+
+    <section class="panel faq block">
       <h2>What you need</h2>
       <div>
         <p><b>On a Wii:</b> a console that has been <b>softmodded</b> — that is the
@@ -388,16 +543,24 @@
           of the game running. Capturing a real frame needs an emulator the build machine
           cannot drive, so rather than show you a mock-up that looks like gameplay, the
           placeholder is plainly not one.</p>
-        <p><b>Five consoles, and only one template on three of them.</b> The Wii and
+        <p><b>Nine consoles, and only one template on seven of them.</b> The Wii and
           the GameCube share a compiler, a graphics core and a codebase, which is why
-          the second one was cheap. The PlayStation, the Game Boy Advance and the PSP
-          each have their own toolchain, their own template tree and their own
-          container, and each shares only the game's rules — so each has the
+          the second one was cheap — and the Game Boy Advance and the Nintendo DS
+          share a compiler too, which is why the DS cost nothing to add. Everything
+          else — the PlayStation, the PSP, the Mega Drive, the Nintendo 64 and the
+          Dreamcast — has its own toolchain, its own template tree and its own
+          container format, and shares only the game's rules. So each of those has the
           <i>top-down</i> template and not the other two. This list only ever names
           what is finished.</p>
+        <p><b>The Game Boy is deliberately absent, and it is not unfinished.</b> Its
+          toolchain ships no floating-point arithmetic at all, and the shared game
+          logic is float throughout. Making it work means converting that logic to
+          fixed point, which changes all nine consoles at once — so it waits for its
+          own piece of work rather than being smuggled in behind one console.</p>
         <p><b>Nothing here has been played on real hardware.</b> Not on any of the
-          five. Every template compiles and every binary is parsed, and that is a
-          different claim from "it works".</p>
+          nine. Every template compiles and every binary is parsed; four of them are
+          also executed in an emulator, and none of those four can show what appeared
+          on screen. That is a different claim from "it works".</p>
         <p><b>Two of the five have at least been run.</b> A Game Boy Advance ROM is
           booted in mGBA and has to execute for six hundred frames — ten seconds of
           game time — without the emulator falling over, and a PSP EBOOT is booted in

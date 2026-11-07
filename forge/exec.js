@@ -595,15 +595,30 @@ export function buildGame({
      * reads the ONE line build.sh commits to rather than scanning the whole
      * compiler log for anything that looks like a path.
      *
-     * FIVE CONSOLES, FOUR EXTENSIONS. wii and gc share .dol; ps1 is .cue (the
-     * half of its pair an emulator is pointed at); gba is .gba; psp is .PBP,
-     * and that capital is not a typo -- custom firmware looks for the literal
-     * filename EBOOT.PBP, so build.sh copies it under exactly that name and
-     * this has to match it. A lowercase alternation would silently return null
-     * for every PSP build, which is the shape of bug this comment block
-     * already exists to describe.
+     * NINE CONSOLES, EIGHT EXTENSIONS. wii and gc share .dol; ps1 is .cue (the
+     * half of its pair an emulator is pointed at); gba is .gba; genesis is
+     * .gen; n64 is .z64; nds is .nds; dreamcast is .elf (the half an EMULATOR
+     * is pointed at, with 1ST_READ.BIN beside it for a disc -- the same
+     * pick-one-of-a-pair the PlayStation needs); psp is .PBP, and that
+     * capital is not a typo -- custom firmware
+     * looks for the literal filename EBOOT.PBP, so build.sh copies it under
+     * exactly that name and this has to match it. A lowercase alternation
+     * would silently return null for every PSP build, which is the shape of
+     * bug this comment block already exists to describe.
+     *
+     * .gen AND NOT .bin for the Genesis, which is the other half of the same
+     * hazard: ps1's pair is a .cue beside a .bin, so a Genesis .bin would make
+     * this alternation ambiguous between two consoles and the WRONG one could
+     * match first. toolchain/build.sh's genesis branch states the full reason.
+     *
+     * .z64 AND NOT .n64 for the Nintendo 64, which is the same hazard a third
+     * time and the sharpest case of it: .z64, .n64 and .v64 are the SAME ROM
+     * in three byte orders, and only .z64 is the one the console reads. An
+     * alternation that accepted all three would hand an emulator a file it
+     * cannot boot while this function reported success.
      */
-    const found = result.output.match(/-> (dist\/\S+\.(?:dol|cue|gba|PBP))/);
+    const found = result.output.match(
+        /-> (dist\/\S+\.(?:dol|cue|gba|gen|z64|nds|elf|PBP))/);
     return { ...result, artifactPath: found ? found[1] : null };
 }
 

@@ -12,24 +12,16 @@
  * No DOM at top level, so `node --test` can import it with no jsdom -- the
  * same rule order.js and qr-codec.js are written to.
  *
- * NO TWO OF THE FIVE CONSOLES ARE THE SAME SHAPE OF PROBLEM, which is why
- * this is a table of five sentences and not one sentence with branches.
+ * THE TWO CONSOLES ARE NOT THE SAME SHAPE OF PROBLEM.
  *
- * The closest pair shows how far apart even neighbours are. A Wii has an SD
- * slot on the front and the Homebrew Channel scans `apps/` on the card. A
- * GameCube -- same image, same libogc, same .dol -- has neither: no SD slot,
- * and no Homebrew Channel at all. Its storage goes in a MEMORY CARD slot via
- * an SD Gecko adapter (or into serial port 2 via an SD2SP2), and the loader is
- * Swiss, which reads a .dol from the card directly and has no manifest format
- * -- which is why a GameCube package carries no meta.xml. Saying "open the
- * Homebrew Channel" to a GameCube owner is not a small inaccuracy; it names a
- * thing that does not exist on their console.
- *
- * The other three diverge further, and in the direction that costs money:
- * a PlayStation needs a modchip or an optical-drive emulator fitted, a Game
- * Boy Advance needs a flashcart bought specially because it cannot be
- * softmodded at all, and a PSP needs custom firmware but no hardware. Only
- * the Wii and the PSP get there with software alone.
+ * A Wii has an SD slot on the front and the Homebrew Channel scans `apps/` on
+ * the card. A GameCube has neither: no SD slot, and no Homebrew Channel at
+ * all. Its storage goes in a MEMORY CARD slot via an SD Gecko adapter (or into
+ * serial port 2 via an SD2SP2), and the loader is Swiss, which reads a .dol
+ * from the card directly and has no manifest format -- which is why a
+ * GameCube package carries no meta.xml. Saying "open the Homebrew Channel" to
+ * a GameCube owner is not a small inaccuracy; it names a thing that does not
+ * exist on their console.
  *
  * TARGETS is duplicated from forge/game-json.js, deliberately and for the
  * reason that file duplicates server/visibility.js: this is browser code and
@@ -37,7 +29,8 @@
  * two lists against each other so they cannot drift silently.
  */
 
-export const TARGETS = ['wii', 'gc', 'ps1', 'gba', 'psp'];
+export const TARGETS =
+    ['wii', 'gc', 'ps1', 'gba', 'psp', 'genesis', 'n64', 'nds', 'dreamcast'];
 
 /*
  * What a record without a target means, matching forge/game-json.js's
@@ -88,16 +81,12 @@ const NOTES = {
      * THE PLAYSTATION IS THE FIRST TARGET WHOSE HONEST ANSWER IS "NOT ON A
      * STOCK CONSOLE", AND THIS COPY SAYS SO IN THE FIRST SENTENCE.
      *
-     * The devkitPPC pair need a softmod or a cheap adapter, but both run the
+     * The other two consoles need a softmod or an adapter, but both run the
      * output on the machine somebody already owns. A PS1 does not: the drive
      * checks for a wobble groove pressed into genuine discs that a burner
      * cannot reproduce, so a burned CD-R does not boot on an unmodified
      * console at all. What does run it is an emulator, or a console with a
      * modchip or an optical-drive emulator fitted.
-     *
-     * The Game Boy Advance below is the second one with that answer and the
-     * blunter of the two -- a flashcart is the ONLY way to load a ROM -- so
-     * these two entries are the pair to keep consistent with each other.
      *
      * There is also no "SD package" here and the button must not say there
      * is: the artifact is a .bin/.cue disc image, which is a different kind
@@ -163,6 +152,113 @@ const NOTES = {
         needs: 'a PSP running custom firmware, and a USB cable or a '
             + 'memory-stick reader',
         pickerLabel: 'PSP — drag onto the memory stick, custom firmware',
+    },
+    /*
+     * THE ONLY CONSOLE HERE WHOSE HARDWARE STORY HAS GOOD NEWS IN IT.
+     *
+     * Every other non-Wii entry above ends in a limitation: a stock
+     * PlayStation cannot boot a burned disc, a GBA cannot be softmodded, a
+     * stock PSP will not list homebrew. A Mega Drive needs a flashcart and
+     * then it simply runs -- full speed, real hardware, nothing installed and
+     * nothing to soft-modify. `note` says the constraint first, because that
+     * is what somebody deciding needs to know, and `needs` names the specific
+     * part rather than "a flashcart" in the abstract.
+     */
+    genesis: {
+        label: 'Mega Drive / Genesis',
+        note: 'Open the .gen in an emulator such as BlastEm. On real hardware '
+            + 'it needs a flashcart such as a Mega EverDrive -- a cartridge '
+            + 'console has no other way to load a ROM -- and then it runs at '
+            + 'full speed with nothing to install.',
+        button: 'Download ROM',
+        needs: 'an emulator, or a Mega Drive flashcart and the SD card it takes',
+        pickerLabel: 'Mega Drive / Genesis — ROM, flashcart or emulator',
+    },
+    /*
+     * THE EMULATOR IS NAMED SPECIFICALLY HERE, AND THAT IS NOT A STYLE CHOICE.
+     *
+     * Every other console on this list runs in more or less any emulator, so
+     * "such as <one>" is a helpful example. On this one it is a REQUIREMENT:
+     * scripts/check-n64-boot.sh records that mupen64plus cannot run a ROM
+     * built here at all -- it pattern-matches Nintendo's boot code to decide
+     * when RDRAM holds garbage, libdragon's open-source boot code writes the
+     * same registers in a different order, and the emulator corrupts memory
+     * for the whole run. A user who reached for the most widely packaged N64
+     * emulator would get a black screen and conclude the game was broken.
+     *
+     * So `note` says "ares", the emulator libdragon's own community targets,
+     * and `needs` repeats it rather than saying "an emulator" in the abstract.
+     * The same discipline as the PlayStation's "a stock console cannot boot a
+     * burned disc": name the constraint where somebody deciding will read it.
+     */
+    n64: {
+        label: 'Nintendo 64',
+        note: 'Open the .z64 in ares -- not every N64 emulator runs homebrew, '
+            + 'and mupen64plus will not run this one. On real hardware it '
+            + 'needs a flashcart such as an EverDrive-64 -- a cartridge '
+            + 'console has no other way to load a ROM -- and then it runs at '
+            + 'full speed with nothing to install.',
+        button: 'Download ROM',
+        needs: 'the ares emulator, or an N64 flashcart and the SD card it takes',
+        pickerLabel: 'Nintendo 64 — ROM, flashcart or ares',
+    },
+    /*
+     * THE EASIEST REAL HARDWARE OF THE EIGHT, and the note says so because
+     * that is the honest answer here rather than a caveat.
+     *
+     * Every other cartridge console on this list needs a flashcart that costs
+     * more than the console. A DS flashcard is the cheapest and most widely
+     * sold loader of any machine here, takes an ordinary microSD, and needs no
+     * softmod -- so unlike the PlayStation, the PSP and the Game Boy Advance
+     * there is nothing standing between somebody and playing this on the real
+     * thing.
+     *
+     * And no emulator warning, unlike the Nintendo 64's. DeSmuME and melonDS
+     * both run homebrew with no copyrighted boot ROM, so there is no trap to
+     * steer anybody around. `needs` says "a DS flashcard and a microSD" rather
+     * than "a flashcard" in the abstract, because the microSD is the part
+     * people already own and do not realise counts.
+     */
+    nds: {
+        label: 'Nintendo DS',
+        note: 'Open the .nds in an emulator such as melonDS or DeSmuME. On '
+            + 'real hardware it needs a flashcard -- a cartridge with a '
+            + 'microSD slot -- which is the cheapest loader of any console '
+            + 'here, needs no softmod, and then simply runs.',
+        button: 'Download ROM',
+        needs: 'an emulator, or a DS flashcard and any microSD card',
+        pickerLabel: 'Nintendo DS — ROM, flashcard or emulator',
+    },
+    /*
+     * THE ONLY ENTRY ON THIS LIST WHOSE HARDWARE STORY HAS NO "BUT".
+     *
+     * Every other console needs something bought or something broken into: a
+     * softmodded Wii, an SD Gecko, a modchip or an ODE for the PlayStation,
+     * custom firmware for the PSP, a flashcart for the GBA, Mega Drive and
+     * N64, a flashcard for the DS. A stock Dreamcast boots a burned CD-R.
+     * Nothing installed, nothing opened, nothing voided.
+     *
+     * So `note` leads with that rather than burying it, and `needs` names a
+     * blank CD-R and a burner -- which is the whole shopping list.
+     *
+     * WHAT IT DOES NOT PROMISE is that this repo produced a finished disc
+     * image. The zip is a disc KIT: the scrambled binary under the name the
+     * bootstrap looks for, plus the .elf an emulator loads, plus
+     * instructions. Making the disc bootable needs an IP.BIN, which carries
+     * Sega's licence text and is therefore not generated here -- the same
+     * line templates-ps1 draws about the PlayStation's licence sector. The
+     * README in the zip says so plainly, and so does `button`: a kit, not an
+     * image.
+     */
+    dreamcast: {
+        label: 'Dreamcast',
+        note: 'A stock Dreamcast boots a burned CD-R -- no modchip, no '
+            + 'softmod, nothing installed, which is true of no other console '
+            + 'here. The zip is a disc kit: burn it following the included '
+            + 'README, or just open the .elf in Flycast.',
+        button: 'Download disc kit',
+        needs: 'a blank CD-R and a burner, or the Flycast emulator',
+        pickerLabel: 'Dreamcast — burn a CD-R, or an emulator',
     },
 };
 

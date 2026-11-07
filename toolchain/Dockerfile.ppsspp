@@ -97,30 +97,10 @@ RUN set -eux; \
 # ---------------------------------------------------------------------------
 FROM debian:bookworm-slim
 
-# ---------------------------------------------------------------------------
-# THE RUNTIME LIBRARIES, TAKEN FROM ldd RATHER THAN GUESSED.
-#
-# `libgl1` alone is not enough and the symptom is unhelpful:
-#
-#     ppsspp-headless: error while loading shared libraries: libOpenGL.so.0
-#
-# exit 127, which reads as "binary missing" rather than "library missing".
-# Modern Mesa splits the old libGL into libglvnd's trio -- libOpenGL.so.0,
-# libGLX.so.0 and libGLdispatch.so.0 -- and PPSSPP links the first two
-# directly. The third arrives as their dependency.
-#
-# Everything else the binary needs (X11, ALSA, PulseAudio, FLAC, mpg123,
-# opus...) comes in as a dependency of libsdl2-2.0-0, which is why that one
-# package stands in for twenty. Verified by running `ldd` on the built binary
-# in the builder stage rather than by adding packages until it started: a
-# dynamic loader reports only the FIRST missing library, so guessing one at a
-# time hides however many are behind it.
-# ---------------------------------------------------------------------------
 RUN set -eux; \
     apt-get update; \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-        ca-certificates libsdl2-2.0-0 libstdc++6 zlib1g \
-        libgl1 libglx0 libopengl0; \
+        ca-certificates libgl1 libsdl2-2.0-0 libstdc++6 zlib1g; \
     rm -rf /var/lib/apt/lists/*
 
 # The binary, and the assets it refuses to run without.

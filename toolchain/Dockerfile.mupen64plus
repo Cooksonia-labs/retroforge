@@ -1,0 +1,144 @@
+# Retro Forge emulator box — mupen64plus, headless, for booting N64 ROMs.
+#
+# ---------------------------------------------------------------------------
+# WHY NOT ares, WHICH PROMPT 40 NAMED.
+#
+# ares is the accuracy-focused emulator the N64 homebrew scene points at, and
+# it has no headless mode and no command-line screenshot: it is a hiro/GTK
+# application that opens a window and waits for a human. There is nothing to
+# drive from a shell, which is the same answer Dolphin gives and for the same
+# reason -- see CLAUDE.md's Dolphin section.
+#
+# cen64 is cycle-accurate and would be the better oracle still, and it is
+# RULED OUT ON LICENSING rather than on capability: it requires the real PIF
+# ROM, which is Nintendo's, and CLAUDE.md's original-content-only rule is a
+# legal boundary. mupen64plus boots a cartridge with no BIOS at all.
+#
+# ---------------------------------------------------------------------------
+# BUILT FROM SOURCE BECAUSE DEBIAN NO LONGER SHIPS IT, measured rather than
+# assumed:
+#
+#     apt-cache policy mupen64plus-ui-console   -> Candidate: (none)
+#     apt-cache policy libmupen64plus2          -> Candidate: (none)
+#     apt-cache policy mupen64plus-video-all    -> Candidate: 2.5.9+1
+#
+# The metapackages survive in bookworm and trixie; the core, the frontend and
+# every real plugin behind those metapackages are gone, so `apt-get install`
+# fails with "has no installation candidate" on a name that `apt-cache search`
+# still lists. A box built on the metapackage would install nothing and look
+# fine.
+#
+# So the pin is a release tarball plus its SHA256 -- the Dockerfile.ps1 and
+# Dockerfile.blastem discipline, for the same reason: upstream publishes no
+# container and a tag can move.
+#
+# Separate from the build box, for the reason Dockerfile.mgba gives: a
+# dependency of the judge must not become a dependency of the build.
+# ---------------------------------------------------------------------------
+FROM debian:bookworm-slim
+
+ARG M64P_VERSION=2.6.0
+ARG M64P_SHA256=297e17180cd76a7b8ea809d1a1be2c98ed5c7352dc716965a80deb598b21e131
+
+# No --platform: debian:bookworm-slim is multi-arch and mupen64plus builds its
+# portable interpreter cores on arm64, so this builds natively here and on
+# amd64 CI alike.
+RUN set -eux; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        build-essential ca-certificates curl pkg-config \
+        libsdl2-dev libpng-dev zlib1g-dev libfreetype6-dev libsamplerate0-dev \
+        libgl1-mesa-dev libglu1-mesa-dev \
+        libgl1-mesa-dri xvfb; \
+    rm -rf /var/lib/apt/lists/*
+
+# ---------------------------------------------------------------------------
+# The build. `m64p_build.sh` drives every component's own
+# projects/unix/Makefile and installs into ./test/, which is then moved to
+# /opt/mupen64plus.
+#
+# M64P_COMPONENTS names the set explicitly instead of taking the script's
+# default. glide64mk2 is dropped -- it is the slower of the two video plugins
+# to build and `rice` is the one this box uses -- and `rom` is KEPT, because
+# that component is not a plugin at all: it copies upstream's own test ROM out
+# of the tarball, which is what the guard at the bottom boots.
+#
+# OPTFLAGS over the default -O3 -ffast-math: nothing here is performance
+# critical and -ffast-math in an emulator that is being used as a measuring
+# instrument is the wrong trade.
+#
+# VULKAN=0, which is not optional and not a size saving. 2.6.0's core enables
+# a Vulkan video extension by default and its Makefile is an $(error) rather
+# than a fallback -- `No Vulkan development libraries found!. Stop.` -- so a
+# box with no Vulkan SDK cannot build the core at all. There is no GPU here to
+# present to, the video plugin this box uses is GL, and the gate renders
+# through llvmpipe, so the extension has nothing to do.
+# ---------------------------------------------------------------------------
+ARG M64P_COMPONENTS="core rom ui-console audio-sdl input-sdl rsp-hle video-rice"
+
+RUN set -eux; \
+    cd /tmp; \
+    curl -fsSL -o m64p.tar.gz \
+        "https://github.com/mupen64plus/mupen64plus-core/releases/download/${M64P_VERSION}/mupen64plus-bundle-src-${M64P_VERSION}.tar.gz"; \
+    echo "${M64P_SHA256}  m64p.tar.gz" | sha256sum -c -; \
+    tar xzf m64p.tar.gz; \
+    cd "mupen64plus-bundle-src-${M64P_VERSION}"; \
+    export M64P_COMPONENTS; \
+    ./m64p_build.sh VULKAN=0 OPTFLAGS="-O2" -j"$(nproc)"; \
+    ./m64p_install.sh VULKAN=0; \
+    ldconfig; \
+    install -d /opt/mupen64plus-test; \
+    install -m 0444 source/mupen64plus-rom/m64p_test_rom.v64 /opt/mupen64plus-test/; \
+    cd /; rm -rf /tmp/m64p.tar.gz "/tmp/mupen64plus-bundle-src-${M64P_VERSION}"
+
+# ---------------------------------------------------------------------------
+# The pieces the gate names, asserted rather than installed -- and `--help`
+# read for the one flag the whole box turns on.
+#
+# NOT `--version`, which this frontend does not have: it treats the word as a
+# filename and reports `couldn't open ROM file '--version' for reading`. It
+# does print its version banner first, which is exactly the kind of output
+# that looks like a passing probe while the exit code says 7.
+#
+# The help text is written to a FILE and then grepped, rather than piped,
+# because `--help` exits non-zero here and the grep is the assertion. Piping
+# would make the pipeline's status the grep's and hide which of the two
+# actually failed -- see CLAUDE.md's rule about reading the gate's own exit
+# code.
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    for f in /usr/local/bin/mupen64plus \
+             /usr/local/lib/libmupen64plus.so.2 \
+             /usr/local/lib/mupen64plus/mupen64plus-video-rice.so \
+             /usr/local/lib/mupen64plus/mupen64plus-rsp-hle.so \
+             /opt/mupen64plus-test/m64p_test_rom.v64; do \
+        test -e "$f" \
+          || { echo "FATAL: '$f' is missing after the mupen64plus build." >&2; exit 1; }; \
+    done; \
+    mupen64plus --help > /tmp/help.txt 2>&1 || true; \
+    for flag in --testshots --gfx --emumode --nospeedlimit; do \
+        grep -q -- "$flag" /tmp/help.txt \
+          || { echo "FATAL: this frontend has no $flag; the gate is built on it." >&2; \
+               exit 1; }; \
+    done; \
+    rm -f /tmp/help.txt
+
+# Mesa's software rasteriser, named here rather than on every command line.
+# There is no GPU in a container and no X server worth the name, so the video
+# plugin's GL context comes from llvmpipe inside Xvfb.
+ENV LIBGL_ALWAYS_SOFTWARE=1
+ENV GALLIUM_DRIVER=llvmpipe
+
+# mupen64plus writes its config, its save files and its screenshots under
+# $HOME by default. RETROFORGE_SANDBOX runs this image --read-only with a uid
+# that has no passwd entry, and Docker hands such a uid HOME=/ -- which is
+# read-only here. The same line, for the same reason, as
+# toolchain/Dockerfile.genesis and toolchain/Dockerfile.sameboy.
+ENV HOME=/tmp
+
+LABEL org.opencontainers.image.title="retroforge-mupen64plus"
+LABEL org.opencontainers.image.description="Headless mupen64plus for booting Retro Forge's Nintendo 64 ROMs"
+
+WORKDIR /rom
+
+CMD ["mupen64plus", "--help"]

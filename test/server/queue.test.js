@@ -444,6 +444,62 @@ test('a target is passed through to forge, and a nonsense one is refused', () =>
     ps1Queue.enqueue({ prompt: 'a game for the grey box', target: 'ps1' });
     assert.equal(ps1Forge.spawned[0].target, 'ps1');
 
+    /*
+     * And the newest console, on its own queue for the same reason: a job
+     * enqueued behind one already in flight is only QUEUED, and reading
+     * spawned[1] would report "refused" for something that was accepted.
+     *
+     * Worth asserting positively rather than trusting the loop below: this
+     * path is how the web front end reaches a console at all, and a target
+     * the queue drops on the floor produces a Wii build from a Mega Drive
+     * request -- a wrong game rather than an error.
+     */
+    const genesisForge = fakeForge();
+    const genesisQueue = createQueue({
+        repoRoot: scratch(),
+        spawnForge: genesisForge.spawnForge,
+    });
+
+    genesisQueue.enqueue({ prompt: 'a game for the black box', target: 'genesis' });
+    assert.equal(genesisForge.spawned[0].target, 'genesis');
+
+    /*
+     * And the Nintendo 64, on its own queue for the third time and for exactly
+     * the same reason. Spelled out rather than folded into a loop over
+     * TARGETS: a loop would pass with a `spawnForge` that ignored `target`
+     * entirely, because every iteration would read its own spawned[0].
+     */
+    const n64Forge = fakeForge();
+    const n64Queue = createQueue({
+        repoRoot: scratch(),
+        spawnForge: n64Forge.spawnForge,
+    });
+
+    n64Queue.enqueue({ prompt: 'a game for the cartridge box', target: 'n64' });
+    assert.equal(n64Forge.spawned[0].target, 'n64');
+
+    /* And the handheld with two screens, on its own queue for the fourth
+     * time. Same reason as the three above. */
+    const ndsForge = fakeForge();
+    const ndsQueue = createQueue({
+        repoRoot: scratch(),
+        spawnForge: ndsForge.spawnForge,
+    });
+
+    ndsQueue.enqueue({ prompt: 'a game for the two-screen box', target: 'nds' });
+    assert.equal(ndsForge.spawned[0].target, 'nds');
+
+    /* And the one that burns to a disc, on its own queue for the fifth time.
+     * Same reason as the four above. */
+    const dcForge = fakeForge();
+    const dcQueue = createQueue({
+        repoRoot: scratch(),
+        spawnForge: dcForge.spawnForge,
+    });
+
+    dcQueue.enqueue({ prompt: 'a game for the swirl box', target: 'dreamcast' });
+    assert.equal(dcForge.spawned[0].target, 'dreamcast');
+
     /* A closed set, so case and near-misses are all refusals. */
     for (const bad of ['gamecube', 'GC', 'Wii', 'wii ', 'PS1', 'psx', '', 7, {}]) {
         assert.throws(

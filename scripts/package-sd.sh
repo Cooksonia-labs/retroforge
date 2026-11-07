@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# package-sd.sh [--target wii|gc|ps1|gba|psp] <game-dir>
+# package-sd.sh [--target wii|gc|ps1|gba|psp|genesis|n64|nds|dreamcast] <game-dir>
 #
 # Builds dist/<game-name>-sd.zip, laid out the way the console's own loader
 # wants it on an SD card. BOTH consoles load from an SD card, so the suffix is
@@ -31,11 +31,15 @@ readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
 die() { echo "package-sd.sh: $*" >&2; exit 1; }
 
 usage() {
-    echo "usage: package-sd.sh [--target wii|gc|ps1|gba|psp] <game-dir>" >&2
+    echo "usage: package-sd.sh [--target wii|gc|ps1|gba|psp|genesis|n64|nds|dreamcast] <game-dir>" >&2
     echo "  writes dist/<game-name>-sd.zip, or -ps1.zip for ps1" >&2
     echo "  wii: apps/<game-name>/{boot.dol,meta.xml,icon.png}" >&2
     echo "  gc:  <game-name>/{boot.dol,README.txt}" >&2
     echo "  ps1: <game-name>/{<game-name>.bin,<game-name>.cue,README.txt}" >&2
+    echo "  genesis: <game-name>/{<game-name>.gen,README.txt}" >&2
+    echo "  n64: <game-name>/{<game-name>.z64,README.txt}" >&2
+    echo "  nds: <game-name>/{<game-name>.nds,README.txt}" >&2
+    echo "  dreamcast: <game-name>/{1ST_READ.BIN,<game-name>.elf,README.txt}" >&2
     exit 2
 }
 
@@ -47,7 +51,7 @@ game_arg=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --target)
-            [[ $# -ge 2 ]] || die "--target needs wii, gc or ps1"
+            [[ $# -ge 2 ]] || die "--target needs wii, gc, ps1, gba, psp, genesis, n64, nds or dreamcast"
             target="$2"
             shift 2
             ;;
@@ -64,8 +68,8 @@ done
 [[ -n "$game_arg" ]] || usage
 
 case "$target" in
-    wii|gc|ps1|gba|psp) ;;
-    *) die "--target must be wii, gc, ps1, gba or psp, got '$target'" ;;
+    wii|gc|ps1|gba|psp|genesis|n64|nds|dreamcast) ;;
+    *) die "--target must be wii, gc, ps1, gba, psp, genesis, n64, nds or dreamcast, got '$target'" ;;
 esac
 
 [[ -d "$game_arg" ]] || die "no such directory: $game_arg"
@@ -109,6 +113,19 @@ fi
 if [[ "$target" == gba ]]; then
     gba_rel="dist/$game_name/$target/$game_name.gba"
     build_cmd="./toolchain/build.sh --target $target $game_arg"
+elif [[ "$target" == genesis ]]; then
+    gen_rel="dist/$game_name/$target/$game_name.gen"
+    build_cmd="./toolchain/build.sh --target $target $game_arg"
+elif [[ "$target" == n64 ]]; then
+    z64_rel="dist/$game_name/$target/$game_name.z64"
+    build_cmd="./toolchain/build.sh --target $target $game_arg"
+elif [[ "$target" == nds ]]; then
+    nds_rel="dist/$game_name/$target/$game_name.nds"
+    build_cmd="./toolchain/build.sh --target $target $game_arg"
+elif [[ "$target" == dreamcast ]]; then
+    dc_elf_rel="dist/$game_name/$target/$game_name.elf"
+    dc_bin_rel="dist/$game_name/$target/1ST_READ.BIN"
+    build_cmd="./toolchain/build.sh --target $target $game_arg"
 elif [[ "$target" == psp ]]; then
     pbp_rel="dist/$game_name/$target/EBOOT.PBP"
     build_cmd="./toolchain/build.sh --target $target $game_arg"
@@ -127,6 +144,15 @@ if [[ "$target" == ps1 ]]; then
     [[ -f "$REPO_ROOT/$bin_rel" ]] || die "missing $bin_rel -- the cue names a disc image that is not there; run: $build_cmd"
 elif [[ "$target" == gba ]]; then
     [[ -f "$REPO_ROOT/$gba_rel" ]] || die "missing $gba_rel -- run: $build_cmd"
+elif [[ "$target" == genesis ]]; then
+    [[ -f "$REPO_ROOT/$gen_rel" ]] || die "missing $gen_rel -- run: $build_cmd"
+elif [[ "$target" == n64 ]]; then
+    [[ -f "$REPO_ROOT/$z64_rel" ]] || die "missing $z64_rel -- run: $build_cmd"
+elif [[ "$target" == nds ]]; then
+    [[ -f "$REPO_ROOT/$nds_rel" ]] || die "missing $nds_rel -- run: $build_cmd"
+elif [[ "$target" == dreamcast ]]; then
+    [[ -f "$REPO_ROOT/$dc_elf_rel" ]] || die "missing $dc_elf_rel -- run: $build_cmd"
+    [[ -f "$REPO_ROOT/$dc_bin_rel" ]] || die "missing $dc_bin_rel -- run: $build_cmd"
 elif [[ "$target" == psp ]]; then
     [[ -f "$REPO_ROOT/$pbp_rel" ]] || die "missing $pbp_rel -- run: $build_cmd"
 else
@@ -222,6 +248,156 @@ console: the flashcart is the hardware that makes homebrew possible at all.
 
 High scores are NOT saved -- there is no cartridge-save support yet, and the
 game says so on its own title screen rather than pretending otherwise.
+EOF
+    zip_root="$game_name"
+elif [[ "$target" == genesis ]]; then
+    app_dir="$stage/$game_name"
+    mkdir -p "$app_dir"
+    cp -f "$REPO_ROOT/$gen_rel" "$app_dir/$game_name.gen"
+    cat >"$app_dir/README.txt" <<EOF
+$game_name -- a Sega Mega Drive / Genesis game made with Retro Forge.
+
+TO PLAY IT
+
+  In an emulator:  open $game_name.gen in BlastEm (or any Mega Drive
+                   emulator -- the file is a plain ROM image, and .bin or .md
+                   are the same bytes under another name).
+
+  On real hardware: it NEEDS A FLASHCART -- a cartridge with an SD slot, such
+                    as a Mega EverDrive. Copy the ROM onto its card.
+
+A MEGA DRIVE HAS NO WRITABLE STORAGE AND NO LOADER OF ITS OWN, so unlike a Wii
+or a PSP there is no free route onto the console: the cartridge slot is the
+only way in, and a flashcart is the cartridge that makes homebrew possible at
+all. The good news is that it then runs on the real thing, at full speed, with
+no softmod and nothing to install.
+
+The ROM is region-free, so it boots on a Japanese, American or European
+console -- but a PAL machine runs at 50 Hz, and this game's timers are counted
+in frames, so it plays about a sixth slower there.
+
+High scores are NOT saved -- there is no cartridge-SRAM support yet, and the
+game says so on its own title screen rather than pretending otherwise.
+EOF
+    zip_root="$game_name"
+elif [[ "$target" == n64 ]]; then
+    app_dir="$stage/$game_name"
+    mkdir -p "$app_dir"
+    cp -f "$REPO_ROOT/$z64_rel" "$app_dir/$game_name.z64"
+    cat >"$app_dir/README.txt" <<EOF
+$game_name -- a Nintendo 64 game made with Retro Forge.
+
+TO PLAY IT
+
+  In an emulator:  open $game_name.z64 in ares. Use that one specifically --
+                   mupen64plus will NOT run this ROM, and the reason is the
+                   emulator's rather than the game's: it works out when the
+                   console's memory holds garbage by recognising Nintendo's
+                   boot code, and this ROM uses an open-source replacement
+                   that writes the same hardware registers in a different
+                   order. The emulator then corrupts memory for the whole run
+                   and nothing appears.
+
+  On real hardware: it NEEDS A FLASHCART -- a cartridge with an SD slot, such
+                    as an EverDrive-64 or a SummerCart64. Copy the ROM onto
+                    its card.
+
+A NINTENDO 64 HAS NO WRITABLE STORAGE AND NO LOADER OF ITS OWN, so like a
+Mega Drive or a Game Boy Advance there is no free route onto the console: the
+cartridge slot is the only way in. The good news is the same as the Mega
+Drive's -- once the cartridge is there it runs on the real machine at full
+speed, with no softmod and nothing to install.
+
+The ROM is a .z64, which is the big-endian byte order the console itself
+reads. If a tool asks you to pick, that is the one; .n64 and .v64 are the
+same data byte-swapped for old PC utilities.
+
+High scores are NOT saved -- there is no Controller Pak support yet, and the
+game says so on its own title screen rather than pretending otherwise.
+EOF
+    zip_root="$game_name"
+elif [[ "$target" == dreamcast ]]; then
+    app_dir="$stage/$game_name"
+    mkdir -p "$app_dir"
+    cp -f "$REPO_ROOT/$dc_bin_rel" "$app_dir/1ST_READ.BIN"
+    cp -f "$REPO_ROOT/$dc_elf_rel" "$app_dir/$game_name.elf"
+    cat >"$app_dir/README.txt" <<EOF
+$game_name -- a Sega Dreamcast game made with Retro Forge.
+
+TO PLAY IT
+
+  In an emulator:  open $game_name.elf in Flycast. Most Dreamcast emulators
+                   load an .elf directly and need no disc image and no file
+                   from a real console.
+
+  On real hardware: THIS IS THE ONE CONSOLE ON THE LIST THAT NEEDS NOTHING
+                    BOUGHT AND NOTHING BROKEN INTO. A stock, unmodified
+                    Dreamcast boots a burned CD-R. No modchip, no softmod, no
+                    custom firmware, no flashcart, nothing installed. Every
+                    other console here needs at least one of those.
+
+WHAT IS IN THIS ZIP, AND WHAT IS NOT
+
+  1ST_READ.BIN   the scrambled binary the console executes. The name is not a
+                 choice -- the disc's bootstrap looks for that exact filename,
+                 in capitals, in the root of the disc.
+  $game_name.elf  the same program as an ELF, which is what an emulator wants.
+
+  NOT INCLUDED: IP.BIN, the 32 KiB bootstrap that goes in the first sectors of
+  a bootable disc. It contains Sega's licence text, so this project does not
+  generate or ship one -- the same reason the PlayStation target here does not
+  ship a licence sector. You can produce one with KallistiOS's own \`makeip\`
+  tool, or take one from the many homebrew disc-building guides.
+
+TO BURN IT
+
+  Put IP.BIN and 1ST_READ.BIN together into a bootable disc image -- the usual
+  route is \`mkisofs\` followed by a tool that writes the Dreamcast's
+  audio-then-data track layout -- and burn that image to a CD-R. Searching for
+  "Dreamcast selfboot CD-R" will find the current recipe; it has not changed
+  much in twenty years.
+
+High scores are NOT saved. A Dreamcast saves to a VMU, the little memory card
+with a screen that plugs into the controller, and this template ships no VMU
+code. The game says so on its own title screen rather than pretending
+otherwise.
+EOF
+    zip_root="$game_name"
+elif [[ "$target" == nds ]]; then
+    app_dir="$stage/$game_name"
+    mkdir -p "$app_dir"
+    cp -f "$REPO_ROOT/$nds_rel" "$app_dir/$game_name.nds"
+    cat >"$app_dir/README.txt" <<EOF
+$game_name -- a Nintendo DS game made with Retro Forge.
+
+TO PLAY IT
+
+  In an emulator:  open $game_name.nds in melonDS or DeSmuME. Either works
+                   and neither needs any file from a real console.
+
+  On real hardware: it NEEDS A FLASHCARD -- a DS-shaped cartridge with a
+                    microSD slot in it, such as an R4 or an Acekard. Copy
+                    $game_name.nds anywhere on the card, put the card in the
+                    DS, and start it from the flashcard's own menu.
+
+THIS IS THE EASIEST CONSOLE ON THE LIST TO PLAY ON REAL HARDWARE, and that is
+worth saying plainly because every other cartridge machine here is the
+opposite. A DS flashcard costs less than the console, takes a microSD you
+probably already own, needs no softmod and voids nothing. There is no
+equivalent for a Game Boy Advance, a Mega Drive or a Nintendo 64 -- their
+flashcarts cost many times more.
+
+Nothing has to be installed on the DS itself. The flashcard is the loader.
+
+The game is drawn on the BOTTOM screen, which is the touch screen, and the
+top screen shows the controls. That is deliberate: it puts the game's own
+coordinates and the touch screen's coordinates in the same place, so a game
+made from this template can read the stylus without any conversion.
+
+High scores are NOT saved -- a DS writes to the save chip in its own
+cartridge, and a flashcard emulates whichever kind its menu was told to, so
+there is no way for the game to know what it is writing to. It says so on its
+own title screen rather than pretending otherwise.
 EOF
     zip_root="$game_name"
 elif [[ "$target" == psp ]]; then
@@ -332,6 +508,27 @@ elif target == "ps1":
 elif target == "gba":
     expected = sorted([
         f"{game}/{game}.gba",
+        f"{game}/README.txt",
+    ])
+elif target == "genesis":
+    expected = sorted([
+        f"{game}/{game}.gen",
+        f"{game}/README.txt",
+    ])
+elif target == "n64":
+    expected = sorted([
+        f"{game}/{game}.z64",
+        f"{game}/README.txt",
+    ])
+elif target == "nds":
+    expected = sorted([
+        f"{game}/{game}.nds",
+        f"{game}/README.txt",
+    ])
+elif target == "dreamcast":
+    expected = sorted([
+        f"{game}/1ST_READ.BIN",
+        f"{game}/{game}.elf",
         f"{game}/README.txt",
     ])
 elif target == "psp":

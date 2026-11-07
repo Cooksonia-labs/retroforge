@@ -37,15 +37,43 @@ static float sqrtf_approx(float v)
 /* A unit vector from `from` to `to`. Zero when they coincide, which is the
  * one case where "which way" has no answer -- and returning a huge vector
  * there is how an enemy teleports across the arena. */
+/*
+ * ---------------------------------------------------------------------------
+ * NO COMPOUND LITERALS IN THIS FILE, AND THAT IS A PORTABILITY CONSTRAINT
+ * RATHER THAN A STYLE CHOICE.
+ *
+ * `e->body.vel = (Vec2) {x, y};` is ordinary C99 and read perfectly well. It
+ * does not compile for the Game Boy: SDCC 4.5.1's sm83 port answers
+ *
+ *     error 254: compound literals require ISO C99 or later and are not
+ *     implemented
+ *
+ * at every --std it accepts -- c99, c11, c17, c23 and c2x were all measured,
+ * and all six sites in this file failed in each. This is the SHARED half of
+ * the game, compiled on six consoles, so the one that cannot take a construct
+ * decides for the rest.
+ *
+ * Explicit field assignment is the replacement: plain C89, identical
+ * semantics, no helper function and no cost on the five targets that did not
+ * need the change. The host suite is what proves the equivalence -- 28.9k
+ * checks over this logic, unchanged before and after.
+ * ---------------------------------------------------------------------------
+ */
 static Vec2 direction(Vec2 from, Vec2 to)
 {
     const float dx = to.x - from.x, dy = to.y - from.y;
     const float len = sqrtf_approx(dx * dx + dy * dy);
 
+    Vec2 unit;
+
     if (len < 0.0001f) {
-        return (Vec2) {0.0f, 0.0f};
+        unit.x = 0.0f;
+        unit.y = 0.0f;
+        return unit;
     }
-    return (Vec2) {dx / len, dy / len};
+    unit.x = dx / len;
+    unit.y = dy / len;
+    return unit;
 }
 
 static float distance_to(Vec2 a, Vec2 b)
@@ -103,7 +131,8 @@ void enemy_spawn(Enemy *e, EnemyType type, Vec2 at, float speed, int seq,
     const unsigned seed = (unsigned) (seq < 0 ? -seq : seq);
 
     e->body = sprite_make(at.x, at.y, size, size);
-    e->body.vel = (Vec2) {0.0f, 0.0f};
+    e->body.vel.x = 0.0f;
+    e->body.vel.y = 0.0f;
     /*
      * ONE UNSIGNED COMPARISON, NOT TWO SIGNED ONES, and it is a portability
      * fix rather than a tidy-up.
@@ -146,7 +175,8 @@ static void step_chaser(Enemy *e, Vec2 target)
 {
     const Vec2 d = direction(sprite_centre(&e->body), target);
 
-    e->body.vel = (Vec2) {d.x * e->speed, d.y * e->speed};
+    e->body.vel.x = d.x * e->speed;
+    e->body.vel.y = d.y * e->speed;
     sprite_integrate(&e->body);
 }
 
@@ -218,8 +248,8 @@ static void step_sprinter(Enemy *e, Vec2 target)
         /* Winding up: aim, but do not move. */
         const Vec2 d = direction(sprite_centre(&e->body), target);
 
-        e->body.vel = (Vec2) {d.x * e->speed * SPRINTER_DASH_FACTOR,
-                              d.y * e->speed * SPRINTER_DASH_FACTOR};
+        e->body.vel.x = d.x * e->speed * SPRINTER_DASH_FACTOR;
+        e->body.vel.y = d.y * e->speed * SPRINTER_DASH_FACTOR;
         return;
     }
 
@@ -258,7 +288,8 @@ static void step_orbiter(Enemy *e, Vec2 target)
     const float gap = distance_to(here, wanted);
     const float step = e->speed < gap ? e->speed : gap;
 
-    e->body.vel = (Vec2) {d.x * step, d.y * step};
+    e->body.vel.x = d.x * step;
+    e->body.vel.y = d.y * step;
     sprite_integrate(&e->body);
 }
 

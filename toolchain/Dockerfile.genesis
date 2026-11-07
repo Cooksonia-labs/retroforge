@@ -1,0 +1,241 @@
+# Retro Forge build box — Sega Mega Drive / Genesis target (SGDK).
+#
+# Named by SDK family and not by console, the rule toolchain/Dockerfile.ps1
+# states: one image per toolchain, however many consoles that toolchain serves.
+# SGDK serves the Mega Drive and nothing else here, so this is the sixth
+# Dockerfile rather than a target inside an existing one -- it shares no
+# compiler, no library and no container format with any of the other five.
+#
+# ---------------------------------------------------------------------------
+# SGDK SHIPS NO DOCKER IMAGE, AND ITS OWN README SAYS SO.
+#
+# Every other target in this repo starts from an SDK the SDK's authors
+# publish: devkitPro publishes devkitppc and devkitarm, pspdev publishes
+# pspdev, PSn00bSDK publishes release zips. SGDK publishes a Windows tree.
+# Its readme.md is explicit -- "SGDK doesn't provide anymore any integrated
+# Docker solution" -- and points at a third-party image, doragasu's, which is
+# what this starts from.
+#
+# That is a weaker provenance than the other five boxes have, and the answer
+# is the same one Dockerfile.gba gives for a different reason: the probe at the
+# bottom builds a REAL ROM with this image's own toolchain and then reads the
+# bytes. An image that lost its compiler, its library or its header tool fails
+# HERE with a message about the image, whoever built it.
+#
+# Pinned by DIGEST and not by the `v2.11` tag, because a tag in somebody
+# else's registry can be moved and a digest cannot.
+#
+# To bump: docker manifest inspect --verbose
+# registry.gitlab.com/doragasu/docker-sgdk:<tag>, take the printed digest,
+# confirm the architecture it reports still matches the --platform below, then
+# update the FROM line in its own commit.
+#
+# ---------------------------------------------------------------------------
+# WHY THERE IS A --platform HERE, LIKE Dockerfile.ps1 AND UNLIKE Dockerfile.gba
+#
+# Measured, not assumed: `docker manifest inspect --verbose` on this digest
+# returns a plain `application/vnd.docker.distribution.manifest.v2+json` with
+# a single `"architecture": "amd64"` platform -- not an OCI image index. There
+# is no arm64 variant to fall back to, so on this Apple Silicon machine this
+# box runs under QEMU, like the PlayStation and PSP ones. `uname -m` inside the
+# stock image reports x86_64 on this host, which is the second half of the
+# same measurement.
+#
+# A QEMU-emulated build is slow enough to look broken. It is not broken.
+#
+# Note for toolchain/build.sh: because this FROM is digest-pinned, the genesis
+# arm of its `case` must leave platform_args EMPTY. build.sh:146-167 records
+# why -- on Docker 29 an explicit --platform on `docker run` against a locally
+# built, digest-pinned image sends Docker looking for a registry copy and the
+# run dies with `pull access denied`.
+#
+# ---------------------------------------------------------------------------
+# MEASURED CONTENTS, because three of them decide how the template is written:
+#
+#   GDK=/sgdk                      SGDK 2.11 (16 Apr 2025), not /opt/sgdk
+#   m68k-elf-gcc 13.2.0            in /usr/bin, NOT in $GDK/bin
+#   ENTRYPOINT ["make","-f","/sgdk/makefile.gen"]
+#   USER m68k (uid 1000)           so every RUN below is unprivileged
+#   Debian 12, GNU Make 4.3        no python3 and no xxd; awk, od and perl yes
+#
+# THE ENTRYPOINT IS THE ONE THAT WOULD HAVE COST AN AFTERNOON. toolchain/build.sh
+# runs `make RETROFORGE_TARGET=genesis` as the container's command, and Docker
+# appends a command to an entrypoint rather than replacing it -- so without the
+# `ENTRYPOINT []` below, that run becomes
+#
+#     make -f /sgdk/makefile.gen make RETROFORGE_TARGET=genesis
+#
+# which asks SGDK's own makefile to build a target called `make`. Resetting the
+# entrypoint is what makes this image behave like the other five.
+# ---------------------------------------------------------------------------
+FROM --platform=linux/amd64 registry.gitlab.com/doragasu/docker-sgdk@sha256:327ab838fbdf6bc741c6a7a11ee3c937cf1aaf1dc07a475995e89b741b6a830d
+
+ENTRYPOINT []
+
+# ---------------------------------------------------------------------------
+# JAVA IS A BUILD DEPENDENCY OF A MEGA DRIVE ROM, WHICH IS NOT OBVIOUS.
+#
+# SGDK's makefile.gen finishes a release build with
+#
+#     padROM: $(SIZEBND) $(OUT)/rom.bin -sizealign 131072 -checksum
+#
+# and common.mk defines SIZEBND as `java -jar $(BIN)/sizebnd.jar`. sizebnd is
+# a JAR, not a native binary -- so the step that pads the ROM to a legal size
+# and writes the header checksum runs on a JVM. The assertions below check for
+# the jar AND for java, because either one missing breaks the same step.
+#
+# HOME is set because of that JVM and because of RETROFORGE_SANDBOX. build.sh
+# runs this image with `--read-only` and `--user $(id -u):$(id -g)`; a uid with
+# no passwd entry gets HOME=/ from Docker, and / is read-only here. A JVM that
+# decides it wants a writable home then fails inside `make`, which reads like
+# the game is broken. /tmp is the tmpfs the sandbox already mounts.
+# ---------------------------------------------------------------------------
+ENV HOME=/tmp
+
+# ---------------------------------------------------------------------------
+# The arch guard, the same shape Dockerfile.psp and Dockerfile.ps1 carry.
+#
+# Building without --platform on an arm64 host gets as far as pulling an amd64
+# image and then fails at the first compile, several minutes in, with a
+# message about an executable format. This says it in one line instead.
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    arch="$(uname -m)"; \
+    [ "$arch" = "x86_64" ] || { \
+        echo "FATAL: this SGDK image publishes x86_64 Linux only; this is $arch." >&2; \
+        echo "       Build with: docker build --platform=linux/amd64 ..." >&2; \
+        exit 1; }
+
+# ---------------------------------------------------------------------------
+# The pieces a template's Makefile names, asserted rather than installed.
+#
+# Nothing is installed here at all, the same call Dockerfile.gba makes: every
+# one of these is already in the base image, so an apt-get would mean a
+# network package sync for no gain. If a future digest bump drops one, this
+# fails here with a clear message instead of halfway through a game's build.
+#
+# $GDK/makefile.gen and $GDK/common.mk are what the template delegates to.
+# md.ld, src/boot/sega.s and src/boot/rom_head.c are what the link needs --
+# and rom_head.c is listed because the template SHIPS ITS OWN COPY and relies
+# on makefile.gen's order-only rule leaving it alone; if upstream's copy
+# vanished, that rule would stop existing and the override would silently stop
+# being an override.
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    for f in "$GDK/makefile.gen" "$GDK/common.mk" "$GDK/md.ld" \
+             "$GDK/lib/libmd.a" "$GDK/src/boot/sega.s" \
+             "$GDK/src/boot/rom_head.c" "$GDK/bin/sizebnd.jar" \
+             "$GDK/inc/genesis.h"; do \
+        test -f "$f" \
+          || { echo "FATAL: '$f' is missing from the base image." >&2; exit 1; }; \
+    done; \
+    for tool in m68k-elf-gcc m68k-elf-nm m68k-elf-objcopy java make; do \
+        command -v "$tool" >/dev/null \
+          || { echo "FATAL: '$tool' is not on PATH." >&2; exit 1; }; \
+    done; \
+    m68k-elf-gcc -dumpmachine | grep -q '^m68k-elf' \
+      || { echo "FATAL: m68k-elf-gcc does not target m68k-elf." >&2; exit 1; }
+
+# ---------------------------------------------------------------------------
+# THE PROBE THAT ACTUALLY PROVES SOMETHING: build a ROM, then read its bytes.
+#
+# `test -f libmd.a` says a file exists. It does not say the archive matches
+# this compiler, that md.ld can place a section, that sega.s assembles, or
+# that the JVM step at the end of a release build runs -- and all four have to
+# hold before a single game builds. Prompt 29 learned the general version of
+# this on the GameCube, where `test -f` on two GRRLIB trees passed while one
+# of them was silently the wrong architecture.
+#
+# So this builds a program that CALLS INTO libmd. VDP_drawText and
+# SYS_doVBlankProcess both live in the archive, so an image that lost libmd
+# fails at the LINK with an undefined reference rather than at `test -f`.
+#
+# Then it reads the ROM, because the link is only two thirds of the pipeline.
+# Three bytes-on-disk facts, each of which a different missing piece breaks:
+#
+#   "SEGA" at 0x100        rom_head.c was compiled and sega.s placed it
+#   reset vector at 0x004   md.ld put executable code where the 68000 looks
+#   checksum at 0x18E       java ran sizebnd, the LAST step of a release build
+#
+# ---------------------------------------------------------------------------
+# THE CHECKSUM IS NOT THE MEGA DRIVE'S CHECKSUM, AND THAT IS MEASURED.
+#
+# Every reference on the 0x18E field says the same thing: it is the sum of
+# every big-endian 16-bit word from 0x200 to the end of the ROM, low sixteen
+# bits. Computing that over a ROM this image built gives 0xB7A7 and the field
+# holds 0xF202, so the first version of this probe failed -- and the checker
+# was what was wrong.
+#
+# sizebnd's own usage text says "set ROM checksum (SGDK checksum format)", and
+# $GDK/tools/sizebnd/src/sgdk/sizebnd/Launcher.java is unambiguous: zero the
+# two bytes at 0x18E, XOR every 32-bit BIG-ENDIAN word across the WHOLE FILE,
+# then fold the result with `checksum ^ (checksum >> 16)`. That is what is
+# recomputed below, and scripts/check-genesis.py carries the same note so
+# nobody "corrects" it back to the Sega formula later.
+#
+# The accident is a good one. The Sega formula starts at 0x200 and therefore
+# cannot see a corrupted vector table or a corrupted header; SGDK's covers
+# every byte including both, which makes it a strictly stronger oracle for the
+# thing a gate actually wants to catch.
+#
+# perl, because this image has no python3 and folding 128 KiB through od and
+# awk is slower than the build it is checking.
+# ---------------------------------------------------------------------------
+#
+# scripts/check-genesis.py does all of this again, more thoroughly, on every
+# ROM the repo builds. It is here as well because this is the layer that can
+# say "the IMAGE is broken" rather than "your game is broken".
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    mkdir -p /tmp/probe/src; \
+    cd /tmp/probe; \
+    printf '%s\n' \
+        '#include <genesis.h>' \
+        'int main(bool hardReset) {' \
+        '    (void) hardReset;' \
+        '    VDP_setScreenWidth320();' \
+        '    VDP_drawText("PROBE", 2, 2);' \
+        '    while (TRUE) { SYS_doVBlankProcess(); }' \
+        '    return 0;' \
+        '}' > src/main.c; \
+    make -f "$GDK/makefile.gen" release; \
+    test -s out/rom.bin \
+      || { echo "FATAL: the probe produced no out/rom.bin." >&2; exit 1; }; \
+    test -s out/symbol.txt \
+      || { echo "FATAL: no out/symbol.txt; nm did not run over the link." >&2; exit 1; }; \
+    grep -q 'VDP_drawText' out/symbol.txt \
+      || { echo "FATAL: VDP_drawText is not in the symbol table; libmd did not link." >&2; exit 1; }; \
+    magic="$(dd if=out/rom.bin bs=1 skip=256 count=4 2>/dev/null)"; \
+    [ "$magic" = "SEGA" ] \
+      || { echo "FATAL: bytes at 0x100 are '$magic', not 'SEGA'; this is not a Mega Drive ROM." >&2; exit 1; }; \
+    perl -e ' \
+        open(my $fh, "<", "out/rom.bin") or die "open: $!"; \
+        binmode $fh; local $/; my $d = <$fh>; \
+        my $len = length $d; \
+        die sprintf("FATAL: ROM is %d bytes, not a multiple of 131072; sizebnd did not pad it.\n", $len) \
+            if $len % 131072; \
+        my $reset = unpack("N", substr($d, 4, 4)); \
+        die sprintf("FATAL: reset vector is 0x%08X, outside the ROM; md.ld placed no entry point.\n", $reset) \
+            if $reset < 0x200 || $reset >= $len; \
+        my $stored = unpack("n", substr($d, 0x18E, 2)); \
+        substr($d, 0x18E, 2) = "\x00\x00"; \
+        my $x = 0; \
+        $x ^= $_ for unpack("N*", $d); \
+        my $want = ($x ^ ($x >> 16)) & 0xFFFF; \
+        die sprintf("FATAL: checksum at 0x18E is 0x%04X, computed 0x%04X -- sizebnd did not run.\n", $stored, $want) \
+            if $stored != $want; \
+        printf("Genesis probe OK: %d bytes, reset 0x%06X, checksum 0x%04X\n", $len, $reset, $want); \
+    '; \
+    rm -rf /tmp/probe
+
+LABEL org.opencontainers.image.title="retroforge-toolchain-genesis"
+LABEL org.opencontainers.image.description="SGDK build box for Retro Forge's Sega Mega Drive / Genesis target"
+
+# /game, matching toolchain/Dockerfile and the GBA and PSP boxes, because
+# toolchain/build.sh mounts the game directory there for every make-based
+# target. The base image's own WORKDIR is /m68k, which is also where it puts
+# the m68k user's home -- irrelevant once build.sh passes -w, and overridden
+# here so an interactive `docker run` lands where the mount will be.
+WORKDIR /game
+
+CMD ["make"]

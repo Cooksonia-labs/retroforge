@@ -46,8 +46,20 @@ const SKIP_EXTENSIONS = [
     /* Console binaries, for the same reason as the rest of this list: reading
      * a 150 KB EBOOT into the agent's context buys nothing and costs a chunk
      * of its budget. Compared case-insensitively below, because PSPSDK's
-     * output is EBOOT.PBP and PARAM.SFO in capitals. */
-    '.gba', '.pbp', '.prx', '.bin', '.cue', '.sfo',
+     * output is EBOOT.PBP and PARAM.SFO in capitals.
+     *
+     * Kept in step with scaffold.js's DENY_EXTENSIONS by hand -- the two lists
+     * answer different questions (what may be COPIED into a game, and what the
+     * agent may READ) and happen to hold the same answers. A 220 KB Nintendo
+     * DS cartridge is the newest entry in both.
+     *
+     * '.elf' is deliberately ABSENT, and that is a difference from
+     * scaffold.js's otherwise-identical list: this one is about what the
+     * AGENT may read, and every console here produces an intermediate .elf
+     * that is already far too large to be worth reading. It is excluded by
+     * SKIP_NAMES' build-directory rules instead, so a Dreamcast game's .elf
+     * -- which IS its deliverable -- is not banned outright. */
+    '.gba', '.pbp', '.prx', '.bin', '.cue', '.sfo', '.gen', '.z64', '.nds',
 ];
 
 /* A listing is for orienting, not for dumping a repository. */

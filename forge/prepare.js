@@ -38,6 +38,10 @@ const TARGET_NAMES = {
     ps1: 'PlayStation 1',
     gba: 'Game Boy Advance',
     psp: 'PSP',
+    genesis: 'Mega Drive',
+    n64: 'Nintendo 64',
+    nds: 'Nintendo DS',
+    dreamcast: 'Dreamcast',
 };
 import {
     buildInstructions,

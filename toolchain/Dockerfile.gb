@@ -1,0 +1,132 @@
+# Retro Forge build box — Game Boy / Game Boy Color target (GBDK-2020).
+#
+# Named by SDK family and not by console, the rule toolchain/Dockerfile.ps1
+# states: one image per toolchain, however many consoles that toolchain serves.
+# GBDK-2020 serves the Game Boy, the Game Boy Color, the Analogue Pocket, the
+# Mega Duck and the Master System from one SDCC; this repo uses the first two,
+# and `--target gb` builds a ROM that runs on both.
+#
+# ---------------------------------------------------------------------------
+# THE ONLY TOOLCHAIN HERE THAT SHIPS A NATIVE arm64 BUILD OF ITS OWN
+#
+# devkitPPC and devkitARM publish multi-arch Docker images; PSn00bSDK, pspdev
+# and SGDK are amd64-only and run under QEMU. GBDK-2020 publishes plain
+# tarballs -- and publishes BOTH `gbdk-linux64.tar.gz` and
+# `gbdk-linux-arm64.tar.gz`, so this box runs natively on this Apple Silicon
+# machine AND on amd64 CI with no emulation and no multi-arch image to pull.
+#
+# That is why the arch is chosen HERE, at build time, instead of being pinned
+# in the FROM line. Each tarball has its own SHA256 and the wrong one is a
+# hard failure rather than a silently emulated build.
+#
+# To bump: read the release's asset list, re-hash both tarballs with
+# `curl -fsSL <url> | shasum -a 256`, and update all three ARGs in one commit.
+# ---------------------------------------------------------------------------
+FROM debian:bookworm-slim
+
+ARG GBDK_VERSION=4.5.0
+ARG GBDK_SHA256_AMD64=d7857a5f6d135ee4c249043ca26aad9f2ec8ab5d4106d97720d404114f42605c
+ARG GBDK_SHA256_ARM64=31eb2235f0fdb60163d0b1e9574a022098d6069cd56606a1daca4478a46e0439
+
+RUN set -eux; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        ca-certificates curl make; \
+    rm -rf /var/lib/apt/lists/*
+
+RUN set -eux; \
+    arch="$(uname -m)"; \
+    case "$arch" in \
+        x86_64)  asset="gbdk-linux64.tar.gz";       want="${GBDK_SHA256_AMD64}" ;; \
+        aarch64) asset="gbdk-linux-arm64.tar.gz";   want="${GBDK_SHA256_ARM64}" ;; \
+        *) echo "FATAL: GBDK-2020 publishes x86_64 and aarch64 Linux builds; this is $arch." >&2; exit 1 ;; \
+    esac; \
+    cd /tmp; \
+    curl -fsSL -o gbdk.tar.gz \
+        "https://github.com/gbdk-2020/gbdk-2020/releases/download/${GBDK_VERSION}/${asset}"; \
+    echo "${want}  gbdk.tar.gz" | sha256sum -c -; \
+    tar xzf gbdk.tar.gz -C /opt; \
+    rm -f gbdk.tar.gz
+
+ENV GBDK_HOME=/opt/gbdk
+ENV PATH="${GBDK_HOME}/bin:${PATH}"
+
+# ---------------------------------------------------------------------------
+# The pieces a template's Makefile names, asserted rather than installed.
+#
+# `lcc` is GBDK's compiler driver -- it is what runs sdcc, the assembler, the
+# linker and finally `makebin`, which is the step that turns a linked image
+# into a cartridge with a header. A template never calls sdcc directly.
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    for f in "${GBDK_HOME}/bin/lcc" "${GBDK_HOME}/bin/makebin" \
+             "${GBDK_HOME}/lib/sm83/sm83.lib" \
+             "${GBDK_HOME}/include/gb/gb.h" \
+             "${GBDK_HOME}/include/gbdk/platform.h"; do \
+        test -e "$f" \
+          || { echo "FATAL: '$f' is missing from the GBDK tarball." >&2; exit 1; }; \
+    done; \
+    command -v lcc >/dev/null \
+      || { echo "FATAL: lcc is not on PATH." >&2; exit 1; }
+
+# ---------------------------------------------------------------------------
+# THE PROBE: compile, link, and read the cartridge header.
+#
+# `test -e lcc` says a file exists. It does not say sdcc can target the sm83,
+# that the Game Boy library links, or that `makebin` wrote a header -- and all
+# three have to hold before a single game builds.
+#
+# So this compiles a program that CALLS INTO the SDK and then reads the bytes
+# makebin produced. The load-bearing one is the HEADER CHECKSUM at 0x14D: the
+# real boot ROM verifies it and refuses to start a cartridge whose copy is
+# wrong, and nothing else in the build would notice. The formula is
+# `x = 0; for i in 0x134..0x14C: x = x - rom[i] - 1`, recomputed here from the
+# bytes on disk.
+#
+# THE NINTENDO LOGO AT 0x104 IS CHECKED FOR PRESENCE AND NEVER COMPARED. The
+# boot ROM compares it and a cartridge whose copy is wrong does not run -- but
+# it is Nintendo's copyrighted bitmap, and CLAUDE.md's original-content-only
+# rule is a legal boundary. GBDK's crt0 writes it, as every Game Boy toolchain
+# does; this repository does not carry a copy to compare against. The same
+# call scripts/check-gba.py makes about the GBA's, and templates-ps1/iso.xml
+# about the PlayStation's licence sector.
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    mkdir -p /tmp/probe; \
+    cd /tmp/probe; \
+    printf '%s\n' \
+        '#include <gb/gb.h>' \
+        'void main(void) {' \
+        '    DISPLAY_ON;' \
+        '    SHOW_BKG;' \
+        '    while (1) { vsync(); }' \
+        '}' > probe.c; \
+    lcc -o probe.gb probe.c; \
+    test -s probe.gb \
+      || { echo "FATAL: lcc produced no ROM." >&2; exit 1; }; \
+    size="$(wc -c < probe.gb)"; \
+    [ "$size" -ge 32768 ] \
+      || { echo "FATAL: the ROM is $size bytes; a cartridge is at least 32768." >&2; exit 1; }; \
+    logo="$(od -An -tu1 -j 260 -N 48 probe.gb | tr -d ' \n' | tr -d '0')"; \
+    [ -n "$logo" ] \
+      || { echo "FATAL: the 48-byte logo area at 0x104 is entirely zero, so no" >&2; \
+           echo "       cartridge header was written; the boot ROM will refuse this." >&2; exit 1; }; \
+    sum=0; \
+    for b in $(od -An -tu1 -j 308 -N 25 probe.gb); do \
+        sum=$(( (sum - b - 1) & 255 )); \
+    done; \
+    got="$(od -An -tu1 -j 333 -N 1 probe.gb | tr -d ' \n')"; \
+    [ "$sum" = "$got" ] \
+      || { echo "FATAL: header checksum at 0x14D is $got, computed $sum -- makebin did not run." >&2; exit 1; }; \
+    echo "GBDK probe OK: $size-byte cartridge, header checksum $got"; \
+    cd /; rm -rf /tmp/probe
+
+LABEL org.opencontainers.image.title="retroforge-toolchain-gb"
+LABEL org.opencontainers.image.description="GBDK-2020 build box for Retro Forge's Game Boy / Game Boy Color target"
+
+# /game, matching toolchain/Dockerfile and the GBA, PSP and Genesis boxes,
+# because toolchain/build.sh mounts the game directory there for every
+# make-based target.
+WORKDIR /game
+
+CMD ["make"]

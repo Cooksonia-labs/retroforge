@@ -123,13 +123,25 @@ while read -r path; do
         status=1
     fi
 #
-# templates[a-z-]* and not templates, because `templates-psp/...` does not
+# templates[a-z0-9-]* and not templates, because `templates-psp/...` does not
 # start with `templates/` and so was not EXTRACTED at all. Widening the DOCS
 # list and the function search was not enough on its own: a sibling tree's
 # document could cite any path inside its own tree and this loop would never
 # see it. Verified by adding one and watching it go unreported.
 #
-done < <(grep -ohE '(templates[a-z-]*|test|scripts|docs)/[A-Za-z0-9._/-]+' $DOCS \
+# THE DIGIT WAS MISSING FROM THAT CLASS UNTIL PROMPT 40, and it was the fix
+# above that hid it. `templates[a-z-]*` matches every all-letters sibling --
+# templates-gba, templates-psp, templates-genesis -- and cannot match
+# `templates-ps1`, so the one tree with a number in its name went on being
+# invisible to this guard while the guard reported a widening that worked.
+# Measured: the extractor found 22 templates/ paths, 1 templates-gba, 1
+# templates-psp and ZERO templates-ps1, in docs that cite several.
+#
+# Caught while adding a sixth console rather than by a failure, because the
+# failure mode is a guard reporting success -- and the next tree to be bitten
+# would have been templates-n64.
+#
+done < <(grep -ohE '(templates[a-z0-9-]*|test|scripts|docs)/[A-Za-z0-9._/-]+' $DOCS \
          | sed 's/:[0-9]*$//' | sed 's/[.,)]*$//' | sort -u)
 
 # --- 3. function names ------------------------------------------------------

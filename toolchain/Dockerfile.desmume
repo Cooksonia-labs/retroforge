@@ -1,0 +1,99 @@
+# Retro Forge emulator box — DeSmuME, headless, for booting Nintendo DS ROMs.
+#
+# ---------------------------------------------------------------------------
+# THE EASY ONE, AFTER THE N64 WAS THE HARD ONE.
+#
+# scripts/check-n64-boot.sh had to rule out two emulators and settle for a
+# LOAD gate: ares embeds Nintendo's PIF ROM, so building it would carry those
+# bytes into this repo, and mupen64plus cannot run a libdragon ROM at all.
+#
+# This console has neither problem. DeSmuME emulates the DS's BIOS and
+# firmware rather than requiring a dump of them -- `--bios-arm9` and
+# `--bios-arm7` are OPTIONAL flags in its own `--help`, not prerequisites --
+# so there is nothing copyrighted to supply and nothing to refuse. melonDS
+# would also work and is not used only because Debian does not package it
+# (`apt-cache policy melonds` returns nothing) while DeSmuME is in main.
+#
+# Separate from the build box, for the reason Dockerfile.mgba gives: a
+# dependency of the judge must not become a dependency of the build. That
+# matters more than usual here, because the DS's BUILD box is the GBA's --
+# devkitARM serves both consoles -- and letting an emulator into it would put
+# a judge inside the image that compiles two targets.
+#
+# ---------------------------------------------------------------------------
+# apt, NOT A SOURCE BUILD, which is worth saying because the last three
+# emulator boxes here were all built from source.
+#
+# BlastEm has no package, SameBoy has no package, mupen64plus was REMOVED from
+# Debian. DeSmuME is still in bookworm main at 0.9.11-4.1, so this image is a
+# package install and a set of assertions -- the shape toolchain/Dockerfile.gba
+# uses, where the finding is that nothing needs building.
+#
+# Pinned by suite rather than by version: bookworm is frozen, so
+# `desmume=0.9.11-4.1` is what bookworm has and will keep having. A version
+# pin here would break the build the day Debian issues a security update to
+# the same package, which is the opposite of what pinning is for.
+# ---------------------------------------------------------------------------
+FROM debian:bookworm-slim
+
+# No --platform: debian:bookworm-slim is multi-arch and desmume is built for
+# both, so this runs natively here and on amd64 CI alike.
+#
+# xvfb and x11-apps are what make this headless. DeSmuME's CLI frontend is an
+# SDL application with no --no-video option of any kind: it opens a window or
+# it does nothing. So it gets a virtual X server, and `xwd` from x11-apps is
+# how the gate looks at what landed in it. netpbm converts that to something
+# a Python checker can read without a third-party image library.
+RUN set -eux; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        desmume xvfb x11-apps xauth netpbm procps; \
+    rm -rf /var/lib/apt/lists/*
+
+# Debian puts games in /usr/games, which is not on a non-interactive PATH.
+ENV PATH="/usr/games:${PATH}"
+
+# DeSmuME writes its config and its save files under $HOME. RETROFORGE_SANDBOX
+# runs this image --read-only with a uid that has no passwd entry, and Docker
+# hands such a uid HOME=/ -- which is read-only here. The same line, for the
+# same reason, as toolchain/Dockerfile.genesis, Dockerfile.sameboy and
+# Dockerfile.mupen64plus.
+ENV HOME=/tmp
+
+# ---------------------------------------------------------------------------
+# The pieces the gate names, asserted rather than installed -- and `--help`
+# read for the flags the whole box turns on.
+#
+# The help text is written to a FILE and then grepped rather than piped,
+# because `--help` exits non-zero here and the grep is the assertion. Piping
+# would make the pipeline's status the grep's and hide which of the two
+# actually failed -- see CLAUDE.md's rule about reading the gate's own exit
+# code.
+#
+# ALSA NOISE IS EXPECTED AND IS NOT AN ERROR. There is no sound card in a
+# container, so every invocation opens with eight lines of
+# `ALSA lib confmisc.c:855:(parse_card) cannot find card '0'` and
+# `Microphone init failed.` before DeSmuME says anything of its own. The gate
+# filters those out; this is where that is written down, so the next person
+# reading a log does not go looking for a fault.
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    for f in /usr/games/desmume-cli /usr/bin/Xvfb /usr/bin/xwd \
+             /usr/bin/xwdtopnm; do \
+        test -x "$f" \
+          || { echo "FATAL: '$f' is missing or not executable." >&2; exit 1; }; \
+    done; \
+    desmume-cli --help > /tmp/help.txt 2>&1 || true; \
+    for flag in --3d-engine --disable-sound --bios-arm9; do \
+        grep -q -- "$flag" /tmp/help.txt \
+          || { echo "FATAL: this DeSmuME has no $flag; the gate is built on it." >&2; \
+               exit 1; }; \
+    done; \
+    rm -f /tmp/help.txt
+
+LABEL org.opencontainers.image.title="retroforge-desmume"
+LABEL org.opencontainers.image.description="Headless DeSmuME for booting Retro Forge's Nintendo DS ROMs"
+
+WORKDIR /rom
+
+CMD ["desmume-cli", "--help"]

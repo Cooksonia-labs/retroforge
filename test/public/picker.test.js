@@ -109,14 +109,19 @@ test('every target has a picker label, and it says more than its name', () => {
     }
 });
 
-test('the five consoles are the five the picker will show', () => {
+test('the nine consoles are the nine the picker will show', () => {
     /*
-     * A canary on the count. It is not that five is correct forever -- it is
-     * that a sixth target should arrive with a deliberate edit here, rather
+     * A canary on the count. It is not that nine is correct forever -- it is
+     * that a tenth target should arrive with a deliberate edit here, rather
      * than slipping in and leaving somebody to wonder why the dropdown looks
      * different. The list is spelled out so a diff shows which one changed.
+     *
+     * `genesis`, `n64`, `nds` and `dreamcast` all arrived in Prompt 40 and
+     * this is that deliberate edit, four times.
      */
-    assert.deepEqual(TARGETS, ['wii', 'gc', 'ps1', 'gba', 'psp']);
+    assert.deepEqual(TARGETS, [
+        'wii', 'gc', 'ps1', 'gba', 'psp', 'genesis', 'n64', 'nds', 'dreamcast',
+    ]);
 });
 
 /* ---- the TEMPLATE picker, which nothing pinned before Prompt 34 ---- */

@@ -4,22 +4,27 @@
 playable game out, and the generated source is ALWAYS visible, editable and
 rebuildable by the user; never a black box.
 
-The product is **console-neutral**. Wii, GameCube, PS1, GBA and PSP all ship
-eventually; the Wii target is built FIRST because its toolchain is the
-easiest, not because the product is about the Wii. **Name nothing "Wii
+The product is **console-neutral**. Wii, GameCube, PS1, GBA, PSP, the Mega
+Drive, the Nintendo 64, the Nintendo DS and the Dreamcast all ship eventually; the Wii target is built FIRST
+because its toolchain is the easiest, not because the product is about the
+Wii. **Name nothing "Wii
 Forge."** No name, directory, class, package, env var, UI string or commit
 message treats the Wii as the product.
 
-**Five consoles ship as of Prompt 39**: Wii, GameCube, PlayStation 1, Game Boy
-Advance and PSP. `toolchain/build.sh --target wii|gc|ps1|gba|psp`, selected per
-game and recorded as `target` in its `game.json`. The Wii is the default, so
-every path that existed before is unchanged. That rule above is why the build
-image is `retroforge/toolchain` and not `retroforge/wii-toolchain` any more.
+**Nine consoles ship as of Prompt 40**: Wii, GameCube, PlayStation 1, Game
+Boy Advance, PSP, the Sega Mega Drive, the Nintendo 64, the Nintendo DS and
+the Sega Dreamcast. `toolchain/build.sh --target
+wii|gc|ps1|gba|psp|genesis|n64|nds|dreamcast`, selected per game and recorded
+as `target` in its `game.json`. The Wii is the default, so every path that existed before is
+unchanged. That rule above is why the build image is `retroforge/toolchain`
+and not `retroforge/wii-toolchain` any more.
 
-**The first two share everything; the other three share the GAME and nothing
-else.** Wii and GameCube are one devkitPPC image, one libogc, one `.dol`. Each
-of the others has its own image, its own SDK, its own template tree and its own
-container format — and compiles the same 1,500-odd lines of console-free game
+**Wii and GameCube share everything; GBA and DS share an IMAGE; the rest
+share the GAME and nothing else.** Wii and GameCube are one devkitPPC image,
+one libogc, one `.dol`. The Game Boy Advance and the Nintendo DS are one
+devkitARM image and two completely different libraries, template trees and
+container formats. Each remaining target has its own image, its own SDK, its
+own template tree and its own container format — and compiles the same 1,500-odd lines of console-free game
 logic out of `templates/top-down/source` against its own `config.h`.
 
 | target | SDK | image | tree | artifact | emulator gate |
@@ -29,8 +34,30 @@ logic out of `templates/top-down/source` against its own `config.h`.
 | `ps1` | PSn00bSDK (CMake) | `retroforge/toolchain-ps1` | `templates-ps1/` | `.bin`/`.cue` | DuckStation, not yet wired |
 | `gba` | devkitARM + libtonc | `retroforge/toolchain-gba` | `templates-gba/` | `.gba` | **mGBA, headless — liveness** |
 | `psp` | pspdev/PSPSDK | `retroforge/toolchain-psp` | `templates-psp/` | `EBOOT.PBP` | **PPSSPP, headless — liveness** |
+| `genesis` | SGDK | `retroforge/toolchain-genesis` | `templates-genesis/` | `.gen` | **BlastEm, headless — liveness AND VDP activity** |
+| `n64` | libdragon | `retroforge/toolchain-n64` | `templates-n64/` | `.z64` | **mupen64plus — LOAD only; no emulator here can boot it** |
+| `nds` | devkitARM + libnds | `retroforge/toolchain-gba` (yes, the GBA's) | `templates-nds/` | `.nds` | **DeSmuME — RUNS it, cannot render it** |
+| `dreamcast` | KallistiOS | `retroforge/toolchain-dreamcast` | `templates-dreamcast/` | `.elf` + `1ST_READ.BIN` | none — not attempted; see the note |
 
-Five rules that are not guesses:
+**Everything about HOW the repo builds and gates those consoles -- the staging
+mechanics, which images are multi-arch, what each emulator can and cannot
+prove, and the byte oracles -- is below the first rule, under "Toolchain,
+images and gates". It is deliberately NOT up here: `forge/instructions.js`
+forwards everything above that rule into EVERY forge agent's prompt, and an
+agent writing a Wii game can act on none of it and is charged for all of it.
+`test/forge/instructions.test.js` enforces a 6 KB ceiling on this lead for
+exactly that reason.**
+
+Read this file before touching anything. It is the memory every session
+starts from.
+
+---
+
+## Toolchain, images and gates — the measured findings
+
+*Below the rule on purpose: none of this reaches a forge agent's prompt.*
+
+Nine rules that are not guesses:
 
 - **`-I` order cannot select a template's `config.h`.** C resolves a quoted
   include against the including file's own directory first, and the shared
@@ -38,27 +65,222 @@ Five rules that are not guesses:
   STAGES the shared sources into a directory holding no `config.h`, and each
   tree's `source/config_check.c` static-asserts that it worked. Measured all
   three ways round — the Wii config wins every time, silently.
-- **No gate here sees the PICTURE, on any console.** Two of the five can be
+  - **The Mega Drive INVERTS the staging and had to.** SGDK has a `config.h`
+    of its own, and `inc/ext/console.h` includes it by that name from a
+    SUBdirectory — so the own-directory rule misses and the `-I` list decides.
+    With `source` on that list, SGDK got OURS, and the error was
+    `conflicting types for 's8'` in a header neither file names. So that tree
+    puts `source` on NO include path and stages its own `config.h` beside the
+    shared sources instead, guarded by a byte-identical comparison. Any future
+    SDK that ships a `config.h` will need the same inversion.
+  - **THE DREAMCAST BREAKS THE PROOF RATHER THAN THE MECHANISM, and that is
+    the subtler failure of the two.** Every tree's `config_check.c` detects a
+    broken staging by asserting values that DIFFER from the Wii's. A Dreamcast
+    screen is 640x480 and SO IS A WII'S -- so every number in that tree's
+    `config.h` is the Wii's unchanged, and those assertions pass whichever
+    header was found. The guard does not weaken; it stops existing, while
+    still reporting success.
+
+    `templates-dreamcast/top-down/source/config.h` therefore defines
+    `RF_CONFIG_IS_DREAMCAST`, which no other config.h does, and its
+    `config_check.c` `#error`s without it. **A marker is the stronger
+    mechanism and would have been right everywhere**; the other trees keep
+    their value assertions because those also catch a careless retune, which a
+    marker cannot. Any future console that shares a resolution with an
+    existing one needs the marker too.
+- **No gate here sees the PICTURE, on any console.** Four of the nine can be
   RUN -- mGBA boots a `.gba` for 600 frames, PPSSPP boots an `EBOOT.PBP` under
-  a timeout -- and that is liveness, not output. PPSSPP's `--screenshot-save`
-  exists only on its master branch; the pinned release's `--screenshot` sets a
-  comparison reference and cannot write a frame out. A screenshot harness is
-  Prompt 41's.
-- **Only two of the five images are multi-arch.** devkitPPC and devkitARM
-  publish `arm64`, so the Wii/GC and GBA boxes run natively here. PSn00bSDK
-  and pspdev are `amd64`-only and run under QEMU. Check with
+  a timeout, BlastEm boots a `.gen` for 600 frames, DeSmuME executes a `.nds`
+  for ten seconds -- and that is liveness, not output. The Dreamcast has NO
+  emulator wired up at all, and that is budget rather than a blocker: Flycast
+  is a large SDL/OpenGL build and lxdream, which does have `-H` and `-t`, was
+  last released in 2011. Neither has been attempted, so nothing is claimed
+  about either. PPSSPP's `--screenshot-save` exists only on its master branch;
+  the pinned release's `--screenshot` sets a comparison reference and cannot
+  write a frame out. A screenshot harness is Prompt 41's.
+  - **The Mega Drive's gate gets one step closer, and it is not a
+    screenshot.** BlastEm's `-e` writes a log of HARDWARE EVENTS from its VDP,
+    PSG and YM models, so the gate can tell a game that kept driving the video
+    hardware from one that booted and stopped: 99,647 bytes over 600 frames
+    against 4,836 for a ROM that only branches to itself. That closes the hole
+    `check-gba-boot.sh` names in mgba-perf, where a zero exit passes a file the
+    core could not run. It still cannot say what was on screen — headless
+    BlastEm rasterises into a malloc'd buffer with no way out.
+  - **Not `-l`, which looked like the better oracle.** BlastEm documents it as
+    "Log 68K code addresses", and the recompiler that writes those is x86-only,
+    so on this arm64 machine the interpreter runs and the log is empty. An
+    oracle that is empty locally and full in CI is worse than none.
+  - **THE NINTENDO 64 CANNOT BE RUN AT ALL, and the cause is understood all
+    the way down — which makes it the most useful of these three dead ends.**
+    `scripts/check-n64-boot.sh` is a LOAD gate and says so in its own output.
+    - **ares is ruled out on LICENSING, not capability**, and it is the
+      emulator libdragon's community actually uses.
+      `mia/resource/resource.bml` names `Firmware/Nintendo 64/pif.ntsc.rom`
+      and `cic.6102.rom` as embedded binaries and `mia/system/nintendo-64.cpp`
+      appends them to every N64 pak. Building it would carry Nintendo's boot
+      ROM into this repo's images through a side door. cen64 was ruled out on
+      the same ground and is more honest about it — it asks the user for the
+      file rather than shipping it.
+    - **mupen64plus HLE-boots with no BIOS, and cannot run a libdragon ROM.**
+      Its `rdram.c` emulates RDRAM holding garbage during the boot ROM's
+      calibration and finds that window by pattern-matching Nintendo's IPL3,
+      under a comment that calls itself a HACK: a BROADCAST delay-register
+      write turns corruption on, a BROADCAST mode-register write turns it off.
+      libdragon's `boot/rdram.c` broadcasts MODE early in `rdram_init` and
+      DELAY later during calibration, then only writes MODE per-chip — so
+      corruption goes on and never comes off. All three CPU cores die:
+      the dynarec exits 1 with `Compile at bogus memory address: 80800000`,
+      both interpreters spin forever executing garbage. 2.5.9 has the
+      identical hack, so an older pin does not help.
+    - **Patching the emulator is deliberately not done.** A judge modified
+      until the thing it judges passes has stopped being a judge.
+    - What the gate still proves is stronger than an exit code, because every
+      assertion comes from the file on disk: the MD5 the emulator reports must
+      equal the one the script computes, the internal name must equal the 20
+      bytes at 0x20, the reported size must equal the file's length, and it
+      must reach `Starting R4300 emulator`.
+  - **THE NINTENDO DS RUNS AND STILL CANNOT BE SEEN, and the control for that
+    is upstream's own binary -- which makes it better evidence than the N64's
+    finding.** Debian ships DeSmuME 0.9.11, from 2015; current libnds is built
+    on calico, a 2023 rewrite of its ARM7 and interrupt machinery. Three
+    captures under Xvfb with `xwd`:
+    - this template's `.nds` -- 256x384, **one** distinct colour
+    - **devkitPro's OWN `ansi_console` example**, built in our own build box
+      -- 256x384, **one** distinct colour
+    - `xclock`, as a capture control -- 512x768, **218** distinct colours
+
+    So the capture works and devkitPro's own text demo prints nothing either.
+    melonDS would work and Debian does not package it (`apt-cache policy
+    melonds` returns nothing), and building it means Qt6 inside an emulator
+    box -- a larger dependency than every other judge here combined. The
+    LICENSING side is clean, unlike the N64's: DeSmuME emulates the DS BIOS
+    rather than requiring a dump, so `--bios-arm9` is an optional flag and
+    nothing had to be ruled out.
+
+    The gate therefore asserts a RUN: the cartridge is accepted, the internal
+    name and game code it echoes are read from our file, it is mounted in
+    slot 1, and it is still executing when the ten-second window ends --
+    which, since DeSmuME has no exit-after-N flag, is the only outcome that
+    means it did not fault.
+- **Only two of the nine images are multi-arch.** devkitPPC and devkitARM
+  publish `arm64`, so the Wii/GC and GBA boxes run natively here. PSn00bSDK,
+  pspdev and the SGDK image are `amd64`-only and run under QEMU. Check with
   `docker manifest inspect` before assuming; a silently emulated build is slow
   enough to look broken.
+  - **Two more boxes dodge the question entirely by not being images of
+    somebody else's.** GBDK-2020 and libdragon publish plain release
+    artefacts -- tarballs and `.deb` packages -- with an arm64 build of each,
+    so `Dockerfile.gb` and `Dockerfile.n64` start `FROM debian:bookworm-slim`
+    and pick the right asset by `uname -m`. Both therefore run natively here
+    AND on amd64 CI with no QEMU and no multi-arch manifest to check. That is
+    the cheapest arrangement of the three and worth preferring when upstream
+    offers it.
+  - **AND THE CHEAPEST OF ALL IS ADDING NO IMAGE, which the Nintendo DS did.**
+    The rule above is one image per TOOLCHAIN, and devkitARM serves the GBA
+    AND the DS -- `libnds`, `ds_rules`, `ndstool` and calico's prebuilt ARM7
+    core are all already inside `retroforge/toolchain-gba`, measured rather
+    than assumed. So `--target nds` reuses it and there is no
+    `Dockerfile.nds` to look for.
+
+    **The cost is that the image's NAME is now wrong**, which is exactly what
+    the name-by-toolchain rule exists to prevent: it is named for one of the
+    two consoles it builds, and `RETROFORGE_IMAGE_GBA` inherits the problem.
+    Renaming both to `-devkitarm` is the right repair and was deliberately
+    not bundled into the prompt that added a console. Before touching that
+    image, read the note in `toolchain/build.sh`'s `gba|nds)` arm.
+  - **AND THE MOST EXPENSIVE IS BUILDING THE COMPILER, which the Dreamcast
+    needed.** KallistiOS publishes no toolchain at all -- every release has
+    ZERO assets, its repository has no CI container, and the one community
+    image was last pushed in 2021 -- so `Dockerfile.dreamcast` builds TWO
+    cross compilers from source with upstream's own `dc-chain`: sh-elf GCC
+    13.2.0 for the main CPU and arm-eabi GCC **8.5.0** for the sound chip,
+    pinned there because support for the AICA's ARM7DI core was removed after
+    8.5.0. About an hour cold. The Dockerfile splits the toolchain and the
+    library into separate layers so a KallistiOS bump does not rebuild both
+    compilers.
+    - **And it taught the ARG lesson.** `ARG KOS_COMMIT` with no default is
+      not placed in a RUN's environment, and Docker does no substitution
+      inside a RUN -- the shell does. So under `set -u` the step died with an
+      unbound variable AFTER printing the commit it had just resolved.
+      `ARG KOS_COMMIT=` fixes it; the `=` is the whole fix.
+    - **`gnu_mirror` is pinned for the same class of reason.** dc-chain
+      defaults to `ftpmirror.gnu.org`, a redirector, and it handed the build a
+      mirror that was down -- `curl: (7) Failed to connect to
+      mirror2.evolution-host.com`. An hour-long compiler build must not begin
+      with a dice roll.
+  - **A digest-pinned FROM and a `--platform` on `docker run` do not mix.** On
+    Docker 29 the daemon stops finding the local image and tries to pull it
+    (`pull access denied`). The platform pin belongs in the Dockerfile's FROM,
+    and `build.sh`'s arm for such a target must leave `platform_args` empty —
+    `Dockerfile.psp`'s comment predicted this and the genesis box is the one
+    that hit it.
 - **Say where the output runs, every time it is mentioned.** A stock
   PlayStation cannot boot a burned disc; a Game Boy Advance cannot be
-  softmodded at all and needs a flashcart; a stock PSP will not list homebrew.
-  That is in `public/install.js` (the one copy the whole front end reads), the
-  console picker, `about.html`, and the `README.txt` inside each zip.
-- **The picker is data-driven.** `public/index.html` holds one no-script
-  `<option>`; `forge.js` fills the rest from `TARGETS`. A sixth console is one
-  entry in `install.js` and `game-json.js`, and
-  `test/public/picker.test.js` fails if the list is written back into the
-  markup.
+  softmodded at all and needs a flashcart; a stock PSP will not list homebrew;
+  a Mega Drive needs a flashcart too — **and then simply runs**, at full speed
+  on the real machine with nothing installed, which is the first entry in this
+  list whose honest answer is good news and is said as plainly as the bad. A
+  Nintendo 64 is the same on both counts: a flashcart, and then it simply
+  runs. **A Nintendo DS is the EASY one and the copy says so rather than
+  treating it as a caveat** -- a flashcard costs less than the console, takes
+  a microSD somebody already owns, needs no softmod and voids nothing, which
+  is true of no other cartridge target here. **AND THE DREAMCAST HAS NO "BUT"
+  AT ALL: a stock, unmodified console boots a burned CD-R** -- no modchip, no
+  softmod, no firmware, nothing installed. It is the only entry in this list
+  whose hardware story is simply good news, and the copy leads with it.
+  - **What is NOT promised is a bootable disc image.** That zip is a disc KIT
+    -- the scrambled binary, the `.elf`, and instructions -- because making a
+    disc boot needs an `IP.BIN` carrying Sega's licence text, which this repo
+    does not generate. The same line as the PlayStation's licence sector.
+    `install.js`'s button says "Download disc kit" for that reason, and
+    `smoke.sh` greps the packaged README for both the good news AND the limit,
+    because a cheerful copy edit would keep the first and drop the second. That is in `public/install.js` (the one copy the whole front end
+  reads), the console picker, `about.html`, and the `README.txt` inside each
+  zip.
+  - **AND THE RULE NOW REACHES EMULATORS, because of the N64.** Every other
+    console runs in roughly any emulator, so naming one is an example. On this
+    one mupen64plus — the most widely packaged N64 emulator there is — cannot
+    run a ROM built here, for the reason two rules up. So its copy names
+    **ares** as a requirement and warns about mupen64plus by name, in
+    `install.js`, in the zip's `README.txt`, in `forge/cli.js --help` and in
+    `templates-n64/README.md`. A user who reached for the obvious emulator
+    would otherwise see a black screen and conclude the game was broken.
+    `test/public/install.test.js` asserts both halves, with a reverse guard
+    that no other console inherits the warning -- and the DS is the CONTROL
+    for it, because it is also multi-emulator and has nothing to warn about.
+    - **That reverse guard was passing by ACCIDENT and is worth the line.**
+      It matched `/flashcart/`, and a DS loader is called a flashCARD -- so
+      the DS's note satisfied a guard that exists to find exactly what it was
+      saying, on a spelling difference. Now `/flashcar[dt]/`. A near miss
+      that passes is worse than one that fails.
+- **The picker is data-driven, and the REST OF A CONSOLE IS NOT.**
+  `public/index.html` holds one no-script `<option>`; `forge.js` fills the rest
+  from `TARGETS`, and `test/public/picker.test.js` fails if the list is written
+  back into the markup. That part is one entry in `install.js`.
+  - **This rule used to claim a sixth console was "one entry in `install.js`
+    and `game-json.js`", and Prompt 40 measured it: thirteen JS files, plus
+    `build.sh`, `package-sd.sh`, the root `Makefile`, `smoke.sh` and
+    `ci.yml`.** Two of the JS sites fail SILENTLY rather than loudly, which is
+    why the sentence mattered: `forge/exec.js`'s artifact regex returns a null
+    path for a missing extension, and `forge/scaffold.js`'s project
+    discriminator classifies an unknown Makefile as devkitPPC and then rejects
+    the game for having no `meta.xml`. The Nintendo 64 and the Nintendo DS
+    both went in from that table rather than from the old sentence, and in
+    both cases it was the fast half of the console -- the expensive half was
+    the emulator, which is not in the list at all. Start from the registration
+    table in
+    Prompt 40's merge commit rather than from this rule.
+- **The strongest byte oracle here is the Dreamcast's, and it is a
+  cross-check rather than a checksum.** That build flattens an ELF with
+  `objcopy` and then runs it through KallistiOS's `scramble`, and the result
+  has no header, no magic and no checksum -- nothing to parse. Three failures
+  all produce a file of plausible size: scramble skipped, objcopy skipped, or
+  a stale binary beside a rebuilt ELF. `scripts/check-dreamcast.py`
+  DESCRAMBLES the binary in Python -- the algorithm transcribed from
+  `scramble.c` and verified against that C across eight sizes including
+  partial slices -- and compares it to the ELF's loadable image, then names
+  which of the three happened. The N64's entrypoint-agreement check is the
+  same idea with less to work with.
 - **`psxgte` and `smd` are never linked.** PSn00bSDK's maintainer states the
   GTE library still contains Sony code, and `CLAUDE.md`'s ban is a legal
   boundary. The gate asserts 0 GTE symbols *and* 0 COP2 opcodes on the built
@@ -74,19 +296,42 @@ and **no disc at all** it stalls in exactly the same place. So don't debug the
 `.cue` on the strength of a DuckStation that won't start, and **don't re-launch
 a GUI emulator to check** — see `memory/feedback_never_repeatedly_launch_a_gui_emulator.md`.
 
+**THE GAME BOY IS BLOCKED ON ARITHMETIC, AND ITS TWO IMAGES ARE BUILT AND
+SHIPPED ANYWAY.** `toolchain/Dockerfile.gb` is GBDK-2020 4.5.0, native on
+arm64 and amd64, and `toolchain/Dockerfile.sameboy` is **the first gate in
+this repo that can see the PICTURE** — SameBoy's `tester` writes the final
+frame to a BMP, and only when it is not blank. Keep both; whatever unblocks
+the template will want them.
 
-Read this file before touching anything. It is the memory every session
-starts from.
+What is missing is floating point. GBDK ships no `math.h` anywhere and none of
+its ten target libraries holds SDCC's soft-float helpers — `find /opt/gbdk
+-iname '*float*'` and `strings lib/sm83/sm83.lib | grep __fs` both return
+nothing — so a four-line program that multiplies two floats fails at link with
+`Undefined Global '___fssub'` and `lcc` exiting 1. The shared game logic is
+float throughout, so a Game Boy port needs a FIXED-POINT build of
+`templates/top-down/source`, which is a seven-console change because the
+inherited suite asserts against float values. A soft-float library for the
+sm83 would link and still be the wrong answer: 4.19 MHz, no multiply
+instruction, sixteen entities a frame. `PLATFORM_PLAN.md` has the measurements
+and the sequencing. **Do not put a fixed-point shared layer behind one
+console's branch.**
 
----
+**SameBoy's own guard is a MODEL differential, not two cartridges, and the
+reason is worth knowing before copying the pattern.** SameBoy's boot ROM is a
+faithful open-source replacement, so it runs the real logo check and a
+hand-assembled cartridge with a zeroed logo never executes — two probes
+produced BYTE-IDENTICAL frames because neither ever started. The 48 bytes that
+would fix that are Nintendo's bitmap. So the same ROM is run as a DMG and as a
+CGB and the two frames must DIFFER.
+
 
 ## Folder map
 
 | Path | What lives there |
 |---|---|
 | `toolchain/` | The Docker build box and the scripts that drive it (`Dockerfile`, `build.sh`, `NOTES.md`). The only thing that compiles console code. |
-| `templates/` | Game templates for the **devkitPPC** consoles (Wii, GameCube) — the shared engine and the genre templates. Also holds the console-free game logic the other three trees compile. |
-| `templates-ps1/`, `templates-gba/`, `templates-psp/` | One tree per non-devkitPPC console. Siblings, not columns in `templates/README.md`: `forge/catalog.js` identifies the template table by its SHAPE, so a PS1 row in that file would offer a PS1 game to a Wii forge. |
+| `templates/` | Game templates for the **devkitPPC** consoles (Wii, GameCube) — the shared engine and the genre templates. Also holds the console-free game logic the other seven trees compile. |
+| `templates-ps1/`, `templates-gba/`, `templates-psp/`, `templates-genesis/`, `templates-n64/`, `templates-nds/`, `templates-dreamcast/` | One tree per non-devkitPPC console. Siblings, not columns in `templates/README.md`: `forge/catalog.js` identifies the template table by its SHAPE, so a PS1 row in that file would offer a PS1 game to a Wii forge. |
 | `forge/` | The forge CLI and the agent pipeline. Node.js. |
 | `server/` | The API and build queue. Node.js. |
 | `public/` | The web front end. Plain HTML/CSS/JS, no build step. |

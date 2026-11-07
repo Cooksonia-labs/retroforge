@@ -100,9 +100,19 @@ test('declaredTarget reads the three assignment forms, and rejects nonsense', ()
     assert.equal(declaredTarget('RETROFORGE_TARGET := psp'), 'psp');
     assert.equal(declaredTarget('RETROFORGE_TARGET = ps1'), 'ps1');
     assert.equal(declaredTarget('  RETROFORGE_TARGET ?= wii  '), 'wii');
-    /* A value that is not one of the five is not a target; falling through to
-     * the markers is better than returning a string build.sh will refuse. */
-    assert.equal(declaredTarget('RETROFORGE_TARGET ?= dreamcast'), null);
+    /*
+     * A value that is not one of the nine is not a target; falling through to
+     * the markers is better than returning a string build.sh will refuse.
+     *
+     * THIS CASE USED TO BE 'dreamcast', AND PROMPT 40 MADE IT REAL. That is
+     * the hazard with picking a not-yet-supported console as the negative
+     * example: the assertion inverts silently the day somebody adds it, and
+     * it inverts into "accepts nonsense" rather than into a failure.
+     * 'gamecube' is the better choice because it can never become valid --
+     * that console's slug is `gc`, so the long form stays exactly the
+     * plausible mistake this line should reject.
+     */
+    assert.equal(declaredTarget('RETROFORGE_TARGET ?= gamecube'), null);
     assert.equal(declaredTarget('OTHER_TARGET ?= wii'), null);
     assert.equal(declaredTarget(''), null);
 });
@@ -258,16 +268,21 @@ test('commenting a marker out is the same as deleting it', () => {
     assert.equal(detectToolchain(dir).ok, false);
 });
 
-test('every marker maps to one of build.sh\'s five targets', () => {
+test('every marker maps to one of build.sh\'s nine targets', () => {
     /*
      * The seam between this file and toolchain/build.sh, which validates
-     * --target against exactly these five. A marker pointing at a sixth would
+     * --target against exactly these nine. A marker pointing at a tenth would
      * produce a detection that build.sh then refuses -- a crash at the next
      * layer rather than a named reason here.
+     *
+     * The list is spelled out so a console added to one side and not the other
+     * shows up as a diff here. Prompt 40 added four.
      */
     for (const marker of MARKERS) {
         assert.ok(TARGETS.includes(marker.target), `${marker.marker} -> ${marker.target}`);
         assert.ok(['make', 'cmake'].includes(marker.kind));
     }
-    assert.deepEqual(TARGETS, ['wii', 'gc', 'ps1', 'gba', 'psp']);
+    assert.deepEqual(TARGETS, [
+        'wii', 'gc', 'ps1', 'gba', 'psp', 'genesis', 'n64', 'nds', 'dreamcast',
+    ]);
 });

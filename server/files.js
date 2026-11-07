@@ -19,6 +19,10 @@ import {
     GBA_SUFFIX,
     PS1_SUFFIX,
     PSP_SUFFIX,
+    GENESIS_SUFFIX,
+    N64_SUFFIX,
+    NDS_SUFFIX,
+    DREAMCAST_SUFFIX,
     distDir,
     downloadTarget,
     isValidSlug,
@@ -91,7 +95,8 @@ export function registerFileRoutes({ app, repoRoot, queue, viewer, mayReach, fai
             fail(res, 404,
                 'not a package name: expected <game> followed by '
                 + `${DOWNLOAD_SUFFIX}, ${DISC_SUFFIX}, ${PS1_SUFFIX}, `
-                + `${GBA_SUFFIX} or ${PSP_SUFFIX}`);
+                + `${GBA_SUFFIX}, ${PSP_SUFFIX}, ${GENESIS_SUFFIX}, `
+                + `${N64_SUFFIX}, ${NDS_SUFFIX} or ${DREAMCAST_SUFFIX}`);
             return;
         }
 

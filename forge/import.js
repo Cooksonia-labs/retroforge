@@ -73,10 +73,20 @@ const REPO_SPEC = /^[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
 /**
  * The byte-level oracle for each console's artefact.
  *
- * Reused rather than reimplemented: these are the same four checkers smoke.sh
- * runs over the repo's own builds, so an imported project is held to the
- * standard a forged one is. ps1's takes the .cue, which is what build.sh
- * reports as the artefact.
+ * Reused rather than reimplemented: these are the same checkers smoke.sh runs
+ * over the repo's own builds, so an imported project is held to the standard a
+ * forged one is. ps1's takes the .cue, which is what build.sh reports as the
+ * artefact.
+ *
+ * DREAMCAST IS THE ONE THAT DOES NOT FIT THIS SHAPE, and it is worth knowing
+ * before trusting its result here. Every other console has one artefact;
+ * that one has two -- an .elf an emulator loads and a scrambled 1ST_READ.BIN
+ * a console runs -- and its oracle's real work is proving the two are the same
+ * program. The call below passes ONE path, so check-dreamcast.py runs in its
+ * reduced single-argument mode: it validates the ELF and says in its own
+ * output that the cross-check was skipped. That is weaker than what smoke.sh
+ * gets, and it is honest about being weaker rather than silently checking
+ * less.
  */
 export const ORACLES = {
     wii: 'scripts/check-dol.py',
@@ -84,6 +94,10 @@ export const ORACLES = {
     gba: 'scripts/check-gba.py',
     psp: 'scripts/check-pbp.py',
     ps1: 'scripts/check-psx.py',
+    genesis: 'scripts/check-genesis.py',
+    n64: 'scripts/check-n64.py',
+    nds: 'scripts/check-nds.py',
+    dreamcast: 'scripts/check-dreamcast.py',
 };
 
 /** The PLAN.md skeleton's headings. Prompt 34 addresses milestones by id. */

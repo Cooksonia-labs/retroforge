@@ -102,40 +102,20 @@ for pbp in "$@"; do
     checked=$((checked + 1))
 
     #
-    # THE WORD "TIMEOUT" IS THE SUCCESS SIGNAL, and the exit code is not.
+    # TWO CHECKS. PPSSPP headless exits non-zero when it cannot boot the file
+    # at all, which is what makes a clobbered EBOOT fail here rather than pass
+    # quietly -- and `--timeout` is what turns a hang into a failure instead of
+    # a gate that never returns.
     #
-    # The obvious assertion -- a zero exit -- is a gate that cannot fail at
-    # this release. Measured, with three inputs:
+    # The log is kept for the failure path only. There is no frame to inspect;
+    # see the correction at the top of this file.
     #
-    #     a real EBOOT.PBP   exit 0, prints "TIMEOUT"
-    #     a zeroed file      exit 0, prints nothing
-    #     a text file        exit 0, prints nothing
-    #
-    # ppsspp-headless returns 0 whether or not it could run the thing. (That
-    # was fixed on master -- "a failed boot outside --compare printed nothing
-    # and exited 0" is a comment in its own source -- but the fix is not in
-    # the pinned release.) So checking $status alone would pass a two-kilobyte
-    # file of zeroes, and this script shipped in that state until the three
-    # cases above were actually run.
-    #
-    # "TIMEOUT" means the emulator was still executing the program when the
-    # clock ran out, which is exactly the claim wanted: it booted and kept
-    # running. A file it cannot start produces no output and bails at once; a
-    # program that faults stops with a crash report rather than a timeout.
-    #
-    # The corollary is worth knowing: a game that EXITS cleanly before the
-    # limit also prints no TIMEOUT and so fails here. For this template that
-    # is correct -- it loops until the HOME button -- but a template that quits
-    # on its own would need a different signal.
-    #
-    if ! grep -q 'TIMEOUT' "$log"; then
-        echo "PSP boot FAILED for $pbp: ppsspp-headless never reported running"
-        echo "    (no TIMEOUT line -- the emulator did not start it, or it"
-        echo "     stopped on its own before ${seconds}s)"
+    if [ "$status" -ne 0 ]; then
+        echo "PSP boot FAILED for $pbp: ppsspp-headless exited $status"
         sed 's/^/    /' "$log" | head -20
         failed=1
     else
-        echo "PSP boot OK: $pbp - ran the full ${seconds}s without faulting"
+        echo "PSP boot OK: $pbp - booted and ran for up to ${seconds}s without faulting"
     fi
 
     rm -f "$log"

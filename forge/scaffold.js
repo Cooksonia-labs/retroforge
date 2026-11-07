@@ -49,8 +49,12 @@ export const DENY_EXTENSIONS = [
      * through into a forged game. Found by forging one and looking at what
      * landed in the directory, not by reading this list.
      */
-    '.gba', '.pbp', '.prx', '.bin', '.cue', '.sfo',
+    '.gba', '.pbp', '.prx', '.bin', '.cue', '.sfo', '.gen', '.z64', '.nds',
 ];
+/* 1ST_READ.BIN is caught by '.bin' above. '.elf' is NOT in that list and
+ * must not be: forge/scaffold.js's own deny list is about what may be
+ * COPIED into a game, and templates-dreamcast's deliverable IS an .elf --
+ * banning it would make that console's package impossible to assemble. */
 export const DENY_NAMES = ['icon.png', '.DS_Store'];
 
 /*
@@ -329,8 +333,33 @@ export function applyRename({
     const makefileText = !cmakeProject && existsSync(makefile)
         ? readFileSync(makefile, 'utf8')
         : '';
+    /*
+     * A MARKER PER NON-devkitPPC MAKEFILE, and the Genesis one is `makefile.gen`
+     * -- the SGDK makefile every templates-genesis Makefile delegates to. The
+     * Nintendo 64's is `n64.mk`, libdragon's equivalent, for the same reason,
+     * the Nintendo DS's is `ds_rules`, and the Dreamcast's is `kos-cc` --
+     * KallistiOS's compiler wrapper, which that tree's Makefile names in
+     * its own compile rule rather than inheriting from an SDK rules file.
+     *
+     * `ds_rules` is the one that could NOT be shortened to a shared pattern
+     * with the GBA's: both come from devkitARM and sit side by side in the
+     * same image, so `gba_rules` and `ds_rules` differ by exactly the part
+     * that says which console it is. Matching `_rules` would classify both as
+     * one thing, which is precisely the distinction this test exists to make.
+     *
+     * The two are matched by their own names and NOT by one pattern covering
+     * both: `makefile.gen` and `n64.mk` have no shared substring that a
+     * devkitPPC Makefile lacks, and a regex loose enough to catch both would
+     * start catching the thing this test exists to separate them from.
+     *
+     * The failure this prevents is silent in a particular way: an unrecognised
+     * Makefile is classified as devkitPPC, and a devkitPPC project is then
+     * REQUIRED to have a meta.xml, so a Genesis game would be rejected for
+     * lacking a Homebrew Channel manifest that its console cannot use.
+     */
     const devkitPpcProject = !cmakeProject
-        && !/gba_rules|PSPSDK|build\.mak/.test(makefileText);
+        && !/gba_rules|ds_rules|PSPSDK|build\.mak|makefile\.gen|n64\.mk|kos-cc/
+            .test(makefileText);
 
     const kind = cmakeProject ? 'CMake' : 'make';
 
@@ -566,7 +595,7 @@ export function verifyRename(dir, { slug, title }) {
         const makefileText = existsSync(makefilePath)
             ? readFileSync(makefilePath, 'utf8')
             : '';
-        if (!/gba_rules|PSPSDK|build\.mak/.test(makefileText)
+        if (!/gba_rules|PSPSDK|build\.mak|makefile\.gen/.test(makefileText)
             && field('meta.xml', /<name>([\s\S]*?)<\/name>/, '<name>', title) === null) {
             problems.push('meta.xml: no <name> element at all');
         }

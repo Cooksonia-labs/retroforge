@@ -10,6 +10,24 @@
 
 #include <stdio.h>
 
+/*
+ * WHICH CONSOLE'S CONSTANTS THIS BINARY WAS COMPILED AGAINST.
+ *
+ * test/top-down/test_arena.c is compiled SEVEN times -- once per target --
+ * and every copy called test_report("top-down/arena"), so a failing run named
+ * the test and not the console. With two groups that was survivable; the root
+ * Makefile now builds seven from one source, and "6 of 4107 checks FAILED" in
+ * a wall of identical labels does not say whose config.h is wrong.
+ *
+ * Set per group from the Makefile's INC_* variables as
+ * -DRF_TEST_GROUP='"<target>"'. The default is the devkitPPC group, which is
+ * the one that compiles with no staging and no extra defines, so an
+ * unlabelled binary is correctly labelled rather than labelled "unknown".
+ */
+#ifndef RF_TEST_GROUP
+#define RF_TEST_GROUP "wii/gc"
+#endif
+
 static int checks_run = 0;
 static int checks_failed = 0;
 
@@ -49,11 +67,11 @@ static int checks_failed = 0;
 static int test_report(const char *suite)
 {
     if (checks_failed > 0) {
-        printf("%s: %d of %d checks FAILED\n", suite, checks_failed,
-               checks_run);
+        printf("%s [%s]: %d of %d checks FAILED\n", suite, RF_TEST_GROUP,
+               checks_failed, checks_run);
         return 1;
     }
-    printf("%s: %d checks passed\n", suite, checks_run);
+    printf("%s [%s]: %d checks passed\n", suite, RF_TEST_GROUP, checks_run);
     return 0;
 }
 

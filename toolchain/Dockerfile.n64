@@ -1,0 +1,184 @@
+# Retro Forge build box — Nintendo 64 target (libdragon).
+#
+# Named by SDK family and not by console, the rule toolchain/Dockerfile.ps1
+# states: one image per toolchain, however many consoles that toolchain serves.
+# libdragon serves the N64 and nothing else.
+#
+# ---------------------------------------------------------------------------
+# TWO HALVES WITH DIFFERENT PINNING, BECAUSE THEY ARE PUBLISHED DIFFERENTLY.
+#
+# The COMPILER is a release asset: libdragon publishes a prebuilt
+# mips64-elf GCC as .deb packages, including an arm64 one, so this box runs
+# natively here AND on amd64 CI with no QEMU -- the second toolchain in this
+# repo that manages that, after GBDK. Each .deb has its own SHA256 below and
+# the arch is chosen at build time.
+#
+# The LIBRARY has no releases at all: `git ls-remote --tags` returns only
+# toolchain builds, and the code lives on branches -- preview, trunk,
+# unstable. A branch moves, so it is pinned by COMMIT. `preview` is the branch
+# libdragon's own documentation points newcomers at, and the commit below is
+# its tip as of this prompt.
+#
+# To bump: re-hash both .debs with `curl -fsSL <url> | shasum -a 256`, take a
+# new commit from `git ls-remote --heads ... preview`, and update all four
+# ARGs in one commit.
+# ---------------------------------------------------------------------------
+FROM debian:bookworm-slim
+
+ARG N64_TOOLCHAIN_RELEASE=toolchain-continuous-prerelease
+ARG N64_SHA256_AMD64=fac8e6572493a66468b7d45df41b042f90b1a630ec96aa218bd5fb1f320a0a4d
+ARG N64_SHA256_ARM64=271a6f10c891b316a4e47959698cc7d9a8da1261ca3aa13edea0c82de22bc4b4
+ARG LIBDRAGON_COMMIT=39d0d6096130836a65710da6730290701d060272
+
+RUN set -eux; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        build-essential ca-certificates curl git make libpng-dev; \
+    rm -rf /var/lib/apt/lists/*
+
+# ---------------------------------------------------------------------------
+# The compiler. The asset is named for the HOST architecture, not the target:
+# every one of them produces mips64-elf code.
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    arch="$(uname -m)"; \
+    case "$arch" in \
+        x86_64)  asset="gcc-toolchain-mips64-x86_64.deb"; want="${N64_SHA256_AMD64}" ;; \
+        aarch64) asset="gcc-toolchain-mips64-arm64.deb";  want="${N64_SHA256_ARM64}" ;; \
+        *) echo "FATAL: libdragon publishes x86_64 and arm64 toolchains; this is $arch." >&2; exit 1 ;; \
+    esac; \
+    cd /tmp; \
+    curl -fsSL -o toolchain.deb \
+        "https://github.com/DragonMinded/libdragon/releases/download/${N64_TOOLCHAIN_RELEASE}/${asset}"; \
+    echo "${want}  toolchain.deb" | sha256sum -c -; \
+    dpkg -i toolchain.deb; \
+    rm -f toolchain.deb
+
+ENV N64_INST=/opt/libdragon
+
+# $N64_INST/bin, which is where the .deb puts mips64-elf-gcc and where
+# `make tools-install` puts n64tool and n64elfcompress. n64.mk prepends it
+# itself for a build, but an interactive `docker run ... mips64-elf-gcc
+# --version` would find nothing without this -- the same courtesy
+# toolchain/Dockerfile.gba extends for devkitARM, and for the same reason.
+ENV PATH="${N64_INST}/bin:${PATH}"
+
+# ---------------------------------------------------------------------------
+# The library, built from source because there is nothing else to install.
+#
+# libdragon's own `./build.sh` builds the toolchain AND the library; the
+# toolchain half is already here from the .deb, so this drives make directly
+# with N64_INST pointing where the headers, libs and n64.mk should land.
+#
+# A SHALLOW FETCH OF THE EXACT COMMIT, not a clone-then-checkout. The clone
+# downloads every revision of a repository with a decade of history, and on a
+# slow link that is how this step spent four hours before dying on
+# `RPC failed; curl 56 GnuTLS recv error`. `git fetch --depth 1 <sha>` asks
+# GitHub for one commit's trees and nothing else -- the pin is identical and
+# still verified by rev-parse below, and the transfer is a few megabytes.
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    mkdir -p /tmp/libdragon; \
+    cd /tmp/libdragon; \
+    git init -q; \
+    git remote add origin https://github.com/DragonMinded/libdragon.git; \
+    git fetch -q --depth 1 origin "${LIBDRAGON_COMMIT}"; \
+    git checkout -q FETCH_HEAD; \
+    actual="$(git rev-parse HEAD)"; \
+    [ "$actual" = "${LIBDRAGON_COMMIT}" ] \
+      || { echo "FATAL: checkout is ${actual}, expected ${LIBDRAGON_COMMIT}." >&2; exit 1; }; \
+    make -j"$(nproc)" install; \
+    make -j"$(nproc)" tools-install; \
+    cd /; rm -rf /tmp/libdragon
+
+# ---------------------------------------------------------------------------
+# The pieces a template's Makefile names, asserted rather than installed.
+#
+# n64.mk is the one that matters: it is the makefile fragment every libdragon
+# project includes, and it is what supplies the %.z64 rule that turns an ELF
+# into a cartridge image. Its absence would surface as "no rule to make
+# target" rather than as a missing SDK.
+#
+# TWO DIFFERENT include DIRECTORIES, which is worth spelling out because the
+# obvious guess is wrong. n64.mk is a HOST file and lands in
+# $N64_INST/include; the C headers are TARGET files and land in
+# $N64_INST/mips64-elf/include, beside the target's lib. The first version of
+# this assertion looked for libdragon.h next to n64.mk and failed -- which is
+# the guard doing its job on the person who wrote it.
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    for f in "${N64_INST}/include/n64.mk" \
+             "${N64_INST}/mips64-elf/include/libdragon.h" \
+             "${N64_INST}/mips64-elf/include/graphics.h" \
+             "${N64_INST}/mips64-elf/include/display.h" \
+             "${N64_INST}/mips64-elf/include/joypad.h" \
+             "${N64_INST}/mips64-elf/lib/libdragon.a"; do \
+        test -e "$f" \
+          || { echo "FATAL: '$f' is missing after the libdragon build." >&2; exit 1; }; \
+    done; \
+    for tool in mips64-elf-gcc mips64-elf-nm mips64-elf-objcopy n64elfcompress n64tool; do \
+        command -v "$tool" >/dev/null \
+          || { echo "FATAL: '$tool' is not on PATH." >&2; exit 1; }; \
+    done; \
+    mips64-elf-gcc -dumpmachine | grep -q '^mips64-elf' \
+      || { echo "FATAL: mips64-elf-gcc does not target mips64-elf." >&2; exit 1; }
+
+# ---------------------------------------------------------------------------
+# THE PROBE: build a real cartridge and read its header.
+#
+# `test -e libdragon.a` says a file exists. It does not say the compiler
+# matches the archive, that n64.mk's rules work, or that n64tool wrote a
+# bootable image -- and all three have to hold before a game builds.
+#
+# So this compiles a program that CALLS INTO libdragon (display_init and
+# graphics_fill_screen both live in the archive, so a broken install fails at
+# the LINK rather than at `test -e`) and then reads the result's first bytes.
+#
+# A .z64 begins with the 64-byte cartridge header the PIF and every flashcart
+# menu read: 0x80371240 at offset 0 is the big-endian byte order the console
+# requires -- a byte-swapped .n64 or .v64 image starts differently and will
+# not boot -- and offset 0x20 is a 20-byte ASCII title. Both are written by
+# n64tool from n64.mk's rule, and nothing else in the build would notice if
+# that step were skipped.
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    mkdir -p /tmp/probe; \
+    cd /tmp/probe; \
+    printf '%s\n' \
+        '#include <libdragon.h>' \
+        'int main(void) {' \
+        '    display_init(RESOLUTION_320x240, DEPTH_16_BPP, 2, GAMMA_NONE, FILTERS_RESAMPLE);' \
+        '    while (1) {' \
+        '        surface_t *d = display_get();' \
+        '        graphics_fill_screen(d, graphics_make_color(0, 0, 0, 255));' \
+        '        display_show(d);' \
+        '    }' \
+        '}' > probe.c; \
+    printf '%s\n' \
+        'BUILD_DIR = build' \
+        'include $(N64_INST)/include/n64.mk' \
+        'N64_ROM_TITLE = "RF PROBE"' \
+        'all: probe.z64' \
+        '$(BUILD_DIR)/probe.elf: $(BUILD_DIR)/probe.o' \
+        'probe.z64: N64_ROM_TITLE = "RF PROBE"' \
+        '-include $(wildcard $(BUILD_DIR)/*.d)' > Makefile; \
+    make; \
+    test -s probe.z64 \
+      || { echo "FATAL: no probe.z64 was produced." >&2; exit 1; }; \
+    magic="$(od -An -tx1 -N 4 probe.z64 | tr -d ' \n')"; \
+    [ "$magic" = "80371240" ] \
+      || { echo "FATAL: the image starts 0x$magic, not 0x80371240 -- that is not a" >&2; \
+           echo "       big-endian .z64 and the console will not boot it." >&2; exit 1; }; \
+    size="$(wc -c < probe.z64)"; \
+    echo "libdragon probe OK: ${size}-byte .z64, header 0x$magic"; \
+    cd /; rm -rf /tmp/probe
+
+LABEL org.opencontainers.image.title="retroforge-toolchain-n64"
+LABEL org.opencontainers.image.description="libdragon build box for Retro Forge's Nintendo 64 target"
+
+# /game, matching toolchain/Dockerfile and the GBA, PSP, Genesis and Game Boy
+# boxes, because toolchain/build.sh mounts the game directory there for every
+# make-based target.
+WORKDIR /game
+
+CMD ["make"]

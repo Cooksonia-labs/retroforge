@@ -137,6 +137,33 @@ RUN set -eux; \
 ENV PATH="${DC_TOOLS}/sh-elf/bin:${DC_TOOLS}/arm-eabi/bin:${PATH}"
 
 # ---------------------------------------------------------------------------
+# coreutils, FOR ONE MISSING COMMAND, AND INSTALLED HERE RATHER THAN ABOVE.
+#
+# KallistiOS's top-level make builds `utils` before the library, and
+# utils/pvrtex/Makefile:41 does this:
+#
+#     fmt -s readme_unformatted.txt > README
+#
+# Alpine's busybox has no `fmt` applet, so that line is
+# `/bin/sh: fmt: not found` -> `Error 127` -> the whole KOS build fails, two
+# thirds of the way through a step that follows an hour of compiler builds.
+# It is also a README for a texture tool this repo never calls, which is a
+# memorable way to lose a CI run.
+#
+# `utils` cannot simply be skipped: `scramble` lives there, and
+# templates-dreamcast's Makefile needs it to produce 1ST_READ.BIN.
+#
+# WHY NOT ON THE apk LINE AT THE TOP, which would be tidier: that layer sits
+# BEFORE the two cross compilers, so editing it invalidates them. They take
+# about an hour in CI and the GitHub cache had just finished paying for them.
+# A separate RUN after the toolchain and before the library rebuilds only the
+# cheap half.
+# ---------------------------------------------------------------------------
+RUN apk add --no-cache coreutils; command -v fmt >/dev/null \
+      || { echo "FATAL: coreutils did not provide fmt; KallistiOS's utils" >&2; \
+           echo "       build needs it -- see the note above." >&2; exit 1; }
+
+# ---------------------------------------------------------------------------
 # KallistiOS itself, which upstream's image deliberately does NOT build.
 #
 # That is right for a toolchain image and wrong for a build box: a Dreamcast

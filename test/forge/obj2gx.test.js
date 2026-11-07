@@ -34,6 +34,21 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
+/*
+ * TWO DIRECTORIES, AND THE SPLIT IS devkitPro's FAULT RATHER THAN A CHOICE.
+ *
+ * The .obj is the editable source and the .bin is its baked form -- and the
+ * obvious arrangement, .obj committed with the .bin produced by a Makefile
+ * rule, does not work: base_rules collects everything in $(DATA) on its FIRST
+ * pass, before any rule in the project Makefile has run, so a .bin generated
+ * during the build is invisible to the build that generated it. An .obj left
+ * in data/ is collected too, as `courier.obj.o`, with no rule to make it.
+ *
+ * So assets/ holds the sources and data/ holds committed build inputs, and
+ * scripts/check-model-build.sh re-bakes and compares bytes so the two cannot
+ * drift. See .gitignore's note.
+ */
+const ASSET_DIR = join(REPO_ROOT, 'templates', 'stealth-3d', 'assets');
 const DATA_DIR = join(REPO_ROOT, 'templates', 'stealth-3d', 'data');
 
 const HEADER_SIZE = 40;
@@ -353,7 +368,7 @@ test('the committed .obj files are what gen-obj.py produces', () => {
      * somebody hand-edited and never regenerated; what is worth knowing is
      * whether the committed bytes are still the arithmetic's.
      */
-    const run = py('gen-obj.py', '--check', DATA_DIR);
+    const run = py('gen-obj.py', '--check', ASSET_DIR);
     assert.equal(run.code, 0, run.out);
     assert.match(run.out, /3 meshes/);
 });
@@ -391,7 +406,7 @@ test('each committed mesh bakes, and the cast is small enough to reason about', 
     let triangles = 0;
     for (const name of ['courier', 'watchman', 'crate']) {
         const bin = join(dir, `${name}.bin`);
-        const run = py('obj2gx.py', join(DATA_DIR, `${name}.obj`), '-o', bin);
+        const run = py('obj2gx.py', join(ASSET_DIR, `${name}.obj`), '-o', bin);
         assert.equal(run.code, 0, run.out);
 
         const model = decode(readFileSync(bin));

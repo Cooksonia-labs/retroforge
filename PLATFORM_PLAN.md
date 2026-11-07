@@ -43,15 +43,74 @@ server so Claude Code itself can drive Retro Forge as tools.
   GameCube (same toolchain, nearly free — **DONE, Prompt 29**), PS1 (PSn00bSDK
   — **DONE, Prompt 30**; the first target that shares *nothing* with the
   toolchain before it, and the first whose output needs a modded console or an
-  emulator), GBA (devkitARM +
-  libtonc), PSP (pspdev — possibly the widest real-hardware audience: CFW
-  PSPs are everywhere and installing is drag-and-drop).
-- **Wave 2:** Genesis/Mega Drive (SGDK), Game Boy/Color (GBDK-2020 — the most
-  giftable), Nintendo DS (libnds), N64 (libdragon), Dreamcast (KallistiOS).
+  emulator), GBA (devkitARM + libtonc — **DONE, Prompt 39**), PSP (pspdev —
+  possibly the widest real-hardware audience: CFW PSPs are everywhere and
+  installing is drag-and-drop — **DONE, Prompt 39**).
+- **Wave 2:** Genesis/Mega Drive (SGDK — **DONE, Prompt 40**; the first target
+  with no framebuffer at all, so scenery is tilemap cells and moving things
+  are hardware sprites, and the first whose SDK ships a `config.h` of its own),
+  N64 (libdragon — **DONE, Prompt 40**; the first analogue stick since the Wii
+  and so the first target that actually reaches `STICK_DEADZONE`, and the
+  first console here that cannot be run by ANY emulator available to this
+  repo — see below), Nintendo DS (devkitARM + libnds — **DONE, Prompt 40**;
+  the first console that cost ZERO Dockerfiles, because devkitARM already
+  served the GBA, and the first target since the Wii with a real pointer),
+  Dreamcast (KallistiOS — **DONE, Prompt 40**; the only target in this whole
+  plan whose real hardware needs nothing bought and nothing modified, and the
+  only one whose screen matches the Wii's — which is what forced a different
+  kind of staging proof and is the most transferable lesson of the four),
+  Game Boy/Color (GBDK-2020 — **BLOCKED, and not on effort**; see below).
+
+**Wave 2 is complete except the Game Boy**, which is blocked on arithmetic
+rather than effort — see the section below. Four consoles went in under
+Prompt 40: the Mega Drive, the Nintendo 64, the Nintendo DS and the
+Dreamcast.
+
+### The Game Boy is blocked on arithmetic, not on work
+
+Both images are built and committed — `toolchain/Dockerfile.gb` (GBDK-2020
+4.5.0, native arm64 and amd64) and `toolchain/Dockerfile.sameboy`, which is
+**the first gate in this repo that can see the PICTURE**: SameBoy's `tester`
+writes the final frame to a BMP and only when it is not blank. Those are worth
+having on their own and are reusable by whatever unblocks the template.
+
+**What is missing is floating point.** GBDK-2020 ships no `math.h` anywhere
+and none of its ten target libraries contains SDCC's soft-float helpers —
+measured, not inferred:
+
+    find /opt/gbdk -iname '*float*'        -> nothing
+    strings lib/sm83/sm83.lib | grep __fs  -> nothing
+
+A four-line program that multiplies two floats fails at link, `lcc` exiting 1:
+
+    ?ASlink-Warning-Undefined Global '___fssub' referenced by module 'f'
+    ?ASlink-Warning-Undefined Global '___fsmul' referenced by module 'f'
+    ?ASlink-Warning-Undefined Global '___fslt'  referenced by module 'f'
+
+The shared game logic in `templates/top-down/source` is float throughout —
+positions, speeds, collision. So a Game Boy port needs one of two things, and
+**neither belongs inside a single console's branch**:
+
+- **A fixed-point build of the shared logic.** This is the right answer and it
+  is a SEVEN-console change: the inherited `test/top-down/` suite asserts
+  against float values, so converting the shared layer re-opens every other
+  target's numbers at the same time. Smuggling that in behind the Game Boy
+  would be the largest unreviewed change in the repo.
+- **A soft-float library for the sm83.** Tractable, and the wrong answer
+  anyway: a Game Boy CPU runs at 4.19 MHz and has no multiply instruction, so
+  IEEE-754 arithmetic for sixteen entities a frame will not hold 60 fps even
+  once it links. The blocker is telling the truth about the hardware.
+
+So the Game Boy is sequenced AFTER a fixed-point shared layer, on its own
+branch, and the two images wait there for it.
 - **Deep cuts (marketing gold):** Virtual Boy, Vectrex, WonderSwan, the
   post-Soviet Dendy/NES, Atari 2600, Atari Lynx, Neo Geo Pocket Color.
 - Adding any console = one Dockerfile + one template port. Same shape every
-  time.
+  time — **and Prompt 40 measured the rest of it**: the shape is the same and
+  the REGISTRATION is eighteen files, two of which fail silently. CLAUDE.md's
+  picker rule carries the list. The N64 was registered straight from that
+  table and it was the cheap half of the console; the expensive half was the
+  emulator, which is not in the list at all.
 
 ## How it's built (the rules Claude Code lives by)
 

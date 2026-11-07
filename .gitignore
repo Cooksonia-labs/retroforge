@@ -43,6 +43,30 @@ EBOOT.PBP
 PBOOT.PBP
 PARAM.SFO
 
+# The Mega Drive's ROM, for the same reason as *.gba: SGDK's makefile.gen
+# writes into out/ and templates-genesis/top-down/Makefile copies the result
+# out beside the Makefile, where build.sh picks it up -- so without this a
+# 128 KB binary sits there untracked.
+#
+# Checked for what else it catches, which is the lesson *.gba taught above:
+# `git ls-files | grep '\.gen$'` is empty, and the one file in this project
+# whose name ends that way is SGDK's own makefile.gen, which lives inside the
+# build image and not in this repo.
+*.gen
+
+# ...and out/, which is SGDK's object directory and is NOT relocatable.
+#
+# makefile.gen takes an OUT variable, so this ought to have been build/out and
+# covered by the rule at the top of this file. It cannot be: SGDK's boot code
+# reaches for the compiled ROM header with a literal relative path --
+# `sega.s:52: .incbin "out/rom_head.bin"` -- which no variable moves. Setting
+# OUT=build/out moves where the file is written and not where the assembler
+# looks for it, and the build fails in sega.s.
+#
+# No tracked path contains a directory named `out`, checked before adding
+# this.
+out/
+
 # Preview screenshots from scripts/preview.sh. Generated output, so never
 # committed -- and regenerating them costs one emulator boot. A game shipping a
 # chosen hero shot instead can `git add -f` it.

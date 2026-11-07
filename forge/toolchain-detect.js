@@ -53,8 +53,9 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 
-/** The five targets toolchain/build.sh knows how to run. */
-export const TARGETS = ['wii', 'gc', 'ps1', 'gba', 'psp'];
+/** The nine targets toolchain/build.sh knows how to run. */
+export const TARGETS =
+    ['wii', 'gc', 'ps1', 'gba', 'psp', 'genesis', 'n64', 'nds', 'dreamcast'];
 
 /*
  * The build files worth reading, in the order a homebrew project tends to put
@@ -102,6 +103,58 @@ export const MARKERS = [
         /* wii-starter/Makefile:11 and templates/top-down/Makefile:39 */
         pattern: /^\s*(?:-)?include\s+.*\bwii_rules\b/m,
         marker: 'include $(DEVKITPPC)/wii_rules',
+    },
+    {
+        target: 'nds',
+        kind: 'make',
+        /*
+         * templates-nds/top-down/Makefile -- `include $(DEVKITARM)/ds_rules`.
+         *
+         * THIS ONE SITS NEXT TO THE GBA'S AND MUST NOT BE FOLDED INTO IT.
+         * devkitARM serves both consoles out of the same image, so
+         * `gba_rules` and `ds_rules` differ by exactly the part that says
+         * which console it is. A pattern matching `_rules` would route every
+         * devkitARM project to one of them, which is the distinction this
+         * whole table exists to make.
+         */
+        pattern: /^\s*(?:-)?include\s+.*\bds_rules\b/m,
+        marker: 'include $(DEVKITARM)/ds_rules',
+    },
+    {
+        target: 'n64',
+        kind: 'make',
+        /* templates-n64/top-down/Makefile -- libdragon's own makefile
+         * fragment, which supplies the %.z64 rule. Matched on the filename
+         * rather than on N64_INST, because a project could set that variable
+         * without being a libdragon build; the include is what makes it one. */
+        pattern: /^\s*(?:-)?include\s+.*\bn64\.mk\b/m,
+        marker: 'include $(N64_INST)/include/n64.mk',
+    },
+    {
+        target: 'genesis',
+        kind: 'make',
+        /* templates-genesis/top-down/Makefile delegates to SGDK's own
+         * makefile.gen. Matched on that filename for the same reason as the
+         * N64's: $GDK can be set by anything. */
+        pattern: /^\s*(?:-)?(?:include\s+.*|\$\(MAKE\)\s+.*-f\s*.*)\bmakefile\.gen\b/m,
+        marker: "make -f $(GDK)/makefile.gen",
+    },
+    {
+        target: 'dreamcast',
+        kind: 'make',
+        /*
+         * templates-dreamcast/top-down/Makefile calls `kos-cc`, KallistiOS's
+         * compiler wrapper, in its own compile and link rules.
+         *
+         * THE ONLY MARKER HERE THAT IS A COMMAND RATHER THAN AN INCLUDE, and
+         * that is forced: a KallistiOS project may include
+         * $(KOS_BASE)/Makefile.rules or may write its own rules as this
+         * template does, so the include is not reliable. `kos-cc` is, because
+         * nothing else is named that and a project cannot compile for this
+         * console without it.
+         */
+        pattern: /^\s*(?:@|-)?\s*kos-c(?:c|\+\+)\b/m,
+        marker: 'kos-cc',
     },
     {
         target: 'ps1',

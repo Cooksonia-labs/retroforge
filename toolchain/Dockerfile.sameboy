@@ -1,0 +1,188 @@
+# Retro Forge emulator box — SameBoy, headless, for booting Game Boy ROMs.
+#
+# ---------------------------------------------------------------------------
+# THIS IS THE FIRST GATE IN THIS REPO THAT CAN SEE THE PICTURE.
+#
+# CLAUDE.md has carried the same sentence since Prompt 31: "No gate here sees
+# the PICTURE, on any console." mGBA renders to a null driver and has no frame
+# dump; PPSSPP's `--screenshot-save` is on a branch the pinned release does not
+# have; BlastEm's headless mode rasterises into a malloc'd buffer with no way
+# out. Three emulators, three different reasons, same answer.
+#
+# SameBoy's `tester` is built for exactly this job and answers differently. It
+# runs a ROM for a fixed number of seconds and then WRITES THE FINAL FRAME to a
+# .bmp beside the ROM -- and, in Tester/main.c, only when that frame is not
+# blank. A ROM that boots and draws nothing produces no file at all, which
+# makes "did anything appear" a question this repo can finally ask.
+#
+# ---------------------------------------------------------------------------
+# WHY mGBA COULD NOT DO IT, MEASURED RATHER THAN ASSUMED
+#
+# mGBA's core supports the Game Boy, so the obvious move was to point the
+# existing retroforge/mgba image at a .gb and save a whole image. Measured on a
+# hand-assembled 32 KiB Game Boy ROM:
+#
+#     mgba-perf -N -F 60 probe.gb    -> exit 1, ZERO bytes of output
+#     mgba-perf -N -F 60 top-down.gba -> exit 0, "60 frames in 45387 microseconds"
+#
+# mgba-perf is the GBA benchmark tool -- its own `-b` flag is documented as
+# "GBA BIOS file" -- and it is not a general mGBA frontend. So the Game Boy
+# gets its own emulator box, and gets a better gate out of it.
+#
+# ---------------------------------------------------------------------------
+# TWO SOURCE BUILDS, AND THE SECOND ONE IS NOT OPTIONAL
+#
+# The tester binary itself builds from SameBoy's core with no SDL, no GUI and
+# no rgbds -- `make build/bin/tester/sameboy_tester` is enough, which is why it
+# is spelled out rather than `make tester`.
+#
+# It then REFUSES TO RUN without a boot ROM:
+#
+#     Failed to load boot ROM from '/usr/local/bin/cgb_boot.bin'
+#     Could not open boot ROM: No such file or directory.    (exit 1)
+#
+# Those boot ROMs are SameBoy's OWN, written in assembly in its BootROMs/
+# directory and published under its licence -- they are open-source
+# replacements, not Nintendo's, which is the only reason this image can exist
+# under CLAUDE.md's original-content-only rule. Building them needs RGBDS, and
+# RGBDS is in neither Debian bookworm nor trixie (`apt-cache policy rgbds`
+# returns nothing in both). So it is built from source first.
+# ---------------------------------------------------------------------------
+FROM debian:bookworm-slim
+
+ARG RGBDS_TAG=v1.0.4
+ARG SAMEBOY_TAG=v1.0.4
+ARG SAMEBOY_COMMIT=98da08c3117a7bf39c7329fc662c0d18cb54707d
+
+# No --platform: debian:bookworm-slim is multi-arch and both of these are
+# portable C and C++, so this builds natively on arm64 and on amd64 CI alike.
+RUN set -eux; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        build-essential ca-certificates git bison flex pkg-config libpng-dev; \
+    rm -rf /var/lib/apt/lists/*
+
+# ---------------------------------------------------------------------------
+# RGBDS, which exists here only to assemble SameBoy's boot ROMs.
+#
+# Pinned to a release tag. Not verified by commit the way SameBoy is below,
+# because nothing this image produces depends on rgbds' own bytes -- its output
+# is checked by the boot ROMs working, which the guard at the bottom exercises
+# end to end.
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    git clone --depth 1 --branch "${RGBDS_TAG}" https://github.com/gbdev/rgbds.git /tmp/rgbds; \
+    cd /tmp/rgbds; \
+    make -j"$(nproc)" Q=; \
+    make install PREFIX=/usr/local; \
+    command -v rgbasm >/dev/null && command -v rgbgfx >/dev/null \
+      || { echo "FATAL: rgbds built but rgbasm/rgbgfx are not on PATH." >&2; exit 1; }; \
+    cd /; rm -rf /tmp/rgbds
+
+# ---------------------------------------------------------------------------
+# SameBoy: the tester AND the boot ROMs it will not start without.
+#
+# Pinned to a release tag AND verified by commit, because a tag can be moved
+# and a commit cannot -- the same discipline toolchain/Dockerfile.mgba applies
+# to mGBA.
+#
+# `make tester` builds both halves and copies the boot ROMs next to the
+# binary; the tester looks for them beside its OWN executable, which is why
+# the install below keeps all of them in one directory and puts a wrapper on
+# PATH rather than moving the binary away from its data.
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    git clone --depth 1 --branch "${SAMEBOY_TAG}" https://github.com/LIJI32/SameBoy.git /tmp/sameboy; \
+    cd /tmp/sameboy; \
+    actual="$(git rev-parse HEAD)"; \
+    [ "$actual" = "${SAMEBOY_COMMIT}" ] \
+      || { echo "FATAL: ${SAMEBOY_TAG} is ${actual}, expected ${SAMEBOY_COMMIT}." >&2; exit 1; }; \
+    make -j"$(nproc)" tester; \
+    install -d /opt/sameboy; \
+    install -m 0755 build/bin/tester/sameboy_tester /opt/sameboy/; \
+    install -m 0644 build/bin/tester/*_boot.bin /opt/sameboy/; \
+    printf '#!/bin/sh\nexec /opt/sameboy/sameboy_tester "$@"\n' > /usr/local/bin/sameboy_tester; \
+    chmod 0755 /usr/local/bin/sameboy_tester; \
+    cd /; rm -rf /tmp/sameboy
+
+# The config and save directories the tester writes next to a ROM are the
+# caller's problem, but SameBoy also reads $HOME. RETROFORGE_SANDBOX runs this
+# image --read-only with a uid that has no passwd entry, and Docker hands such
+# a uid HOME=/ -- which is read-only here. The same line, for the same reason,
+# as toolchain/Dockerfile.genesis.
+ENV HOME=/tmp
+
+# ---------------------------------------------------------------------------
+# THE GUARD, AND WHY IT CANNOT USE A HAND-ASSEMBLED CARTRIDGE.
+#
+# Every other emulator box here proves itself on a ROM built with printf, so
+# that the judge never depends on the build box. That does not work on this
+# console, and finding out why is worth the paragraph:
+#
+# SAMEBOY'S BOOT ROM IS A FAITHFUL REPLACEMENT, SO IT RUNS THE REAL LOGO
+# CHECK. The original boot ROM compares bytes 0x104..0x133 against Nintendo's
+# logo and locks up if they differ; SameBoy's reimplementation does the same.
+# A hand-assembled cartridge with a zeroed logo therefore never starts -- it
+# halts in the boot ROM with SameBoy's own splash still on screen. Measured:
+# two probes, one writing BGP=0xFF and one touching nothing, produced
+# BYTE-IDENTICAL frames, because neither ever executed.
+#
+# The 48 bytes that would fix that are Nintendo's copyrighted bitmap, and
+# CLAUDE.md's original-content-only rule is a legal boundary rather than a
+# style preference. A real GBDK ROM carries them because its crt0 writes them,
+# exactly as devkitARM writes the GBA's -- that is the toolchain's business,
+# not this repository's. scripts/check-gb.py makes the same call and says so.
+#
+# SO THE DIFFERENTIAL IS BETWEEN TWO MODELS, NOT TWO CARTRIDGES. The same ROM
+# is run as a DMG and as a CGB, and the two boot ROMs draw different things.
+# Both must produce a frame, and the two frames must DIFFER -- which proves
+# the dump reflects emulator state rather than being a fixed-size blob this
+# image would happily write for anything. Measured: the DMG frame has 2
+# distinct colours and the CGB frame has 4.
+#
+# That is the property the whole image exists for. An image that merely RAN
+# would be the PPSSPP trap from Prompt 39 all over again: a screenshot flag
+# that exists, is accepted, and never writes a usable frame.
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    mkdir -p /tmp/guard; \
+    cd /tmp/guard; \
+    : 'a 32 KiB cartridge: nop/jp at 0x100, a title, and jr $ at 0x150'; \
+    dd if=/dev/zero of=probe.gb bs=1 count=32768 2>/dev/null; \
+    printf '\000\303\120\001' | dd of=probe.gb bs=1 seek=256 conv=notrunc 2>/dev/null; \
+    printf 'RFPROBE' | dd of=probe.gb bs=1 seek=308 conv=notrunc 2>/dev/null; \
+    printf '\030\376' | dd of=probe.gb bs=1 seek=336 conv=notrunc 2>/dev/null; \
+    sum=0; \
+    for b in $(od -An -tu1 -j 308 -N 25 probe.gb); do \
+        sum=$(( (sum - b - 1) & 255 )); \
+    done; \
+    printf "$(printf '\\%03o' "$sum")" | dd of=probe.gb bs=1 seek=333 conv=notrunc 2>/dev/null; \
+    cp probe.gb dmg.gb; \
+    cp probe.gb cgb.gb; \
+    sameboy_tester --dmg --length 2 dmg.gb; \
+    sameboy_tester --cgb --length 2 cgb.gb; \
+    for f in dmg cgb; do \
+        [ -s "$f.bmp" ] \
+          || { echo "FATAL: the tester wrote no frame for the $f model." >&2; \
+               echo "       This image exists to dump frames; it cannot." >&2; exit 1; }; \
+        head -c 2 "$f.bmp" | grep -q 'BM' \
+          || { echo "FATAL: $f.bmp is not a BMP." >&2; exit 1; }; \
+    done; \
+    if cmp -s dmg.bmp cgb.bmp; then \
+        echo "FATAL: the DMG and CGB frames are byte-identical, so the dump does" >&2; \
+        echo "       not track emulator state and proves nothing about a game." >&2; \
+        exit 1; \
+    fi; \
+    echo "SameBoy guard OK: two models, two different $(wc -c < dmg.bmp)-byte frames"; \
+    cd /; rm -rf /tmp/guard
+
+LABEL org.opencontainers.image.title="retroforge-sameboy"
+LABEL org.opencontainers.image.description="Headless SameBoy (sameboy_tester) for booting Retro Forge's Game Boy ROMs, with a frame dump"
+
+# /rom, matching the other emulator boxes -- and WRITABLE here, unlike mGBA's,
+# because the tester writes its .bmp and .log beside the ROM it was given.
+# scripts/check-gb-boot.sh copies the ROM into a scratch directory rather than
+# mounting the repo's, so dist/ is never written to by an emulator.
+WORKDIR /rom
+
+CMD ["sameboy_tester", "--help"]

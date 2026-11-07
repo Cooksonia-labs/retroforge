@@ -13,7 +13,8 @@
  *     --template <name>  skip keyword matching and use this template
  *     --owner <name>     who the game belongs to, recorded in game.json
  *     --visibility <l>   private | unlisted | public; omitted means unset
- *     --target <t>       wii | gc | ps1 | gba | psp; which console to build for
+ *     --target <t>       wii | gc | ps1 | gba | psp | genesis | n64 | nds |
+ *                        dreamcast; the console
  *     --force            replace games/<slug>/ if it already exists
   --no-plan          `import` only: build, and do not propose a PLAN.md even
                      if the project has none
@@ -113,7 +114,9 @@ const USAGE = `usage:
 
   --template <name>  use this template instead of keyword-matching the prompt
                      (ignored by remix, which inherits the parent's)
-  --target <t>       which console: wii, gc, ps1, gba or psp. Defaults to wii,
+  --target <t>       which console: wii, gc, ps1, gba, psp, genesis, n64,
+                     nds or dreamcast.
+                     Defaults to wii,
                      which is what every game forged before this flag existed
                      is. Ignored by remix, which inherits the parent's console
                      the same way it inherits the template -- a variant of a
@@ -129,6 +132,36 @@ const USAGE = `usage:
                        psp  an EBOOT.PBP in a PSP/GAME tree. Drag it onto a
                             custom-firmware PSP's memory stick; a stock PSP
                             will not list it.
+                       genesis
+                            a .gen ROM for the Mega Drive. Runs in an emulator,
+                            or on hardware from a flashcart -- a cartridge
+                            console has no other way in, and no softmod to
+                            offer. It then runs at full speed on the real
+                            machine with nothing installed, which is more than
+                            a stock PlayStation or PSP manages.
+                       n64  a .z64 ROM for the Nintendo 64. Same story as the
+                            Mega Drive on hardware -- a flashcart such as an
+                            EverDrive-64 and then full speed with nothing
+                            installed. In an emulator use ares specifically:
+                            mupen64plus mis-detects libdragon's open-source
+                            boot code and corrupts memory for the whole run,
+                            so it shows a black screen for a ROM that is fine.
+                       nds  a .nds ROM for the Nintendo DS. On hardware it
+                            needs a flashcard -- a cartridge with a microSD
+                            slot -- which are the cheapest and most widely
+                            sold loader of any console here. In an emulator
+                            DeSmuME or melonDS both work: unlike the N64,
+                            this console's emulators need no copyrighted boot
+                            ROM, so there is nothing to warn about.
+                       dreamcast
+                            a disc kit -- the scrambled 1ST_READ.BIN a console
+                            runs, plus the .elf an emulator loads. THE ONLY
+                            target here whose real hardware needs nothing
+                            bought and nothing modified: a stock Dreamcast
+                            boots a burned CD-R. Making the disc bootable
+                            needs an IP.BIN, which carries Sega's licence text
+                            and is not generated here; the zip's README says
+                            what to do.
   --owner <name>     who the game belongs to, recorded in game.json. The
                      server passes the signed-in user; from the command line
                      there is nobody to pass, so a game forged here is

@@ -38,54 +38,6 @@ jobs:
         with:
           node-version: '20'
 
-      # SIX IMAGES DO NOT FIT ON A STOCK RUNNER, and the way you find out is
-      # not a message about disk.
-      #
-      # Prompt 39 took this job from four images to six. The sixth -- PPSSPP --
-      # compiled all 1,013 objects and then died with
-      #
-      #     ERROR: write /usr/lib/x86_64-linux-gnu/dri/crocus_dri.so:
-      #            no space left on device
-      #
-      # twenty-five minutes in, while apt-get installed the runtime's GL
-      # libraries. smoke.sh never ran at all: the step it depends on failed, so
-      # the gate reported red for a reason that had nothing to do with the code
-      # under test. An ubuntu-24.04 runner starts with roughly 14 GB free on /,
-      # and the toolchain, PS1, GBA, PSP, mGBA and PPSSPP images plus buildx's
-      # cache are past that.
-      #
-      # The preinstalled Android SDK, .NET and GHC are the bulk of what else is
-      # on that filesystem and none of them is used here -- this job compiles
-      # inside pinned containers. Removing them frees far more than the margin
-      # needed, so this is headroom rather than a squeeze.
-      #
-      # NOT /opt/hostedtoolcache wholesale, which the obvious version of this
-      # step deletes: setup-node above installs node INTO it and puts it on
-      # PATH, so clearing it would leave the later `node --check` steps with no
-      # node. Only CodeQL's copy goes.
-      #
-      # `df` on both sides because a reclamation step that silently freed
-      # nothing looks exactly like one that worked, right up until the build
-      # fails again -- and then the log cannot say which.
-      - name: Reclaim disk space for six container images
-        run: |
-          echo "--- before ---"; df -h / | tail -1
-          sudo rm -rf /usr/local/lib/android || true
-          sudo rm -rf /usr/share/dotnet || true
-          sudo rm -rf /opt/ghc /usr/local/.ghcup || true
-          sudo rm -rf /usr/local/share/boost || true
-          sudo rm -rf /usr/share/swift || true
-          sudo rm -rf /opt/hostedtoolcache/CodeQL || true
-          echo "--- after ----"; df -h / | tail -1
-          # The gate on the gate: if this somehow freed nothing, say so here
-          # rather than 25 minutes later inside a C++ compile.
-          avail_kb="$(df --output=avail / | tail -1 | tr -d ' ')"
-          echo "available: $((avail_kb / 1024 / 1024)) GiB"
-          if [ "$avail_kb" -lt 25000000 ]; then
-            echo "FATAL: only $((avail_kb / 1024 / 1024)) GiB free; six images need more." >&2
-            exit 1
-          fi
-
       - uses: docker/setup-buildx-action@v4
 
       # smoke.sh does not build the image -- it receives one. Building it here
@@ -153,15 +105,87 @@ jobs:
           cache-to: type=gha,mode=min,ignore-error=true
           provenance: false
 
+      # The SGDK box. `platforms` is named explicitly where the other five
+      # leave it to the runner, because this Dockerfile's FROM is
+      # `--platform=linux/amd64` and buildx warns that a constant platform in
+      # a FROM is not the way to pin one. The runner IS amd64, so this is the
+      # native build it looks like -- and saying so here is what keeps the
+      # warning from reading as a misconfiguration.
+      - name: Build the Mega Drive toolchain image
+        uses: docker/build-push-action@v7
+        with:
+          context: toolchain
+          file: toolchain/Dockerfile.genesis
+          platforms: linux/amd64
+          load: true
+          tags: retroforge/toolchain-genesis:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=min,ignore-error=true
+          provenance: false
+
+      # The libdragon box. No `platforms`, unlike the SGDK one above: this
+      # Dockerfile's FROM is plain debian:bookworm-slim and it chooses the
+      # mips64-elf toolchain .deb by `uname -m`, so it is a native build on
+      # the amd64 runner and on an arm64 laptop alike.
+      - name: Build the Nintendo 64 toolchain image
+        uses: docker/build-push-action@v7
+        with:
+          context: toolchain
+          file: toolchain/Dockerfile.n64
+          load: true
+          tags: retroforge/toolchain-n64:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=min,ignore-error=true
+          provenance: false
+
       # ---------------------------------------------------------------------
-      # THE TWO EMULATORS, and why they are allowed to be slow.
+      # THE KallistiOS BOX, AND IT IS THE EXPENSIVE ONE BY A WIDE MARGIN.
+      #
+      # Every other build image installs a toolchain somebody else published.
+      # KallistiOS publishes none -- no releases with assets, no CI container,
+      # and the one community image is five years stale -- so this box builds
+      # TWO cross compilers from source with upstream's own `dc-chain`: an
+      # sh-elf GCC 13.2.0 for the main CPU and an arm-eabi GCC 8.5.0 for the
+      # sound chip, which is stuck at 8.5.0 because support for the AICA's
+      # ARM7DI core was removed after it.
+      #
+      # That is roughly an hour on a cold cache, which is why the gha cache
+      # matters more here than anywhere else in this file and why the
+      # Dockerfile splits the toolchain and the library into separate layers:
+      # a KallistiOS bump must not rebuild two compilers.
+      #
+      # KOS_COMMIT is passed explicitly so the tag is pinned to a commit
+      # rather than trusted. The Dockerfile checks it and refuses otherwise.
+      # ---------------------------------------------------------------------
+      - name: Build the Dreamcast toolchain image
+        uses: docker/build-push-action@v7
+        with:
+          context: toolchain
+          file: toolchain/Dockerfile.dreamcast
+          build-args: |
+            KOS_COMMIT=c23410b3aa1ba6eeb00ac21a0634952edfaa1708
+          load: true
+          tags: retroforge/toolchain-dreamcast:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=min,ignore-error=true
+          provenance: false
+
+      # ---------------------------------------------------------------------
+      # THE FIVE EMULATORS, and why they are allowed to be slow.
       #
       # These are the only images in CI that are not a compiler, and they are
-      # what makes "it boots" a fact rather than a claim. mGBA is a small C
-      # build; PPSSPP is 1,015 translation units and genuinely expensive, which
-      # is what the gha cache is for -- the source is pinned to a release tag
-      # and a verified commit, so after the first run the layer is reused until
-      # that pin changes.
+      # what makes "it boots" a fact rather than a claim -- for three of them.
+      # The fourth, mupen64plus, makes "it loads" a fact and says so in its
+      # own step below; the N64 has no headless emulator that can finish the
+      # job, for reasons scripts/check-n64-boot.sh sets out in full. The
+      # fifth, DeSmuME, makes "it runs for ten seconds without faulting" a
+      # fact -- and is the only one of the five that is an apt install rather
+      # than a source build, because Debian still ships it. mGBA is a small C
+      # build; BlastEm is a medium one whose final link is LTO over the whole
+      # emulator; PPSSPP is 1,015 translation units and genuinely expensive,
+      # which is what the gha cache is for -- each source is pinned to a
+      # release and a verified identity, so after the first run the layer is
+      # reused until that pin changes.
       #
       # If either step is removed, smoke.sh does not fail: boot_checks() skips
       # loudly and says which image is missing. That is deliberate -- a
@@ -191,6 +215,52 @@ jobs:
           cache-to: type=gha,mode=min,ignore-error=true
           provenance: false
 
+      - name: Build the headless BlastEm image
+        uses: docker/build-push-action@v7
+        with:
+          context: toolchain
+          file: toolchain/Dockerfile.blastem
+          load: true
+          tags: retroforge/blastem:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=min,ignore-error=true
+          provenance: false
+
+      # mupen64plus, which is a LOAD gate rather than a boot gate and is
+      # built anyway. scripts/check-n64-boot.sh explains at length why no
+      # headless N64 emulator can run a libdragon ROM here; what this image
+      # still proves is that the emulator ingested the exact bytes the build
+      # produced, parsed our header, and started the CPU on them. Dropping
+      # the step would make boot_checks() SKIP rather than fail, which is the
+      # failure mode this file warns about everywhere else.
+      - name: Build the headless mupen64plus image
+        uses: docker/build-push-action@v7
+        with:
+          context: toolchain
+          file: toolchain/Dockerfile.mupen64plus
+          load: true
+          tags: retroforge/mupen64plus:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=min,ignore-error=true
+          provenance: false
+
+      # DeSmuME, which is a RUN gate rather than a boot gate and is the
+      # cheapest image here -- an apt install, no compiler involved. Kept even
+      # though it cannot render a modern libnds ROM: what it still proves is
+      # that the cartridge is accepted, its header is ours, and ten seconds of
+      # execution produce no fault. Dropping the step would make boot_checks()
+      # SKIP rather than fail.
+      - name: Build the headless DeSmuME image
+        uses: docker/build-push-action@v7
+        with:
+          context: toolchain
+          file: toolchain/Dockerfile.desmume
+          load: true
+          tags: retroforge/desmume:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=min,ignore-error=true
+          provenance: false
+
       - name: Show the toolchain the image actually provides
         run: |
           docker run --rm retroforge/toolchain:ci \
@@ -206,6 +276,21 @@ jobs:
                    ls -l "$DEVKITPRO"/portlibs/wii/lib/libgrrlib.a \
                          "$DEVKITPRO"/portlibs/gamecube/lib/libgrrlib.a; \
                    ls -1 "$DEVKITPRO"/libogc/lib/wii "$DEVKITPRO"/libogc/lib/cube'
+          # And the newest box, for the same reason: no gate, just the answer
+          # in the log. Its two halves are pinned differently -- the compiler
+          # by .deb SHA256 and the library by commit -- so the version that
+          # built a red run is worth one line.
+          docker run --rm --entrypoint sh retroforge/toolchain-n64:ci \
+            -c 'mips64-elf-gcc --version | head -1; \
+                echo "N64_INST=$N64_INST"; \
+                ls -l "$N64_INST"/mips64-elf/lib/libdragon.a "$N64_INST"/include/n64.mk'
+          # And the Dreamcast's TWO compilers, which is the thing worth seeing
+          # in a log for this box: they are deliberately different GCC
+          # versions and a run that built only one would still get this far.
+          docker run --rm retroforge/toolchain-dreamcast:ci \
+            sh -c 'sh-elf-gcc --version | head -1; \
+                   arm-eabi-gcc --version | head -1; \
+                   ls -l "$KOS_BASE"/lib/dreamcast/libkallisti.a'
 
       # THE one check. There is deliberately NO `npm install` step: every
       # dependency is imported lazily and the suite passes with no
@@ -225,6 +310,12 @@ jobs:
           RETROFORGE_IMAGE_PS1: retroforge/toolchain-ps1:ci
           RETROFORGE_IMAGE_GBA: retroforge/toolchain-gba:ci
           RETROFORGE_IMAGE_PSP: retroforge/toolchain-psp:ci
+          RETROFORGE_IMAGE_GENESIS: retroforge/toolchain-genesis:ci
+          RETROFORGE_IMAGE_N64: retroforge/toolchain-n64:ci
+          RETROFORGE_IMAGE_DREAMCAST: retroforge/toolchain-dreamcast:ci
           RETROFORGE_IMAGE_MGBA: retroforge/mgba:ci
           RETROFORGE_IMAGE_PPSSPP: retroforge/ppsspp:ci
+          RETROFORGE_IMAGE_BLASTEM: retroforge/blastem:ci
+          RETROFORGE_IMAGE_MUPEN64PLUS: retroforge/mupen64plus:ci
+          RETROFORGE_IMAGE_DESMUME: retroforge/desmume:ci
         run: ./scripts/smoke.sh

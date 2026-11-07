@@ -1,0 +1,220 @@
+# Retro Forge emulator box — BlastEm, headless, for booting Mega Drive ROMs.
+#
+# ---------------------------------------------------------------------------
+# THIS IS NOT A TOOLCHAIN, AND IT STILL LIVES HERE.
+#
+# The same call toolchain/Dockerfile.mgba makes, for the same reason: an
+# emulator compiles nothing, but toolchain/ is where this repo keeps
+# Dockerfiles and build.sh's siblings, and a second directory holding one file
+# would be worse than a file in the right neighbourhood with a paragraph
+# saying why.
+#
+# Keeping it a SEPARATE image from Dockerfile.genesis is the part that matters.
+# The build box is what produces a ROM and the thing that judges the ROM should
+# not be installed inside it: an emulator in the build image is a dozen
+# libraries that every compile then has to carry, and a dependency of the
+# judge becomes a dependency of the build.
+#
+# ---------------------------------------------------------------------------
+# BLASTEM HAS A HEADLESS MODE, IT IS SPELLED -b, AND IT IS UNDOCUMENTED.
+#
+# `blastem -h` lists -r -m -f -g -s -o -d -n -v -l -y -e and says nothing
+# about -b. The source is unambiguous (blastem.c:429-436):
+#
+#     case 'b':
+#         ...
+#         headless = 1;
+#         exit_after = atoi(argv[i]);
+#
+# and blastem.c:621 calls render_init() only `if (!headless)`, so -b opens no
+# window, needs no GL context and touches no SDL video or audio driver. There
+# is no Xvfb here and none is wanted. genesis.c:613 counts the frames down and
+# calls exit(0) when it reaches zero, so the frame budget is also the exit
+# code; util.c:474 makes every fatal_error exit(1).
+#
+# vdp.c:524 shows what headless mode does instead of rendering: it rasterises
+# into a malloc'd framebuffer. The emulation is complete and there is no way
+# to get the picture out of it, which is the same shape as the GBA gate and is
+# recorded in scripts/check-genesis-boot.sh where a reader will meet it.
+#
+# A FLAG ABSENT FROM --help IS A FLAG THAT CAN DISAPPEAR, which is why the
+# guards at the bottom exercise it rather than trusting it, and why the source
+# is pinned by changeset below rather than tracked.
+#
+# ---------------------------------------------------------------------------
+# WHY BUILT FROM SOURCE RATHER THAN INSTALLED
+#
+# Debian does not carry blastem in `main`: `apt-cache policy blastem` on
+# debian:trixie-slim reports no candidate, measured rather than assumed. The
+# upstream project publishes x86_64 and i686 Linux binaries and no arm64 one,
+# so a prebuilt would make this the fourth box on this machine to need QEMU
+# for no reason -- blastem is portable C and builds natively here.
+#
+# Pinned the way Dockerfile.ps1 pins PSn00bSDK rather than the way
+# Dockerfile.mgba pins mGBA, because upstream is Mercurial and there is no git
+# tag to verify a commit against. What there is, is better: the download page's
+# "Source" link for the stable release is a changeset archive, so the
+# changeset id is IN the URL, and the SHA256 below is this repo's own
+# measurement of those bytes. The archive's .hg_archival.txt reports
+# `tag: v1.0.0`, which is how the version in BLASTEM_VERSION was confirmed
+# rather than inferred from the file name.
+#
+# To bump: read https://www.retrodev.com/blastem/downloads.html, take the new
+# "Source" archive href, `curl | shasum -a 256` it, update all three ARGs in
+# one commit, and expect the guards to tell you if -b went away.
+# ---------------------------------------------------------------------------
+FROM debian:bookworm-slim
+
+ARG BLASTEM_VERSION=1.0.0
+ARG BLASTEM_CHANGESET=2b2a182f4522
+ARG BLASTEM_SHA256=b59b5c2b776b2335380d1954770a1ddcdc29df08e3829b64b2fee9acb03d36dd
+
+# No --platform: debian:bookworm-slim is multi-arch and blastem's cores are
+# portable C, so this builds natively on arm64 and on amd64 CI alike. Unlike
+# the Genesis build box next door, nothing here is pinned to x86_64.
+#
+# SDL2 and GLEW are LINK-time dependencies that headless mode never calls:
+# Makefile:87 puts `$(SDL) glew gl` in LIBS unconditionally and there is no
+# build option that removes the video backend, only ones that swap it. They
+# are installed so the link succeeds, not because a boot check needs them.
+RUN set -eux; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        build-essential ca-certificates curl pkg-config \
+        libsdl2-dev libglew-dev libgl1-mesa-dev zlib1g-dev; \
+    rm -rf /var/lib/apt/lists/*
+
+# ---------------------------------------------------------------------------
+# DATA_PATH is not a tidiness preference.
+#
+# paths.c:585 resolves every bundled file against DATA_PATH if it was defined
+# at compile time and against get_exe_dir() otherwise, and config.c:325,
+# config.c:691 and romdb.c:48 read default.cfg, systems.cfg and rom.db through
+# that path on EVERY start -- including a headless one. Installing the binary
+# to /usr/local/bin without those three files leaves it resolving them beside
+# the executable, finding nothing, and failing in a way that reads like the
+# ROM is at fault. Makefile:317 exposes the define; this uses it.
+#
+# shaders/ is deliberately not installed: render_sdl.c:430 is the only thing
+# that reads it and render_init() is exactly what -b skips. menu.bin likewise
+# -- blastem.c:638 loads it only when no ROM was named on the command line.
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    cd /tmp; \
+    curl -fsSL -o blastem-src.tar.gz \
+        "https://www.retrodev.com/repos/blastem/archive/${BLASTEM_CHANGESET}.tar.gz"; \
+    echo "${BLASTEM_SHA256}  blastem-src.tar.gz" | sha256sum -c -; \
+    tar xzf blastem-src.tar.gz; \
+    cd "blastem-${BLASTEM_CHANGESET}"; \
+    grep -q "tag: v${BLASTEM_VERSION}" .hg_archival.txt \
+      || { echo "FATAL: this archive is not tagged v${BLASTEM_VERSION}." >&2; \
+           cat .hg_archival.txt >&2; exit 1; }; \
+    make DATA_PATH=/usr/local/share/blastem blastem; \
+    install -d /usr/local/share/blastem; \
+    install -m 0644 default.cfg systems.cfg rom.db /usr/local/share/blastem/; \
+    install -m 0755 blastem /usr/local/bin/blastem; \
+    cd /tmp; \
+    rm -rf "blastem-${BLASTEM_CHANGESET}" blastem-src.tar.gz
+
+# The config directory is $HOME/.config/blastem (paths.c:551) and blastem
+# reads it on every start. RETROFORGE_SANDBOX runs this image --read-only with
+# a uid that has no passwd entry, and Docker hands such a uid HOME=/ -- which
+# is read-only here. /tmp is the tmpfs the sandbox already mounts. The same
+# line, for the same reason, as toolchain/Dockerfile.genesis.
+ENV HOME=/tmp
+
+# ---------------------------------------------------------------------------
+# NOT -l: THE ADDRESS LOG ONLY EXISTS IN THE x86 RECOMPILER.
+#
+# The first version of this guard asserted on `-l`, which blastem documents as
+# "Log 68K code addresses" and which m68k_core.c:1159 implements with one
+# `fprintf(opts->address_log, "%X\n", address)` per translated block. It
+# produced an empty file here and the guard caught it.
+#
+# The reason is the core. Makefile:266 adds `m68k_core.o m68k_core_x86.o` only
+# under NEW_CORE, so the block-translating recompiler -- and with it every
+# line the address log would ever contain -- is an x86-only build artefact.
+# On this arm64 host the interpreter in m68k.c runs instead, correctly and
+# silently, and writes nothing. An oracle that is empty on the dev machine and
+# full in CI is worse than no oracle.
+#
+# THE EVENT LOG HAS NO SUCH PROBLEM. `-e FILE` is emitted from vdp.c:5858 and
+# its neighbours -- the VDP, PSG and YM models, which are plain C on every
+# architecture -- so it records what the game did to the VIDEO HARDWARE rather
+# than where the CPU went. That is a better question to ask anyway, and
+# scripts/check-genesis-boot.sh is built on it.
+#
+# ---------------------------------------------------------------------------
+# THE GUARD, WITH ITS OWN NEGATIVE CONTROL.
+#
+# `blastem -v` would prove only that a binary exists. This hand-assembles TWO
+# Mega Drive ROMs with printf -- both with a vector table whose supervisor
+# stack points at the top of work RAM and whose reset vector points at 0x200,
+# and "SEGA" where the header goes -- differing in one instruction:
+#
+#   A  move.w #$8144,$00C00004   writes VDP register 1, then branches to self
+#   B                            branches to self and nothing else
+#
+# printf rather than m68k-elf-gcc, deliberately: this image must not need the
+# other image to prove itself.
+#
+# Both must run sixty frames and exit 0, which is liveness. Then A's event log
+# must be LARGER than B's, which is the part that matters: it proves the log
+# actually tracks hardware activity rather than being a fixed-size header this
+# image would happily produce for a ROM that did nothing. A gate whose oracle
+# cannot tell those two apart is the shape of every false green in this repo.
+#
+# event_log.c:74 writes an 8-byte "BLSTEL\x02\x00" ident and then a
+# zlib-deflated stream flushed by atexit, so a truncated log is also a sign
+# the emulator died rather than exited -- asserted here and again in the boot
+# check.
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    mkdir -p /tmp/guard; \
+    cd /tmp/guard; \
+    for variant in a b; do \
+        : 'SSP = 0x00FF0000, reset PC = 0x00000200'; \
+        printf '\000\377\000\000\000\000\002\000' > "probe-$variant.gen"; \
+        : 'pad out to the header at 0x100, then write SEGA'; \
+        dd if=/dev/zero bs=1 count=248 >> "probe-$variant.gen" 2>/dev/null; \
+        printf 'SEGA MEGA DRIVE ' >> "probe-$variant.gen"; \
+        : 'pad to 0x200, where the reset vector points'; \
+        dd if=/dev/zero bs=1 count=240 >> "probe-$variant.gen" 2>/dev/null; \
+        if [ "$variant" = a ]; then \
+            : 'move.w #$8144,$00C00004 -- VDP reg 1: display on, mode 5'; \
+            printf '\063\374\201\104\000\300\000\004' >> "probe-$variant.gen"; \
+        fi; \
+        : 'bra.s * -- 0x60FE, the whole program from here on'; \
+        printf '\140\376' >> "probe-$variant.gen"; \
+        : 'and out to a 4 KiB ROM'; \
+        pad=$((4096 - $(wc -c < "probe-$variant.gen"))); \
+        dd if=/dev/zero bs=1 count="$pad" >> "probe-$variant.gen" 2>/dev/null; \
+        size="$(wc -c < "probe-$variant.gen")"; \
+        [ "$size" -eq 4096 ] \
+          || { echo "FATAL: hand-assembled probe $variant is $size bytes, not 4096." >&2; exit 1; }; \
+        blastem -m gen -b 60 -e "events-$variant.bin" "probe-$variant.gen"; \
+        head -c 8 "events-$variant.bin" | grep -q 'BLSTEL' \
+          || { echo "FATAL: events-$variant.bin has no BLSTEL ident; -e wrote nothing usable." >&2; exit 1; }; \
+    done; \
+    a="$(wc -c < events-a.bin)"; \
+    b="$(wc -c < events-b.bin)"; \
+    [ "$a" -gt "$b" ] \
+      || { echo "FATAL: the event log does not track VDP activity -- a ROM that wrote" >&2; \
+           echo "       a VDP register logged $a bytes and one that wrote nothing logged $b." >&2; \
+           echo "       An oracle that cannot tell those apart proves nothing." >&2; \
+           exit 1; }; \
+    echo "BlastEm guard OK: 60 frames headless; event log $a bytes with a VDP write, $b without"; \
+    cd /tmp; \
+    rm -rf /tmp/guard
+
+LABEL org.opencontainers.image.title="retroforge-blastem"
+LABEL org.opencontainers.image.description="Headless BlastEm for booting Retro Forge's Sega Mega Drive / Genesis ROMs"
+
+# /rom, matching Dockerfile.mgba and Dockerfile.ppsspp. Unlike those two this
+# directory has to be WRITABLE when the boot check runs: -l opens "address.log"
+# by a relative name (genesis.c:3187), so it lands in the working directory.
+# scripts/check-genesis-boot.sh mounts the ROM read-only somewhere else and
+# gives this a tmpfs.
+WORKDIR /rom
+
+CMD ["blastem", "-h"]

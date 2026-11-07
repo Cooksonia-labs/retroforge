@@ -33,9 +33,19 @@ import {
     STATUS_OK,
     STATUS_QUEUED,
     STATUS_UNREADABLE,
+    DISC_SUFFIX,
+    DOWNLOAD_SUFFIX,
+    GBA_SUFFIX,
+    GENESIS_SUFFIX,
+    N64_SUFFIX,
+    NDS_SUFFIX,
+    DREAMCAST_SUFFIX,
+    PS1_SUFFIX,
+    PSP_SUFFIX,
     downloadTarget,
     isValidSlug,
     listGameSummaries,
+    packageName,
     readGameDetail,
     slugFromDownloadName,
 } from '../../server/games.js';
@@ -378,11 +388,37 @@ test('slugFromDownloadName returns a slug only for a well-formed package name', 
     }
 });
 
-test('downloadTarget resolves both artifacts and rebuilds the filename', () => {
+test('downloadTarget resolves every artifact and rebuilds the filename', () => {
+    /*
+     * ALL SIX, where this used to check two.
+     *
+     * The -sd.zip and -disc.iso cases were the only ones here, so the PS1, GBA
+     * and PSP branches of downloadTarget's table went in untested and the
+     * Mega Drive's would have too. That matters more than coverage arithmetic
+     * suggests: a missing row does not throw, it returns null, and
+     * server/files.js turns null into a 404 -- so the symptom is a download
+     * button that leads nowhere for one console only, which is precisely the
+     * bug PACKAGE_SUFFIX_BY_TARGET was introduced to fix on the PS1.
+     *
+     * Each case asserts the KIND as well as the name, because the kind is
+     * what the route logs and what a reader of that log uses to tell a
+     * mis-routed console from a missing file.
+     */
     assert.deepEqual(downloadTarget('shark-pong-sd.zip'),
         { slug: 'shark-pong', name: 'shark-pong-sd.zip', kind: 'SD package' });
     assert.deepEqual(downloadTarget('shark-pong-disc.iso'),
         { slug: 'shark-pong', name: 'shark-pong-disc.iso', kind: 'disc image' });
+    assert.deepEqual(downloadTarget('shark-pong-ps1.zip'),
+        { slug: 'shark-pong', name: 'shark-pong-ps1.zip',
+            kind: 'PlayStation disc image' });
+    assert.deepEqual(downloadTarget('shark-pong-gba.zip'),
+        { slug: 'shark-pong', name: 'shark-pong-gba.zip',
+            kind: 'Game Boy Advance ROM' });
+    assert.deepEqual(downloadTarget('shark-pong-psp.zip'),
+        { slug: 'shark-pong', name: 'shark-pong-psp.zip', kind: 'PSP package' });
+    assert.deepEqual(downloadTarget('shark-pong-genesis.zip'),
+        { slug: 'shark-pong', name: 'shark-pong-genesis.zip',
+            kind: 'Mega Drive ROM' });
 
     /* Each of these is malformed in its OWN way -- wrong extension, wrong
      * case, a suffix that is only a prefix, traversal, an empty slug -- so a
@@ -654,4 +690,79 @@ test('a finished game prefers its record over a stale job', () => {
     assert.equal(found.parent, 'the-real-parent');
     assert.equal(found.template, 'top-down');
     assert.equal(found.createdAt, '2026-10-18T02:11:29.683Z');
+});
+
+test('every package suffix the route serves resolves, and nothing else does', () => {
+    /*
+     * CLOSING A GAP RATHER THAN ADDING A SEVENTH ROW TO A LIST.
+     *
+     * downloadTarget() was imported by this file and never asserted on. Its
+     * -sd.zip and -disc.iso branches were covered indirectly by the app
+     * tests; the PS1, GBA, PSP, Mega Drive and Nintendo 64 branches were
+     * covered by NOTHING, so the four suffixes added since Prompt 29 went in
+     * unverified and a fifth would have too. Found while adding the fifth.
+     *
+     * The table is the point. Each row is one console's whole round trip --
+     * the suffix the route accepts, the `kind` that words the 404, and the
+     * `target` string that must map to the same suffix through
+     * packageName(). A console wired into one of those three and missed in
+     * another is the exact failure this repo keeps hitting: a game that
+     * builds, packages, and then reports `download: null` on its own page.
+     */
+    const cases = [
+        { suffix: DOWNLOAD_SUFFIX, kind: /SD package/, targets: ['wii', 'gc'] },
+        { suffix: PS1_SUFFIX, kind: /PlayStation/, targets: ['ps1'] },
+        { suffix: GBA_SUFFIX, kind: /Game Boy Advance/, targets: ['gba'] },
+        { suffix: PSP_SUFFIX, kind: /PSP/, targets: ['psp'] },
+        { suffix: GENESIS_SUFFIX, kind: /Mega Drive/, targets: ['genesis'] },
+        { suffix: N64_SUFFIX, kind: /Nintendo 64/, targets: ['n64'] },
+        { suffix: NDS_SUFFIX, kind: /Nintendo DS/, targets: ['nds'] },
+        { suffix: DREAMCAST_SUFFIX, kind: /Dreamcast/, targets: ['dreamcast'] },
+    ];
+
+    for (const { suffix, kind, targets } of cases) {
+        const found = downloadTarget(`scrap-runner${suffix}`);
+        assert.ok(found, `${suffix} does not resolve at all`);
+        assert.equal(found.slug, 'scrap-runner', suffix);
+
+        /*
+         * REBUILT, never passed through. The route hands this `name` to the
+         * filesystem, so the assertion is that it equals the name made from
+         * the extracted slug -- not merely that it looks right.
+         */
+        assert.equal(found.name, `scrap-runner${suffix}`, suffix);
+        assert.match(found.kind, kind, `${suffix} is worded as "${found.kind}"`);
+
+        for (const target of targets) {
+            assert.equal(packageName('scrap-runner', target),
+                `scrap-runner${suffix}`,
+                `packageName('${target}') disagrees with the route's ${suffix}`);
+        }
+    }
+
+    /* The disc image, which is the one suffix with no target of its own: it is
+     * a collector's edition for a drive-modded Wii or GameCube rather than a
+     * console's package, so no `target` maps to it and packageName() must not
+     * invent one. */
+    const disc = downloadTarget(`scrap-runner${DISC_SUFFIX}`);
+    assert.ok(disc, `${DISC_SUFFIX} does not resolve`);
+    assert.match(disc.kind, /disc image/);
+
+    /* Every suffix is distinct, so no two consoles can claim one package. */
+    const suffixes = cases.map((c) => c.suffix).concat(DISC_SUFFIX);
+    assert.equal(new Set(suffixes).size, suffixes.length, suffixes.join(' '));
+
+    /*
+     * And the refusals, because a resolver that accepted everything would
+     * satisfy every assertion above. A traversal attempt, a bad slug and a
+     * near-miss extension all have to come back null -- this function is what
+     * stands between a URL and a readFile.
+     */
+    for (const bad of [
+        'scrap-runner.tar', 'scrap-runner-n64.zip.bak', '-n64.zip',
+        '../etc/passwd-n64.zip', 'Scrap_Runner-n64.zip', 'scrap-runner-z64.zip',
+        null, undefined, 7, {},
+    ]) {
+        assert.equal(downloadTarget(bad), null, JSON.stringify(bad));
+    }
 });

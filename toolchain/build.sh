@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# build.sh [--target wii|gc|ps1|gba|psp] <game-dir>
+# build.sh [--target wii|gc|ps1|gba|psp|genesis|n64|nds|dreamcast] <game-dir>
 #
 # Compiles a game in the Retro Forge toolchain container and copies the result
 # where the console's loader expects it:
@@ -9,7 +9,11 @@
 #     gc    dist/<game-name>/gc/boot.dol     loaded by Swiss from an SD Gecko
 #     ps1   dist/<game-name>/ps1/<name>.cue  + .bin; an emulator or an ODE
 #     gba   dist/<game-name>/gba/<name>.gba  a flashcart or an emulator
+#     nds   dist/<game-name>/nds/<name>.nds  a flashcard or an emulator
+#     dreamcast  .elf + 1ST_READ.BIN         a burned CD-R or an emulator
 #     psp   dist/<game-name>/psp/EBOOT.PBP   a CFW PSP's memory stick, or PPSSPP
+#     genesis dist/<game-name>/genesis/<name>.gen  a flashcart or an emulator
+#     n64   dist/<game-name>/n64/<name>.z64      a flashcart or an emulator
 #
 # Nothing needs to be installed but Docker.
 #
@@ -18,6 +22,8 @@
 #   ./toolchain/build.sh --target ps1 templates-ps1/top-down
 #   ./toolchain/build.sh --target gba templates-gba/top-down
 #   ./toolchain/build.sh --target psp templates-psp/top-down
+#   ./toolchain/build.sh --target genesis templates-genesis/top-down
+#   ./toolchain/build.sh --target n64 templates-n64/top-down
 #   RETROFORGE_IMAGE=retroforge/toolchain:ci ./toolchain/build.sh games/foo
 #
 # WHY THE WII PATH IS THE BARE ONE AND THE GAMECUBE GETS A SUBDIRECTORY. It is
@@ -54,7 +60,10 @@ readonly LOG_TAIL_LINES="${LOG_TAIL_LINES:-80}"
 readonly DEFAULT_IMAGE="retroforge/toolchain:dev"
 readonly DEFAULT_IMAGE_PS1="retroforge/toolchain-ps1:dev"
 readonly DEFAULT_IMAGE_GBA="retroforge/toolchain-gba:dev"
+readonly DEFAULT_IMAGE_DREAMCAST="retroforge/toolchain-dreamcast:dev"
 readonly DEFAULT_IMAGE_PSP="retroforge/toolchain-psp:dev"
+readonly DEFAULT_IMAGE_GENESIS="retroforge/toolchain-genesis:dev"
+readonly DEFAULT_IMAGE_N64="retroforge/toolchain-n64:dev"
 
 readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
@@ -70,12 +79,16 @@ IMAGE=""
 die() { echo "build.sh: $*" >&2; exit 1; }
 
 usage() {
-    echo "usage: build.sh [--target wii|gc|ps1|gba|psp] <game-dir>" >&2
+    echo "usage: build.sh [--target wii|gc|ps1|gba|psp|genesis|n64|nds|dreamcast] <game-dir>" >&2
     echo "  wii  -> dist/<game-name>/boot.dol" >&2
     echo "  gc   -> dist/<game-name>/gc/boot.dol" >&2
     echo "  ps1  -> dist/<game-name>/ps1/<game-name>.cue + .bin" >&2
     echo "  gba  -> dist/<game-name>/gba/<game-name>.gba" >&2
+    echo "  nds  -> dist/<game-name>/nds/<game-name>.nds" >&2
+    echo "  dreamcast -> dist/<game-name>/dreamcast/{<game-name>.elf,1ST_READ.BIN}" >&2
     echo "  psp  -> dist/<game-name>/psp/EBOOT.PBP" >&2
+    echo "  genesis -> dist/<game-name>/genesis/<game-name>.gen" >&2
+    echo "  n64  -> dist/<game-name>/n64/<game-name>.z64" >&2
     echo "  --target defaults to wii" >&2
     exit 2
 }
@@ -91,7 +104,7 @@ while [[ $# -gt 0 ]]; do
             # Refuse a missing value rather than eating the next argument: a
             # bare `--target games/foo` would otherwise read the game as the
             # target and then complain there is no game.
-            [[ $# -ge 2 ]] || die "--target needs wii, gc or ps1"
+            [[ $# -ge 2 ]] || die "--target needs wii, gc, ps1, gba, psp, genesis, n64, nds or dreamcast"
             target="$2"
             shift 2
             ;;
@@ -112,8 +125,8 @@ done
 # rather than inside a container gives the typo back in one line instead of
 # buried in a build log.
 case "$target" in
-    wii|gc|ps1|gba|psp) ;;
-    *) die "--target must be wii, gc, ps1, gba or psp, got '$target'" ;;
+    wii|gc|ps1|gba|psp|genesis|n64|nds|dreamcast) ;;
+    *) die "--target must be wii, gc, ps1, gba, psp, genesis, n64, nds or dreamcast, got '$target'" ;;
 esac
 
 [[ -d "$game_arg" ]] || die "no such directory: $game_arg"
@@ -168,11 +181,67 @@ case "$target" in
         [[ -f "$game_dir/Makefile" ]] \
             || die "$game_arg has no Makefile -- a psp game is a PSPSDK make project"
         ;;
-    gba)
+    n64)
+        IMAGE="${RETROFORGE_IMAGE_N64:-$DEFAULT_IMAGE_N64}"
+        dockerfile="Dockerfile.n64"
+        # No --platform: libdragon publishes an arm64 toolchain .deb alongside
+        # the x86_64 one, so this box is native on both. See the note at the
+        # top of toolchain/Dockerfile.n64.
+        platform_args=()
+        [[ -f "$game_dir/Makefile" ]] \
+            || die "$game_arg has no Makefile -- an n64 game is a libdragon make project"
+        ;;
+    genesis)
+        IMAGE="${RETROFORGE_IMAGE_GENESIS:-$DEFAULT_IMAGE_GENESIS}"
+        dockerfile="Dockerfile.genesis"
+        #
+        # EMPTY, for the reason spelled out in the psp arm above, and this
+        # target is the one that arm was warning about: its FROM is pinned by
+        # DIGEST, so an explicit --platform on `docker run` would send Docker
+        # looking for a registry copy of a locally built image and fail with
+        # `pull access denied`. The platform pin lives in the Dockerfile's own
+        # FROM line, where it belongs, and the image asserts `uname -m` is
+        # x86_64 at build time.
+        platform_args=()
+        [[ -f "$game_dir/Makefile" ]] \
+            || die "$game_arg has no Makefile -- a genesis game is an SGDK make project"
+        ;;
+    dreamcast)
+        IMAGE="${RETROFORGE_IMAGE_DREAMCAST:-$DEFAULT_IMAGE_DREAMCAST}"
+        dockerfile="Dockerfile.dreamcast"
+        # No --platform: this box is FROM alpine and builds both of its cross
+        # compilers from source, so it is native on arm64 and on amd64 CI
+        # alike -- the same property GBDK and libdragon get for free from
+        # publishing arm64 assets, arrived at the expensive way.
+        platform_args=()
+        [[ -f "$game_dir/Makefile" ]] \
+            || die "$game_arg has no Makefile -- a dreamcast game is a KallistiOS make project"
+        ;;
+    gba|nds)
+        #
+        # TWO CONSOLES, ONE IMAGE, AND THE IMAGE'S NAME IS NOW WRONG.
+        #
+        # Dockerfile.ps1's rule is one image per TOOLCHAIN, however many
+        # consoles it serves -- and devkitARM serves the Game Boy Advance and
+        # the Nintendo DS out of the same devkitPro base. Measured inside the
+        # existing image rather than assumed: libnds, ds_rules, ndstool and
+        # calico's prebuilt ARM7 core are all already in it, so the DS cost
+        # zero Dockerfiles.
+        #
+        # What it does cost is a name. `retroforge/toolchain-gba` is named for
+        # ONE of the two consoles it builds, which is exactly what that rule
+        # exists to prevent, and RETROFORGE_IMAGE_GBA inherits the problem.
+        # Renaming both to `-devkitarm` is the correct fix and is deliberately
+        # NOT done here: it would touch build.sh, smoke.sh, ci.yml and every
+        # doc in one change that has nothing to do with adding a console, and
+        # a parallel session holding the old name would break. It is written
+        # down instead -- here, in templates-nds/top-down/Makefile and in
+        # CLAUDE.md -- so the next person to touch the image knows the name
+        # lies rather than discovering it.
         IMAGE="${RETROFORGE_IMAGE_GBA:-$DEFAULT_IMAGE_GBA}"
         dockerfile="Dockerfile.gba"
         # No --platform, unlike ps1: devkitPro's devkitarm image is an OCI
-        # index covering linux/amd64 and linux/arm64, so the GBA box builds
+        # index covering linux/amd64 and linux/arm64, so this box builds
         # natively on this Apple Silicon machine and on amd64 CI alike. See
         # the note at the top of toolchain/Dockerfile.gba.
         platform_args=()
@@ -295,6 +364,30 @@ case "$target" in
                 -DCMAKE_TOOLCHAIN_FILE="$PSN00BSDK_LIBS/cmake/sdk.cmake" \
                 -DCMAKE_BUILD_TYPE=Release
             cmake --build build')
+        ;;
+    dreamcast)
+        #
+        # THE ONLY TARGET THAT CANNOT BE BUILT BY A BARE `make`.
+        #
+        # KallistiOS keeps its compiler wrappers in
+        # $KOS_BASE/utils/build_wrappers and puts them on PATH from
+        # environ.sh, and it COMPUTES KOS_CFLAGS in that script rather than
+        # writing it down anywhere a Makefile could read. So `kos-cc` does
+        # not exist until environ.sh has been sourced, and the template's
+        # Makefile says so in its header because `kos-cc: not found` is the
+        # error somebody will otherwise try to debug.
+        #
+        # Sourced here rather than baked into the image's ENV deliberately:
+        # those variables are computed from each other -- environ_base.sh
+        # builds KOS_CFLAGS out of KOS_INC_PATHS and KOS_LDFLAGS out of
+        # KOS_CFLAGS -- so a copy in the Dockerfile would be a second source
+        # of truth that drifts on the first KallistiOS bump.
+        #
+        # `sh -c` and not `bash -lc`: --user below is a uid with no passwd
+        # entry, so there is no login shell and no profile to read. The
+        # explicit `.` is what makes it work regardless.
+        #
+        build_argv=(sh -c '. "$KOS_BASE/environ.sh" && exec make RETROFORGE_TARGET=dreamcast')
         ;;
     *)
         build_argv=(make "RETROFORGE_TARGET=$target")
@@ -453,6 +546,114 @@ elif [[ "$target" == gba ]]; then
     cp -f "$gba" "$out_dir/$game_name.gba"
     echo "build.sh: $(basename "$gba") -> $out_rel/$game_name.gba" \
          "($(wc -c <"$out_dir/$game_name.gba" | tr -d ' ') bytes)"
+elif [[ "$target" == dreamcast ]]; then
+    #
+    # TWO FILES, AND BOTH ARE THE DELIVERABLE -- the ps1 branch's shape, for a
+    # different reason.
+    #
+    # The PlayStation ships a .bin and a .cue because a disc image is a pair.
+    # This console ships an ELF and a scrambled binary because the two
+    # DESTINATIONS want different things: every Dreamcast emulator loads the
+    # .elf directly, and a real console executes 1ST_READ.BIN from the root of
+    # a disc. Shipping one would make the other impossible.
+    #
+    elf="$game_dir/$game_name.elf"
+    bin="$game_dir/1ST_READ.BIN"
+
+    [[ -f "$elf" ]] || die "build succeeded but produced no $game_name.elf in $game_arg"
+    [[ -f "$bin" ]] || die "build succeeded but produced no 1ST_READ.BIN in $game_arg -- \
+objcopy or scramble did not run"
+
+    cp -f "$elf" "$out_dir/$game_name.elf"
+    cp -f "$bin" "$out_dir/1ST_READ.BIN"
+    echo "build.sh: $game_name.elf -> $out_rel/$game_name.elf" \
+         "($(wc -c <"$out_dir/$game_name.elf" | tr -d ' ') bytes)"
+    echo "build.sh: 1ST_READ.BIN -> $out_rel/1ST_READ.BIN" \
+         "($(wc -c <"$out_dir/1ST_READ.BIN" | tr -d ' ') bytes)"
+elif [[ "$target" == nds ]]; then
+    #
+    # THE GBA'S SHAPE AGAIN, for the third time: a flashcard lists ROMs by
+    # filename, so the artifact keeps the game's own name.
+    #
+    # A .nds is a CONTAINER rather than a raw image -- ndstool packs an ARM9
+    # binary, calico's prebuilt ARM7 core and a banner into it -- so unlike
+    # the .gba and .z64 branches there is no byte-order or padding question
+    # here. What there IS is the banner, which is what a DS's own menu
+    # displays, and scripts/check-nds.py reads it back out.
+    nds="$game_dir/$game_name.nds"
+    if [[ ! -f "$nds" ]]; then
+        shopt -s nullglob
+        roms=("$game_dir"/*.nds)
+        shopt -u nullglob
+        case ${#roms[@]} in
+            0) die "build succeeded but produced no .nds in $game_arg" ;;
+            1) nds="${roms[0]}" ;;
+            *) die "build produced ${#roms[@]} .nds files in $game_arg; expected $game_name.nds" ;;
+        esac
+    fi
+
+    cp -f "$nds" "$out_dir/$game_name.nds"
+    echo "build.sh: $(basename "$nds") -> $out_rel/$game_name.nds" \
+         "($(wc -c <"$out_dir/$game_name.nds" | tr -d ' ') bytes)"
+elif [[ "$target" == n64 ]]; then
+    #
+    # THE GBA'S SHAPE AGAIN: a flashcart lists ROMs by filename, so the
+    # artifact keeps the game's own name.
+    #
+    # .z64 and not .n64 or .v64, which are the same data in different byte
+    # orders. n64.mk writes big-endian, which is what the console reads and
+    # what every flashcart menu expects; the other two exist because some PC
+    # tools byte-swapped them decades ago, and shipping one would be an image
+    # that looks fine and boots to a black screen.
+    z64="$game_dir/$game_name.z64"
+    if [[ ! -f "$z64" ]]; then
+        shopt -s nullglob
+        roms=("$game_dir"/*.z64)
+        shopt -u nullglob
+        case ${#roms[@]} in
+            0) die "build succeeded but produced no .z64 in $game_arg" ;;
+            1) z64="${roms[0]}" ;;
+            *) die "build produced ${#roms[@]} .z64 files in $game_arg; expected $game_name.z64" ;;
+        esac
+    fi
+
+    cp -f "$z64" "$out_dir/$game_name.z64"
+    echo "build.sh: $(basename "$z64") -> $out_rel/$game_name.z64" \
+         "($(wc -c <"$out_dir/$game_name.z64" | tr -d ' ') bytes)"
+elif [[ "$target" == genesis ]]; then
+    #
+    # THE GBA'S SHAPE, for the GBA's reason: a flashcart presents a directory
+    # of ROMs and the player picks one by name, so the artifact keeps the
+    # game's own name rather than taking a loader's fixed one.
+    #
+    # .gen rather than .bin or .md, and the choice is not cosmetic. The PS1
+    # target already ships a .bin -- its disc image -- so a Genesis .bin would
+    # make forge/exec.js's artifact regex ambiguous between two consoles and
+    # would put two files called <name>.bin in scripts/smoke.sh's
+    # distinctness check. .md reads as Markdown in a repository this full of
+    # it, and .smd is the interleaved format plus a name CLAUDE.md's legal
+    # boundary already uses for something else. BlastEm and every
+    # EverDrive-class flashcart accept .gen, and the boot gate passes -m gen
+    # anyway, so nothing depends on the extension.
+    #
+    # templates-genesis/top-down/Makefile copies SGDK's out/rom.bin to
+    # $(TARGET).gen for this -- so prefer <game-name>.gen and otherwise accept
+    # a single .gen, never guessing between several.
+    gen="$game_dir/$game_name.gen"
+    if [[ ! -f "$gen" ]]; then
+        shopt -s nullglob
+        roms=("$game_dir"/*.gen)
+        shopt -u nullglob
+        case ${#roms[@]} in
+            0) die "build succeeded but produced no .gen in $game_arg" ;;
+            1) gen="${roms[0]}" ;;
+            *) die "build produced ${#roms[@]} .gen files in $game_arg; expected $game_name.gen" ;;
+        esac
+    fi
+
+    cp -f "$gen" "$out_dir/$game_name.gen"
+    echo "build.sh: $(basename "$gen") -> $out_rel/$game_name.gen" \
+         "($(wc -c <"$out_dir/$game_name.gen" | tr -d ' ') bytes)"
 else
     # Prefer <game-name>.dol; otherwise accept a single .dol. Never guess
     # between several -- picking the wrong one would ship the wrong game.

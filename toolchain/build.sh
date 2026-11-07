@@ -445,6 +445,15 @@ cat "$log"
 # Record which console these objects are for, so the next run can tell. Written
 # only on success: a stamp left by a failed build would let a later run of the
 # other target reuse half-built objects from this one.
+#
+# mkdir FIRST, because build/ is the PROJECT's directory and not ours. Every
+# template here happens to make one, so this line was not needed until
+# repositories arrived; a project that compiles straight to object files beside
+# its sources COMPILED FINE and then died on this redirection with a bare
+# "No such file or directory" -- our bookkeeping failing after their build
+# succeeded, which is the same shape as the missing .gen above. The read side
+# has always been guarded (`-d "$game_dir/build"`); only the write was not.
+mkdir -p "$(dirname "$stamp")"
 echo "$target" >"$stamp"
 
 # The Wii keeps dist/<game>/boot.dol -- see the note at the top of this file

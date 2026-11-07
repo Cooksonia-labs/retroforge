@@ -53,6 +53,21 @@ games/*/preview/
 # A game shipping a hand-drawn icon instead can `git add -f` it.
 icon.png
 
+# Baked meshes, from scripts/obj2gx.py.
+#
+# The .obj beside each one IS committed -- it is the editable source, and
+# "the generated source is ALWAYS visible, editable and rebuildable" is the
+# first line of CLAUDE.md. This is its compiled form: a Makefile rule re-bakes
+# it on every build, python3 being in the toolchain image, so a committed copy
+# could only ever be a stale duplicate of a file the build already produces.
+#
+# NOT `*.bin`, which the PS1's disc image also uses -- that one is already
+# covered by build/ and is a different kind of thing entirely. Scoped to the
+# data directories where meshes live, so a .bin somewhere else still has to be
+# dealt with deliberately.
+templates*/*/data/*.bin
+games/*/data/*.bin
+
 # Node.
 #
 # No trailing slash, which matters: `node_modules/` matches a DIRECTORY only,

@@ -432,3 +432,38 @@ test('the meshes stand on the floor, which is what the camera and the level assu
         assert.equal(bounds[1], 0, `${name}'s lowest point should be y = 0, got ${bounds[1]}`);
     }
 });
+
+test('the committed .bin files are what their .obj sources bake to', () => {
+    /*
+     * THE HOST HALF OF scripts/check-model-build.sh, which needs Docker and so
+     * only runs in smoke.sh. This needs neither, so it runs on every `make
+     * test` -- and the thing it catches is the one the arrangement invites:
+     * the .bin is a committed build INPUT, so somebody who edits an .obj and
+     * forgets to re-bake gets a perfectly green build of the OLD mesh. That
+     * looks like the edit not having worked.
+     */
+    const dir = scratch();
+    for (const name of ['courier', 'watchman', 'crate']) {
+        const fresh = join(dir, `${name}.bin`);
+        const run = py('obj2gx.py', join(ASSET_DIR, `${name}.obj`), '-o', fresh);
+        assert.equal(run.code, 0, run.out);
+
+        assert.deepEqual(
+            readFileSync(fresh),
+            readFileSync(join(DATA_DIR, `${name}.bin`)),
+            `templates/stealth-3d/data/${name}.bin is not what ${name}.obj bakes to -- `
+            + `re-run: python3 scripts/obj2gx.py templates/stealth-3d/assets/${name}.obj `
+            + `-o templates/stealth-3d/data/${name}.bin`,
+        );
+    }
+});
+
+test('the committed .bin files pass the oracle', () => {
+    /* They are what the console actually reads, so they are what has to be
+     * well-formed -- the bake above being correct is a separate claim from the
+     * committed bytes being valid. */
+    for (const name of ['courier', 'watchman', 'crate']) {
+        const run = py('obj2gx.py', '--check', join(DATA_DIR, `${name}.bin`));
+        assert.equal(run.code, 0, run.out);
+    }
+});

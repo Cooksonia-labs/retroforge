@@ -99,6 +99,10 @@ import { KEY_ENV, createTokenStore, parseTokenKey } from '../server/github-token
 import { repoTask } from './repo-task.js';
 import { extractSections } from './instructions.js';
 import { studioSession } from './studio.js';
+import { describeCapture, readCapture } from './perf.js';
+import { appendEntry, memoryPathFor, readMemory } from './memory.js';
+import { cloneDirFor } from './repo-task.js';
+import { PLAN_FILE } from './import.js';
 
 const REPO_ROOT = fileURLToPath(new URL('../', import.meta.url));
 
@@ -120,6 +124,10 @@ const USAGE = `usage:
                                                       repo, with the project's
                                                       own memory, and open a
                                                       pull request
+  node forge/cli.js perf <capture.csv> <owner/repo>   file a frame-rate
+                                                      measurement from real
+                                                      hardware in a project's
+                                                      memory
 
   Forging prints the path to the game's SD zip. Every run writes
   games/<slug>/game.json, including the runs that fail.
@@ -186,6 +194,14 @@ const USAGE = `usage:
   request, an updated PLAN.md and one paragraph in that file. It needs a
   stored GitHub connection, the same one \`task\` uses.
 
+  perf is how the 60fps bar gets answered. Nothing here can run a Wii or
+  GameCube binary, so templates/stealth-3d counts its own vertical retraces
+  and writes the tally to the memory card; this reads that file and files it as
+  a hardware finding in the project's memory, where every later pull request
+  quotes it. It refuses a capture of zero frames -- that is what a run which
+  never started writes, and recording it would read as a measurement that
+  failed rather than one that never happened.
+
   review with no screenshots tries to capture them itself with
   scripts/preview.sh. That does not work on this machine -- Dolphin reads the
   DOL and never starts the emulated machine -- so pass a screenshot you took
@@ -200,7 +216,7 @@ const USAGE = `usage:
  * These are `node forge/cli.js <sub>` and not a real `forge` command because
  * there is no bin yet; Prompt 36 is the installable CLI.
  */
-const SUBCOMMANDS = ['remix', 'list', 'recount', 'review', 'task', 'import', 'studio'];
+const SUBCOMMANDS = ['remix', 'list', 'recount', 'review', 'task', 'import', 'studio', 'perf'];
 
 function parseArgs(argv) {
     const options = {
@@ -215,6 +231,7 @@ function parseArgs(argv) {
         milestone: null,
         planPath: null,
         memoryPath: null,
+        capture: null,
         /*
          * Both null, and the CLI invents neither.
          *
@@ -395,6 +412,34 @@ function parseArgs(argv) {
                 );
             }
             [options.source] = rest;
+            return options;
+        }
+
+        if (first === 'perf') {
+            /*
+             * A capture and the repository it belongs to. Both, because a
+             * measurement with no project is a number nobody can find again --
+             * the whole point is that it lands in a memory the next session
+             * reads.
+             */
+            if (rest.length !== 2) {
+                throw new ForgeError(
+                    `perf needs a capture and the repository it belongs to, got `
+                    + `${rest.length} argument(s):\n`
+                    + '  node forge/cli.js perf <capture.csv> <owner/repo>\n\n'
+                    + 'The capture is the CSV templates/stealth-3d writes to the '
+                    + 'memory card when you press the capture button.',
+                );
+            }
+            [options.capture, options.repo] = rest;
+            if (!options.capture.endsWith('.csv')) {
+                /* Caught here rather than handed to the parser, which would
+                 * dutifully try to read a .dol as text. */
+                throw new ForgeError(
+                    `perf reads the CSV a frame capture writes; "${options.capture}" `
+                    + 'is not one.',
+                );
+            }
             return options;
         }
 
@@ -924,6 +969,60 @@ async function studioCommand(options) {
     return 0;
 }
 
+/*
+ * THE LAST STEP OF THE 60FPS BAR, AND THE ONLY ONE A PERSON HAS TO TAKE.
+ *
+ * It needs no GitHub connection and no agent: the memory file lives beside the
+ * clone on this disk, so filing a measurement is a local write. That is
+ * deliberate -- a hardware finding should be recordable from the room the
+ * console is in, without a token.
+ */
+function perfCommand(options) {
+    const owner = options.owner ?? LOCAL_OWNER;
+    const capture = readCapture(options.capture);
+
+    const planPath = options.planPath ?? PLAN_FILE;
+    const memoryPath = options.memoryPath ?? memoryPathFor({
+        cloneDir: cloneDirFor({
+            workspaceRoot: join(REPO_ROOT, 'workspace'),
+            owner,
+            fullName: options.repo,
+        }),
+        planPath,
+    });
+
+    const memory = readMemory(memoryPath);
+    const now = new Date();
+
+    const written = appendEntry(memoryPath, {
+        kind: 'measurement',
+        ref: now.toISOString().slice(0, 10),
+        when: now.toISOString(),
+        summary: `A frame capture from real hardware, filed from ${options.capture}.`,
+        notes: [{
+            kind: 'hardware',
+            text: describeCapture(capture, { when: now.toISOString().slice(0, 10) }),
+        }],
+    }, { project: options.repo });
+
+    process.stdout.write(`forge: ${describeCapture(capture)}\n`);
+    process.stdout.write(
+        `forge: filed as a hardware finding; the project now has `
+        + `${memory.entries.length + 1} memory entr`
+        + `${memory.entries.length === 0 ? 'y' : 'ies'}\n`,
+    );
+
+    /*
+     * THE VERDICT IS THE EXIT CODE, so a script can gate on it without parsing
+     * prose -- 0 when the hardware held 60fps and 1 when it did not. Neither is
+     * an error: a measurement that says no is a successful measurement, and
+     * conflating "the tool failed" with "the frame rate failed" is how a bar
+     * stops being believed.
+     */
+    process.stdout.write(`${written.path}\n`);
+    return capture.heldSixty ? 0 : 1;
+}
+
 function main() {
     const options = parseArgs(process.argv.slice(2));
 
@@ -948,6 +1047,10 @@ function main() {
          * pull request. See the comment on that branch. */
         return importCommand(options);
     }
+    if (options.command === 'perf') {
+        return perfCommand(options);
+    }
+
     if (options.command === 'studio') {
         return studioCommand(options);
     }

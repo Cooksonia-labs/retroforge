@@ -343,8 +343,11 @@ export function renderEntry({
     const out = ['', `## ${kind === 'session' ? 'Session' : 'Measurement'} ${ref.trim()}`
         + (when ? ` — ${when}` : ''), ''];
 
+    let wrote_meta = false;
+
     if (pullRequest) {
         out.push(`**Pull request:** ${pullRequest}`);
+        wrote_meta = true;
     }
     if (kind === 'session') {
         /*
@@ -358,8 +361,14 @@ export function renderEntry({
         const cost = costUsd === null ? 'unmeasured' : `$${costUsd.toFixed(2)}`;
         const t = turns === null ? 'unmeasured' : `${turns}`;
         out.push(`**Cost:** ${cost} over ${t} turns`);
+        wrote_meta = true;
     }
-    out.push('');
+    /* Only when something was actually written above it. A measurement entry
+     * has no pull request and no cost, so an unconditional blank left two in a
+     * row under its heading. */
+    if (wrote_meta) {
+        out.push('');
+    }
 
     if (summary.trim() !== '') {
         out.push(flattenNote(summary), '');

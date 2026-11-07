@@ -59,8 +59,8 @@ BIN_DIR   := $(BUILD_DIR)/bin
 # GameCube stick conversion is the only input path in the repo that no
 # emulator here can reach, so the host is the only place it gets checked at
 # all.
-COMMON_SRC := $(COMMON)/collide.c $(COMMON)/sprite.c $(COMMON)/hiscore.c \
-              $(COMMON)/art.c $(COMMON)/controls_math.c \
+COMMON_SRC := $(COMMON)/collide.c $(COMMON)/collide3.c $(COMMON)/sprite.c \
+              $(COMMON)/hiscore.c $(COMMON)/art.c $(COMMON)/controls_math.c \
               $(COMMON)/game_state.c
 
 # One group per template: where its sources are, and which of them are

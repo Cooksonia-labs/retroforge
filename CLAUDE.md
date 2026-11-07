@@ -92,6 +92,7 @@ starts from.
 | `public/` | The web front end. Plain HTML/CSS/JS, no build step. |
 | `games/` | Game projects, generated or authored. |
 | `scripts/` | Repo-level bash scripts, and the Python asset generators. |
+| `docs/followups/` | **Everything blocked on Linden**, one doc per item, indexed by its own README. A session that cannot finish something because it needs a credential, a playtest, hardware or a decision about intent writes it here and says so in its report. See the rule below. |
 | `dist/` | Build output. Gitignored, never committed. |
 | `workspace/` | Clones of users' own GitHub repositories, one subtree per account (Prompt 32). Gitignored. The agent's write root for a repository task; **never** a place forge keeps its own files, because `git add --all` would commit them into somebody else's pull request. Forge's own per-project files are SIBLINGS of a clone, not inside it -- `<repo>.task-log.md` and, since Prompt 34, `<repo>.memory.md`. |
 | `state/` | Encrypted GitHub connection records (Prompt 32), mode 0600, and the session spend ledger (Prompt 34) in `state/sessions/<yyyy-mm>.jsonl`. Gitignored, and still never committed: ciphertext plus a leaked `RETROFORGE_TOKEN_KEY` is a token. |
@@ -282,6 +283,21 @@ real time to establish:
   separator or none. And nothing enforces the plan's shape: it lives in a
   prompt and is asserted nowhere against real output, so every `PLAN.md` the
   parser meets is model output.
+- **A studio session gets `forge/studio-prompt.md`, and the wiring is what is
+  gated.** It had none at first and silently took `runClaudeViaSdk`'s default --
+  21,772 bytes of *game-writing* instruction, including a `request_art`
+  contract for a tool the studio set does not have and an order to write
+  `description.md`, which `DESCRIBE_MILESTONE` refuses because that root is a
+  stranger's checkout. A wrong-but-plausible system prompt fails nothing, so
+  `test/forge/studio-prompt.test.js` asserts `studio.js` passes THAT constant
+  and names the game prompt nowhere -- and refuses the lazy fix of pointing it
+  at `system-prompt.md`.
+- **`forge` does not run the project's tests before it commits.** The pull
+  request is the gate and a human is the reviewer, so until CI runs the agent's
+  verdict is the only evidence attached to the work. That is why the studio
+  prompt spends a whole section on verifying, including the two ways a
+  verification lies here: a *wrapper's* exit code, and a pass whose SKIPPED
+  count nobody read.
 - **A studio pull request is never hardware-verified when it opens**, because
   nothing here can run a Wii or GameCube binary. Every body therefore carries
   a `### Hardware` section saying so in those words — a body that omitted the
@@ -292,6 +308,34 @@ not wired into `monthlySpendCapUsdCents`**: that cap pauses the whole
 instance, and one operator's long project should not pause forging for
 strangers. A test asserts `server/queue.js` and `server/admin.js` do not
 import it.
+
+## Anything blocked on Linden goes in `docs/followups/` as a doc
+
+**If a session ends with something outstanding that only Linden can do, it is a
+file in `docs/followups/`, not a paragraph in a report that scrolls away.**
+One doc per item, `NNN-short-name.md`, with a row added to that folder's
+README. The report then points at it.
+
+What qualifies is narrow and it is worth being strict, because the folder stops
+being read the moment it fills with things that are merely hard:
+
+- a credential, a permission or an account only Linden can grant;
+- a playtest, or any judgement about how something *feels*;
+- anything needing hardware this machine cannot reach (a console, an SD Gecko);
+- a decision about Linden's own intent that no evidence settles;
+- an outward-facing action that needs his sign-off.
+
+**What does NOT qualify: work.** Not work that is large, not work a session
+found late, not a gap written up instead of built. A gap is a finding that
+*starts* work, and a doc in here describing unbuilt code is the same refusal
+wearing a hat. Size means sequencing it into commits; a phase boundary means a
+new branch and saying so. If a session could have finished it, the session
+should have.
+
+Each doc says four things: what is blocked, **why a session cannot do it**,
+exactly what to do, and what becomes unblocked afterwards. Delete the file and
+its row when it is done — the CHANGELOG records what the work unblocked, and a
+stale entry here reads as a live request.
 
 ## REPO DISCIPLINE — APPLIES TO EVERY PROMPT
 

@@ -43,8 +43,17 @@ cd "$REPO_ROOT"
 # rather than when a second appears is that the next person to write a
 # per-template README gets the verification for free instead of discovering it
 # was never there.
+#
+# AND docs/followups/, which is the folder CLAUDE.md now routes every
+# blocked-on-Linden item into. Those docs tell a person exactly what to run --
+# a build command, a capture path, a `forge` invocation -- so a path that has
+# moved is not a stale document, it is an instruction that fails in somebody's
+# hands while he is holding a console. Scoped to that folder rather than all of
+# docs/: the older documents there have never been gated and widening to them
+# is its own piece of work, not a side effect of this one.
 readonly DOCS="$(ls templates*/README.md templates*/CUSTOMIZING.md \
-                   templates*/*/README.md 2>/dev/null | tr '\n' ' ')"
+                   templates*/*/README.md \
+                   docs/followups/*.md 2>/dev/null | tr '\n' ' ')"
 
 status=0
 paths=0

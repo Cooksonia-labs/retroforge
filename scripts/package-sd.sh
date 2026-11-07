@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# package-sd.sh [--target wii|gc|ps1|gba|psp|genesis|n64|nds] <game-dir>
+# package-sd.sh [--target wii|gc|ps1|gba|psp|genesis|n64|nds|dreamcast] <game-dir>
 #
 # Builds dist/<game-name>-sd.zip, laid out the way the console's own loader
 # wants it on an SD card. BOTH consoles load from an SD card, so the suffix is
@@ -31,7 +31,7 @@ readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
 die() { echo "package-sd.sh: $*" >&2; exit 1; }
 
 usage() {
-    echo "usage: package-sd.sh [--target wii|gc|ps1|gba|psp|genesis|n64|nds] <game-dir>" >&2
+    echo "usage: package-sd.sh [--target wii|gc|ps1|gba|psp|genesis|n64|nds|dreamcast] <game-dir>" >&2
     echo "  writes dist/<game-name>-sd.zip, or -ps1.zip for ps1" >&2
     echo "  wii: apps/<game-name>/{boot.dol,meta.xml,icon.png}" >&2
     echo "  gc:  <game-name>/{boot.dol,README.txt}" >&2
@@ -39,6 +39,7 @@ usage() {
     echo "  genesis: <game-name>/{<game-name>.gen,README.txt}" >&2
     echo "  n64: <game-name>/{<game-name>.z64,README.txt}" >&2
     echo "  nds: <game-name>/{<game-name>.nds,README.txt}" >&2
+    echo "  dreamcast: <game-name>/{1ST_READ.BIN,<game-name>.elf,README.txt}" >&2
     exit 2
 }
 
@@ -50,7 +51,7 @@ game_arg=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --target)
-            [[ $# -ge 2 ]] || die "--target needs wii, gc, ps1, gba, psp, genesis, n64 or nds"
+            [[ $# -ge 2 ]] || die "--target needs wii, gc, ps1, gba, psp, genesis, n64, nds or dreamcast"
             target="$2"
             shift 2
             ;;
@@ -67,8 +68,8 @@ done
 [[ -n "$game_arg" ]] || usage
 
 case "$target" in
-    wii|gc|ps1|gba|psp|genesis|n64|nds) ;;
-    *) die "--target must be wii, gc, ps1, gba, psp, genesis, n64 or nds, got '$target'" ;;
+    wii|gc|ps1|gba|psp|genesis|n64|nds|dreamcast) ;;
+    *) die "--target must be wii, gc, ps1, gba, psp, genesis, n64, nds or dreamcast, got '$target'" ;;
 esac
 
 [[ -d "$game_arg" ]] || die "no such directory: $game_arg"
@@ -121,6 +122,10 @@ elif [[ "$target" == n64 ]]; then
 elif [[ "$target" == nds ]]; then
     nds_rel="dist/$game_name/$target/$game_name.nds"
     build_cmd="./toolchain/build.sh --target $target $game_arg"
+elif [[ "$target" == dreamcast ]]; then
+    dc_elf_rel="dist/$game_name/$target/$game_name.elf"
+    dc_bin_rel="dist/$game_name/$target/1ST_READ.BIN"
+    build_cmd="./toolchain/build.sh --target $target $game_arg"
 elif [[ "$target" == psp ]]; then
     pbp_rel="dist/$game_name/$target/EBOOT.PBP"
     build_cmd="./toolchain/build.sh --target $target $game_arg"
@@ -145,6 +150,9 @@ elif [[ "$target" == n64 ]]; then
     [[ -f "$REPO_ROOT/$z64_rel" ]] || die "missing $z64_rel -- run: $build_cmd"
 elif [[ "$target" == nds ]]; then
     [[ -f "$REPO_ROOT/$nds_rel" ]] || die "missing $nds_rel -- run: $build_cmd"
+elif [[ "$target" == dreamcast ]]; then
+    [[ -f "$REPO_ROOT/$dc_elf_rel" ]] || die "missing $dc_elf_rel -- run: $build_cmd"
+    [[ -f "$REPO_ROOT/$dc_bin_rel" ]] || die "missing $dc_bin_rel -- run: $build_cmd"
 elif [[ "$target" == psp ]]; then
     [[ -f "$REPO_ROOT/$pbp_rel" ]] || die "missing $pbp_rel -- run: $build_cmd"
 else
@@ -308,6 +316,53 @@ High scores are NOT saved -- there is no Controller Pak support yet, and the
 game says so on its own title screen rather than pretending otherwise.
 EOF
     zip_root="$game_name"
+elif [[ "$target" == dreamcast ]]; then
+    app_dir="$stage/$game_name"
+    mkdir -p "$app_dir"
+    cp -f "$REPO_ROOT/$dc_bin_rel" "$app_dir/1ST_READ.BIN"
+    cp -f "$REPO_ROOT/$dc_elf_rel" "$app_dir/$game_name.elf"
+    cat >"$app_dir/README.txt" <<EOF
+$game_name -- a Sega Dreamcast game made with Retro Forge.
+
+TO PLAY IT
+
+  In an emulator:  open $game_name.elf in Flycast. Most Dreamcast emulators
+                   load an .elf directly and need no disc image and no file
+                   from a real console.
+
+  On real hardware: THIS IS THE ONE CONSOLE ON THE LIST THAT NEEDS NOTHING
+                    BOUGHT AND NOTHING BROKEN INTO. A stock, unmodified
+                    Dreamcast boots a burned CD-R. No modchip, no softmod, no
+                    custom firmware, no flashcart, nothing installed. Every
+                    other console here needs at least one of those.
+
+WHAT IS IN THIS ZIP, AND WHAT IS NOT
+
+  1ST_READ.BIN   the scrambled binary the console executes. The name is not a
+                 choice -- the disc's bootstrap looks for that exact filename,
+                 in capitals, in the root of the disc.
+  $game_name.elf  the same program as an ELF, which is what an emulator wants.
+
+  NOT INCLUDED: IP.BIN, the 32 KiB bootstrap that goes in the first sectors of
+  a bootable disc. It contains Sega's licence text, so this project does not
+  generate or ship one -- the same reason the PlayStation target here does not
+  ship a licence sector. You can produce one with KallistiOS's own \`makeip\`
+  tool, or take one from the many homebrew disc-building guides.
+
+TO BURN IT
+
+  Put IP.BIN and 1ST_READ.BIN together into a bootable disc image -- the usual
+  route is \`mkisofs\` followed by a tool that writes the Dreamcast's
+  audio-then-data track layout -- and burn that image to a CD-R. Searching for
+  "Dreamcast selfboot CD-R" will find the current recipe; it has not changed
+  much in twenty years.
+
+High scores are NOT saved. A Dreamcast saves to a VMU, the little memory card
+with a screen that plugs into the controller, and this template ships no VMU
+code. The game says so on its own title screen rather than pretending
+otherwise.
+EOF
+    zip_root="$game_name"
 elif [[ "$target" == nds ]]; then
     app_dir="$stage/$game_name"
     mkdir -p "$app_dir"
@@ -468,6 +523,12 @@ elif target == "n64":
 elif target == "nds":
     expected = sorted([
         f"{game}/{game}.nds",
+        f"{game}/README.txt",
+    ])
+elif target == "dreamcast":
+    expected = sorted([
+        f"{game}/1ST_READ.BIN",
+        f"{game}/{game}.elf",
         f"{game}/README.txt",
     ])
 elif target == "psp":

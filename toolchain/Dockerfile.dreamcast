@@ -1,0 +1,260 @@
+# Retro Forge build box — Sega Dreamcast target (KallistiOS).
+#
+# Named by SDK family and not by console, the rule toolchain/Dockerfile.ps1
+# states: one image per toolchain, however many consoles that toolchain
+# serves. KallistiOS serves the Dreamcast and the NAOMI arcade boards; this
+# repo uses the first.
+#
+# ---------------------------------------------------------------------------
+# THE ONLY BOX HERE THAT BUILDS ITS OWN COMPILER, AND THE REASON IS MEASURED.
+#
+# Every other target installs a toolchain somebody else published: devkitPro
+# publishes images, PSn00bSDK and pspdev publish releases, GBDK and libdragon
+# publish tarballs and .debs, SGDK has a community image. KallistiOS publishes
+# NONE of those:
+#
+#   - `GET /repos/KallistiOS/KallistiOS/releases` -> v2.2.2, v2.2.1, v2.2.0,
+#     v2.1.1, v2.1.0, and EVERY ONE of them has 0 assets.
+#   - its repository has no CI workflow that builds a toolchain --
+#     `.github/workflows` holds exactly one file, a SourceForge mirror job.
+#   - `ghcr.io/kallistios/*`, `kallistios/kallistios` and `dreamcast/kos` do
+#     not exist.
+#   - the one community image that does, `einsteinx2/dcdev-kos-toolchain`,
+#     is multi-arch and was last pushed 2021-03-15 -- five years and three
+#     minor releases behind, so it is KOS 2.1-era with GCC 9.
+#
+# What upstream DOES publish is the recipe: `utils/dc-chain` plus its own
+# Dockerfile, which this file follows deliberately rather than inventing a
+# parallel one. Its README is blunt about the cost -- "building them can take
+# hours and the process doesn't change often" -- which is why this image
+# builds the toolchain AND KallistiOS in separate layers, so a KOS bump does
+# not rebuild two compilers.
+#
+# TWO COMPILERS, and that is not a mistake either. The Dreamcast's main CPU is
+# an SH-4 and its sound chip is an ARM7DI, and dc-chain's stable profile pins
+# them to DIFFERENT GCC versions -- sh-elf on 13.2.0 and arm-eabi stuck on
+# 8.5.0, because support for the ARM7DI core was removed after that. Both are
+# built because KallistiOS links an AICA driver into every program.
+#
+# To bump: take a new KallistiOS tag, read utils/dc-chain/profiles/
+# profile.stable.mk at that tag to see which compilers it now wants, and
+# update KOS_TAG in its own commit.
+# ---------------------------------------------------------------------------
+FROM alpine:3.21
+
+# Pinned to a release tag rather than a branch, and verified by commit below:
+# a tag can be moved and a commit cannot, the same discipline
+# toolchain/Dockerfile.mgba and Dockerfile.sameboy apply.
+ARG KOS_TAG=v2.2.2
+
+# AN EMPTY DEFAULT, AND THE `=` IS LOAD-BEARING.
+#
+# `ARG KOS_COMMIT` with no default is not placed in a RUN's environment at
+# all, and Docker does no variable substitution inside a RUN -- the shell does
+# it. So under the `set -eux` below the shell hit an UNBOUND VARIABLE and the
+# step died with exit 2 before reaching the toolchain build, having already
+# printed the commit it had just resolved. `=` gives it an empty value, which
+# is what the `-n` test below is written for.
+ARG KOS_COMMIT=
+
+# WHICH GNU MIRROR, PINNED RATHER THAN LEFT TO A ROUND ROBIN.
+#
+# dc-chain defaults to `gnu_mirror ?= ftpmirror.gnu.org`, which is a redirector
+# that picks a mirror per request -- and on the first attempt here it picked
+# one that was down:
+#
+#     curl: (7) Failed to connect to mirror2.evolution-host.com port 443
+#     make: *** [scripts/download.mk:106: gcc-13.2.0.tar.xz] Error 7
+#
+# A compiler build that takes most of an hour must not begin with a dice roll,
+# and a redirector also means the bytes come from a different host each time,
+# which is the opposite of what pinning a toolchain is for. `mirrors.kernel.org`
+# is the override dc-chain's own Makefile.default.cfg suggests by name.
+ARG GNU_MIRROR=mirrors.kernel.org
+
+# No --platform. alpine is multi-arch and both compilers are built from
+# source here, so this box is native on this arm64 machine AND on amd64 CI --
+# the same property GBDK and libdragon get from publishing arm64 assets,
+# arrived at the expensive way.
+#
+# The package list follows upstream's Dockerfile. `bash` is not optional:
+# dc-chain's scripts are bash, and alpine's /bin/sh is busybox ash.
+RUN set -eux; \
+    apk add --no-cache \
+        build-base gmp-dev mpfr-dev mpc1-dev patch bash texinfo flex bison \
+        curl wget git subversion elfutils-dev libjpeg-turbo-dev libpng-dev \
+        python3 make cmake
+
+ENV KOS_BASE=/opt/toolchains/dc/kos
+ENV DC_TOOLS=/opt/toolchains/dc
+
+# ---------------------------------------------------------------------------
+# The source, fetched shallow at the exact commit.
+#
+# `git fetch --depth 1 <tag>` rather than a full clone, for the reason
+# toolchain/Dockerfile.n64 records in full: a clone of a long-lived repository
+# downloads every revision, and on a slow link that is how the libdragon box
+# spent four hours before dying on a TLS error. The pin is identical and still
+# verified.
+#
+# KOS_COMMIT is checked only when it is SET, because a tag's commit has to be
+# read from somewhere the first time. Pass it on the build to make this
+# reproducible; the tag alone is already immutable in practice.
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    mkdir -p "${KOS_BASE}"; \
+    cd "${KOS_BASE}"; \
+    git init -q; \
+    git remote add origin https://github.com/KallistiOS/KallistiOS.git; \
+    git fetch -q --depth 1 origin "refs/tags/${KOS_TAG}"; \
+    git checkout -q FETCH_HEAD; \
+    actual="$(git rev-parse HEAD)"; \
+    echo "KallistiOS ${KOS_TAG} is ${actual}"; \
+    if [ -n "${KOS_COMMIT}" ] && [ "${actual}" != "${KOS_COMMIT}" ]; then \
+        echo "FATAL: ${KOS_TAG} is ${actual}, expected ${KOS_COMMIT}." >&2; \
+        exit 1; \
+    fi
+
+# ---------------------------------------------------------------------------
+# THE EXPENSIVE LAYER: both cross compilers, from source.
+#
+# `toolchain_profile=stable` is dc-chain's own name for the combination its
+# maintainers test, which at v2.2.2 is sh-elf binutils 2.43 + GCC 13.2.0 +
+# newlib 4.3.0 and arm-eabi binutils 2.43 + GCC 8.5.0.
+#
+# Its own layer, separate from the KallistiOS build below, so that bumping the
+# library does not rebuild two GCCs -- upstream's README asks for exactly that
+# separation and it is the difference between a five-minute and a multi-hour
+# rebuild.
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    cd "${KOS_BASE}/utils/dc-chain"; \
+    make build toolchain_profile=stable makejobs="$(nproc)" \
+        gnu_mirror="${GNU_MIRROR}"; \
+    rm -rf "${KOS_BASE}/utils/dc-chain/build" \
+           "${KOS_BASE}/utils/dc-chain/dl"
+
+ENV PATH="${DC_TOOLS}/sh-elf/bin:${DC_TOOLS}/arm-eabi/bin:${PATH}"
+
+# ---------------------------------------------------------------------------
+# KallistiOS itself, which upstream's image deliberately does NOT build.
+#
+# That is right for a toolchain image and wrong for a build box: a Dreamcast
+# program links -lkallisti, so without this layer every game build would start
+# by compiling the operating system. Upstream's reasoning -- that KOS changes
+# often and the compilers do not -- is honoured by the layer split above
+# instead.
+#
+# environ.sh is KOS's own configuration script and is generated from the
+# sample rather than hand-written, so a KOS bump picks up new variables. The
+# two paths it needs are the ones this file already knows.
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    cd "${KOS_BASE}"; \
+    sed -e "s|^export KOS_BASE=.*|export KOS_BASE=\"${KOS_BASE}\"|" \
+        -e "s|^export KOS_CC_BASE=.*|export KOS_CC_BASE=\"${DC_TOOLS}/sh-elf\"|" \
+        -e "s|^export DC_ARM_BASE=.*|export DC_ARM_BASE=\"${DC_TOOLS}/arm-eabi\"|" \
+        doc/environ.sh.sample > environ.sh; \
+    grep -q "KOS_BASE=\"${KOS_BASE}\"" environ.sh \
+      || { echo "FATAL: environ.sh did not pick up KOS_BASE; the sample's" >&2; \
+           echo "       variable names changed and the sed above is stale." >&2; \
+           exit 1; }; \
+    bash -lc '. ./environ.sh && make -j"$(nproc)"'
+
+# NO ENV MIRROR OF environ.sh's VARIABLES, deliberately. KOS_CFLAGS,
+# KOS_LDFLAGS, KOS_LIBS, KOS_START and KOS_INC_PATHS are all COMPUTED by
+# ${KOS_BASE}/environ.sh from each other -- environ_base.sh builds KOS_CFLAGS
+# out of KOS_INC_PATHS, and KOS_LDFLAGS out of KOS_CFLAGS -- so a second copy
+# in this file would be a second source of truth that drifts on the first KOS
+# bump. Every build sources environ.sh instead; toolchain/build.sh's dreamcast
+# arm does it, and so does the probe below.
+
+# ---------------------------------------------------------------------------
+# The pieces a template's Makefile names, asserted rather than installed.
+#
+# Makefile.rules is the one that matters most: it is the fragment every KOS
+# program includes, and it is what supplies the link line and the
+# `kos-cc`/`kos-ld` wrappers. Its absence would surface as "no rule to make
+# target" rather than as a missing SDK.
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    for f in "${KOS_BASE}/Makefile.rules" \
+             "${KOS_BASE}/environ.sh" \
+             "${KOS_BASE}/include/kos.h" \
+             "${KOS_BASE}/lib/dreamcast/libkallisti.a" \
+             "${KOS_BASE}/kernel/arch/dreamcast/kernel/startup.o"; do \
+        test -e "$f" \
+          || { echo "FATAL: '$f' is missing after the KallistiOS build." >&2; exit 1; }; \
+    done; \
+    for tool in sh-elf-gcc sh-elf-nm sh-elf-objcopy arm-eabi-gcc; do \
+        command -v "$tool" >/dev/null \
+          || { echo "FATAL: '$tool' is not on PATH." >&2; exit 1; }; \
+    done; \
+    sh-elf-gcc -dumpmachine | grep -q '^sh-elf' \
+      || { echo "FATAL: sh-elf-gcc does not target sh-elf." >&2; exit 1; }; \
+    arm-eabi-gcc -dumpmachine | grep -q '^arm-eabi' \
+      || { echo "FATAL: arm-eabi-gcc does not target arm-eabi." >&2; exit 1; }
+
+# ---------------------------------------------------------------------------
+# THE PROBE: build a real Dreamcast binary and read its header.
+#
+# `test -e libkallisti.a` says a file exists. It does not say the compiler
+# matches the archive, that Makefile.rules' link line works, or that the
+# result is something a console would load -- and all three have to hold
+# before a game builds.
+#
+# So this compiles a program that CALLS INTO KallistiOS (vid_set_mode and
+# vid_waitvbl both live in the archive, so a broken install fails at the LINK
+# rather than at `test -e`) and then reads the result's own bytes.
+#
+# An unscrambled Dreamcast binary is an SH-4 ELF linked at 0x8c010000, which
+# is where the IP.BIN bootstrap copies it in RAM. Both facts are read back
+# from the ELF header: the machine type must be EM_SH (42) and the entry must
+# sit in that window. A binary linked anywhere else builds perfectly and does
+# not run.
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    mkdir -p /tmp/probe; \
+    cd /tmp/probe; \
+    printf '%s\n' \
+        '#include <kos.h>' \
+        'int main(int argc, char **argv) {' \
+        '    (void) argc; (void) argv;' \
+        '    vid_set_mode(DM_640x480, PM_RGB565);' \
+        '    for (int i = 0; i < 4; i++) { vid_waitvbl(); }' \
+        '    return 0;' \
+        '}' > probe.c; \
+    printf '%b\n' \
+        'TARGET = probe.elf' \
+        'OBJS = probe.o' \
+        'include $(KOS_BASE)/Makefile.rules' \
+        'all: $(TARGET)' \
+        '$(TARGET): $(OBJS)' \
+        '\t$(KOS_CC) $(KOS_CFLAGS) $(KOS_LDFLAGS) -o $(TARGET) $(KOS_START) $(OBJS) $(KOS_LIBS)' \
+        > Makefile; \
+    bash -lc '. ${KOS_BASE}/environ.sh && make'; \
+    test -s probe.elf \
+      || { echo "FATAL: no probe.elf was produced." >&2; exit 1; }; \
+    machine="$(sh-elf-readelf -h probe.elf | sed -n 's/^ *Machine: *//p')"; \
+    echo "$machine" | grep -qi 'hitachi sh' \
+      || { echo "FATAL: the probe is for '$machine', not an SH core." >&2; exit 1; }; \
+    entry="$(sh-elf-readelf -h probe.elf | sed -n 's/^ *Entry point address: *//p')"; \
+    case "$entry" in \
+        0x8c0*) ;; \
+        *) echo "FATAL: the entry point is $entry, outside the 0x8c0xxxxx window" >&2; \
+           echo "       IP.BIN loads a Dreamcast binary into. It would not run." >&2; \
+           exit 1 ;; \
+    esac; \
+    size="$(wc -c < probe.elf)"; \
+    echo "KallistiOS probe OK: ${size}-byte SH-4 ELF, entry ${entry}"; \
+    cd /; rm -rf /tmp/probe
+
+LABEL org.opencontainers.image.title="retroforge-toolchain-dreamcast"
+LABEL org.opencontainers.image.description="KallistiOS build box for Retro Forge's Sega Dreamcast target"
+
+# /game, matching toolchain/Dockerfile and the GBA, PSP, Genesis, Game Boy and
+# N64 boxes, because toolchain/build.sh mounts the game directory there for
+# every make-based target.
+WORKDIR /game
+
+CMD ["make"]

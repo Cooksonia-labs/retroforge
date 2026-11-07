@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# build.sh [--target wii|gc|ps1|gba|psp|genesis|n64|nds] <game-dir>
+# build.sh [--target wii|gc|ps1|gba|psp|genesis|n64|nds|dreamcast] <game-dir>
 #
 # Compiles a game in the Retro Forge toolchain container and copies the result
 # where the console's loader expects it:
@@ -10,6 +10,7 @@
 #     ps1   dist/<game-name>/ps1/<name>.cue  + .bin; an emulator or an ODE
 #     gba   dist/<game-name>/gba/<name>.gba  a flashcart or an emulator
 #     nds   dist/<game-name>/nds/<name>.nds  a flashcard or an emulator
+#     dreamcast  .elf + 1ST_READ.BIN         a burned CD-R or an emulator
 #     psp   dist/<game-name>/psp/EBOOT.PBP   a CFW PSP's memory stick, or PPSSPP
 #     genesis dist/<game-name>/genesis/<name>.gen  a flashcart or an emulator
 #     n64   dist/<game-name>/n64/<name>.z64      a flashcart or an emulator
@@ -59,6 +60,7 @@ readonly LOG_TAIL_LINES="${LOG_TAIL_LINES:-80}"
 readonly DEFAULT_IMAGE="retroforge/toolchain:dev"
 readonly DEFAULT_IMAGE_PS1="retroforge/toolchain-ps1:dev"
 readonly DEFAULT_IMAGE_GBA="retroforge/toolchain-gba:dev"
+readonly DEFAULT_IMAGE_DREAMCAST="retroforge/toolchain-dreamcast:dev"
 readonly DEFAULT_IMAGE_PSP="retroforge/toolchain-psp:dev"
 readonly DEFAULT_IMAGE_GENESIS="retroforge/toolchain-genesis:dev"
 readonly DEFAULT_IMAGE_N64="retroforge/toolchain-n64:dev"
@@ -77,12 +79,13 @@ IMAGE=""
 die() { echo "build.sh: $*" >&2; exit 1; }
 
 usage() {
-    echo "usage: build.sh [--target wii|gc|ps1|gba|psp|genesis|n64|nds] <game-dir>" >&2
+    echo "usage: build.sh [--target wii|gc|ps1|gba|psp|genesis|n64|nds|dreamcast] <game-dir>" >&2
     echo "  wii  -> dist/<game-name>/boot.dol" >&2
     echo "  gc   -> dist/<game-name>/gc/boot.dol" >&2
     echo "  ps1  -> dist/<game-name>/ps1/<game-name>.cue + .bin" >&2
     echo "  gba  -> dist/<game-name>/gba/<game-name>.gba" >&2
     echo "  nds  -> dist/<game-name>/nds/<game-name>.nds" >&2
+    echo "  dreamcast -> dist/<game-name>/dreamcast/{<game-name>.elf,1ST_READ.BIN}" >&2
     echo "  psp  -> dist/<game-name>/psp/EBOOT.PBP" >&2
     echo "  genesis -> dist/<game-name>/genesis/<game-name>.gen" >&2
     echo "  n64  -> dist/<game-name>/n64/<game-name>.z64" >&2
@@ -101,7 +104,7 @@ while [[ $# -gt 0 ]]; do
             # Refuse a missing value rather than eating the next argument: a
             # bare `--target games/foo` would otherwise read the game as the
             # target and then complain there is no game.
-            [[ $# -ge 2 ]] || die "--target needs wii, gc, ps1, gba, psp, genesis, n64 or nds"
+            [[ $# -ge 2 ]] || die "--target needs wii, gc, ps1, gba, psp, genesis, n64, nds or dreamcast"
             target="$2"
             shift 2
             ;;
@@ -122,8 +125,8 @@ done
 # rather than inside a container gives the typo back in one line instead of
 # buried in a build log.
 case "$target" in
-    wii|gc|ps1|gba|psp|genesis|n64|nds) ;;
-    *) die "--target must be wii, gc, ps1, gba, psp, genesis, n64 or nds, got '$target'" ;;
+    wii|gc|ps1|gba|psp|genesis|n64|nds|dreamcast) ;;
+    *) die "--target must be wii, gc, ps1, gba, psp, genesis, n64, nds or dreamcast, got '$target'" ;;
 esac
 
 [[ -d "$game_arg" ]] || die "no such directory: $game_arg"
@@ -202,6 +205,17 @@ case "$target" in
         platform_args=()
         [[ -f "$game_dir/Makefile" ]] \
             || die "$game_arg has no Makefile -- a genesis game is an SGDK make project"
+        ;;
+    dreamcast)
+        IMAGE="${RETROFORGE_IMAGE_DREAMCAST:-$DEFAULT_IMAGE_DREAMCAST}"
+        dockerfile="Dockerfile.dreamcast"
+        # No --platform: this box is FROM alpine and builds both of its cross
+        # compilers from source, so it is native on arm64 and on amd64 CI
+        # alike -- the same property GBDK and libdragon get for free from
+        # publishing arm64 assets, arrived at the expensive way.
+        platform_args=()
+        [[ -f "$game_dir/Makefile" ]] \
+            || die "$game_arg has no Makefile -- a dreamcast game is a KallistiOS make project"
         ;;
     gba|nds)
         #
@@ -350,6 +364,30 @@ case "$target" in
                 -DCMAKE_TOOLCHAIN_FILE="$PSN00BSDK_LIBS/cmake/sdk.cmake" \
                 -DCMAKE_BUILD_TYPE=Release
             cmake --build build')
+        ;;
+    dreamcast)
+        #
+        # THE ONLY TARGET THAT CANNOT BE BUILT BY A BARE `make`.
+        #
+        # KallistiOS keeps its compiler wrappers in
+        # $KOS_BASE/utils/build_wrappers and puts them on PATH from
+        # environ.sh, and it COMPUTES KOS_CFLAGS in that script rather than
+        # writing it down anywhere a Makefile could read. So `kos-cc` does
+        # not exist until environ.sh has been sourced, and the template's
+        # Makefile says so in its header because `kos-cc: not found` is the
+        # error somebody will otherwise try to debug.
+        #
+        # Sourced here rather than baked into the image's ENV deliberately:
+        # those variables are computed from each other -- environ_base.sh
+        # builds KOS_CFLAGS out of KOS_INC_PATHS and KOS_LDFLAGS out of
+        # KOS_CFLAGS -- so a copy in the Dockerfile would be a second source
+        # of truth that drifts on the first KallistiOS bump.
+        #
+        # `sh -c` and not `bash -lc`: --user below is a uid with no passwd
+        # entry, so there is no login shell and no profile to read. The
+        # explicit `.` is what makes it work regardless.
+        #
+        build_argv=(sh -c '. "$KOS_BASE/environ.sh" && exec make RETROFORGE_TARGET=dreamcast')
         ;;
     *)
         build_argv=(make "RETROFORGE_TARGET=$target")
@@ -508,6 +546,30 @@ elif [[ "$target" == gba ]]; then
     cp -f "$gba" "$out_dir/$game_name.gba"
     echo "build.sh: $(basename "$gba") -> $out_rel/$game_name.gba" \
          "($(wc -c <"$out_dir/$game_name.gba" | tr -d ' ') bytes)"
+elif [[ "$target" == dreamcast ]]; then
+    #
+    # TWO FILES, AND BOTH ARE THE DELIVERABLE -- the ps1 branch's shape, for a
+    # different reason.
+    #
+    # The PlayStation ships a .bin and a .cue because a disc image is a pair.
+    # This console ships an ELF and a scrambled binary because the two
+    # DESTINATIONS want different things: every Dreamcast emulator loads the
+    # .elf directly, and a real console executes 1ST_READ.BIN from the root of
+    # a disc. Shipping one would make the other impossible.
+    #
+    elf="$game_dir/$game_name.elf"
+    bin="$game_dir/1ST_READ.BIN"
+
+    [[ -f "$elf" ]] || die "build succeeded but produced no $game_name.elf in $game_arg"
+    [[ -f "$bin" ]] || die "build succeeded but produced no 1ST_READ.BIN in $game_arg -- \
+objcopy or scramble did not run"
+
+    cp -f "$elf" "$out_dir/$game_name.elf"
+    cp -f "$bin" "$out_dir/1ST_READ.BIN"
+    echo "build.sh: $game_name.elf -> $out_rel/$game_name.elf" \
+         "($(wc -c <"$out_dir/$game_name.elf" | tr -d ' ') bytes)"
+    echo "build.sh: 1ST_READ.BIN -> $out_rel/1ST_READ.BIN" \
+         "($(wc -c <"$out_dir/1ST_READ.BIN" | tr -d ' ') bytes)"
 elif [[ "$target" == nds ]]; then
     #
     # THE GBA'S SHAPE AGAIN, for the third time: a flashcard lists ROMs by

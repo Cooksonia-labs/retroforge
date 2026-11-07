@@ -39,6 +39,24 @@ logic out of `templates/top-down/source` against its own `config.h`.
 | `nds` | devkitARM + libnds | `retroforge/toolchain-gba` (yes, the GBA's) | `templates-nds/` | `.nds` | **DeSmuME — RUNS it, cannot render it** |
 | `dreamcast` | KallistiOS | `retroforge/toolchain-dreamcast` | `templates-dreamcast/` | `.elf` + `1ST_READ.BIN` | none — not attempted; see the note |
 
+**Everything about HOW the repo builds and gates those consoles -- the staging
+mechanics, which images are multi-arch, what each emulator can and cannot
+prove, and the byte oracles -- is below the first rule, under "Toolchain,
+images and gates". It is deliberately NOT up here: `forge/instructions.js`
+forwards everything above that rule into EVERY forge agent's prompt, and an
+agent writing a Wii game can act on none of it and is charged for all of it.
+`test/forge/instructions.test.js` enforces a 6 KB ceiling on this lead for
+exactly that reason.**
+
+Read this file before touching anything. It is the memory every session
+starts from.
+
+---
+
+## Toolchain, images and gates — the measured findings
+
+*Below the rule on purpose: none of this reaches a forge agent's prompt.*
+
 Nine rules that are not guesses:
 
 - **`-I` order cannot select a template's `config.h`.** C resolves a quoted
@@ -306,10 +324,6 @@ produced BYTE-IDENTICAL frames because neither ever started. The 48 bytes that
 would fix that are Nintendo's bitmap. So the same ROM is run as a DMG and as a
 CGB and the two frames must DIFFER.
 
-Read this file before touching anything. It is the memory every session
-starts from.
-
----
 
 ## Folder map
 
@@ -324,6 +338,8 @@ starts from.
 | `games/` | Game projects, generated or authored. |
 | `scripts/` | Repo-level bash scripts, and the Python asset generators. |
 | `dist/` | Build output. Gitignored, never committed. |
+| `workspace/` | Clones of users' own GitHub repositories, one subtree per account (Prompt 32). Gitignored. The agent's write root for a repository task; **never** a place forge keeps its own files, because `git add --all` would commit them into somebody else's pull request. |
+| `state/` | Encrypted GitHub connection records (Prompt 32), mode 0600. Gitignored, and still never committed: ciphertext plus a leaked `RETROFORGE_TOKEN_KEY` is a token. |
 
 Directories appear when the prompt that needs them arrives. The map is fixed
 in advance so nothing lands somewhere improvised.
@@ -409,6 +425,69 @@ on **code in this repo**, not on dependencies.
   player's score went backwards.
 
 ---
+
+## Working in somebody else's repository (Prompts 32-33)
+
+**BELOW the first `---` on purpose.** `forge/instructions.js` sends every forge
+agent the lead paragraphs above that rule plus the *Language rules* and *Hard
+rules* sections -- and nothing else, because, as its own comment puts it,
+"padding the prompt with rules that cannot apply makes the ones that do easier
+to miss". An agent writing a Wii game has no use for a PSn00bSDK marker table
+or a token-encryption rule, and it is charged for every byte of it. Both of
+these blocks started life in the lead; a test now asserts they are not there.
+
+**Since Prompt 32 the agent can also work in somebody ELSE'S repository**, and
+that is the only place in this project where a credential is stored and a
+third party's code is written to. Four rules, none of them guesses:
+
+- **The agent has no git tool, and that is the enforcement.** It cannot commit
+  to the default branch because it cannot commit at all: `forge/repo-worker.js`
+  gives it read/write/list over one checkout, and `forge/git.js` does every git
+  operation from the parent after the session ends. Behind that, `commitAll`
+  requires HEAD to be a branch, to start with `agent/`, **and** not to be the
+  default branch -- and refuses outright when it cannot determine the default
+  branch, rather than guessing `main`.
+- **`done()` must not write into a clone.** The game contract writes
+  `description.md` into the agent's write root; on a repository task that root
+  is a stranger's checkout and `git add --all` would commit it. `DESCRIBE_CHANGE`
+  in `forge/tools.js` turns that off. Found on a live run, and only because the
+  stub's description was too short to pass the word count.
+- **The token never reaches argv or `.git/config`.** `GIT_ASKPASS` with the
+  token in the environment, `credential.helper` forced empty (macOS would
+  otherwise copy it into the login keychain), and a credential-free remote URL.
+  Verified on a real clone: the token appears in 0 files under `.git/`.
+- **Disconnect revokes `/applications/{id}/token`, never `/grant`.** The same
+  OAuth app performs sign-in, so `/grant` would revoke the whole authorization
+  and silently sign the user out of the product.
+
+**Since Prompt 33 an imported project is BUILT, not just edited.**
+`forge/toolchain-detect.js` reads the repository and produces the one argument
+`build.sh` cannot guess. Four things about it that cost time to establish:
+
+| Target | Marker, as it really appears | Read from |
+|---|---|---|
+| `wii` | `include $(DEVKITPPC)/wii_rules` | `wii-starter/Makefile:11` |
+| `gc` | `include $(DEVKITPPC)/gamecube_rules` | `templates/top-down/Makefile:45` |
+| `gba` | `include $(DEVKITARM)/gba_rules` | `templates-gba/top-down/Makefile:18` |
+| `psp` | `include $(PSPSDK)/lib/build.mak` | `templates-psp/top-down/Makefile:181` |
+| `ps1` | `psn00bsdk_add_executable(` in CMakeLists | `templates-ps1/.../CMakeLists.txt:250` |
+
+- **Comments are stripped before the scan.** The PS1 CMakeLists names
+  `psn00bsdk_add_executable` in a COMMENT on line 224 as well as calling it on
+  250, so a raw-text match would route any project whose comments merely
+  *mention* a toolchain — "ported from PSn00bSDK", "we used to use gba_rules" —
+  to that toolchain.
+- **A declared `RETROFORGE_TARGET ?= x` is read BEFORE the markers.** Our own
+  templates include `wii_rules` *and* `gamecube_rules` and pick with `ifeq`, so
+  on markers alone they are two targets at once.
+- **Two consoles and no declaration is REFUSED, not guessed.** The only
+  projects carrying two rules files are ones that also declare a default, so a
+  guess would never serve a real repository and would quietly mis-build an
+  unusual one. Unknown/ambiguous exits **2**; a failed compile exits 1.
+- **`wii-starter` is imported BY PATH and cannot be cloned standalone.** Its
+  Makefile says `SOURCES := source ../templates/common` and its `main.c`
+  includes `game_state.h`, `sound.h` and `text.h` from there. `build.sh`'s
+  in-repo mount is what resolves them; a standalone clone does not compile.
 
 ## REPO DISCIPLINE — APPLIES TO EVERY PROMPT
 

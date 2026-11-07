@@ -346,9 +346,11 @@ function render(game) {
         dl.textContent = note.button;
 
         /* Beside the button rather than on /about, because this is the moment
-         * somebody has the zip and needs to know where the card goes -- and
-         * the two consoles answer that differently enough that a single
-         * sentence would be wrong for one of them. */
+         * somebody has the zip and needs to know where it goes -- and the
+         * five consoles answer that differently enough that a single sentence
+         * would be wrong for four of them. An SD card into a Wii, an SD Gecko
+         * into a GameCube, a memory stick for the PSP, a flashcart or an
+         * emulator for the GBA, and for the PlayStation no card at all. */
         const how = $('g-installnote');
         how.hidden = false;
         how.textContent = note.note;

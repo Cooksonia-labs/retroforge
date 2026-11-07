@@ -249,10 +249,19 @@ test('two failed builds then a pass: three invocations, three builds', () => {
     assert.equal(calls.claude.length, 3);
     assert.equal(calls.builds.length, 3);
 
-    /* The first call is the creative one; the two after it must carry the
+    /*
+     * The first call is the creative one; the two after it must carry the
      * compiler output, or the repair loop is just asking the same question
-     * again and the attempts are wasted. */
-    assert.ok(!calls.claude[0].instructions.includes('does not compile'));
+     * again and the attempts are wasted.
+     *
+     * MATCHED ON THE REPAIR HEADING, not on the phrase "does not compile".
+     * The loose substring made this test fail on a CLAUDE.md edit: the lead
+     * paragraphs are forwarded into these instructions, and a doc sentence
+     * that happened to say "a standalone clone does not compile" read as
+     * repair text. The heading forge/instructions.js actually emits is what
+     * identifies a repair prompt, and prose cannot collide with it.
+     */
+    assert.ok(!/# This game does not compile/.test(calls.claude[0].instructions));
     for (const call of calls.claude.slice(1)) {
         assert.match(call.instructions, /This game does not compile/);
         assert.match(call.instructions, /expected ';' before '\}' token/);

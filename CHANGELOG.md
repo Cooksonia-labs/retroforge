@@ -263,6 +263,109 @@ Three lines per prompt, newest first.
   `make test-c` runs the top-down suite five times, and the picker lists six
   consoles.
 
+## Prompt 33 — import any homebrew project
+
+- **The agent can build what it clones now, and most of the work was already
+  done.** `toolchain/build.sh` turned out to map all five targets to images
+  already, to mount a directory from OUTSIDE this repo already (the `*)` arm of
+  its mount case), and to find the produced artefact without being told its
+  name — preferring `<dir>.dol`, accepting a single `.dol`, refusing when
+  several exist. The one thing it could not do was guess `--target`, so
+  `forge/toolchain-detect.js` supplies it and `forge import` is the sequence
+  around it. Every marker was read out of a real file rather than recalled, and
+  **comments are stripped first**: the PS1 CMakeLists names
+  `psn00bsdk_add_executable` in a comment as well as calling it, so a raw-text
+  scan would route any project whose comments merely *mention* a toolchain. A
+  declared `RETROFORGE_TARGET` is read before the markers, because our own
+  templates include two rules files and pick with `ifeq`; two consoles and no
+  declaration is a named refusal rather than a coin toss, and exits **2** —
+  "we cannot build this" is a different answer from "it did not compile".
+- **The done-when, both halves, with no `--target` anywhere.**
+  `forge import ./wii-starter` detects wii from the repo's own Makefile and
+  passes the DOL oracle; `forge import Linc138/night-courier` clones a
+  purpose-built self-contained GBA game, detects gba, builds, passes
+  check-gba.py and boots 600 frames in mGBA. wii-starter is imported BY PATH
+  and that is not a shortcut: its Makefile reaches into `../templates/common`
+  for `game_state.h`, `sound.h` and `text.h`, so as a standalone clone it does
+  not compile at all. Vendoring the shared engine into a copy would be "zero
+  manual config" with the configuration moved somewhere a reader cannot see it.
+  With no `PLAN.md`, the agent read the codebase and opened one as a pull
+  request — and its M2 milestone correctly caught a real bug in the game I had
+  just written, that the delivery pips run out of screen around 39 and get
+  clamped into a sliver.
+- **Two bugs the live run found, both invisible to the suite.** `forge import`
+  failed every time with `could not reach GitHub: fetch failed` — because the
+  sequence is getRepo, then a NINETY-SECOND agent session, then createPull, and
+  undici reuses a keep-alive socket GitHub closed while we were not looking.
+  Prompt 32 never met it: its agent was a stub returning in milliseconds, so
+  the *gap* is what was new, not the network. The diagnostic was my own fault
+  first — undici says only "fetch failed" for every transport problem there is,
+  and the error dropped the cause chain, so twenty minutes went on the network
+  before `.cause` turned out to say "other side closed". A GET now retries
+  once; a POST does **not**, because a transport failure does not mean the
+  request went unprocessed, so `createPull` asks `findPullByHead` whether the
+  work already landed before re-posting. And re-runs: the plan task always
+  lands on `agent/propose-plan`, so a second run meets either its own open
+  pull request (report it, and do not pay for a second opinion) or a branch
+  with none, which is debris from a run that pushed and then failed — without
+  `--force-with-lease` the next run dies on a raw `non-fast-forward` git hint.
+
+## Prompt 32 — GitHub connect
+
+- **The agent can work in somebody else's repository now, and the whole prompt
+  is three constraints rather than a feature.** Connecting is a SECOND OAuth
+  grant, not an edit to sign-in: `server/auth.js` already ran the GitHub web
+  flow and deliberately asks for `scope: ''` and throws the token away, keeping
+  only the numeric id, because a sign-in that could read your private
+  repositories is one nobody should accept. So `/github/connect` is its own
+  round trip with its own signed state cookie, asking for `repo` — and
+  `server/github-tokens.js` encrypts what comes back with AES-256-GCM under a
+  dedicated `RETROFORGE_TOKEN_KEY`, binding the OWNER ID in as additional
+  authenticated data so a record cannot be moved between users. Never derived
+  from `SESSION_SECRET`: rotating that is documented as how you revoke every
+  session, and if it also made every token undecryptable a routine act would
+  quietly break every connected repo. There is no plaintext fallback, because a
+  store that degraded when misconfigured would be the worst failure mode
+  available — it would appear to work. "Never in `game.json`" was already
+  structurally true (the record is written through a thirteen-key
+  `JSON.stringify` replacer, so a fourteenth field is silently
+  unrepresentable), and is now a test that pins the allowlist by value.
+- **"It never commits to the default branch" is five layers, and the first one
+  is that the agent has no git tool.** `forge/repo-worker.js` gives it
+  read/write/list over one checkout and nothing else, so it cannot commit
+  anywhere — `forge/git.js` does every git operation from the parent after the
+  session ends. Behind that: task names go through git's own
+  `check-ref-format` rather than a regex (`../main` becomes `agent/main`,
+  neutralised rather than merely rejected), `commitAll` requires HEAD to be a
+  branch AND to start with `agent/` AND not to be the default branch, the push
+  names an explicit `HEAD:refs/heads/agent/<task>` refspec because a bare push
+  obeys `push.default`, and a remote that will not say what its default branch
+  is causes a REFUSAL rather than a guess at `main`. The third condition is
+  unreachable against an ordinary repo, so its test builds one whose default
+  branch is literally `agent/main`. The token never reaches argv or
+  `.git/config`: `GIT_ASKPASS` carries it in the environment and
+  `credential.helper` is forced empty, because macOS would otherwise copy it
+  into the login keychain where nothing here could revoke it.
+- **Verified against a real repository, which is how the two worst bugs were
+  found.** Two live pull requests on a throwaway repo, with `main` byte-identical
+  (`7c464716`) afterwards, the token in 0 files under `.git/`, and the second
+  task's branch carrying only its own file — the clone-reset working. The first
+  live run showed `done **failed** — description too short`, which led to
+  `done()` writing `description.md` into the agent's write root: on a repository
+  task that root is a stranger's checkout and `git add --all` would have
+  committed a Retro Forge artefact into their pull request. It only missed
+  because the stub's description was nine words and the floor is fifteen — one
+  longer sentence from shipping. `DESCRIBE_CHANGE` turns it off. The other:
+  `createPull`'s retry for an over-long description matched `/too long/` where
+  GitHub sends `code: "too_long"`, so the retry existed, read correctly, and
+  would have discarded every completed task whose log ran past the limit. Both
+  are the kind of defect that only a live run produces. Disconnect revokes
+  `/applications/{id}/token` and never `/grant` — the same OAuth app performs
+  sign-in, so `/grant` would silently sign the user out — and still deletes our
+  copy when GitHub is unreachable, because keeping a token the user asked us to
+  drop is the worse outcome.
+
+
 ## Prompt 39 — the PSP, and five consoles in one dropdown
 
 - **The fifth console, and the second that can actually be run.**

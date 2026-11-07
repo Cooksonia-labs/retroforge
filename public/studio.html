@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Studio — Retro Forge</title>
+<meta name="description" content="Connect a GitHub repository and have the agent do one task in it, delivered as a pull request you review.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,600;0,700;1,400&family=Press+Start+2P&display=swap">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#eae7df" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f0d12" media="(prefers-color-scheme: dark)">
+<!-- noindex: this page is only useful to somebody signed in, and its content
+     is about their own repositories. -->
+<meta name="robots" content="noindex">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Retro Forge">
+<meta property="og:title" content="Studio — Retro Forge">
+<meta property="og:description" content="Connect a GitHub repository and have the agent do one task in it, delivered as a pull request you review.">
+<meta property="og:image" content="favicon.svg">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Studio — Retro Forge">
+<meta name="twitter:description" content="Connect a GitHub repository and have the agent do one task in it, delivered as a pull request you review.">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+  <div class="shell">
+    <a class="logo" href="index.html" aria-label="Retro Forge home"><svg class="mark" viewBox="0 0 14 16" aria-hidden="true"><rect x="2" y="0" width="10" height="4"/><rect x="0" y="4" width="14" height="11"/><rect class="o" x="4" y="1" width="6" height="1"/><rect class="o" x="4" y="3" width="6" height="1"/><rect class="o" x="2" y="6" width="10" height="7"/><rect x="3" y="7" width="8" height="3"/><rect x="3" y="11" width="6" height="1"/><rect x="2" y="15" width="2" height="1"/><rect x="6" y="15" width="2" height="1"/><rect x="10" y="15" width="2" height="1"/></svg><b>RETRO&nbsp;<span>FORGE</span></b></a>
+    <nav id="nav" aria-label="Site">
+      <a href="index.html">Make a game</a>
+      <a href="gallery.html">Gallery</a>
+      <a href="studio.html" aria-current="page">Studio</a>
+      <a href="about.html">About</a>
+    </nav>
+    <div class="headctl">
+      <button class="chip" id="themeBtn" type="button" aria-label="Switch between light and dark">Light mode</button>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <div class="shell">
+    <div class="block">
+      <h1>Studio</h1>
+      <p class="lede">Connect a GitHub repository and give the agent one task in it. It works on
+        a branch and hands you a pull request; you read the diff and decide.</p>
+
+      <!-- EVERY STATE OF THIS PANEL IS A DIFFERENT SENTENCE, filled in by
+           studio.js from /api/github. The markup holds only the no-script
+           fallback, so a page with JavaScript off says something true rather
+           than showing controls that cannot work. -->
+      <section class="block" aria-labelledby="conn-h">
+        <h2 id="conn-h">Your GitHub account</h2>
+        <p class="note" id="conn-state">Checking whether this server can connect to GitHub…</p>
+        <p class="note" id="conn-detail" hidden></p>
+        <div class="toolbar">
+          <a class="btn" id="connect" href="/github/connect" hidden>Connect GitHub</a>
+          <button class="btn small quiet" id="disconnect" type="button" hidden>Disconnect</button>
+        </div>
+
+        <!-- The scope, in words, before the button rather than after it. `repo`
+             is broad and somebody clicking Connect is entitled to know that
+             without reading GitHub's own consent screen carefully. -->
+        <details id="scope-note" hidden>
+          <summary>What Connect gives Retro Forge</summary>
+          <p class="note">GitHub calls this permission <b>repo</b>. It is read and write access to
+            every repository your account can reach — public and private — because there is no
+            narrower GitHub permission that lets anything push a branch to a private repository.
+            Retro Forge uses it to clone one repository you pick, push a branch named
+            <code>agent/&lt;task&gt;</code>, and open a pull request.</p>
+          <p class="note">The access token is encrypted before it is written down, and it is never
+            put in a game's record. <b>Disconnect</b> revokes it at GitHub and deletes the clone.
+            It does not withdraw the app's authorisation, so connecting again will not ask you a
+            second time — to withdraw it completely, remove Retro Forge from
+            <a href="https://github.com/settings/applications" rel="noreferrer">your GitHub
+            applications</a>.</p>
+        </details>
+      </section>
+
+      <section class="block" id="task-section" aria-labelledby="task-h" hidden>
+        <h2 id="task-h">Give it a task</h2>
+        <div class="toolbar">
+          <!-- Filled from /api/github/repos, which returns only repositories
+               the token can actually push to. -->
+          <select id="repo" aria-label="Which repository">
+            <option value="">Loading your repositories…</option>
+          </select>
+        </div>
+        <p class="note" id="repo-note" hidden></p>
+        <label class="vis" for="task">What should it do?</label>
+        <textarea id="task" rows="3" placeholder="add a CONTRIBUTING file explaining how to open a pull request"></textarea>
+        <div class="toolbar">
+          <button class="btn" id="run" type="button">Run the task</button>
+          <span class="spacer"></span>
+          <span class="note" id="run-state"></span>
+        </div>
+        <p class="note" id="result" hidden></p>
+
+        <p class="note"><b>It never commits to your default branch.</b> The agent has no git
+          tools at all — it edits files in a checkout, and Retro Forge makes the commit
+          afterwards, on a branch called <code>agent/&lt;task&gt;</code>. If it cannot work out
+          what your default branch is, it refuses rather than guessing.</p>
+        <p class="note"><b>Nothing it writes has been reviewed.</b> The pull request description
+          carries the agent's whole session log, so you can see what it read and what it changed
+          before you merge anything.</p>
+      </section>
+    </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="shell">
+    <div class="cols">
+      <div class="brandcol">
+        <div class="flogo"><svg viewBox="0 0 14 16" aria-hidden="true"><rect x="2" y="0" width="10" height="4"/><rect x="0" y="4" width="14" height="11"/><rect class="o" x="4" y="1" width="6" height="1"/><rect class="o" x="4" y="3" width="6" height="1"/><rect class="o" x="2" y="6" width="10" height="7"/><rect x="3" y="7" width="8" height="3"/><rect x="3" y="11" width="6" height="1"/><rect x="2" y="15" width="2" height="1"/><rect x="6" y="15" width="2" height="1"/><rect x="10" y="15" width="2" height="1"/></svg><b>RETRO&nbsp;FORGE</b></div>
+        <p>New games for classic consoles — written and compiled by AI, played on real hardware.</p>
+      </div>
+      <div><h4>Make</h4>
+        <a href="index.html">Make a game</a><a href="gallery.html">Gallery</a><a href="studio.html">Studio</a></div>
+      <div><h4>Playing</h4>
+        <a href="about.html#main">Putting a game on an SD card</a><a href="about.html#main">What you need</a></div>
+      <div><h4>About</h4>
+        <a href="about.html#main">How it works</a><a href="about.html#main">Original content only</a></div>
+    </div>
+    <div class="base">© <span id="year">2026</span> Retro Forge. A fan-made homebrew project built with open-source tools. Not affiliated with Nintendo, Sony, Sega or any console manufacturer.</div>
+  </div>
+</footer>
+
+<div id="toast" role="status"></div>
+
+<script type="module" src="studio.js"></script>
+</body>
+</html>

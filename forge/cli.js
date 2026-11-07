@@ -16,6 +16,11 @@
  *     --target <t>       wii | gc | ps1 | gba | psp | genesis | n64 | nds |
  *                        dreamcast; the console
  *     --force            replace games/<slug>/ if it already exists
+  --no-plan          `import` only: build, and do not propose a PLAN.md even
+                     if the project has none
+  --owner <id>       whose GitHub connection to use for `task`. Defaults to
+                     the single-operator identity, which is the one a
+                     command-line run has.
  *     --dry-run          scaffold and assemble the instructions, then stop
  *                        before the first claude call. Spends nothing and
  *                        needs no Docker.
@@ -80,6 +85,14 @@ import { reconcileRemixCounts } from './lineage.js';
 import { renderList } from './list.js';
 import { ForgeError, MAX_REPAIR_ATTEMPTS, forge, remix } from './run.js';
 
+/* Prompt 32. The server modules are imported by the CLI here for the same
+ * reason game-json.js is shared the other way: there is one implementation of
+ * "where a connection is stored" and both entry points use it. */
+import { LOCAL_OWNER } from '../server/auth.js';
+import { createGitHubApi } from '../server/github-api.js';
+import { KEY_ENV, createTokenStore, parseTokenKey } from '../server/github-tokens.js';
+import { repoTask } from './repo-task.js';
+
 const REPO_ROOT = fileURLToPath(new URL('../', import.meta.url));
 
 const USAGE = `usage:
@@ -89,6 +102,12 @@ const USAGE = `usage:
   node forge/cli.js recount                           recheck every remix count
   node forge/cli.js review <slug> [shot.png ...]      look at a game and say
                                                       whether it matches
+  node forge/cli.js task <owner/repo> "<change>"      do one task in a
+                                                      connected GitHub repo
+                                                      and open a pull request
+  node forge/cli.js import <owner/repo | dir>          detect a homebrew
+                                                      project's toolchain and
+                                                      build it
 
   Forging prints the path to the game's SD zip. Every run writes
   games/<slug>/game.json, including the runs that fail.
@@ -181,11 +200,12 @@ const USAGE = `usage:
  * These are `node forge/cli.js <sub>` and not a real `forge` command because
  * there is no bin yet; Prompt 36 is the installable CLI.
  */
-const SUBCOMMANDS = ['remix', 'list', 'recount', 'review'];
+const SUBCOMMANDS = ['remix', 'list', 'recount', 'review', 'task', 'import'];
 
 function parseArgs(argv) {
     const options = {
         template: null, force: false, dryRun: false, headless: false, screenshots: [],
+        proposePlan: true,
         /*
          * Both null, and the CLI invents neither.
          *
@@ -263,6 +283,9 @@ function parseArgs(argv) {
                 }
                 i += 1;
                 break;
+            case '--no-plan':
+                options.proposePlan = false;
+                break;
             case '--force':
                 options.force = true;
                 break;
@@ -321,6 +344,37 @@ function parseArgs(argv) {
                     `review takes PNG screenshots; these are not: ${notPng.join(', ')}`,
                 );
             }
+            return options;
+        }
+
+        if (first === 'import') {
+            /* One thing to import. `--target` is accepted but deliberately not
+             * required -- the whole point is that it is inferred. */
+            if (rest.length !== 1) {
+                throw new ForgeError(
+                    `import takes one repository or directory, got ${rest.length}:\n`
+                    + '  node forge/cli.js import <owner/repo>\n'
+                    + '  node forge/cli.js import ./some-project',
+                );
+            }
+            [options.source] = rest;
+            return options;
+        }
+
+        if (first === 'task') {
+            /*
+             * A repository and a change, same shape as remix -- and the same
+             * refusal, because "task octocat/hello" with no description would
+             * otherwise reach the agent as an empty instruction.
+             */
+            if (rest.length !== 2) {
+                throw new ForgeError(
+                    `task needs a repository and what to change, got ${rest.length} `
+                    + 'argument(s):\n'
+                    + '  node forge/cli.js task <owner/repo> "<what to change>"',
+                );
+            }
+            [options.repo, options.prompt] = rest;
             return options;
         }
 
@@ -607,6 +661,142 @@ function recountCommand() {
     return 0;
 }
 
+/**
+ * `import <owner/repo | dir>` -- make a homebrew project buildable.
+ *
+ * A GitHub repository needs a stored connection (and therefore
+ * RETROFORGE_TOKEN_KEY); a local directory needs nothing at all, which is why
+ * `forge import ./wii-starter` works on a clean clone with no configuration.
+ * The credential is only loaded for the case that needs it.
+ */
+async function importCommand(options) {
+    const { classifySource, importProject } = await import('./import.js');
+    const { repoTask } = await import('./repo-task.js');
+
+    /* Classified first, so a local directory never touches the token store.
+     * This also means a typo'd path reports as a path, not as "connect a
+     * GitHub account". */
+    const classified = classifySource(options.source, { cwd: REPO_ROOT });
+
+    let api = null;
+    let token = null;
+    let owner = LOCAL_OWNER;
+
+    if (classified.kind === 'repo') {
+        const key = parseTokenKey(process.env[KEY_ENV]);
+        if (!key) {
+            throw new ForgeError(
+                `importing ${classified.fullName} needs a connected GitHub account, and `
+                + `${KEY_ENV} is not set, so there is no connection to read. Import a `
+                + 'local directory by path instead, or connect an account.',
+            );
+        }
+        owner = options.owner ?? LOCAL_OWNER;
+        const tokens = createTokenStore({
+            dir: join(REPO_ROOT, 'state', 'connections'),
+            key,
+        });
+        const record = tokens.load(owner);
+        if (!record) {
+            throw new ForgeError(
+                `no GitHub connection is stored for ${owner}. Connect one at `
+                + '/github/connect, or pass --owner for a different identity.',
+            );
+        }
+        token = record.token;
+        api = createGitHubApi({ token });
+    }
+
+    const result = await importProject({
+        repoRoot: REPO_ROOT,
+        workspaceRoot: join(REPO_ROOT, 'workspace'),
+        source: options.source,
+        owner,
+        token,
+        api,
+        target: options.target,
+        proposePlan: options.proposePlan,
+        deps: { runTask: repoTask },
+        say: (line) => process.stdout.write(`forge: ${line}\n`),
+    });
+
+    process.stdout.write('\n');
+    process.stdout.write(`forge: ${result.target} <- ${result.file ?? 'explicit --target'}\n`);
+    if (result.plan.pullRequest) {
+        process.stdout.write(`forge: PLAN.md proposed: ${result.plan.pullRequest.url}\n`);
+    } else if (result.plan.skipped) {
+        process.stdout.write(`forge: ${result.plan.skipped}\n`);
+    }
+
+    /* Last line is the artefact and nothing else, so `| tail -1` is usable --
+     * the contract the forge path keeps for its zip and the task path for its
+     * pull request URL. */
+    process.stdout.write(`${result.artifactPath ?? '(no artefact reported)'}\n`);
+    return 0;
+}
+
+/**
+ * `task <owner/repo> "<change>"` -- one agent task in a connected repository.
+ *
+ * Here so the whole of Prompt 32 is drivable without a browser and without the
+ * server: the OAuth round trip is the only part that genuinely needs one, and
+ * a connection made in the browser is readable from here because both sides go
+ * through server/github-tokens.js.
+ *
+ * The owner defaults to LOCAL_OWNER, which is who a command-line run is. A
+ * server with GitHub sign-in configured stores connections under
+ * "github:<id>", so driving that connection from a shell needs --owner and is
+ * deliberately explicit rather than guessed.
+ */
+async function taskCommand(options) {
+    const key = parseTokenKey(process.env[KEY_ENV]);
+    if (!key) {
+        throw new ForgeError(
+            `${KEY_ENV} is not set, so there is no connection to read. It is the key `
+            + 'the stored access token is encrypted with -- see server/github-tokens.js.',
+        );
+    }
+
+    const owner = options.owner ?? LOCAL_OWNER;
+    const tokens = createTokenStore({
+        dir: join(REPO_ROOT, 'state', 'connections'),
+        key,
+    });
+
+    const record = tokens.load(owner);
+    if (!record) {
+        throw new ForgeError(
+            `no GitHub connection is stored for ${owner}. Connect one at `
+            + '/github/connect, or pass --owner for a different identity.',
+        );
+    }
+
+    const result = await repoTask({
+        repoRoot: REPO_ROOT,
+        workspaceRoot: join(REPO_ROOT, 'workspace'),
+        owner,
+        fullName: options.repo,
+        task: options.prompt,
+        token: record.token,
+        api: createGitHubApi({ token: record.token }),
+        deps: { say: (line) => process.stdout.write(`forge: ${line}\n`) },
+    });
+
+    process.stdout.write(`\nforge: log ${result.logPath}\n`);
+    if (!result.changed) {
+        process.stdout.write(`${result.message}\n`);
+        /*
+         * 1, not 0. Nothing went wrong and nothing was delivered either, and a
+         * script wants to tell those apart without parsing prose.
+         */
+        return 1;
+    }
+    /* Last line is the pull request URL and nothing else, so `| tail -1` is
+     * usable -- the contract the forge path keeps for its zip path. */
+    process.stdout.write(`${result.pullRequest.url}\n`);
+    return 0;
+}
+
 function main() {
     const options = parseArgs(process.argv.slice(2));
 
@@ -625,6 +815,24 @@ function main() {
     }
     if (options.command === 'review') {
         return reviewCommand(options);
+    }
+    if (options.command === 'import') {
+        /* Async, like `task`, for the same reason -- it may clone and open a
+         * pull request. See the comment on that branch. */
+        return importCommand(options);
+    }
+    if (options.command === 'task') {
+        /*
+         * RETURNS A PROMISE, and it is the only command that does.
+         *
+         * repoTask is async -- it awaits GitHub -- and main() is synchronous
+         * because run.js's forge loop is. Converting the spine to async to
+         * accommodate one command would put the orchestration every game goes
+         * through inside the diff, which forge/agent-sdk.js's header already
+         * declines to do for the same reason. So this branch hands back a
+         * promise and the caller at the bottom awaits whatever it gets.
+         */
+        return taskCommand(options);
     }
     if (!options.prompt) {
         process.stderr.write(`${USAGE}\n`);
@@ -658,7 +866,10 @@ function main() {
 }
 
 try {
-    process.exitCode = main();
+    /* `task` is the one command that returns a promise; everything else
+     * returns a number. Awaiting either keeps main() synchronous. */
+    const outcome = main();
+    process.exitCode = outcome instanceof Promise ? await outcome : outcome;
 } catch (error) {
     /* Named errors are the expected failures -- a prompt that cannot be a
      * directory name, a catalog that will not parse, a game that will not
@@ -667,7 +878,11 @@ try {
     if (error instanceof Error && /Error$/.test(error.constructor.name)
         && error.constructor !== Error) {
         process.stderr.write(`forge: ${error.message}\n`);
-        process.exitCode = 1;
+        /* Most named failures are 1. An error may ask for its own code when
+         * the distinction is useful to a script -- forge/import.js's
+         * UnknownToolchainError uses 2 for "we cannot build this", which is
+         * not the same answer as "it did not compile". */
+        process.exitCode = Number.isInteger(error.exitCode) ? error.exitCode : 1;
     } else {
         throw error;
     }

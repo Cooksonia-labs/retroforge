@@ -357,6 +357,130 @@ build_and_package() {
 # that matter most here -- that the GTE library is not linked, and that the
 # config guard survived the link -- have no counterpart on the other consoles.
 # ---------------------------------------------------------------------------
+#
+# PROMPT 33 -- the import path, with no --target and no configuration.
+#
+# Half of that prompt's done-when, and the half that needs no network: a
+# toolchain detected from the repository, mapped to a build box, and the
+# repo's OWN make run. wii-starter is the right subject because it is a
+# genuine foreign-shaped project -- its Makefile includes wii_rules
+# unconditionally and has no RETROFORGE_TARGET line, so it exercises the same
+# code path a stranger's homebrew does. Every template declares a target and
+# would prove less.
+#
+# IT IS IMPORTED BY PATH, NOT CLONED, and that is not a shortcut. wii-starter's
+# Makefile says `SOURCES := source ../templates/common` and its main.c includes
+# game_state.h, sound.h and text.h from there, so as a standalone clone it does
+# not compile at all. build.sh's in-repo mount is what makes those resolve.
+#
+# --target is deliberately absent. Passing it would make this prove nothing:
+# the whole claim is that the console is inferred.
+#
+#
+# The other half of Prompt 33's done-when: a repository CLONED from GitHub.
+#
+# OPT-IN, because unlike the wii-starter import this one needs the network and
+# a stored connection -- the same reasoning as SMOKE_DEEP and SMOKE_DISC. It
+# adds what the path import cannot prove: that a clone of a project this
+# machine has never seen is detected and built, and that the console comes out
+# DIFFERENT from the other half's. Two imports that both answered `wii` would
+# look like a working mapping and be a constant.
+#
+# --no-plan on purpose. The PLAN.md proposal is a real agent session costing
+# real money, and a gate that spends dollars per run is a gate people turn off.
+# The proposal has its own coverage in test/forge/import.test.js and was done
+# live once, with the pull request to show for it.
+#
+import_night_courier() {
+    local log rc repo
+    repo="${SMOKE_IMPORT_REPO:-Linc138/night-courier}"
+
+    if [ "${SMOKE_IMPORT:-0}" != "1" ]; then
+        skip "the clone import (stage 5)" \
+             "set SMOKE_IMPORT=1 to run it -- it needs the network and a stored
+          GitHub connection (RETROFORGE_TOKEN_KEY)"
+        return 0
+    fi
+
+    log="$(mktemp -t retroforge-import-nc.XXXXXX)"
+    say "importing $repo from GitHub with no --target"
+    rc=0
+    node forge/cli.js import "$repo" --no-plan >"$log" 2>&1 || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        echo "import of $repo failed (exit $rc):" >&2
+        sed 's/^/    /' "$log" >&2
+        rm -f "$log"
+        exit 1
+    fi
+
+    # A DIFFERENT console from wii-starter's, which is the point of having two.
+    grep -q 'detected gba from Makefile' "$log" || {
+        echo "import did not report detecting gba from $repo:" >&2
+        sed 's/^/    /' "$log" >&2
+        rm -f "$log"
+        exit 1
+    }
+    grep -q 'GBA check OK' "$log" || {
+        echo "import did not run the GBA oracle over $repo's build:" >&2
+        sed 's/^/    /' "$log" >&2
+        rm -f "$log"
+        exit 1
+    }
+
+    rm -f "$log"
+    say "$repo: cloned, detected gba, built and checked -- no --target"
+}
+
+import_wii_starter() {
+    local log rc
+    log="$(mktemp -t retroforge-import.XXXXXX)"
+
+    say "importing wii-starter with no --target"
+    rc=0
+    node forge/cli.js import ./wii-starter >"$log" 2>&1 || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        echo "import of ./wii-starter failed (exit $rc):" >&2
+        sed 's/^/    /' "$log" >&2
+        rm -f "$log"
+        exit 1
+    fi
+
+    # It has to have DETECTED wii, not merely succeeded. An import that fell
+    # back to a default would also exit 0 here, and would be wrong for four of
+    # the five consoles.
+    grep -q 'detected wii from Makefile' "$log" || {
+        echo "import did not report detecting wii from wii-starter's Makefile:" >&2
+        sed 's/^/    /' "$log" >&2
+        rm -f "$log"
+        exit 1
+    }
+
+    # And the artefact has to have passed its own oracle, which the import runs
+    # itself -- `make` exiting 0 is not proof a console could load the result.
+    grep -q 'DOL check OK' "$log" || {
+        echo "import did not run the DOL oracle over wii-starter's build:" >&2
+        sed 's/^/    /' "$log" >&2
+        rm -f "$log"
+        exit 1
+    }
+
+    rm -f "$log"
+
+    # THE NEGATIVE CONTROL, inline. A detector that answered a console for
+    # anything would sail through everything above, so an undetectable project
+    # has to be refused -- and refused with exit 2, which is "we cannot build
+    # this" as distinct from exit 1's "it did not compile".
+    rc=0
+    node forge/cli.js import test/fixtures/toolchains/bare-makefile >/dev/null 2>&1 || rc=$?
+    [ "$rc" -eq 2 ] || {
+        echo "an undetectable project should exit 2, got $rc." >&2
+        echo "Either detection accepted it, or the exit code was flattened." >&2
+        exit 1
+    }
+
+    say "wii-starter: detected and built from the repo's own Makefile, no --target"
+}
+
 build_and_package_ps1() {
     local dir="$1"
     local name actual expected cue_rel elf
@@ -1087,6 +1211,9 @@ toolchain_build() {
     build_and_package_ps1 "templates-ps1/top-down"
     build_and_package_gba "templates-gba/top-down"
     build_and_package_psp "templates-psp/top-down"
+    import_wii_starter
+    import_night_courier
+
     build_and_package_genesis "templates-genesis/top-down"
     build_and_package_n64 "templates-n64/top-down"
     build_and_package_nds "templates-nds/top-down"

@@ -50,11 +50,14 @@
  * are per-request values and this file's rule is about per-OPERATOR ones.
  */
 
+import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { createApp } from './app.js';
 import { createQueue } from './queue.js';
 import { createSessions, githubProvider } from './auth.js';
+import { KEY_ENV, createTokenStore, parseTokenKey } from './github-tokens.js';
+import { repoTask } from '../forge/repo-task.js';
 import { loadLimits } from './limits.js';
 
 const REPO_ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -153,6 +156,47 @@ export function readAuth({ env = process.env, host = DEFAULT_HOST } = {}) {
     };
 }
 
+/**
+ * The GitHub connection config, or an empty object meaning "unavailable".
+ *
+ * A SIBLING OF readAuth RATHER THAN PART OF IT, because the two answer
+ * different questions and fail differently. readAuth decides who may sign in
+ * and REFUSES to start when half-configured, because a server with a client id
+ * and no secret is broken in a way that only shows up at a callback. This
+ * decides whether a signed-in user may additionally connect a repository, and
+ * being unconfigured is a perfectly good state: the gallery serves, sign-in
+ * works, forging works, and the Connect panel says what to set.
+ *
+ * So the only thing here that throws is a MALFORMED key, which parseTokenKey
+ * raises -- a typo must not read as "not configured", or an operator goes
+ * looking for a variable they already set.
+ *
+ * @returns {{tokens?: object, oauth?: object, workspaceRoot?: string, runTask?: Function}}
+ */
+export function readGitHub({ env = process.env, repoRoot = REPO_ROOT, auth = {} } = {}) {
+    /* Nothing to connect per account without accounts. */
+    if (!auth.sessions) {
+        return {};
+    }
+
+    /* Throws on a malformed key; null when simply unset. */
+    const key = parseTokenKey(env[KEY_ENV]);
+    if (!key) {
+        return {};
+    }
+
+    return {
+        tokens: createTokenStore({ dir: join(repoRoot, 'state', 'connections'), key }),
+        oauth: {
+            clientId: env.GITHUB_CLIENT_ID,
+            clientSecret: env.GITHUB_CLIENT_SECRET,
+        },
+        workspaceRoot: join(repoRoot, 'workspace'),
+        runTask: repoTask,
+        secure: !LOOPBACK.has(env.HOST || DEFAULT_HOST),
+    };
+}
+
 function readPort(raw) {
     if (raw === undefined || raw === '') {
         return DEFAULT_PORT;
@@ -180,6 +224,7 @@ export async function start({
 } = {}) {
     const limits = loadLimits({ repoRoot });
     const auth = readAuth({ env, host });
+    const github = readGitHub({ env, repoRoot, auth });
 
     const queue = createQueue({
         repoRoot,
@@ -190,7 +235,7 @@ export async function start({
         monthlyCapCents: limits.monthlySpendCapUsdCents,
     });
     const app = await createApp({
-        repoRoot, queue, auth, limits,
+        repoRoot, queue, auth, limits, github,
         /*
          * Set by docker-compose.yml, where Caddy terminates TLS in front of
          * this. Without it the OAuth redirect_uri is built with an http://

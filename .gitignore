@@ -87,6 +87,21 @@ icon.png
 # and inside the set `git ls-files '*.js'` enumerates for CI's syntax check.
 node_modules
 
+# Prompt 32. Cloned user repositories, and the encrypted connection records.
+#
+# NO TRAILING SLASH on either, which is the same trap the node_modules entry
+# below documents: the slashed form matches a DIRECTORY only, and a second
+# checkout often has one of these as a SYMLINK to the first one's copy. A
+# symlink does not match `workspace/`, so it would show up untracked and
+# un-ignored -- one `git add -A` away from committing somebody else's source
+# tree, or an encrypted token record, into this history.
+#
+# state/ holds AES-256-GCM records, not plaintext, and it is still never
+# committed: the ciphertext plus a leaked RETROFORGE_TOKEN_KEY is a token, and
+# a repository is exactly where a key eventually gets pasted by accident.
+workspace
+state
+
 # Secrets
 .env
 .env.*

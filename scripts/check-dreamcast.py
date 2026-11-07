@@ -197,11 +197,13 @@ def check(elf_path, bin_path):
     except OSError as e:
         print(f"Dreamcast check FAILED: cannot read {elf_path}: {e}")
         return False
-    try:
-        scrambled = open(bin_path, "rb").read()
-    except OSError as e:
-        print(f"Dreamcast check FAILED: cannot read {bin_path}: {e}")
-        return False
+    scrambled = None
+    if bin_path is not None:
+        try:
+            scrambled = open(bin_path, "rb").read()
+        except OSError as e:
+            print(f"Dreamcast check FAILED: cannot read {bin_path}: {e}")
+            return False
 
     try:
         entry, lowest, image = elf_load_image(elf)
@@ -222,7 +224,11 @@ def check(elf_path, bin_path):
             f"linked lower builds perfectly and does not run"
         )
 
-    if len(scrambled) == 0:
+    if scrambled is None:
+        # Reduced mode -- see main(). The ELF checks above have all run; there
+        # is simply no second file to agree with.
+        pass
+    elif len(scrambled) == 0:
         errs.append(f"{bin_path} is empty; objcopy or scramble did not run")
     elif len(scrambled) > len(image):
         errs.append(
@@ -272,6 +278,15 @@ def check(elf_path, bin_path):
             print(f"  - {e}")
         return False
 
+    if scrambled is None:
+        print(
+            f"Dreamcast check OK (ELF ONLY): {elf_path} - SH-4 ELF, entry "
+            f"0x{entry:08X}, loaded at 0x{lowest:08X}, {len(image)} bytes of "
+            f"image. NO 1ST_READ.BIN was given, so the scramble cross-check -- "
+            f"the part of this checker that matters -- did NOT run."
+        )
+        return True
+
     print(
         f"Dreamcast check OK: {elf_path} - SH-4 ELF, entry 0x{entry:08X}, "
         f"loaded at 0x{lowest:08X}, {len(image)} bytes of image; "
@@ -281,8 +296,23 @@ def check(elf_path, bin_path):
 
 
 def main(argv):
+    #
+    # TWO ARGUMENTS IS THE REAL MODE; ONE IS A REDUCED ONE, AND IT SAYS SO.
+    #
+    # smoke.sh always passes both, because the cross-check between them is the
+    # whole point of this file. forge/import.js's ORACLES table cannot: it
+    # calls every console's oracle with the single artefact path build.sh
+    # reported, and this console reports two. Rather than leave the Dreamcast
+    # out of that table -- which would mean an imported project got no
+    # byte-level check at all -- one argument validates the ELF alone and the
+    # OK line states that the agreement was not checked.
+    #
+    if len(argv) == 2:
+        ok = check(argv[1], None)
+        sys.exit(0 if ok else 1)
+
     if len(argv) != 3:
-        sys.exit("usage: check-dreamcast.py <file.elf> <1ST_READ.BIN>")
+        sys.exit("usage: check-dreamcast.py <file.elf> [1ST_READ.BIN]")
 
     try:
         ok = check(argv[1], argv[2])

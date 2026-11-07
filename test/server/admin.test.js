@@ -52,8 +52,27 @@ function scratch() {
     return dir;
 }
 
+/*
+ * THE FIXTURE MONTH, AND WHY IT IS INJECTED RATHER THAN ASSUMED.
+ *
+ * /api/admin/spend reports what THIS MONTH cost. spentGame dates its records
+ * into a fixed month, so the test and the route have to agree about which
+ * month is current -- and for as long as the wall clock happened to be in
+ * October 2026 they did, silently. On the 1st of November the route correctly
+ * reported zero spend for the new month and two assertions failed against a
+ * product that was behaving perfectly.
+ *
+ * `serve()` already had a `month` parameter for this. It was never used: it
+ * defaulted to the integer 9, was not passed to createApp, and createApp had
+ * no way to forward a clock to registerAdminRoutes anyway -- even though that
+ * function has always accepted one. An option that is accepted and never
+ * forwarded is exactly this: a test that looks parameterised and is not.
+ */
+const FIXTURE_MONTH = '2026-10';
+const FIXED_NOW = () => new Date(`${FIXTURE_MONTH}-20T00:00:00.000Z`);
+
 /** A game that cost `usd`, dated in `month`. */
-function spentGame(repoRoot, slug, usd, month = '2026-10') {
+function spentGame(repoRoot, slug, usd, month = FIXTURE_MONTH) {
     const dir = join(repoRoot, 'games', slug);
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'game.json'), `${JSON.stringify({
@@ -64,9 +83,10 @@ function spentGame(repoRoot, slug, usd, month = '2026-10') {
     }, null, 2)}\n`);
 }
 
-async function serve(repoRoot, { admins = [ADMIN], month = 9 } = {}) {
+async function serve(repoRoot, { admins = [ADMIN], now = FIXED_NOW } = {}) {
     const sessions = createSessions({ secret: SECRET });
     const app = await createApp({
+        now,
         repoRoot,
         queue: { enqueue: () => ({ slug: 's', position: 0 }), job: () => null, activeJobs: () => [] },
         auth: { sessions, provider: { name: 'test' }, admins },

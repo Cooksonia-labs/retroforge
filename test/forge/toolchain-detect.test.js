@@ -432,3 +432,36 @@ test('every marker maps to one of build.sh\'s nine targets', () => {
         'wii', 'gc', 'ps1', 'gba', 'psp', 'genesis', 'n64', 'nds', 'dreamcast',
     ]);
 });
+
+test('build.sh spells the same nine targets this file does', () => {
+    /*
+     * THE SEAM THE TEST ABOVE ONLY HALF CHECKS. That one asserts TARGETS
+     * against a list written in this same file, which agrees with itself by
+     * construction; the nine are spelled AGAIN in bash, and nothing compared
+     * the two. A console added to one side only is exactly how Prompt 40's
+     * four got into the detector and not into the behavioural tests, so the
+     * cross-language copy is worth an assertion rather than a comment.
+     *
+     * Three sites in build.sh, all checked: the validating `case` arm, which
+     * is what actually refuses, and the two usage strings a user reads. A
+     * correct validator under a stale usage line is still a lie, and the
+     * usage lines are the kind of thing a console-adding diff forgets.
+     */
+    const script = readFileSync(join(REPO_ROOT, 'toolchain', 'build.sh'), 'utf8');
+    const want = TARGETS.join('|');
+
+    const arms = script.split('\n')
+        .filter((line) => /^\s*[a-z0-9|]+\)\s*;;\s*$/.test(line) && line.includes('wii|'));
+    assert.equal(arms.length, 1, 'expected exactly one target-validating case arm');
+    assert.equal(
+        arms[0].trim().replace(/\)\s*;;\s*$/, ''), want,
+        'build.sh\'s --target validator disagrees with TARGETS');
+
+    const usage = script.split('\n').filter((line) => line.includes('--target wii'));
+    assert.ok(usage.length >= 2, 'expected build.sh to document --target at least twice');
+    for (const line of usage) {
+        assert.ok(
+            line.includes(`--target ${want}`),
+            `a usage line is out of date with TARGETS: ${line.trim()}`);
+    }
+});

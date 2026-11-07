@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# build.sh [--target wii|gc|ps1|gba|psp|genesis|n64] <game-dir>
+# build.sh [--target wii|gc|ps1|gba|psp|genesis|n64|nds] <game-dir>
 #
 # Compiles a game in the Retro Forge toolchain container and copies the result
 # where the console's loader expects it:
@@ -9,6 +9,7 @@
 #     gc    dist/<game-name>/gc/boot.dol     loaded by Swiss from an SD Gecko
 #     ps1   dist/<game-name>/ps1/<name>.cue  + .bin; an emulator or an ODE
 #     gba   dist/<game-name>/gba/<name>.gba  a flashcart or an emulator
+#     nds   dist/<game-name>/nds/<name>.nds  a flashcard or an emulator
 #     psp   dist/<game-name>/psp/EBOOT.PBP   a CFW PSP's memory stick, or PPSSPP
 #     genesis dist/<game-name>/genesis/<name>.gen  a flashcart or an emulator
 #     n64   dist/<game-name>/n64/<name>.z64      a flashcart or an emulator
@@ -76,11 +77,12 @@ IMAGE=""
 die() { echo "build.sh: $*" >&2; exit 1; }
 
 usage() {
-    echo "usage: build.sh [--target wii|gc|ps1|gba|psp|genesis|n64] <game-dir>" >&2
+    echo "usage: build.sh [--target wii|gc|ps1|gba|psp|genesis|n64|nds] <game-dir>" >&2
     echo "  wii  -> dist/<game-name>/boot.dol" >&2
     echo "  gc   -> dist/<game-name>/gc/boot.dol" >&2
     echo "  ps1  -> dist/<game-name>/ps1/<game-name>.cue + .bin" >&2
     echo "  gba  -> dist/<game-name>/gba/<game-name>.gba" >&2
+    echo "  nds  -> dist/<game-name>/nds/<game-name>.nds" >&2
     echo "  psp  -> dist/<game-name>/psp/EBOOT.PBP" >&2
     echo "  genesis -> dist/<game-name>/genesis/<game-name>.gen" >&2
     echo "  n64  -> dist/<game-name>/n64/<game-name>.z64" >&2
@@ -99,7 +101,7 @@ while [[ $# -gt 0 ]]; do
             # Refuse a missing value rather than eating the next argument: a
             # bare `--target games/foo` would otherwise read the game as the
             # target and then complain there is no game.
-            [[ $# -ge 2 ]] || die "--target needs wii, gc, ps1, gba, psp, genesis or n64"
+            [[ $# -ge 2 ]] || die "--target needs wii, gc, ps1, gba, psp, genesis, n64 or nds"
             target="$2"
             shift 2
             ;;
@@ -120,8 +122,8 @@ done
 # rather than inside a container gives the typo back in one line instead of
 # buried in a build log.
 case "$target" in
-    wii|gc|ps1|gba|psp|genesis|n64) ;;
-    *) die "--target must be wii, gc, ps1, gba, psp, genesis or n64, got '$target'" ;;
+    wii|gc|ps1|gba|psp|genesis|n64|nds) ;;
+    *) die "--target must be wii, gc, ps1, gba, psp, genesis, n64 or nds, got '$target'" ;;
 esac
 
 [[ -d "$game_arg" ]] || die "no such directory: $game_arg"
@@ -201,11 +203,31 @@ case "$target" in
         [[ -f "$game_dir/Makefile" ]] \
             || die "$game_arg has no Makefile -- a genesis game is an SGDK make project"
         ;;
-    gba)
+    gba|nds)
+        #
+        # TWO CONSOLES, ONE IMAGE, AND THE IMAGE'S NAME IS NOW WRONG.
+        #
+        # Dockerfile.ps1's rule is one image per TOOLCHAIN, however many
+        # consoles it serves -- and devkitARM serves the Game Boy Advance and
+        # the Nintendo DS out of the same devkitPro base. Measured inside the
+        # existing image rather than assumed: libnds, ds_rules, ndstool and
+        # calico's prebuilt ARM7 core are all already in it, so the DS cost
+        # zero Dockerfiles.
+        #
+        # What it does cost is a name. `retroforge/toolchain-gba` is named for
+        # ONE of the two consoles it builds, which is exactly what that rule
+        # exists to prevent, and RETROFORGE_IMAGE_GBA inherits the problem.
+        # Renaming both to `-devkitarm` is the correct fix and is deliberately
+        # NOT done here: it would touch build.sh, smoke.sh, ci.yml and every
+        # doc in one change that has nothing to do with adding a console, and
+        # a parallel session holding the old name would break. It is written
+        # down instead -- here, in templates-nds/top-down/Makefile and in
+        # CLAUDE.md -- so the next person to touch the image knows the name
+        # lies rather than discovering it.
         IMAGE="${RETROFORGE_IMAGE_GBA:-$DEFAULT_IMAGE_GBA}"
         dockerfile="Dockerfile.gba"
         # No --platform, unlike ps1: devkitPro's devkitarm image is an OCI
-        # index covering linux/amd64 and linux/arm64, so the GBA box builds
+        # index covering linux/amd64 and linux/arm64, so this box builds
         # natively on this Apple Silicon machine and on amd64 CI alike. See
         # the note at the top of toolchain/Dockerfile.gba.
         platform_args=()
@@ -486,6 +508,31 @@ elif [[ "$target" == gba ]]; then
     cp -f "$gba" "$out_dir/$game_name.gba"
     echo "build.sh: $(basename "$gba") -> $out_rel/$game_name.gba" \
          "($(wc -c <"$out_dir/$game_name.gba" | tr -d ' ') bytes)"
+elif [[ "$target" == nds ]]; then
+    #
+    # THE GBA'S SHAPE AGAIN, for the third time: a flashcard lists ROMs by
+    # filename, so the artifact keeps the game's own name.
+    #
+    # A .nds is a CONTAINER rather than a raw image -- ndstool packs an ARM9
+    # binary, calico's prebuilt ARM7 core and a banner into it -- so unlike
+    # the .gba and .z64 branches there is no byte-order or padding question
+    # here. What there IS is the banner, which is what a DS's own menu
+    # displays, and scripts/check-nds.py reads it back out.
+    nds="$game_dir/$game_name.nds"
+    if [[ ! -f "$nds" ]]; then
+        shopt -s nullglob
+        roms=("$game_dir"/*.nds)
+        shopt -u nullglob
+        case ${#roms[@]} in
+            0) die "build succeeded but produced no .nds in $game_arg" ;;
+            1) nds="${roms[0]}" ;;
+            *) die "build produced ${#roms[@]} .nds files in $game_arg; expected $game_name.nds" ;;
+        esac
+    fi
+
+    cp -f "$nds" "$out_dir/$game_name.nds"
+    echo "build.sh: $(basename "$nds") -> $out_rel/$game_name.nds" \
+         "($(wc -c <"$out_dir/$game_name.nds" | tr -d ' ') bytes)"
 elif [[ "$target" == n64 ]]; then
     #
     # THE GBA'S SHAPE AGAIN: a flashcart lists ROMs by filename, so the

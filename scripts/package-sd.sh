@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# package-sd.sh [--target wii|gc|ps1|gba|psp|genesis|n64] <game-dir>
+# package-sd.sh [--target wii|gc|ps1|gba|psp|genesis|n64|nds] <game-dir>
 #
 # Builds dist/<game-name>-sd.zip, laid out the way the console's own loader
 # wants it on an SD card. BOTH consoles load from an SD card, so the suffix is
@@ -31,13 +31,14 @@ readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
 die() { echo "package-sd.sh: $*" >&2; exit 1; }
 
 usage() {
-    echo "usage: package-sd.sh [--target wii|gc|ps1|gba|psp|genesis|n64] <game-dir>" >&2
+    echo "usage: package-sd.sh [--target wii|gc|ps1|gba|psp|genesis|n64|nds] <game-dir>" >&2
     echo "  writes dist/<game-name>-sd.zip, or -ps1.zip for ps1" >&2
     echo "  wii: apps/<game-name>/{boot.dol,meta.xml,icon.png}" >&2
     echo "  gc:  <game-name>/{boot.dol,README.txt}" >&2
     echo "  ps1: <game-name>/{<game-name>.bin,<game-name>.cue,README.txt}" >&2
     echo "  genesis: <game-name>/{<game-name>.gen,README.txt}" >&2
     echo "  n64: <game-name>/{<game-name>.z64,README.txt}" >&2
+    echo "  nds: <game-name>/{<game-name>.nds,README.txt}" >&2
     exit 2
 }
 
@@ -49,7 +50,7 @@ game_arg=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --target)
-            [[ $# -ge 2 ]] || die "--target needs wii, gc, ps1, gba, psp, genesis or n64"
+            [[ $# -ge 2 ]] || die "--target needs wii, gc, ps1, gba, psp, genesis, n64 or nds"
             target="$2"
             shift 2
             ;;
@@ -66,8 +67,8 @@ done
 [[ -n "$game_arg" ]] || usage
 
 case "$target" in
-    wii|gc|ps1|gba|psp|genesis|n64) ;;
-    *) die "--target must be wii, gc, ps1, gba, psp, genesis or n64, got '$target'" ;;
+    wii|gc|ps1|gba|psp|genesis|n64|nds) ;;
+    *) die "--target must be wii, gc, ps1, gba, psp, genesis, n64 or nds, got '$target'" ;;
 esac
 
 [[ -d "$game_arg" ]] || die "no such directory: $game_arg"
@@ -117,6 +118,9 @@ elif [[ "$target" == genesis ]]; then
 elif [[ "$target" == n64 ]]; then
     z64_rel="dist/$game_name/$target/$game_name.z64"
     build_cmd="./toolchain/build.sh --target $target $game_arg"
+elif [[ "$target" == nds ]]; then
+    nds_rel="dist/$game_name/$target/$game_name.nds"
+    build_cmd="./toolchain/build.sh --target $target $game_arg"
 elif [[ "$target" == psp ]]; then
     pbp_rel="dist/$game_name/$target/EBOOT.PBP"
     build_cmd="./toolchain/build.sh --target $target $game_arg"
@@ -139,6 +143,8 @@ elif [[ "$target" == genesis ]]; then
     [[ -f "$REPO_ROOT/$gen_rel" ]] || die "missing $gen_rel -- run: $build_cmd"
 elif [[ "$target" == n64 ]]; then
     [[ -f "$REPO_ROOT/$z64_rel" ]] || die "missing $z64_rel -- run: $build_cmd"
+elif [[ "$target" == nds ]]; then
+    [[ -f "$REPO_ROOT/$nds_rel" ]] || die "missing $nds_rel -- run: $build_cmd"
 elif [[ "$target" == psp ]]; then
     [[ -f "$REPO_ROOT/$pbp_rel" ]] || die "missing $pbp_rel -- run: $build_cmd"
 else
@@ -275,8 +281,14 @@ $game_name -- a Nintendo 64 game made with Retro Forge.
 
 TO PLAY IT
 
-  In an emulator:  open $game_name.z64 in an N64 emulator such as ares or
-                   mupen64plus.
+  In an emulator:  open $game_name.z64 in ares. Use that one specifically --
+                   mupen64plus will NOT run this ROM, and the reason is the
+                   emulator's rather than the game's: it works out when the
+                   console's memory holds garbage by recognising Nintendo's
+                   boot code, and this ROM uses an open-source replacement
+                   that writes the same hardware registers in a different
+                   order. The emulator then corrupts memory for the whole run
+                   and nothing appears.
 
   On real hardware: it NEEDS A FLASHCART -- a cartridge with an SD slot, such
                     as an EverDrive-64 or a SummerCart64. Copy the ROM onto
@@ -294,6 +306,43 @@ same data byte-swapped for old PC utilities.
 
 High scores are NOT saved -- there is no Controller Pak support yet, and the
 game says so on its own title screen rather than pretending otherwise.
+EOF
+    zip_root="$game_name"
+elif [[ "$target" == nds ]]; then
+    app_dir="$stage/$game_name"
+    mkdir -p "$app_dir"
+    cp -f "$REPO_ROOT/$nds_rel" "$app_dir/$game_name.nds"
+    cat >"$app_dir/README.txt" <<EOF
+$game_name -- a Nintendo DS game made with Retro Forge.
+
+TO PLAY IT
+
+  In an emulator:  open $game_name.nds in melonDS or DeSmuME. Either works
+                   and neither needs any file from a real console.
+
+  On real hardware: it NEEDS A FLASHCARD -- a DS-shaped cartridge with a
+                    microSD slot in it, such as an R4 or an Acekard. Copy
+                    $game_name.nds anywhere on the card, put the card in the
+                    DS, and start it from the flashcard's own menu.
+
+THIS IS THE EASIEST CONSOLE ON THE LIST TO PLAY ON REAL HARDWARE, and that is
+worth saying plainly because every other cartridge machine here is the
+opposite. A DS flashcard costs less than the console, takes a microSD you
+probably already own, needs no softmod and voids nothing. There is no
+equivalent for a Game Boy Advance, a Mega Drive or a Nintendo 64 -- their
+flashcarts cost many times more.
+
+Nothing has to be installed on the DS itself. The flashcard is the loader.
+
+The game is drawn on the BOTTOM screen, which is the touch screen, and the
+top screen shows the controls. That is deliberate: it puts the game's own
+coordinates and the touch screen's coordinates in the same place, so a game
+made from this template can read the stylus without any conversion.
+
+High scores are NOT saved -- a DS writes to the save chip in its own
+cartridge, and a flashcard emulates whichever kind its menu was told to, so
+there is no way for the game to know what it is writing to. It says so on its
+own title screen rather than pretending otherwise.
 EOF
     zip_root="$game_name"
 elif [[ "$target" == psp ]]; then
@@ -414,6 +463,11 @@ elif target == "genesis":
 elif target == "n64":
     expected = sorted([
         f"{game}/{game}.z64",
+        f"{game}/README.txt",
+    ])
+elif target == "nds":
+    expected = sorted([
+        f"{game}/{game}.nds",
         f"{game}/README.txt",
     ])
 elif target == "psp":

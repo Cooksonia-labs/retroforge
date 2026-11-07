@@ -57,6 +57,66 @@ Three lines per prompt, newest first.
   `SUBCOMMANDS` and `USAGE` agreed, and the help text still said "those four
   words" with six subcommands in the list.
 
+- **templates/stealth-3d is the first 3D code in this repository, and it is
+  deliberately NOT a forge template.** A courier crossing a lamplit depot past
+  one watchman: a chase camera pulled in by a ray test so it cannot enter a
+  wall, a patrol that dwells and turns while dwelling, a vision cone that is
+  necessary *and* sufficient (the line-of-sight test is what makes a crate
+  cover rather than furniture), and an exposure meter that fills only when the
+  courier is both lit and looked at. Every other devkitPPC template is GRRLIB
+  2D in screen pixels, so this is the first perspective projection, depth
+  buffer, vertex array and light here. It has no catalog column, and that is
+  enforced three ways -- `STUDIO_STARTERS`, the catalog test, and a new pin on
+  the template picker -- because `pickTemplate` scores catalog prose against a
+  user's prompt, and a column would let "a stealth game about my cat" land a
+  months-long project on somebody expecting a sixty-second forge. There is NO
+  trigonometry and no libm anywhere in it: facing is a unit vector, so turning
+  is a lerp and a renormalise and the model matrix is built from the vector
+  directly -- which is what lets the whole 3D core compile from one source for
+  the host and both consoles, and therefore what lets `make test` check a
+  vision cone at all. The frame boundary is still `GRRLIB_Render()`, which was
+  a gate decision rather than a style one: a raw-GX loop ends
+  `VIDEO_WaitVSync()`, which three assertions in system-prompt.test.js forbid
+  recommending, and rightly, since GRRLIB already flips *and* waits.
+
+- **The 60fps bar is answered by the game measuring itself, because nothing
+  here can run the binary.** `templates/common/perf.c` counts vertical
+  retraces through a chained post-retrace callback -- at 60 Hz a delta of
+  exactly one on every frame IS 60fps sustained -- and writes the tally to the
+  memory card as CSV; `forge perf <capture.csv> <owner/repo>` files it as a
+  hardware finding in the project memory, exiting 0 if it held and 1 if it did
+  not. `perf_held_sixty()` means EVERY frame, not almost every, because a
+  threshold there would be that file deciding how much stutter is acceptable on
+  somebody's television. It refuses a capture of zero frames and recomputes the
+  file's own summary rather than trusting it, since "0 frames, 0% on time" in a
+  permanent record reads as a measurement that failed rather than one that never
+  happened. There is no running sum of microseconds anywhere in it: a total
+  passes 32 bits after four hours, and `long` being 32 bits on powerpc-eabi and
+  64 here means that overflow would happen only on the console, where make test
+  cannot reach it. `scripts/check-model-build.sh` proves the mesh chain reaches
+  the binary and is proved to BITE, because bin2s puts each blob in its own
+  section and the linker drops unreferenced ones -- a loader compiled but never
+  called gives a green build, a .dol of the same size, and no figures.
+
+- **Six findings in Part 2, every one from running something rather than
+  reading it.** `GRRLIB_GetMatrix()` does not exist and I called it, which is
+  exactly what CLAUDE.md's rule about never coding against a GRRLIB API from
+  memory is for. `courier_bin_size` is not an extern symbol at all -- bin2s
+  emits it as a `static const` IN the generated header -- so a hand-written
+  extern compiles perfectly and links against nothing. devkitPro's base_rules
+  collects `$(DATA)` on its FIRST pass, so a .bin produced by a Makefile rule
+  is invisible to the build that produced it, and an .obj left in data/ becomes
+  `courier.obj.o` with no rule to make it. A camera MIN_DISTANCE clamp pushes
+  the camera back INTO the wall it was pulled from, which is the
+  see-through-the-world failure the pull-in exists to prevent -- a clamp that
+  can violate the invariant it sits inside is worse than no clamp, so the wall
+  wins and the subject is simply not drawn. A crate whose face sat at exactly
+  z = -6.0 BLOCKED the watchman's patrol leg once the courier's radius was
+  added, which would have stalled the clock the whole game is timed against
+  after one lap. And `RF_NEEDS_STICK` was redefined over the shim's own
+  constant, which compiled perfectly on the host -- that build never includes
+  controls.h -- and only the cross compiler caught.
+
 ## Prompt 33 — import any homebrew project
 
 - **The agent can build what it clones now, and most of the work was already

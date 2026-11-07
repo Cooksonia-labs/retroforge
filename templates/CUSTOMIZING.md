@@ -18,6 +18,13 @@ most worth moving.
 Throughout, `<t>` is one of `pointer-shooter`, `platformer`, `top-down`, and
 paths are relative to the repository root.
 
+**`stealth-3d` is NOT one of them**, and this file is sent verbatim to every
+forge agent, so saying why matters: it is a Studio starter rather than a forge
+template — a 3D project the plan describes in months — and nothing in this
+document applies to it. It has no catalog column, cannot be matched to a
+prompt, and is worked on with `forge studio` instead. See
+`templates/README.md`'s section on it, and `docs/STUDIO.md`.
+
 ---
 
 ## 1. Change the player's shape or colour

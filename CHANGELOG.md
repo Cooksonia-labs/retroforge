@@ -2,6 +2,57 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 40 — the Nintendo DS, the console that cost no Dockerfile
+
+- **The eighth console, and the first that needed no new build box at all.**
+  `toolchain/Dockerfile.ps1`'s rule is one image per TOOLCHAIN however many
+  consoles it serves, and devkitARM serves the Game Boy Advance AND the
+  Nintendo DS. Measured inside the existing `retroforge/toolchain-gba` rather
+  than assumed: `libnds`, `$DEVKITARM/ds_rules`, `ndstool` and calico's
+  prebuilt `ds7_maine.elf` are all already in it -- so a DS program is two
+  processors and the template compiles only the ARM9, because the audio and
+  touch-screen core arrives prebuilt. The cost is that the image's NAME is now
+  wrong: it is named for one of the two consoles it builds, which is the thing
+  that rule exists to prevent, and renaming it was deliberately not bundled
+  into the prompt that added a console. **Done when: `build.sh: top-down.nds
+  -> dist/top-down/nds/top-down.nds (225280 bytes)` out of an image this
+  prompt did not create, and `top-down/arena [nds]: 4107 checks passed`.**
+- **Three real bugs, every one found by measuring rather than by reading.**
+  libnds DEFINES `SCREEN_WIDTH` and `SCREEN_HEIGHT` itself in
+  `nds/arm9/video.h`, so any file including both `<nds.h>` and our `config.h`
+  failed with `'SCREEN_WIDTH' redefined [-Werror]` -- this console's version
+  of the Mega Drive's `config.h` collision, and `-Werror` making it a hard
+  error was the GOOD outcome, because the bad one is the SDK's definition
+  winning in one translation unit while ours wins everywhere else. `config.h`
+  now `#undef`s both and `gfx.c` static-asserts ours against `LCD_WIDTH` and
+  `LCD_HEIGHT`, turning a name clash into a check that the config matches the
+  hardware. `MODE_FB0` -- the LCD-direct framebuffer, which looks like exactly
+  the right mechanism -- COMPILES, RUNS AND DISPLAYS NOTHING; `grep -rl
+  MODE_FB0 $DEVKITPRO/examples/nds` returns nothing, so `gfx.c` uses
+  `MODE_5_2D` with a bitmap background double-buffered across two VRAM banks.
+  And the cartridge BANNER shipped reading `built with devkitARM /
+  http://devkitpro.org`, because `ds_rules` defaults those strings when it is
+  INCLUDED and they were set two hundred lines lower, inside a branch the
+  second make pass never reads. **Done when: the banner reads `Scrap Runner /
+  made with Retro Forge / original content only`, read back out of the ROM by
+  `scripts/check-nds.py`.**
+- **Three recomputed checksums, and the first logo this repo can actually
+  VERIFY.** A `.nds` carries a header CRC16, a banner CRC16 and a CRC16 of
+  Nintendo's logo -- and the first two are the reverse of the obvious guess,
+  which the first version of the checker got wrong: 0x15C is the LOGO's and
+  0x15E is the HEADER's. `scripts/check-gb.py` can only test that the Game
+  Boy's logo area is non-zero, because comparing it would mean carrying
+  Nintendo's bitmap here; a CRC is a sixteen-bit fact ABOUT the bitmap that
+  cannot reconstruct it, so this is the one console where the logo the
+  firmware checks is genuinely verified. The run gate is honest about its
+  limit with upstream's own binary as the control: our ROM and **devkitPro's
+  own `ansi_console` example** both capture as ONE distinct colour under
+  Xvfb, against 218 for an `xclock` control -- Debian's DeSmuME is 0.9.11 and
+  current libnds is built on calico, a 2023 rewrite. **Done when: `NDS check
+  OK: ... header CRC 0xC51F and logo CRC 0xCF56 both recomputed`, four
+  mutations each rejected, and `NDS run OK: ... ran it for 10s without
+  faulting` against `NDS run FAILED for garbage.nds ... (exit 255)`.**
+
 ## Prompt 40 — the Game Boy: two images shipped, the template blocked
 
 - **The first gate in this repo that can see the PICTURE, and it is not on the

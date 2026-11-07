@@ -52,8 +52,11 @@ server so Claude Code itself can drive Retro Forge as tools.
   N64 (libdragon — **DONE, Prompt 40**; the first analogue stick since the Wii
   and so the first target that actually reaches `STICK_DEADZONE`, and the
   first console here that cannot be run by ANY emulator available to this
-  repo — see below), Game Boy/Color (GBDK-2020 — **BLOCKED, and not on
-  effort**; see below), Nintendo DS (libnds), Dreamcast (KallistiOS).
+  repo — see below), Nintendo DS (devkitARM + libnds — **DONE, Prompt 40**;
+  the first console that cost ZERO Dockerfiles, because devkitARM already
+  served the GBA, and the first target since the Wii with a real pointer),
+  Game Boy/Color (GBDK-2020 — **BLOCKED, and not on effort**; see below),
+  Dreamcast (KallistiOS).
 
 ### The Game Boy is blocked on arithmetic, not on work
 

@@ -29,10 +29,10 @@ file says "the Wii" you should read "the devkitPPC consoles"; where it
 describes a mechanism, assume the PlayStation does it differently until you
 have read otherwise.
 
-**AND THERE ARE NOW FOUR MORE, each further from this document than the
+**AND THERE ARE NOW FIVE MORE, each further from this document than the
 PlayStation is.** Prompts 31, 39 and 40 added the Game Boy Advance, the PSP,
-the Sega Mega Drive and the Nintendo 64. This file was not widened to seven
-columns, because the practice those prompts established reads better: a tree's
+the Sega Mega Drive, the Nintendo 64 and the Nintendo DS. This file was not
+widened to eight columns, because the practice those prompts established reads better: a tree's
 `README.md` and `CUSTOMIZING.md` ARE that console's half of this document,
 exactly as the closing paragraph below says of `templates-ps1/`. For the Mega
 Drive in particular, start at `templates-genesis/top-down/source/gfx.h` — it
@@ -40,7 +40,10 @@ has no framebuffer, so almost every mechanism described here is answered
 differently there. For the Nintendo 64, start at
 `templates-n64/top-down/source/pad.c`: it is the only target besides the Wii
 with an analogue stick, which makes it the only other one where this
-document's input section has a counterpart at all.
+document's input section has a counterpart at all. For the Nintendo DS, start
+at `templates-nds/top-down/source/gfx.c` — it is the only target with TWO
+screens, and the only one besides the Wii that reports a POINTER, which is a
+direct consequence of which screen the game was put on.
 
 | | Wii / GameCube | PlayStation 1 |
 |---|---|---|

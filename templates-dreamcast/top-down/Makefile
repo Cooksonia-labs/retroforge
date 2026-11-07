@@ -195,9 +195,27 @@ $(BUILD_DIR)/%.o: %.c
 # kos-cc for the link too, which is what supplies KOS_START (the startup
 # object), the linker script and -lkallisti. Calling sh-elf-gcc directly here
 # would produce an ELF with no entry point and no C library.
+#
+# -lm, WHICH templates-gba AND templates-nds DELIBERATELY DO NOT LINK -- and
+# the difference is the FPU rather than a change of mind.
+#
+# Those two consoles have none, so pulling in a maths library would mean
+# soft-float routines for every call; their draw.c carries an integer isqrt
+# precisely to avoid it, and the shared logic avoids math.h on every console
+# for the same reason. An SH-4 HAS an FPU, so libm here is real instructions.
+#
+# And one call has no integer substitute: pad.c converts the analogue stick to
+# the shared polar form with atan2f. draw.c's __builtin_sqrtf also lowers to a
+# libm call rather than an fsqrt instruction at this optimisation level.
+# Without -lm the link fails on exactly three symbols:
+#
+#     undefined reference to `_atan2f'
+#     undefined reference to `_sqrtf'   (draw.c, and pad.c)
+#
+# After the objects, not before: ld resolves left to right.
 #---------------------------------------------------------------------------------
 $(TARGET).elf: $(OBJS)
-	kos-cc -o $@ $(OBJS)
+	kos-cc -o $@ $(OBJS) -lm
 
 #---------------------------------------------------------------------------------
 # The scrambled binary a real console runs, in TWO steps -- and the tool that

@@ -29,10 +29,10 @@ file says "the Wii" you should read "the devkitPPC consoles"; where it
 describes a mechanism, assume the PlayStation does it differently until you
 have read otherwise.
 
-**AND THERE ARE NOW FIVE MORE, each further from this document than the
+**AND THERE ARE NOW SIX MORE, each further from this document than the
 PlayStation is.** Prompts 31, 39 and 40 added the Game Boy Advance, the PSP,
-the Sega Mega Drive, the Nintendo 64 and the Nintendo DS. This file was not
-widened to eight columns, because the practice those prompts established reads better: a tree's
+the Sega Mega Drive, the Nintendo 64, the Nintendo DS and the Sega Dreamcast.
+This file was not widened to nine columns, because the practice those prompts established reads better: a tree's
 `README.md` and `CUSTOMIZING.md` ARE that console's half of this document,
 exactly as the closing paragraph below says of `templates-ps1/`. For the Mega
 Drive in particular, start at `templates-genesis/top-down/source/gfx.h` — it
@@ -44,6 +44,13 @@ document's input section has a counterpart at all. For the Nintendo DS, start
 at `templates-nds/top-down/source/gfx.c` — it is the only target with TWO
 screens, and the only one besides the Wii that reports a POINTER, which is a
 direct consequence of which screen the game was put on.
+
+**The Dreamcast is the one target where this document's geometry applies
+UNCHANGED**, because its screen is 640x480 like the Wii's — so
+`templates-dreamcast/top-down/source/config.h` scales nothing. That is also
+what makes it the one tree whose staging proof could not be a value
+assertion; its `config_check.c` explains why at length, and it is the most
+transferable lesson of the four consoles Prompt 40 added.
 
 | | Wii / GameCube | PlayStation 1 |
 |---|---|---|

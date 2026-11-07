@@ -2,6 +2,56 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 40 — the Dreamcast: a burned CD-R, and a proof that had to change
+
+- **The ninth console, and the only build box here that compiles its own
+  compiler.** KallistiOS publishes no toolchain in any form -- every GitHub
+  release has ZERO assets, its repository has one CI workflow and it is a
+  SourceForge mirror job, `ghcr.io/kallistios/*` does not exist, and the one
+  community image was last pushed 2021-03-15, five years and three minor
+  releases behind. So `toolchain/Dockerfile.dreamcast` follows upstream's own
+  `dc-chain` recipe and builds TWO cross compilers from source: sh-elf GCC
+  13.2.0 for the SH-4 and arm-eabi GCC **8.5.0** for the sound chip, pinned
+  there because support for the AICA's ARM7DI core was removed after 8.5.0.
+  Two bugs on the way, both about things not being set: `ARG KOS_COMMIT` with
+  no default is not placed in a RUN's environment and Docker does no
+  substitution inside a RUN, so `set -u` killed the step AFTER it had printed
+  the commit it resolved -- `ARG KOS_COMMIT=` is the whole fix; and dc-chain's
+  default `ftpmirror.gnu.org` is a redirector that handed the build a dead
+  mirror (`curl: (7) Failed to connect to mirror2.evolution-host.com`), which
+  is not how an hour-long compiler build should begin. **Done when:
+  `KallistiOS probe OK` from a box that builds both compilers and then links a
+  program against libkallisti.**
+- **Its screen is the Wii's, which BREAKS THE STAGING PROOF every other tree
+  uses -- and breaks it by being correct.** Every port here detects a
+  regressed staging block by asserting values that DIFFER from the Wii's: a
+  320-wide assertion against a 640-wide header fails and the build stops. A
+  Dreamcast screen is 640x480 and so is a Wii's, so every number in this
+  tree's `config.h` is the shared one's unchanged and those assertions pass
+  whichever header was found. The guard does not weaken, it STOPS EXISTING,
+  while still reporting success. So `config.h` defines
+  `RF_CONFIG_IS_DREAMCAST`, which no other config.h does, and
+  `config_check.c` `#error`s without it -- a marker, which is the stronger
+  mechanism and would have been right everywhere. **Done when: deleting that
+  one macro gives `config_check.c:45:2: error: "the shared logic is NOT
+  reading templates-dreamcast/top-down/source/config.h..."`, and breaking an
+  unpinned constant instead gives `top-down/stages [dreamcast]: 18 of 1105
+  checks FAILED` -- one group, correctly named.**
+- **The strongest byte oracle in the repo, because this console's artifact has
+  nothing to parse.** The build flattens an ELF with `objcopy` and runs it
+  through KallistiOS's `scramble`; the result has no header, no magic and no
+  checksum. Three different failures all produce a file of plausible size --
+  scramble skipped, objcopy skipped, or a stale binary beside a rebuilt ELF --
+  and none is visible in either file alone. So `scripts/check-dreamcast.py`
+  DESCRAMBLES the binary in Python, with the algorithm transcribed from
+  `scramble.c`, and compares it to the ELF's loadable image, then says which
+  of the three happened. **Done when: the Python inverse reproduces
+  KallistiOS's own C exactly across eight sizes including partial slices and
+  multi-chunk cases (32, 64, 1024, 4096, 65536, 65568, 100000, 1000003 bytes
+  all MATCH), and smoke.sh's negative control -- the unscrambled image under
+  the right name, which is what a build with scramble missing produces -- is
+  rejected with `the file matches the ELF WITHOUT descrambling`.**
+
 ## Prompt 40 — the Nintendo DS, the console that cost no Dockerfile
 
 - **The eighth console, and the first that needed no new build box at all.**

@@ -248,7 +248,7 @@ void hud_draw_title(const Run *r)
 
     /*
      * Honest about persistence rather than quiet about it. The Wii writes to
-     * an SD card and says so; an N64 saves to a Controller Pak and this
+     * an SD card and says so; a DS saves to its own cartridge's chip and this
      * template ships no code to write one, so a best score survives until the
      * power goes off and the screen says exactly that.
      */

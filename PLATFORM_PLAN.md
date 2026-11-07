@@ -55,8 +55,16 @@ server so Claude Code itself can drive Retro Forge as tools.
   repo — see below), Nintendo DS (devkitARM + libnds — **DONE, Prompt 40**;
   the first console that cost ZERO Dockerfiles, because devkitARM already
   served the GBA, and the first target since the Wii with a real pointer),
-  Game Boy/Color (GBDK-2020 — **BLOCKED, and not on effort**; see below),
-  Dreamcast (KallistiOS).
+  Dreamcast (KallistiOS — **DONE, Prompt 40**; the only target in this whole
+  plan whose real hardware needs nothing bought and nothing modified, and the
+  only one whose screen matches the Wii's — which is what forced a different
+  kind of staging proof and is the most transferable lesson of the four),
+  Game Boy/Color (GBDK-2020 — **BLOCKED, and not on effort**; see below).
+
+**Wave 2 is complete except the Game Boy**, which is blocked on arithmetic
+rather than effort — see the section below. Four consoles went in under
+Prompt 40: the Mega Drive, the Nintendo 64, the Nintendo DS and the
+Dreamcast.
 
 ### The Game Boy is blocked on arithmetic, not on work
 

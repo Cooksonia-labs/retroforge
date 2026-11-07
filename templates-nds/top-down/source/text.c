@@ -73,7 +73,7 @@ static void blit(int x, int y, unsigned rgba, int scale, const char *text)
                 } else {
                     /* One glyph pixel becomes an N-by-N block. A rectangle
                      * rather than N*N pixel calls: draw_rect is one
-                     * libdragon call and the inner loop is the hot one on a
+                     * span through draw.c and the inner loop is the hot one on a
                      * screen with this much text. */
                     draw_rect((float) (pen + col * scale),
                               (float) (y + row * scale), (float) scale,

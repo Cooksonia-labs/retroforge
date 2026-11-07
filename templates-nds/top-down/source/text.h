@@ -12,12 +12,16 @@
  *     text_draw_centred(SCREEN_WIDTH / 2, 60, COL_ACCENT, 2, "PAUSED");
  *
  * ---------------------------------------------------------------------------
- * NOT libdragon's OWN TEXT, WHICH THIS CONSOLE DOES HAVE.
+ * NOT libnds's OWN TEXT, WHICH THIS CONSOLE DOES HAVE -- AND WHICH IT ALSO
+ * USES, ON THE OTHER SCREEN.
  *
- * graphics_draw_text() is right there and would have been one line. It draws
- * libdragon's font, and that is the reason not to use it: the Wii, the
- * GameCube, the PlayStation, the GBA, the PSP and the Mega Drive all draw the
- * SAME 64 glyphs out of templates/common/font8x8.c, and a console whose
+ * libnds has a tile-based text console, and gfx.c uses it for the static
+ * panel on the TOP screen. It is deliberately not used for the game: that
+ * console draws libnds's own font into a tilemap on the sub engine, and the
+ * arena is a bitmap on the main engine, so it could not reach these pixels
+ * even if the glyphs matched. And they would not match: the Wii, the
+ * GameCube, the PlayStation, the GBA, the PSP, the Mega Drive and the N64 all
+ * draw the SAME 64 glyphs out of templates/common/font8x8.c, and a console whose
  * letters were shaped differently would be the one place a player could tell
  * the ports apart without being told. The font is eight bytes a glyph and
  * blitting it is twenty lines.

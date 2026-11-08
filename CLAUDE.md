@@ -337,9 +337,10 @@ CGB and the two frames must DIFFER.
 | `public/` | The web front end. Plain HTML/CSS/JS, no build step. |
 | `games/` | Game projects, generated or authored. |
 | `scripts/` | Repo-level bash scripts, and the Python asset generators. |
+| `docs/followups/` | **Everything blocked on Linden**, one doc per item, indexed by its own README. A session that cannot finish something because it needs a credential, a playtest, hardware or a decision about intent writes it here and says so in its report. See the rule below. |
 | `dist/` | Build output. Gitignored, never committed. |
-| `workspace/` | Clones of users' own GitHub repositories, one subtree per account (Prompt 32). Gitignored. The agent's write root for a repository task; **never** a place forge keeps its own files, because `git add --all` would commit them into somebody else's pull request. |
-| `state/` | Encrypted GitHub connection records (Prompt 32), mode 0600. Gitignored, and still never committed: ciphertext plus a leaked `RETROFORGE_TOKEN_KEY` is a token. |
+| `workspace/` | Clones of users' own GitHub repositories, one subtree per account (Prompt 32). Gitignored. The agent's write root for a repository task; **never** a place forge keeps its own files, because `git add --all` would commit them into somebody else's pull request. Forge's own per-project files are SIBLINGS of a clone, not inside it -- `<repo>.task-log.md` and, since Prompt 34, `<repo>.memory.md`. |
+| `state/` | Encrypted GitHub connection records (Prompt 32), mode 0600, and the session spend ledger (Prompt 34) in `state/sessions/<yyyy-mm>.jsonl`. Gitignored, and still never committed: ciphertext plus a leaked `RETROFORGE_TOKEN_KEY` is a token. |
 
 Directories appear when the prompt that needs them arrives. The map is fixed
 in advance so nothing lands somewhere improvised.
@@ -488,6 +489,107 @@ third party's code is written to. Four rules, none of them guesses:
   Makefile says `SOURCES := source ../templates/common` and its `main.c`
   includes `game_state.h`, `sound.h` and `text.h` from there. `build.sh`'s
   in-repo mount is what resolves them; a standalone clone does not compile.
+
+## Long projects: `forge studio` (Prompt 34)
+
+**BELOW the first `---`, like the two blocks above it, and the reason is the
+same.** `forge/instructions.js` sends every forge agent only the lead and the
+*Language rules* / *Hard rules* sections, and
+`test/forge/instructions.test.js` fails if the lead passes 6,000 bytes. An
+agent reskinning a template has no use for the mechanics of a resumable
+session and is charged for every byte of them.
+
+`node forge/cli.js studio <owner/repo> --milestone M3` resumes one `PLAN.md`
+milestone with the project's own memory and ends in a pull request. Read
+**`docs/STUDIO.md`** before touching any of it. Five things from it that cost
+real time to establish:
+
+- **The project memory is a SIBLING of the clone, never inside it**, at
+  `workspace/<user>/<org>/<repo>.memory.md`. Three separate reasons:
+  `prepareClone` hard-resets a reused clone (`reset --hard`, `clean -fdx`), so
+  an uncommitted file there does not survive to the next session; `commitAll`
+  runs `git add --all`, which is the `description.md` bug one file over; and
+  committing it deliberately fails too, because session 2 branches from
+  `origin/<default>` and would read a memory missing session 1's unmerged pull
+  request. One memory per *(repository, plan)*.
+- **The agent does not write the memory, the parent does**, from `record_note`
+  calls — the same arrangement as git, and `record_note` exists on the studio
+  tool set *only*. Absent rather than present-and-refusing, which is the
+  opposite of `request_art`: an agent that can SEE the tool has been promised
+  its notes reach the next session.
+- **`done()` requires an acceptance VERDICT here**, and it is the one tool
+  argument whose absence is a refusal rather than a default. `forge` writes it
+  into `PLAN.md` and the next session believes that file, so defaulting true
+  marks unfinished work done and defaulting false throws away a finished
+  milestone whenever a model omits the field. `in progress` is the honest
+  middle; never *nothing*, since absent means untouched.
+- **The milestone separator in the plan contract is an em dash (U+2014)**,
+  which nobody types — so `forge/plan.js` requires the **id** and accepts any
+  separator or none. And nothing enforces the plan's shape: it lives in a
+  prompt and is asserted nowhere against real output, so every `PLAN.md` the
+  parser meets is model output.
+- **A studio session gets `forge/studio-prompt.md`, and the wiring is what is
+  gated.** It had none at first and silently took `runClaudeViaSdk`'s default --
+  21,772 bytes of *game-writing* instruction, including a `request_art`
+  contract and an order to write `description.md`, which `DESCRIBE_MILESTONE`
+  refuses because that root is a stranger's checkout. (`request_art` *is* on
+  the studio set — `STUDIO_TOOL_NAMES` derives from `TOOL_NAMES` — and is left
+  unwired so it refuses. That makes sending its contract worse rather than
+  better: a contract reads as a promise.) A wrong-but-plausible system prompt
+  fails nothing, so
+  `test/forge/studio-prompt.test.js` asserts `studio.js` passes THAT constant
+  and names the game prompt nowhere -- and refuses the lazy fix of pointing it
+  at `system-prompt.md`.
+- **A studio agent has NO SHELL, so for most projects it cannot run the tests
+  at all.** Its tools are `read_file`, `write_file`, `list_files`, `run_build`,
+  `record_note`, `done` — and `run_build` detects a toolchain, so it *refuses*
+  on a repository whose root makefile is a host test harness, which is exactly
+  what this one is. `forge` does not run the tests either: it commits what the
+  agent leaves and opens the pull request. So until CI runs, the agent's report
+  is the only thing between an untested change and a reviewer who assumes
+  otherwise, and the prompt's job is to make it say what it did **not** verify,
+  by name. The first draft told it to run `make test` and not to read a
+  pipeline's exit code — advice it has no tool to follow, which is the same
+  error the game prompt was replaced for. Found by session 1 of the real run
+  reporting it.
+- **A studio pull request is never hardware-verified when it opens**, because
+  nothing here can run a Wii or GameCube binary. Every body therefore carries
+  a `### Hardware` section saying so in those words — a body that omitted the
+  subject would be indistinguishable from one that passed.
+
+The session spend ledger (`state/sessions/<yyyy-mm>.jsonl`) is **deliberately
+not wired into `monthlySpendCapUsdCents`**: that cap pauses the whole
+instance, and one operator's long project should not pause forging for
+strangers. A test asserts `server/queue.js` and `server/admin.js` do not
+import it.
+
+## Anything blocked on Linden goes in `docs/followups/` as a doc
+
+**If a session ends with something outstanding that only Linden can do, it is a
+file in `docs/followups/`, not a paragraph in a report that scrolls away.**
+One doc per item, `NNN-short-name.md`, with a row added to that folder's
+README. The report then points at it.
+
+What qualifies is narrow and it is worth being strict, because the folder stops
+being read the moment it fills with things that are merely hard:
+
+- a credential, a permission or an account only Linden can grant;
+- a playtest, or any judgement about how something *feels*;
+- anything needing hardware this machine cannot reach (a console, an SD Gecko);
+- a decision about Linden's own intent that no evidence settles;
+- an outward-facing action that needs his sign-off.
+
+**What does NOT qualify: work.** Not work that is large, not work a session
+found late, not a gap written up instead of built. A gap is a finding that
+*starts* work, and a doc in here describing unbuilt code is the same refusal
+wearing a hat. Size means sequencing it into commits; a phase boundary means a
+new branch and saying so. If a session could have finished it, the session
+should have.
+
+Each doc says four things: what is blocked, **why a session cannot do it**,
+exactly what to do, and what becomes unblocked afterwards. Delete the file and
+its row when it is done — the CHANGELOG records what the work unblocked, and a
+stale entry here reads as a live request.
 
 ## REPO DISCIPLINE — APPLIES TO EVERY PROMPT
 

@@ -59,9 +59,9 @@ BIN_DIR   := $(BUILD_DIR)/bin
 # GameCube stick conversion is the only input path in the repo that no
 # emulator here can reach, so the host is the only place it gets checked at
 # all.
-COMMON_SRC := $(COMMON)/collide.c $(COMMON)/sprite.c $(COMMON)/hiscore.c \
-              $(COMMON)/art.c $(COMMON)/controls_math.c \
-              $(COMMON)/game_state.c
+COMMON_SRC := $(COMMON)/collide.c $(COMMON)/collide3.c $(COMMON)/sprite.c \
+              $(COMMON)/hiscore.c $(COMMON)/art.c $(COMMON)/controls_math.c \
+              $(COMMON)/game_state.c $(COMMON)/perf.c
 
 # One group per template: where its sources are, and which of them are
 # host-buildable. main.c and hud.c are the only files in a template that
@@ -76,6 +76,27 @@ PLAT_SRC  := $(PLAT_DIR)/levels.c $(PLAT_DIR)/physics.c $(PLAT_DIR)/boss.c \
 TD_DIR    := templates/top-down/source
 TD_SRC    := $(TD_DIR)/arena.c $(TD_DIR)/stages.c $(TD_DIR)/enemy.c \
              $(TD_DIR)/input.c $(TD_DIR)/run.c $(TD_DIR)/spawn.c
+
+# A NEW GROUP, NOT A WIDENED ONE -- the rule this file states at the top, and
+# the reason is the same here as everywhere: stealth-3d has its own config.h,
+# and putting -I on both its source directory and another template's would let
+# a quoted include resolve against whichever came first. The staging comment
+# further down is the long version.
+#
+# main.c, hud.c and render.c are absent because they genuinely need the
+# console: GX, GRRLIB and libfat. Everything else in the template is
+# console-free so that the camera, the patrol, the cone and the exposure curve
+# are checkable here -- which on this machine is the only place they can be
+# checked at all.
+#
+# model.c IS here, and only half of it compiles: everything above its `#ifdef
+# GEKKO` is the header parser, which is the half that could be silently wrong
+# and the half a host can check. The GX drawing below that guard is absent from
+# a host build, so test_budget.c can read a real baked mesh through the real
+# parser without needing a console.
+S3D_DIR   := templates/stealth-3d/source
+S3D_SRC   := $(S3D_DIR)/level.c $(S3D_DIR)/camera.c $(S3D_DIR)/watchman.c \
+             $(S3D_DIR)/stealth.c $(S3D_DIR)/input.c $(S3D_DIR)/model.c
 
 # ---------------------------------------------------------------------------
 # THE PS1 TOP-DOWN GROUP (Prompt 30) -- a new group, not a widened one.
@@ -240,6 +261,7 @@ TDDC_SRC        := $(addprefix $(TDDC_STAGE)/,$(addsuffix .c,$(TDDC_BASE)))
 TDDC_STAGED_HDR := $(addprefix $(TDDC_STAGE)/,$(addsuffix .h,$(TDDC_BASE)))
 
 COMMON_OBJ := $(patsubst $(COMMON)/%.c,$(OBJ_DIR)/common_%.o,$(COMMON_SRC))
+S3D_OBJ    := $(patsubst $(S3D_DIR)/%.c,$(OBJ_DIR)/s3d_%.o,$(S3D_SRC))
 PS_OBJ     := $(patsubst $(PS_DIR)/%.c,$(OBJ_DIR)/ps_%.o,$(PS_SRC))
 PLAT_OBJ   := $(patsubst $(PLAT_DIR)/%.c,$(OBJ_DIR)/plat_%.o,$(PLAT_SRC))
 TD_OBJ     := $(patsubst $(TD_DIR)/%.c,$(OBJ_DIR)/td_%.o,$(TD_SRC))
@@ -270,6 +292,7 @@ COMMON_TESTS := $(wildcard $(TEST_DIR)/common/test_*.c)
 PS_TESTS     := $(wildcard $(TEST_DIR)/pointer-shooter/test_*.c)
 PLAT_TESTS   := $(wildcard $(TEST_DIR)/platformer/test_*.c)
 TD_TESTS     := $(wildcard $(TEST_DIR)/top-down/test_*.c)
+S3D_TESTS    := $(wildcard $(TEST_DIR)/stealth-3d/test_*.c)
 
 # Binaries are prefixed by group, so two templates can both have a
 # test_run.c without one silently overwriting the other's binary.
@@ -277,6 +300,7 @@ COMMON_BIN := $(patsubst $(TEST_DIR)/common/test_%.c,$(BIN_DIR)/common_%,$(COMMO
 PS_BIN     := $(patsubst $(TEST_DIR)/pointer-shooter/test_%.c,$(BIN_DIR)/ps_%,$(PS_TESTS))
 PLAT_BIN   := $(patsubst $(TEST_DIR)/platformer/test_%.c,$(BIN_DIR)/plat_%,$(PLAT_TESTS))
 TD_BIN     := $(patsubst $(TEST_DIR)/top-down/test_%.c,$(BIN_DIR)/td_%,$(TD_TESTS))
+S3D_BIN    := $(patsubst $(TEST_DIR)/stealth-3d/test_%.c,$(BIN_DIR)/s3d_%,$(S3D_TESTS))
 
 # The PS1 group runs the SAME test sources as the TD group, which is the
 # point: an inherited test that still passes at 320x240 is evidence the
@@ -293,12 +317,18 @@ TDDC_BIN   := $(patsubst $(TEST_DIR)/top-down/test_%.c,$(BIN_DIR)/tddc_%,$(TD_TE
 
 TEST_BIN := $(COMMON_BIN) $(PS_BIN) $(PLAT_BIN) $(TD_BIN) $(TDPS1_BIN) \
             $(TDGBA_BIN) $(TDPSP_BIN) $(TDGEN_BIN) $(TDN64_BIN) $(TDNDS_BIN) \
-            $(TDDC_BIN)
+            $(TDDC_BIN) $(S3D_BIN)
 
 INC_COMMON := -I$(COMMON) -I$(TEST_DIR)
 INC_PS     := $(INC_COMMON) -I$(PS_DIR)
 INC_PLAT   := $(INC_COMMON) -I$(PLAT_DIR)
 INC_TD     := $(INC_COMMON) -I$(TD_DIR)
+# NOTE WHAT IS ABSENT, as in the PS1/GBA/PSP lines below: no -I$(TD_DIR) and no
+# -I$(PLAT_DIR). stealth-3d has its own config.h, and a second template's
+# source directory on this include path would let a quoted include resolve
+# against the wrong one -- silently, and in whichever order the flags happened
+# to be in.
+INC_S3D    := $(INC_COMMON) -I$(S3D_DIR)
 
 # NOTE WHAT IS ABSENT: no -I$(TD_DIR). Putting it here would hand the Wii
 # config.h back to every shared header through the very lookup the staging
@@ -364,6 +394,9 @@ $(OBJ_DIR)/plat_%.o: $(PLAT_DIR)/%.c | $(OBJ_DIR)
 
 $(OBJ_DIR)/td_%.o: $(TD_DIR)/%.c | $(OBJ_DIR)
 	$(CC) $(CFLAGS) $(INC_TD) -MMD -MP -c -o $@ $<
+
+$(OBJ_DIR)/s3d_%.o: $(S3D_DIR)/%.c | $(OBJ_DIR)
+	$(CC) $(CFLAGS) $(INC_S3D) -MMD -MP -c -o $@ $<
 
 # --- the PS1 group: stage, then compile ------------------------------------
 #
@@ -502,6 +535,9 @@ $(OBJ_DIR)/test_plat_%.o: $(TEST_DIR)/platformer/test_%.c | $(OBJ_DIR)
 $(OBJ_DIR)/test_td_%.o: $(TEST_DIR)/top-down/test_%.c | $(OBJ_DIR)
 	$(CC) $(CFLAGS) $(INC_TD) -MMD -MP -c -o $@ $<
 
+$(OBJ_DIR)/test_s3d_%.o: $(TEST_DIR)/stealth-3d/test_%.c | $(OBJ_DIR)
+	$(CC) $(CFLAGS) $(INC_S3D) -MMD -MP -c -o $@ $<
+
 # The same test source as the rule above, compiled a second time against the
 # PS1 include path. Two objects from one source, so the two consoles' feel
 # constants are both checked by the same assertions.
@@ -544,6 +580,9 @@ $(BIN_DIR)/plat_%: $(OBJ_DIR)/test_plat_%.o $(COMMON_OBJ) $(PLAT_OBJ) | $(BIN_DI
 $(BIN_DIR)/td_%: $(OBJ_DIR)/test_td_%.o $(COMMON_OBJ) $(TD_OBJ) | $(BIN_DIR)
 	$(CC) $(CFLAGS) -o $@ $^
 
+$(BIN_DIR)/s3d_%: $(OBJ_DIR)/test_s3d_%.o $(COMMON_OBJ) $(S3D_OBJ) | $(BIN_DIR)
+	$(CC) $(CFLAGS) -o $@ $^
+
 $(BIN_DIR)/tdps1_%: $(OBJ_DIR)/test_tdps1_%.o $(COMMON_OBJ) $(TDPS1_OBJ) | $(BIN_DIR)
 	$(CC) $(CFLAGS) -o $@ $^
 
@@ -567,7 +606,7 @@ $(BIN_DIR)/tddc_%: $(OBJ_DIR)/test_tddc_%.o $(COMMON_OBJ) $(TDDC_OBJ) | $(BIN_DI
 
 ALL_OBJ := $(COMMON_OBJ) $(PS_OBJ) $(PLAT_OBJ) $(TD_OBJ) $(TDPS1_OBJ) \
   $(TDGBA_OBJ) $(TDPSP_OBJ) $(TDGEN_OBJ) $(TDN64_OBJ) $(TDNDS_OBJ) \
-  $(TDDC_OBJ) \
+  $(TDDC_OBJ) $(S3D_OBJ) \
   $(patsubst $(TEST_DIR)/common/test_%.c,$(OBJ_DIR)/test_common_%.o,$(COMMON_TESTS)) \
   $(patsubst $(TEST_DIR)/pointer-shooter/test_%.c,$(OBJ_DIR)/test_ps_%.o,$(PS_TESTS)) \
   $(patsubst $(TEST_DIR)/platformer/test_%.c,$(OBJ_DIR)/test_plat_%.o,$(PLAT_TESTS)) \
@@ -578,7 +617,8 @@ ALL_OBJ := $(COMMON_OBJ) $(PS_OBJ) $(PLAT_OBJ) $(TD_OBJ) $(TDPS1_OBJ) \
   $(patsubst $(TEST_DIR)/top-down/test_%.c,$(OBJ_DIR)/test_tdgen_%.o,$(TD_TESTS)) \
   $(patsubst $(TEST_DIR)/top-down/test_%.c,$(OBJ_DIR)/test_tdn64_%.o,$(TD_TESTS)) \
   $(patsubst $(TEST_DIR)/top-down/test_%.c,$(OBJ_DIR)/test_tdnds_%.o,$(TD_TESTS)) \
-  $(patsubst $(TEST_DIR)/top-down/test_%.c,$(OBJ_DIR)/test_tddc_%.o,$(TD_TESTS))
+  $(patsubst $(TEST_DIR)/top-down/test_%.c,$(OBJ_DIR)/test_tddc_%.o,$(TD_TESTS)) \
+  $(patsubst $(TEST_DIR)/stealth-3d/test_%.c,$(OBJ_DIR)/test_s3d_%.o,$(S3D_TESTS))
 
 -include $(ALL_OBJ:.o=.d)
 

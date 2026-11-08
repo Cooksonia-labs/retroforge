@@ -34,6 +34,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { TARGETS, installNote } from '../../public/install.js';
+import { STUDIO_STARTERS, parseCatalog } from '../../forge/catalog.js';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 const html = readFileSync(join(ROOT, 'public', 'index.html'), 'utf8');
@@ -121,4 +122,59 @@ test('the nine consoles are the nine the picker will show', () => {
     assert.deepEqual(TARGETS, [
         'wii', 'gc', 'ps1', 'gba', 'psp', 'genesis', 'n64', 'nds', 'dreamcast',
     ]);
+});
+
+/* ---- the TEMPLATE picker, which nothing pinned before Prompt 34 ---- */
+
+test('the template picker lists the forge templates and NO studio starter', () => {
+    /*
+     * THE GAP THIS CLOSES. index.html's comment beside the CONSOLE picker
+     * describes this exact bug and says it was fixed by making that one
+     * data-driven -- "five literal <option>s here meant a new console was
+     * forgeable through the API and unselectable in the UI, with nothing going
+     * red". The template picker sitting immediately above it was never
+     * converted and was never pinned, so the same bug was available in the
+     * other direction.
+     *
+     * Prompt 34 is where that direction matters. `stealth-3d` is a Studio
+     * starter -- a project the plan describes in months -- and offering it in
+     * a dropdown next to "pong but the paddles are sharks" would land it on
+     * somebody expecting a sixty-second forge. forge/catalog.js refuses it by
+     * name, and this is what stops the markup contradicting that.
+     *
+     * Checked against the CATALOG rather than a list written here, so the
+     * assertion cannot drift from the thing it describes.
+     */
+    const select = html.match(/<select id="template"[\s\S]*?<\/select>/);
+    assert.ok(select, 'no <select id="template"> in public/index.html');
+
+    const values = [...select[0].matchAll(/<option value="([^"]*)"/g)]
+        .map((m) => m[1])
+        .filter((v) => v !== '');
+
+    const catalog = parseCatalog(
+        readFileSync(join(ROOT, 'templates', 'README.md'), 'utf8'),
+    );
+
+    assert.deepEqual(
+        [...values].sort(), [...catalog.names].sort(),
+        'the template picker and the catalog disagree about what is forgeable',
+    );
+
+    for (const starter of STUDIO_STARTERS) {
+        assert.ok(
+            !values.includes(starter),
+            `${starter} is a Studio starter and must not be offered in the forge `
+            + 'picker -- it is a long project, not a one-run reskin',
+        );
+    }
+
+    /* The anti-vacuity half: the picker is not empty, so the deepEqual above
+     * is comparing real lists. */
+    assert.ok(values.length >= 2, `the picker offers only ${values.length} templates`);
+
+    /* And the no-script fallback is still there, the same property the console
+     * picker's test asserts. */
+    assert.match(select[0], /<option value=""/,
+        'the template picker lost its "let the forge choose" fallback');
 });

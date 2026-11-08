@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import {
     CatalogError,
     PROSE_LABELS,
+    STUDIO_STARTERS,
     catalogColumnMarkdown,
     parseCatalog,
     templateByName,
@@ -25,16 +26,36 @@ const CATALOG_PATH = `${REPO}templates/README.md`;
 
 const catalog = parseCatalog(readFileSync(CATALOG_PATH, 'utf8'));
 
-/* The directories that actually exist, which is the ground truth the catalog is
- * supposed to describe. `common` is the shared engine, not a template. */
-function templateDirs() {
+/* Every directory under templates/ that is not the shared engine. */
+function allDirs() {
     return readdirSync(`${REPO}templates`, { withFileTypes: true })
         .filter((e) => e.isDirectory() && e.name !== 'common')
         .map((e) => e.name)
         .sort();
 }
 
-test('the real catalog parses to the templates that exist on disk', () => {
+/*
+ * The directories that should have a catalog column: everything except the
+ * declared Studio starters.
+ *
+ * SUBTRACTED RATHER THAN THE ASSERTION LOOSENED, which is the difference
+ * between encoding a RULE and encoding an exception. Three things stay red
+ * after this change, and all three are failures worth having:
+ *
+ *   a forge template with no column -- the case this test was written for;
+ *   a STARTER that has been given a column, which would put a months-long 3D
+ *     project in front of a sixty-second prompt;
+ *   an UNDECLARED directory with no column, which is a new template somebody
+ *     forgot to list in either place.
+ *
+ * Loosening it to "the catalog is a subset of the directories" would have let
+ * all three through.
+ */
+function catalogDirs() {
+    return allDirs().filter((name) => !STUDIO_STARTERS.includes(name)).sort();
+}
+
+test('the real catalog parses to the forge templates that exist on disk', () => {
     /*
      * The load-bearing assertion in this file. A fourth template added without
      * a catalog column would be invisible to forge -- it could never be
@@ -42,7 +63,69 @@ test('the real catalog parses to the templates that exist on disk', () => {
      * made red here rather than discovered later as "why does it always pick
      * top-down".
      */
-    assert.deepEqual([...catalog.names].sort(), templateDirs());
+    assert.deepEqual([...catalog.names].sort(), catalogDirs());
+});
+
+test('every declared starter is a real directory, and is NOT in the catalog', () => {
+    /*
+     * Both halves, because each covers a different way the declaration can go
+     * wrong. A starter naming a directory that does not exist is a stale list
+     * -- somebody deleted the project and left the exemption behind, which
+     * would then silently excuse a future template of the same name. And a
+     * starter that HAS a column is the thing the exemption exists to prevent.
+     */
+    const dirs = allDirs();
+    for (const starter of STUDIO_STARTERS) {
+        assert.ok(
+            dirs.includes(starter),
+            `STUDIO_STARTERS names ${starter}, which is not a directory under templates/`,
+        );
+        assert.ok(
+            !catalog.names.includes(starter),
+            `${starter} is a Studio starter and must not have a catalog column -- `
+            + 'a column would let the matcher offer a months-long project to a '
+            + 'one-run prompt',
+        );
+    }
+});
+
+test('the declared starters are not the whole of templates/', () => {
+    /*
+     * The anti-vacuity control. If STUDIO_STARTERS ever grew to cover every
+     * directory, catalogDirs() would be empty and the load-bearing assertion
+     * above would compare two empty lists -- passing while proving nothing.
+     * parseCatalog already refuses an empty table, but this says why out loud.
+     */
+    assert.ok(
+        catalogDirs().length >= 2,
+        'at least two directories must still be forge templates, or the '
+        + 'catalog assertion above is comparing empty lists',
+    );
+});
+
+test('a starter is refused by name, with the command that does work', () => {
+    /*
+     * `--template stealth-3d` is a reasonable thing to type -- the directory
+     * is right there -- so "no template called stealth-3d" would be true and
+     * useless. The lesson of 8c6ebc7: a refusal that names no remedy sends
+     * somebody looking in the wrong place.
+     */
+    for (const starter of STUDIO_STARTERS) {
+        assert.throws(() => templateByName(catalog, starter), (error) => {
+            assert.ok(error instanceof CatalogError);
+            assert.match(error.message, /Studio starter, not a forge template/);
+            assert.match(error.message, /forge studio/);
+            return true;
+        });
+    }
+
+    /* And an ordinary unknown name still gets the ordinary refusal, which
+     * lists what there is. */
+    assert.throws(() => templateByName(catalog, 'no-such-thing'), (error) => {
+        assert.match(error.message, /no template called "no-such-thing"/);
+        assert.match(error.message, /top-down/);
+        return true;
+    });
 });
 
 test('every template got a column with the rows the matcher scores on', () => {

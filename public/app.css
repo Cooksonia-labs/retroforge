@@ -164,7 +164,10 @@ a.chip{text-decoration:none;display:inline-block;line-height:normal}
 .lede{font-size:1.1rem;color:var(--ink-soft);margin:0 0 20px;max-width:46ch}
 .deck{background:var(--cloud);border:1px solid var(--line);border-radius:14px;padding:16px;
   box-shadow:0 2px 10px var(--shadow);display:grid;gap:10px;min-width:0}
-.deck label.fieldlab{font:600 .82rem var(--disp);color:var(--ink-soft)}
+/* Unscoped on purpose: a field label is a field label wherever it appears, and
+   `.deck label.fieldlab` meant studio.html's only labelled control got body
+   text. The two scoped uses (.deck, .visrow) still match. */
+.fieldlab{font:600 .82rem var(--disp);color:var(--ink-soft)}
 .deck input[type="text"]{width:100%;min-width:0;font:1.05rem var(--body);color:var(--ink);
   padding:13px 16px;border-radius:8px;border:1px solid var(--line);background:var(--field)}
 .deck input[type="text"]:focus{border-color:var(--blue);outline:none}
@@ -176,6 +179,14 @@ a.chip{text-decoration:none;display:inline-block;line-height:normal}
 .priv input{width:16px;height:16px;accent-color:var(--blue);flex:none}
 select{font:600 .95rem var(--disp);color:var(--ink);padding:11px 12px;border-radius:8px;
   border:1px solid var(--line);background:var(--field)}
+/* The ONE textarea on the site (studio.html's task box) was styled nowhere, so
+   it rendered as a white OS-default box on the near-black cabinet. Matched to
+   `.deck input[type="text"]`, which is the control it sits next to in spirit. */
+textarea{width:100%;box-sizing:border-box;min-width:0;resize:vertical;
+  font:1rem/1.5 var(--body);color:var(--ink);padding:11px 14px;border-radius:8px;
+  border:1px solid var(--line);background:var(--field)}
+textarea:focus{border-color:var(--blue);outline:none}
+textarea::placeholder{color:var(--ink-soft);opacity:.75}
 .tries{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
 .meta{margin:12px 0 0;font-size:.85rem;color:var(--ink-soft);font-variant-numeric:tabular-nums}
 .demo-note{font-size:.82rem;color:var(--ink-soft);background:var(--note-bg);border:1px solid var(--line);
@@ -275,9 +286,6 @@ select{font:600 .95rem var(--disp);color:var(--ink);padding:11px 12px;border-rad
   background:var(--field);color:var(--ink);font:1rem var(--body)}
 .remixbox input:focus{border-color:var(--blue);outline:none}
 @media (max-width:720px){.gamehead{grid-template-columns:1fr}}
-
-/* ---- account ---- */
-  background:var(--field);color:var(--ink);font:.95rem var(--body)}
 
 /* ---- faq ---- */
 .faq{display:grid;gap:24px;grid-template-columns:minmax(0,1fr) minmax(0,2fr)}

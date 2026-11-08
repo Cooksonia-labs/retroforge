@@ -36,6 +36,7 @@ import { createAuth } from './auth.js';
 import { registerCreateRoutes } from './create.js';
 import { registerGitHubRoutes } from './github.js';
 import { registerFileRoutes } from './files.js';
+import { registerBuildRoutes } from './build.js';
 import { registerPatRoutes } from './pat-routes.js';
 import { createStreamHandler } from './stream.js';
 import { createTail } from './tail.js';
@@ -147,6 +148,9 @@ export async function createApp({
     /* Prompt 36: {device}. Injected whole, like `github` and `auth`, so a
      * test can own the device-flow clock and table. */
     patOptions = {},
+    /* Prompt 36: {spawnBuild}. Injected like spawnForge is, so a route test
+     * needs neither Docker nor a toolchain image. */
+    buildOptions = {},
 }) {
     const express = await loadExpress({ specifier: expressSpecifier });
     const app = express();
@@ -162,6 +166,26 @@ export async function createApp({
          */
         app.set('trust proxy', 1);
     }
+    /*
+     * Prompt 36's build routes go in BEFORE the body parser, and that
+     * ordering is a decision rather than a tidiness.
+     *
+     * POST /api/build carries a GZIPPED source tree and reads the raw stream
+     * itself, with its own ceiling. Mounted after express.json it still
+     * worked -- the parser's matcher only accepts `application/json`, so a
+     * gzip body passed through unread -- but a client that sent the right
+     * bytes under the WRONG content type got the parser first, and the answer
+     * was its sentence: "the request body must be JSON of the form
+     * {"prompt": "..."}". That is a confusing thing to be told about an 8 MB
+     * upload of somebody's game, and it made this route's own 415 (which
+     * names the format and the shape) unreachable for the likeliest mistake.
+     *
+     * Found by a test that asked for a 415 and got a 400.
+     */
+    registerBuildRoutes({
+        app, repoRoot, auth: authn, queue, fail, now, ...buildOptions,
+    });
+
     app.use(express.json({ limit: MAX_BODY_BYTES }));
 
     /* Sign-in, the callback, sign-out and /api/me. Mounted from one line for

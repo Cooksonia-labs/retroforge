@@ -2,6 +2,48 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 35 — the Studio UI, and a live log the parent could not have written
+
+- **The workspace is gated on `requireUser`, NOT on the connect panel, and
+  that one decision is what makes the feature exist on this machine.**
+  `/api/github` reports `available:false` unless five separate things are
+  configured, so the obvious reading of "connected repo + file tree" -- nest
+  the panels inside the Connect gate -- would have made every one of them
+  invisible on any instance nobody has set up an OAuth app for, including the
+  one that has to demonstrate them. Every panel reads LOCAL DISK: a clone, its
+  `PLAN.md`, its toolchain, the session ledger. Two gates, one page, and
+  `createApp` is built in the test with no `github` key at all so the
+  condition is asserted rather than assumed. **Done when: `studio.html?repo=`
+  renders five milestones off the real `templates/stealth-3d/PLAN.md`, 2 of 5
+  done, with no credential anywhere on the machine.**
+- **The live log is written by the CHILD, because the parent is asleep.** The
+  obvious approach -- tee `studioSession`'s existing `say` callback into a
+  file -- cannot work, and the reason is one line: `runClaudeViaSdk` drives
+  the agent with **`spawnSync`**, so the parent blocks for the whole session
+  and every `say()` fires before it starts or after it ends. Teeing it yields
+  six lines, ninety minutes of silence, then a burst: the end-of-run
+  `.task-log.md` with extra machinery. So `sessionLogPath` travels to the
+  worker through `request.json`, the single existing `record` sink at
+  `agent-sdk.js` is widened to an optional `onToolCall`, and the header
+  carries the start timestamp because `server/tail.js` tells a re-run from a
+  continuation by fingerprinting it. **Done when: a tool call is readable by
+  another process BEFORE the session ends -- asserted by reading the file from
+  inside a later tool call -- and buffering instead of flushing fails six
+  assertions.**
+- **The build matrix names the instance, not the project, because the
+  per-repository version has no data source.** Four measurements, not an
+  opinion: a studio session builds for exactly ONE target; the attempt is
+  recorded as `attempt N: BUILT|FAILED` with the console only in the string
+  handed to the agent; `prepareClone` runs `git clean -fdx`, which destroys
+  `build/.retroforge-target` every session; and `game.json` keeps one build,
+  overwritten on re-run. Nine green cells would be fiction and nine "n/a"
+  cells the same dishonesty inverted, so the table reports what this instance
+  has forged per console and the heading says so. The project's own console is
+  a strip beside it from `detectToolchain` -- whose REFUSAL is designed first,
+  since it refuses on Retro Forge's own root exactly as `CLAUDE.md` predicts.
+  **Done when: a console nobody has built reads "Never built here" and not
+  "failed", and the refusal carries its reason and the markers it looked for.**
+
 ## Prompts 32 & 33 — the audit pass: a marker that matched nothing
 
 - **A detector that supported eight consoles and claimed nine.** The `genesis`

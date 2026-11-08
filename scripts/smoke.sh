@@ -1706,6 +1706,84 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# Stage 10: the Studio workspace answers from the clone already on disk.
+#
+# NEEDS NO CREDENTIAL, NO DOCKER AND NO NETWORK, which is the point: every
+# other Studio gate is either express-gated (and so skipped in CI, which has no
+# `npm install`) or blocked on the GitHub connection in
+# docs/followups/001. This one exercises the parsing the page depends on
+# against the REAL templates/stealth-3d/PLAN.md -- the plan `forge studio`
+# actually resumes -- so a change that breaks the milestone panel fails here
+# rather than on somebody's screen.
+# ---------------------------------------------------------------------------
+
+studio_workspace() {
+    say "stage 10: the Studio workspace reads the real plan"
+
+    # The parse the page renders, through the module the page imports. Two
+    # numbers rather than one: a parser returning nothing would satisfy "no
+    # milestone is wrongly done".
+    node -e '
+      Promise.all([
+        import("./forge/plan.js"),
+        import("./public/studio-plan.js"),
+        import("./public/studio-matrix.js"),
+        import("./public/install.js"),
+        import("./forge/toolchain-detect.js"),
+        import("node:fs"),
+      ]).then(([plan, view, matrix, install, detect, fs]) => {
+        const parsed = plan.parsePlan(
+          fs.readFileSync("templates/stealth-3d/PLAN.md", "utf8"));
+        const v = view.planView(parsed, { warnings: plan.planWarnings(parsed) });
+
+        if (v.rows.length < 3) {
+          throw new Error(`expected milestones, got ${v.rows.length}`);
+        }
+        if (v.progress.total !== v.rows.length) {
+          throw new Error("the progress total disagrees with the rows");
+        }
+        if (v.rows.filter((r) => r.expanded).length !== 1) {
+          throw new Error("exactly one milestone must open");
+        }
+        // The acceptance must not appear twice -- forge/plan.js`s body
+        // includes it, and rendering both duplicated it on screen.
+        for (const row of v.rows) {
+          if (row.acceptance && row.prose.includes(row.acceptance.slice(0, 40))) {
+            throw new Error(`${row.id}: the acceptance is repeated in the prose`);
+          }
+        }
+
+        // Nine rows, and a console nobody built must not read as failed.
+        const rows = matrix.matrixRows([], { targets: install.TARGETS });
+        if (rows.length !== install.TARGETS.length) {
+          throw new Error("the matrix lost a console");
+        }
+        if (rows.some((r) => r.chip.includes("failed"))) {
+          throw new Error("an unbuilt console is painted as failed");
+        }
+
+        // The two TARGETS lists are spelled independently; this is the only
+        // thing holding them together.
+        const a = JSON.stringify([...install.TARGETS]);
+        const b = JSON.stringify([...detect.TARGETS]);
+        if (a !== b) {
+          throw new Error(`TARGETS disagree:\n  install: ${a}\n  detect:  ${b}`);
+        }
+
+        process.stdout.write(
+          `plan ok: ${v.progress.label}; matrix ${rows.length} consoles\n`);
+      }).catch((error) => {
+        process.stderr.write(`${error.message}\n`);
+        process.exit(1);
+      });
+    ' || die "stage 10: the Studio workspace could not read the real plan"
+
+    say "stage 10 ok"
+}
+
+studio_workspace
+
+# ---------------------------------------------------------------------------
 
 echo
 if [ "${#skipped[@]}" -gt 0 ]; then

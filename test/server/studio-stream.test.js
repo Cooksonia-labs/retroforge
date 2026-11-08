@@ -68,6 +68,7 @@ const timers = new Set();
 test.after(() => {
     for (const timer of timers) {
         clearInterval(timer);
+        clearTimeout(timer);
     }
     timers.clear();
 });
@@ -263,6 +264,46 @@ test('exit 1 is "changed nothing", which is an outcome and not a failure', { ski
     assert.equal(payload.changed, false);
     assert.equal(payload.pullRequest, null);
     assert.match(payload.error, /nothing to change/, 'and it says why');
+});
+
+test('exit 1 with NO log is a refusal that never ran, not "changed nothing"', { skip: !expressAvailable }, async () => {
+    /*
+     * MEASURED ON A REAL RUN, not imagined. forge/cli.js exits 1 both when
+     * the agent changed no files AND when the command refuses before
+     * starting -- no stored connection, no RETROFORGE_TOKEN_KEY, an
+     * unresolvable milestone. On this machine a missing token key exits 1
+     * with no live log, and the first version of the runner reported it as
+     * "finished with no changes": somebody would read that as their agent
+     * having run and found nothing to do, when it never ran at all.
+     *
+     * The live log is created only once the session reaches the worker, so
+     * its absence is the signal. This fake writes none.
+     */
+    const { root } = scratch();
+    const runner = createStudioRunner({
+        repoRoot: root,
+        spawnSession: () => {
+            const child = new EventEmitter();
+            child.stdout = new EventEmitter();
+            child.stderr = new EventEmitter();
+            const timer = setTimeout(() => {
+                timers.delete(timer);
+                child.stderr.emit('data', 'forge: RETROFORGE_TOKEN_KEY is not set\n');
+                child.emit('close', 1);
+            }, 20);
+            timers.add(timer);
+            return child;
+        },
+    });
+    const base = await serve(root, runner);
+    await post(base, '/api/studio/session', { repo: REPO });
+
+    const { events } = await readStream(`${base}/api/studio/stream?repo=${REPO}`);
+    const payload = JSON.parse(events.find((e) => e.event === 'done').data);
+
+    assert.equal(payload.state, 'failed', 'a session that never started is not a clean finish');
+    assert.notEqual(payload.changed, false, 'it did not "change nothing"; it never ran');
+    assert.match(payload.error, /RETROFORGE_TOKEN_KEY/, 'and it names the real reason');
 });
 
 test('a crash is reported as failed, distinctly from changing nothing', { skip: !expressAvailable }, async () => {

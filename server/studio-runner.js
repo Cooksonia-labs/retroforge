@@ -30,6 +30,7 @@
  */
 
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 /* The last line of stdout is the pull request URL, by forge/cli.js's own
@@ -155,7 +156,23 @@ export function createStudioRunner({ repoRoot, spawnSession = defaultSpawn, now 
                     session.state = SESSION_DONE;
                     session.changed = true;
                     session.pullRequest = url;
-                } else if (code === 1) {
+                } else if (code === 1 && existsSync(session.logPath)) {
+                    /*
+                     * EXIT 1 MEANS TWO DIFFERENT THINGS, and the log file is
+                     * what tells them apart. forge/cli.js exits 1 when the
+                     * agent changed no files -- a real outcome -- but ALSO
+                     * when the command refuses before it ever starts: no
+                     * stored connection, no RETROFORGE_TOKEN_KEY, an
+                     * unresolvable milestone. Reporting a credential refusal
+                     * as "finished with no changes" tells somebody their
+                     * agent ran and found nothing to do, when in fact it
+                     * never ran at all.
+                     *
+                     * The live log is only created once the session reaches
+                     * the worker, so its absence is exactly the signal: no
+                     * log, no session. Measured on a real run here, where a
+                     * missing RETROFORGE_TOKEN_KEY exited 1 with no log.
+                     */
                     session.state = SESSION_DONE;
                     session.changed = false;
                     session.error = lastLine(err) || 'the session changed no files';

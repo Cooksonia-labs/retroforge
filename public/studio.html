@@ -159,10 +159,12 @@
           <h3>The last session</h3>
           <p class="note" id="session-note">No session has run against this project yet.</p>
           <div class="toolbar">
-            <span class="note" id="session-cost"></span>
+            <button class="btn quiet small" id="run-session" type="button">Run the next milestone</button>
+            <span class="note" id="run-session-state"></span>
             <span class="spacer"></span>
             <a class="btn" id="pr-link" rel="noreferrer" hidden>Review diff → PR</a>
           </div>
+          <p class="note" id="session-cost"></p>
           <!-- The one always-dark surface on the page, in both themes: the
                console tokens are identical in light and dark on purpose. -->
           <div class="console" id="agent-log" role="log" aria-label="Agent session log"></div>

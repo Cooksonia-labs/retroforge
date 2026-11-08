@@ -21,9 +21,9 @@
  * wiring is all it should be.
  */
 
-import { ago, api } from './app.js';
+import { ago, api, postJson } from './app.js';
 import { TARGETS, installNote } from './install.js';
-import { renderLog } from './logview.js';
+import { appendLogLine, renderLog } from './logview.js';
 import { matrixRows, projectBuild } from './studio-matrix.js';
 import { planView } from './studio-plan.js';
 import { treeView } from './studio-tree.js';
@@ -68,6 +68,13 @@ const sessionCost = el('session-cost');
 const prLink = el('pr-link');
 const agentLog = el('agent-log');
 const logNote = el('log-note');
+const runSession = el('run-session');
+const runSessionState = el('run-session-state');
+
+/* The open EventSource, so switching project does not leave two streams
+ * writing into one console. */
+let watching = null;
+let current = null;
 
 const query = new URLSearchParams(location.search);
 
@@ -243,6 +250,7 @@ async function loadProject(repo) {
         return;
     }
     say(wsState, null);
+    current = repo;
 
     const q = `repo=${encodeURIComponent(repo)}`;
     try {
@@ -321,9 +329,103 @@ async function loadWorkspace() {
     await loadProject(chosen);
 }
 
+/* ------------------------------------------------------ running a session */
+
+/*
+ * WATCHING IS THE SAME SHAPE AS THE BUILD THEATER'S, deliberately: named
+ * `log` / `status` / `restart` / `done` events, and the transport's own
+ * `error` told apart from a server-sent one by whether `event.data` is a
+ * string. forge.js does it that way and the two must not drift, since both
+ * now go through server/sse.js.
+ */
+function watch(repo) {
+    watching?.close();
+    agentLog.replaceChildren();
+
+    const source = new EventSource(`/api/studio/stream?repo=${encodeURIComponent(repo)}`);
+    watching = source;
+
+    source.addEventListener('log', (event) => appendLogLine(agentLog, event.data));
+
+    source.addEventListener('status', (event) => {
+        const { state, milestone } = JSON.parse(event.data);
+        if (state === 'running') {
+            say(runSessionState, `Working on ${milestone ?? 'the next milestone'}…`);
+        }
+    });
+
+    source.addEventListener('restart', () => {
+        agentLog.replaceChildren();
+        appendLogLine(agentLog, '— a new session started; beginning again —');
+    });
+
+    source.addEventListener('done', (event) => {
+        const outcome = JSON.parse(event.data);
+        source.close();
+        watching = null;
+        runSession.disabled = false;
+
+        if (outcome.state === 'failed') {
+            say(runSessionState, outcome.error ?? 'The session failed.');
+        } else if (outcome.changed === false) {
+            /* A real outcome, not a failure: the agent concluded there was
+             * nothing to do, and an empty pull request would be noise. */
+            say(runSessionState, `Finished with no changes. ${outcome.error ?? ''}`.trim());
+        } else {
+            say(runSessionState, 'Done.');
+        }
+
+        if (outcome.pullRequest) {
+            prLink.href = outcome.pullRequest;
+            prLink.hidden = false;
+        }
+        /* The plan, the matrix and the ledger have all moved on. */
+        loadProject(repo);
+    });
+
+    source.addEventListener('error', (event) => {
+        if (typeof event.data === 'string') {
+            appendLogLine(agentLog, event.data);
+            return;
+        }
+        if (source.readyState === EventSource.CLOSED) {
+            say(runSessionState, 'Lost contact with the session. Reload to pick it back up.');
+            runSession.disabled = false;
+        }
+    });
+}
+
+async function startSession() {
+    if (!current) {
+        return;
+    }
+    runSession.disabled = true;
+    say(runSessionState, 'Starting…');
+    prLink.hidden = true;
+
+    try {
+        const started = await postJson('/api/studio/session', { repo: current });
+        say(runSessionState, `Started ${started.milestone ?? 'the next milestone'}.`);
+        watch(current);
+    } catch (error) {
+        /*
+         * A 409 is not a fault: something else holds the one slot, and the
+         * server says which repository. Shown rather than toasted, because it
+         * is the answer to the click rather than an aside.
+         */
+        say(runSessionState, error.message);
+        runSession.disabled = false;
+    }
+}
+
 /** Wires the picker and draws the first project. Called from studio.js. */
 export function initWorkspace() {
+    runSession?.addEventListener('click', startSession);
     projectSelect?.addEventListener('change', () => {
+        /* Switching project must not leave the previous stream writing into
+         * the console the new one is about to use. */
+        watching?.close();
+        watching = null;
         const repo = projectSelect.value;
         /* The URL follows the picker, so a reload and a shared link agree. */
         history.replaceState(

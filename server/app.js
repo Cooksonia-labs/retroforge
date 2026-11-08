@@ -35,6 +35,7 @@ import { registerAdminRoutes } from './admin.js';
 import { createAuth } from './auth.js';
 import { registerCreateRoutes } from './create.js';
 import { registerGitHubRoutes } from './github.js';
+import { registerStudioRoutes } from './studio.js';
 import { registerFileRoutes } from './files.js';
 import { createStreamHandler } from './stream.js';
 import { createTail } from './tail.js';
@@ -172,6 +173,10 @@ export async function createApp({
     registerGitHubRoutes({
         app, repoRoot, auth: authn, sessions: auth.sessions ?? null, fail, ...github,
     });
+
+    /* The Studio workspace, read-only. Deliberately NOT spread from `github`:
+     * it reads local disk and must answer with no connection configured. */
+    registerStudioRoutes({ app, repoRoot, auth: authn, now });
 
     /*
      * The admin page, mounted HERE -- well before express.static, which would

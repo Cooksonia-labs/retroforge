@@ -174,13 +174,34 @@ RUN set -eux; \
 # wget 1.25.0 is already installed by the apk line above -- verified, because
 # busybox also provides a `wget` applet and that one is not GNU's.
 #
+# `use_custom_dependencies=1`, WHICH IS THE OTHER HALF OF THE SAME PROBLEM.
+#
+# `force_downloader=wget` only governs the files dc-chain fetches itself. GCC's
+# tarball arrives that way, and then dc-chain runs GCC's OWN script on it:
+#
+#     cd ./gcc-8.5.0 && ./contrib/download_prerequisites
+#     error: Cannot verify integrity of possibly corrupted file gmp-6.1.0.tar.bz2
+#     make: *** [download.mk:114: gcc-8.5.0/gcc_download.stamp] Error 1
+#
+# forty-three minutes in. That script fetches gmp/mpfr/mpc/isl from
+# gcc.gnu.org/pub/gcc/infrastructure with its own downloader and its own
+# checksums, so every knob set above is invisible to it -- a different host, a
+# different tool, no retries, and a checksum failure is terminal.
+#
+# `use_custom_dependencies=1` makes dc-chain fetch those four itself instead,
+# through the same mirror and the same retrying wget. It is upstream's own
+# option and profiles/profile.stable.mk already pins the versions directly
+# under the commented-out line (`arm_gmp_ver=6.1.0` -- the very file that
+# failed), so this changes the ROUTE and not what gets built.
+#
 # Pinning the mirror, which the GNU_MIRROR ARG above already does, removes the
 # dice roll over WHICH host; it does nothing about a host that drops a
 # connection midway. These are two different problems and this is the second.
 RUN set -eux; \
     cd "${KOS_BASE}/utils/dc-chain"; \
     make build build-arm toolchain_profile=stable makejobs="$(nproc)" \
-        gnu_mirror="${GNU_MIRROR}" force_downloader=wget; \
+        gnu_mirror="${GNU_MIRROR}" force_downloader=wget \
+        use_custom_dependencies=1; \
     rm -rf "${KOS_BASE}/utils/dc-chain/build" \
            "${KOS_BASE}/utils/dc-chain/dl"
 

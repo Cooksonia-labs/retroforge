@@ -155,10 +155,32 @@ RUN set -eux; \
 # `gdb` is deliberately NOT added: nothing here debugs on hardware, and it is a
 # third build.
 # ---------------------------------------------------------------------------
+# `force_downloader=wget`, AND IT IS ABOUT RETRIES RATHER THAN TASTE.
+#
+# This layer downloads about 200 MB and then spends an hour compiling it, so a
+# single dropped connection costs the whole hour. It has now cost three:
+#
+#     curl: (56) OpenSSL SSL_read: unexpected eof    binutils-2.43.tar.xz
+#     make: *** [download.mk:106: gcc-13.2.0.tar.xz] Error 92
+#
+# dc-chain's two fetch commands are not equivalent, in scripts/utils.mk:
+#
+#     curl_cmd = curl --fail --location -C - ...      <- NO --retry at all
+#     wget_cmd = wget -c ...                          <- GNU wget: 20 tries
+#
+# and it picks curl whenever curl exists, which it does here. `force_downloader`
+# is upstream's own knob for exactly this (utils.mk:11 filters it against the
+# supported list), so this configures dc-chain rather than patching it. GNU
+# wget 1.25.0 is already installed by the apk line above -- verified, because
+# busybox also provides a `wget` applet and that one is not GNU's.
+#
+# Pinning the mirror, which the GNU_MIRROR ARG above already does, removes the
+# dice roll over WHICH host; it does nothing about a host that drops a
+# connection midway. These are two different problems and this is the second.
 RUN set -eux; \
     cd "${KOS_BASE}/utils/dc-chain"; \
     make build build-arm toolchain_profile=stable makejobs="$(nproc)" \
-        gnu_mirror="${GNU_MIRROR}"; \
+        gnu_mirror="${GNU_MIRROR}" force_downloader=wget; \
     rm -rf "${KOS_BASE}/utils/dc-chain/build" \
            "${KOS_BASE}/utils/dc-chain/dl"
 

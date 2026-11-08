@@ -333,8 +333,27 @@ RUN set -eux; \
     bash -lc '. ${KOS_BASE}/environ.sh && make'; \
     test -s probe.elf \
       || { echo "FATAL: no probe.elf was produced." >&2; exit 1; }; \
+# THE MACHINE NAME IS 'Renesas / SuperH SH', NOT 'Hitachi SH'.
+#
+# This assertion was the LAST thing standing between an hour and a half of
+# compiling and a usable image, and it was the assertion that was wrong -- the
+# probe compiled, linked and produced a real SH ELF, and the gate misread it:
+#
+#     FATAL: the probe is for 'Renesas / SuperH SH', not an SH core.
+#
+# Renesas took over Hitachi's SH line and binutils renamed the string; 2.43
+# reports `Renesas / SuperH SH`, older ones said `Hitachi SH`. So an oracle
+# grepping for the vendor who no longer owns the architecture rejects a
+# perfectly good binary.
+#
+# Matching `superh|hitachi sh` accepts both spellings and stays tight enough to
+# reject a genuinely wrong target -- an ARM or MIPS ELF matches neither. The
+# ISA VARIANT is not in this field at all (every SH reports the same Machine);
+# sh-elf-ness is already proven by the -dumpmachine check in the verification
+# layer above, and the entry-point window below is what proves it is a
+# Dreamcast binary rather than merely an SH one.
     machine="$(sh-elf-readelf -h probe.elf | sed -n 's/^ *Machine: *//p')"; \
-    echo "$machine" | grep -qi 'hitachi sh' \
+    echo "$machine" | grep -qiE 'superh|hitachi sh' \
       || { echo "FATAL: the probe is for '$machine', not an SH core." >&2; exit 1; }; \
     entry="$(sh-elf-readelf -h probe.elf | sed -n 's/^ *Entry point address: *//p')"; \
     case "$entry" in \

@@ -59,6 +59,12 @@ import {
     resolveServer,
 } from './config.js';
 import { login, logout, whoami } from './login.js';
+import {
+    listGames,
+    manageTokens,
+    openGame,
+    publishGame,
+} from './games.js';
 import { DEFAULT_OUT, newGame } from './new.js';
 
 /*
@@ -161,6 +167,24 @@ export async function run(argv, {
                 outDir: options.out ?? DEFAULT_OUT,
                 download: options.download,
                 json: options.json,
+            });
+            return EXIT_OK;
+
+        case 'list':
+            await listGames({ client, out, json: options.json, mine: options.mine });
+            return EXIT_OK;
+
+        case 'open':
+            await openGame({ client, slug: positional[0], out, json: options.json });
+            return EXIT_OK;
+
+        case 'publish':
+            await publishGame({ client, slug: positional[0], out, json: options.json });
+            return EXIT_OK;
+
+        case 'tokens':
+            await manageTokens({
+                client, revoke: options.revoke, out, json: options.json,
             });
             return EXIT_OK;
 

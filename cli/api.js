@@ -153,6 +153,10 @@ export function createClient({
             return readJson(await send('POST', path, { body }), { what });
         },
 
+        async patch(path, body, { what = `PATCH ${path}` } = {}) {
+            return readJson(await send('PATCH', path, { body }), { what });
+        },
+
         async del(path, { what = `DELETE ${path}` } = {}) {
             return readJson(await send('DELETE', path), { what });
         },

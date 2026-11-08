@@ -57,7 +57,9 @@ export const DEFAULT_SERVER = 'http://127.0.0.1:3000';
  * test/cli/forge.test.js runs each one and asserts the runner dispatches it.
  * So this list is what works TODAY, not what is planned.
  */
-export const SUBCOMMANDS = ['login', 'logout', 'whoami', 'new'];
+export const SUBCOMMANDS = [
+    'login', 'logout', 'whoami', 'new', 'list', 'open', 'publish', 'tokens',
+];
 
 export const USAGE = `forge -- Retro Forge from your terminal.
 
@@ -66,6 +68,10 @@ export const USAGE = `forge -- Retro Forge from your terminal.
   forge whoami                       who this terminal is, and what it may do
 
   forge new "<prompt>"               forge a game on the server and download it
+  forge list                         the games you can see
+  forge open <slug>                  open a game's page in your browser
+  forge publish <slug>               put one of your games in the gallery
+  forge tokens                       the access tokens on your account
 
 Options:
   --server <url>     which Retro Forge to talk to. Defaults to
@@ -79,12 +85,14 @@ Options:
   --out <dir>        new only: where the package lands. Defaults to ./dist
   --no-download      new only: stream the log and stop, leaving the package
                      on the server.
+  --mine             list only: only the games you own.
+  --revoke <id>      tokens only: revoke one by its id.
   --json             print machine-readable JSON instead of a table.
   -h, --help         this text.
   --version          the version of this CLI.
 
-  The parser also accepts --from-repo and --revoke, which belong to commands
-  not in this build yet; the flag reference is one place rather than two.
+  The parser also accepts --from-repo, which belongs to a command not in this
+  build yet; the flag reference is one place rather than two.
 
 Notes:
   Nothing here needs Docker, a checkout, or an API key. The server owns the
@@ -99,8 +107,9 @@ Notes:
   package downloads to ./dist when it goes green. Ctrl-C stops WATCHING; it
   does not stop the forge, and the game will be there afterwards.
 
-  Games are private when they are made. Pass --visibility if you want
-  otherwise.
+  Games are private when they are made. \`forge publish\` is what puts one in
+  the gallery, and it needs a token with the publish scope -- so a token
+  granted only \`forge\` can make games and cannot show them to strangers.
 
 Exit codes: 0 ok, 1 something went wrong, 2 this terminal is not connected
 (run \`forge login\`), 3 the forge or build failed on the server.`;
@@ -116,7 +125,7 @@ const VALUED = new Map([
 ]);
 
 /** Flags that are simply on. */
-const BOOLEAN = new Set(['--from-repo', '--json', '--no-download']);
+const BOOLEAN = new Set(['--from-repo', '--json', '--no-download', '--mine']);
 
 /**
  * argv (without node and the script) into a command and its options.
@@ -136,6 +145,7 @@ export function parseArgs(argv) {
         out: null,
         revoke: null,
         fromRepo: false,
+        mine: false,
         json: false,
         download: true,
         help: false,
@@ -159,6 +169,8 @@ export function parseArgs(argv) {
                 options.fromRepo = true;
             } else if (arg === '--json') {
                 options.json = true;
+            } else if (arg === '--mine') {
+                options.mine = true;
             } else {
                 options.download = false;
             }

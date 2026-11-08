@@ -951,6 +951,14 @@ async function studioCommand(options) {
         memoryPath: options.memoryPath,
         milestone: options.milestone,
         /*
+         * Prompt 35: when the server starts a session it wants a live log it
+         * can tail, and tells us where through the environment rather than a
+         * flag -- a path is not something a person types, and a flag would
+         * invite one being typed. Empty or unset means no live log, which is
+         * every terminal run.
+         */
+        sessionLogPath: process.env.RETROFORGE_SESSION_LOG || null,
+        /*
          * The same conduct block every forge agent gets, quoted from
          * CLAUDE.md by the one function that knows which sections those are.
          * A studio session writes real console C over many sessions, so the

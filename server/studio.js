@@ -35,6 +35,8 @@ import { ledgerPathFor, readMonth } from '../forge/ledger.js';
 import { parsePlan, planWarnings } from '../forge/plan.js';
 import { cloneDirFor } from '../forge/repo-task.js';
 import { listProjectFiles } from '../forge/tools.js';
+import { createStudioStreamHandler } from './studio-stream.js';
+import { createStudioRunner, sessionLogPathFor } from './studio-runner.js';
 import { detectToolchain } from '../forge/toolchain-detect.js';
 
 /*
@@ -55,6 +57,17 @@ export const MAX_TREE_ROWS = 200;
 export const LOG_TAIL = 400;
 
 class StudioRequestError extends Error {}
+
+/*
+ * A session's identity, derived rather than invented: it is the (owner,
+ * repository, plan) triple the project memory is already keyed by -- see
+ * memoryPathFor in forge/memory.js. There is no session registry to allocate
+ * an id from, and one clone per (owner, repo) plus prepareClone's hard reset
+ * already makes two concurrent sessions on one project impossible.
+ */
+function keyFor(owner, repo, plan) {
+    return [owner, repo, plan || PLAN_FILE].join('\u0000');
+}
 
 /*
  * A jail refusal, with the server's filesystem left out of it.
@@ -218,7 +231,13 @@ export function studioSessions({ repoRoot, owner, repo, now = () => new Date() }
  *
  * @param {{app: object, repoRoot: string, auth: object, now?: Function}} input
  */
-export function registerStudioRoutes({ app, repoRoot, auth, now = () => new Date() }) {
+export function registerStudioRoutes({
+    app, repoRoot, auth, now = () => new Date(),
+    /* Injectable so a test can drive a session without spawning one. */
+    runner = null,
+}) {
+    const sessions = runner ?? createStudioRunner({ repoRoot, now });
+
     /* Every handler is the same three steps -- who, which clone, then the
      * answer -- so the repetition lives here once rather than in five bodies. */
     const handler = (answer) => (req, res) => {
@@ -369,6 +388,60 @@ export function registerStudioRoutes({ app, repoRoot, auth, now = () => new Date
             live: false,
             modifiedAt: safeMtime(file),
         };
+    }));
+
+    /*
+     * START A SESSION. The one route here that spends money -- $14 and up to
+     * ninety minutes -- so it refuses by NAME rather than queueing when
+     * something is already running: silently holding a click for an hour and
+     * a half is worse than saying what is in the way.
+     */
+    app.post('/api/studio/session', (req, res) => {
+        const who = auth.requireUser(req, res);
+        if (!who) {
+            return;
+        }
+
+        let dir;
+        try {
+            dir = cloneFor({ repoRoot, owner: who, repo: req.body?.repo });
+        } catch (cause) {
+            res.status(400).json({ error: cause.message });
+            return;
+        }
+
+        const outcome = sessions.start({
+            key: keyFor(who, String(req.body.repo).trim(), req.body?.plan ?? null),
+            repo: String(req.body.repo).trim(),
+            plan: req.body?.plan ?? null,
+            milestone: req.body?.milestone ?? null,
+            owner: who,
+            logPath: sessionLogPathFor(dir),
+        });
+
+        if (!outcome.ok) {
+            /* 409, not 500: nothing is broken, something else has the slot. */
+            res.status(409).json({ error: outcome.reason, running: outcome.running });
+            return;
+        }
+        res.status(202).json({
+            started: true,
+            milestone: outcome.session.milestone,
+            startedAt: outcome.session.startedAt,
+        });
+    });
+
+    app.get('/api/studio/stream', createStudioStreamHandler({
+        runner: sessions,
+        viewer: (req) => auth.viewer(req),
+        resolve: (req, who) => {
+            const repo = req.query.repo;
+            const dir = cloneFor({ repoRoot, owner: who, repo });
+            return {
+                key: keyFor(who, String(repo).trim(), req.query.plan ?? null),
+                logPath: sessionLogPathFor(dir),
+            };
+        },
     }));
 
     app.get('/api/studio/sessions', handler(({ who, req }) => {

@@ -57,7 +57,7 @@ export const DEFAULT_SERVER = 'http://127.0.0.1:3000';
  * test/cli/forge.test.js runs each one and asserts the runner dispatches it.
  * So this list is what works TODAY, not what is planned.
  */
-export const SUBCOMMANDS = ['login', 'logout', 'whoami'];
+export const SUBCOMMANDS = ['login', 'logout', 'whoami', 'new'];
 
 export const USAGE = `forge -- Retro Forge from your terminal.
 
@@ -65,20 +65,26 @@ export const USAGE = `forge -- Retro Forge from your terminal.
   forge logout                       revoke this terminal's access token
   forge whoami                       who this terminal is, and what it may do
 
+  forge new "<prompt>"               forge a game on the server and download it
+
 Options:
   --server <url>     which Retro Forge to talk to. Defaults to
                      $FORGE_SERVER, then whatever \`forge login\` last used,
                      then ${DEFAULT_SERVER}.
   --scope <list>     login only: what to grant, comma-separated. Any of
                      ${SCOPES.join(', ')}. Defaults to all three.
+  --target <console> new only: ${TARGETS.join(', ')}.
+                     Defaults to wii.
+  --visibility <v>   new only: ${VISIBILITY.join(', ')}. Defaults to private.
+  --out <dir>        new only: where the package lands. Defaults to ./dist
+  --no-download      new only: stream the log and stop, leaving the package
+                     on the server.
   --json             print machine-readable JSON instead of a table.
   -h, --help         this text.
   --version          the version of this CLI.
 
-  The parser also accepts --target (${TARGETS.join(', ')}),
-  --visibility (${VISIBILITY.join(', ')}), --out, --from-repo, --revoke and
-  --no-download. They belong to commands that are not in this build yet and
-  are listed here so the flag reference is one place rather than two.
+  The parser also accepts --from-repo and --revoke, which belong to commands
+  not in this build yet; the flag reference is one place rather than two.
 
 Notes:
   Nothing here needs Docker, a checkout, or an API key. The server owns the
@@ -87,6 +93,14 @@ Notes:
   \`forge login\` prints a short code and a URL. Open the URL in a browser
   where you are signed in, type the code, and this terminal gets a token
   stored in ~/.forge/config.json, readable only by you.
+
+  \`forge new\` takes 5-25 minutes, because a real agent writes a real game
+  and a real compiler builds it. The log streams while that happens and the
+  package downloads to ./dist when it goes green. Ctrl-C stops WATCHING; it
+  does not stop the forge, and the game will be there afterwards.
+
+  Games are private when they are made. Pass --visibility if you want
+  otherwise.
 
 Exit codes: 0 ok, 1 something went wrong, 2 this terminal is not connected
 (run \`forge login\`), 3 the forge or build failed on the server.`;

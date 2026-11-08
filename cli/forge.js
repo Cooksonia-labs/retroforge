@@ -59,6 +59,7 @@ import {
     resolveServer,
 } from './config.js';
 import { login, logout, whoami } from './login.js';
+import { DEFAULT_OUT, newGame } from './new.js';
 
 /*
  * A literal, PINNED to package.json by test/cli/forge.test.js rather than
@@ -141,6 +142,26 @@ export async function run(argv, {
     switch (command) {
         case 'whoami':
             await whoami({ server, client, out, json: options.json });
+            return EXIT_OK;
+
+        case 'new':
+            await newGame({
+                client,
+                /*
+                 * Joined rather than requiring one argument, so an unquoted
+                 * prompt still works: `forge new a game about sharks` is what
+                 * somebody types the first time, and refusing it over a
+                 * missing pair of quotes would be pedantry with a 25-minute
+                 * round trip behind it.
+                 */
+                prompt: positional.join(' '),
+                target: options.target,
+                visibility: options.visibility,
+                out,
+                outDir: options.out ?? DEFAULT_OUT,
+                download: options.download,
+                json: options.json,
+            });
             return EXIT_OK;
 
         default:

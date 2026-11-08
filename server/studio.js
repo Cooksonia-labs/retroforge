@@ -50,6 +50,10 @@ export const SESSION_MONTHS = 12;
  * panel rather than a file manager and a 200-row tree is already unreadable. */
 export const MAX_TREE_ROWS = 200;
 
+/* The same tail /api/games/:slug/log uses, so one renderer serves both. A
+ * session log carries the agent's whole final message, so it is not small. */
+export const LOG_TAIL = 400;
+
 class StudioRequestError extends Error {}
 
 /*
@@ -331,6 +335,39 @@ export function registerStudioRoutes({ app, repoRoot, auth, now = () => new Date
             entries,
             cloned: true,
             truncated: listed.truncated || listed.files.length > MAX_TREE_ROWS,
+        };
+    }));
+
+    /*
+     * The session log, which is a SIBLING of the clone rather than a file in
+     * it -- `<clone>.task-log.md`, per CLAUDE.md's workspace rule, because
+     * `commitAll` runs `git add --all` and anything inside the checkout would
+     * land in a stranger's pull request.
+     *
+     * TRUNCATED EACH RUN, SO THIS IS "THE LAST SESSION" AND SAYS SO.
+     * repo-task.js writes it with writeFileSync once the session ends, not
+     * append-as-it-goes, so there is nothing to tail while a session is
+     * running and a panel claiming to be live would be empty for ninety
+     * minutes and then full. Streaming is a separate mechanism; this is the
+     * record, and `live:false` is how the page knows not to pretend.
+     */
+    app.get('/api/studio/log', handler(({ who, req }) => {
+        const dir = cloneFor({ repoRoot, owner: who, repo: req.query.repo });
+        const file = `${dir}.task-log.md`;
+        if (!existsSync(file)) {
+            return { lines: [], exists: false, live: false, modifiedAt: null };
+        }
+        const text = readFileSync(file, 'utf8');
+        const lines = text.split('\n');
+        return {
+            /* Last LOG_TAIL lines, newest-last, the same shape
+             * /api/games/:slug/log uses so public/logview.js renders both. */
+            lines: lines.slice(-LOG_TAIL),
+            total: lines.length,
+            truncated: lines.length > LOG_TAIL,
+            exists: true,
+            live: false,
+            modifiedAt: safeMtime(file),
         };
     }));
 

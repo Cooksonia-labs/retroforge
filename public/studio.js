@@ -18,6 +18,7 @@
 
 import { api, initChrome, postJson, toast } from './app.js';
 import { connectionView } from './studio-view.js';
+import { initWorkspace } from './studio-workspace.js';
 
 const el = (id) => document.getElementById(id);
 
@@ -234,3 +235,4 @@ initChrome();
 runBtn?.addEventListener('click', runTask);
 disconnect?.addEventListener('click', runDisconnect);
 loadConnection();
+initWorkspace();

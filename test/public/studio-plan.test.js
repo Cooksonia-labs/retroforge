@@ -156,6 +156,67 @@ test('Status is matched case- and whitespace-insensitively, like the parser', ()
     assert.equal(view.rows[1].state, 'inProgress');
 });
 
+test('the prose does not repeat the acceptance paragraph', () => {
+    /*
+     * FOUND ON THE RENDERED PAGE, NOT IN THE PARSE. forge/plan.js's `body` is
+     * the whole milestone section and so INCLUDES the `**Acceptance:**` block
+     * that `acceptance` also carries. Both fields are individually correct;
+     * the duplication exists only once something renders both, and it showed
+     * up as the paragraph appearing twice with its literal `**` still on it.
+     */
+    const view = planOf(synthetic(
+        milestone({ id: 'M1', title: 'A', body: 'UNIQUE-PROSE here.', acceptance: 'UNIQUE-ACC holds.' }),
+    ));
+    const [row] = view.rows;
+
+    assert.match(row.prose, /UNIQUE-PROSE/, 'the prose survives');
+    assert.doesNotMatch(row.prose, /UNIQUE-ACC/, 'the acceptance does not appear twice');
+    assert.doesNotMatch(row.prose, /\*\*Acceptance/, 'nor its bold marker');
+    assert.match(row.acceptance, /UNIQUE-ACC/, 'and it is still available on its own');
+});
+
+test('a Status line with NO acceptance above it is still kept out of the prose', () => {
+    /*
+     * THE ORDER OF THE FIXTURE IS THE WHOLE TEST, and the first version got
+     * it wrong. With an `**Acceptance:**` line present, the strip cuts there
+     * and the Status line goes with it -- so the `Status` half of the pattern
+     * is never exercised and deleting it changed nothing. A mutation proved
+     * that: the suite stayed green with `Status` removed from the regex.
+     *
+     * A milestone with a Status and no Acceptance is the only input that
+     * reaches it. forge/plan.js only WARNS about a missing acceptance line
+     * rather than refusing, so this is a plan that really can arrive.
+     */
+    const view = planOf(synthetic([
+        '### M1 — A', '', 'UNIQUE-PROSE.', '', '**Status:** done', '',
+    ].join('\n')));
+
+    assert.match(view.rows[0].prose, /UNIQUE-PROSE/);
+    assert.doesNotMatch(view.rows[0].prose, /Status/, 'the chip renders it; the prose must not');
+    assert.equal(view.rows[0].state, 'done', 'and it is still read as the status');
+});
+
+test('a plain "Acceptance:" with no bold markers is stripped as well', () => {
+    /* forge/plan.js accepts the unbolded form, so matching only the bold one
+     * would duplicate for a plan written that way while a documented one
+     * looked fine -- the kind of difference nobody tests for. */
+    const view = planOf(synthetic([
+        '### M1 — A', '', 'UNIQUE-PROSE.', '', 'Acceptance: UNIQUE-ACC holds.', '',
+    ].join('\n')));
+
+    assert.doesNotMatch(view.rows[0].prose, /UNIQUE-ACC/);
+    assert.match(view.rows[0].prose, /UNIQUE-PROSE/);
+});
+
+test('a milestone with no acceptance keeps its whole body as prose', () => {
+    const view = planOf(synthetic([
+        '### M1 — A', '', 'JUST-PROSE and nothing else.', '',
+    ].join('\n')));
+
+    assert.match(view.rows[0].prose, /JUST-PROSE/);
+    assert.equal(view.rows[0].acceptance, null);
+});
+
 test('each row carries its own acceptance, and null when there is none', () => {
     const view = planOf(synthetic(
         milestone({ id: 'M1', title: 'With', acceptance: 'MARKER-ONE holds.' }),

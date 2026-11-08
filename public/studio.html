@@ -79,6 +79,97 @@
         </details>
       </section>
 
+      <!--
+        THE WORKSPACE IS GATED SEPARATELY FROM CONNECT, and that is deliberate
+        rather than untidy. /api/github reports `available:false` unless five
+        things are configured, so a workspace nested inside the connect gate
+        would be invisible on every instance nobody has set up an OAuth app
+        for. Everything below reads local disk -- a clone, its PLAN.md, its
+        toolchain, the session ledger -- and needs no credential at all.
+
+        No console list, no milestone and no table is written here: every row
+        comes from studio-plan.js, studio-matrix.js or studio-tree.js at
+        runtime. The markup holds only headings and empty states, so a page
+        with JavaScript off says something true.
+      -->
+      <section class="block" id="ws-section" aria-labelledby="ws-h" hidden>
+        <div class="sechead"><h2 id="ws-h">Workspace</h2></div>
+        <p class="note" id="ws-state">Looking for projects on this server…</p>
+
+        <div class="toolbar" id="ws-pick" hidden>
+          <label class="fieldlab" for="project">Project</label>
+          <select id="project" aria-label="Which project"></select>
+          <span class="spacer"></span>
+          <span class="note" id="ws-detected"></span>
+        </div>
+
+        <div class="wsgrid block">
+          <div class="panel">
+            <h3>Files</h3>
+            <p class="note">What the agent can see — build output, dotfiles and
+              binaries are hidden from it and from this.</p>
+            <p class="note" id="tree-note" hidden></p>
+            <ul class="tree" id="tree"></ul>
+          </div>
+
+          <div class="panel">
+            <h3>Consoles</h3>
+            <p class="note">Every target Retro Forge builds. A studio project
+              builds as exactly one of them, marked below.</p>
+            <ul class="tree" id="consoles"></ul>
+          </div>
+        </div>
+
+        <div class="panel block">
+          <h3>The plan</h3>
+          <p class="note">Read live from the project's <code>PLAN.md</code>. A
+            session resumes the first milestone that is not done.</p>
+          <p class="note" id="plan-note" hidden></p>
+          <div class="bar">
+            <!-- A plain progress element rather than a drawn bar, the same
+                 reasoning as admin.html's: it is announced to a screen reader
+                 with no extra markup. -->
+            <progress id="plan-bar" max="1" value="0"></progress>
+            <span class="note" id="plan-count"></span>
+          </div>
+          <div class="plan" id="plan"></div>
+        </div>
+
+        <div class="panel block">
+          <h3 id="matrix-h">What this instance has built</h3>
+          <!--
+            THE HEADING NAMES THE INSTANCE, NOT THE PROJECT, and the sentence
+            under it says so again. There is no per-repository build history
+            anywhere: a studio session builds for exactly one console, the
+            attempt is recorded without it, `git clean -fdx` destroys the
+            target stamp every session, and game.json keeps one build. Nine
+            cells about this repository would be invented. These rows are the
+            real thing next to it.
+          -->
+          <p class="note">One row per console, from the games forged here — not
+            from the connected repository, which has no per-console build
+            history to read. A console nobody has asked for says so.</p>
+          <table class="kvtable">
+            <thead><tr><th>Console</th><th>Last build</th><th>Status</th></tr></thead>
+            <tbody id="matrix"></tbody>
+          </table>
+        </div>
+
+        <div class="panel block">
+          <h3>The last session</h3>
+          <p class="note" id="session-note">No session has run against this project yet.</p>
+          <div class="toolbar">
+            <span class="note" id="session-cost"></span>
+            <span class="spacer"></span>
+            <a class="btn" id="pr-link" rel="noreferrer" hidden>Review diff → PR</a>
+          </div>
+          <!-- The one always-dark surface on the page, in both themes: the
+               console tokens are identical in light and dark on purpose. -->
+          <div class="console" id="agent-log" role="log" aria-label="Agent session log"></div>
+          <p class="note" id="log-note" hidden></p>
+        </div>
+      </section>
+
       <section class="block" id="task-section" aria-labelledby="task-h" hidden>
         <h2 id="task-h">Give it a task</h2>
         <div class="toolbar">

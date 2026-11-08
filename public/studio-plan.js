@@ -65,11 +65,27 @@ function milestoneRow(milestone, { activeId }) {
         label = raw;
     }
 
+    const body = milestone.body ?? '';
+
     return {
         id: milestone.id,
         n: milestone.n,
         title: milestone.title ?? '',
-        body: milestone.body ?? '',
+        body,
+        /*
+         * The body WITHOUT its acceptance paragraph.
+         *
+         * forge/plan.js's `body` is the whole milestone section and therefore
+         * INCLUDES the `**Acceptance:**` block that `acceptance` also carries
+         * -- so a panel rendering both shows that paragraph twice, the second
+         * time with its literal `**` markers still attached. Caught by looking
+         * at the rendered page rather than at the parse: both fields are
+         * individually correct and the duplication only exists on screen.
+         *
+         * `body` is kept as well, because stripping is this consumer's
+         * decision and not a correction to the parser.
+         */
+        prose: stripAcceptance(body),
         /* null, not '', so a caller can tell "no acceptance line" -- which
          * planWarnings() reports -- from an empty one. */
         acceptance: milestone.acceptance ?? null,
@@ -134,6 +150,25 @@ export function planView(plan, { warnings = [] } = {}) {
         warnings,
         empty: false,
     };
+}
+
+/*
+ * Everything before the `**Acceptance:**` line, and everything before a
+ * `**Status:**` line too.
+ *
+ * Both are bold fields the parser lifts out separately and the panel renders
+ * in their own places, so leaving either in the prose shows it twice. The
+ * pattern is forge/plan.js's own -- optional bold markers, case-insensitive --
+ * because matching only `**Acceptance:**` would miss the plain `Acceptance:`
+ * the parser also accepts, and a plan written that way would duplicate while
+ * one written the documented way did not.
+ */
+const FIELD_LINE = /^[ \t]*(?:\*\*)?(?:Acceptance|Status):/im;
+
+export function stripAcceptance(body) {
+    const text = String(body ?? '');
+    const match = FIELD_LINE.exec(text);
+    return (match ? text.slice(0, match.index) : text).trim();
 }
 
 function statusIs(milestone, want) {

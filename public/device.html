@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Connect a terminal — Retro Forge</title>
+<meta name="description" content="Approve a terminal that asked to connect to Retro Forge.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,600;0,700;1,400&family=Press+Start+2P&display=swap">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#eae7df" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f0d12" media="(prefers-color-scheme: dark)">
+<!-- Never indexed, never previewed. This page is one step of a sign-in and a
+     URL on it carries a live code, so an unfurl card for it would be a leak
+     with a thumbnail -- the reasoning admin.html gives for the same tag. -->
+<meta name="robots" content="noindex, nofollow">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+  <div class="shell">
+    <a class="logo" href="index.html" aria-label="Retro Forge home"><svg class="mark" viewBox="0 0 14 16" aria-hidden="true"><rect x="2" y="0" width="10" height="4"/><rect x="0" y="4" width="14" height="11"/><rect class="o" x="4" y="1" width="6" height="1"/><rect class="o" x="4" y="3" width="6" height="1"/><rect class="o" x="2" y="6" width="10" height="7"/><rect x="3" y="7" width="8" height="3"/><rect x="3" y="11" width="6" height="1"/><rect x="2" y="15" width="2" height="1"/><rect x="6" y="15" width="2" height="1"/><rect x="10" y="15" width="2" height="1"/></svg><b>RETRO&nbsp;<span>FORGE</span></b></a>
+    <nav id="nav" aria-label="Site">
+      <a href="index.html">Make a game</a>
+      <a href="gallery.html">Gallery</a>
+      <a href="about.html">About</a>
+    </nav>
+    <div class="headctl">
+      <button class="chip" id="themeBtn" type="button" aria-label="Switch between light and dark">Light mode</button>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <div class="shell">
+
+    <h1>Connect a terminal</h1>
+    <p class="lede">A <code>forge</code> command on your machine asked to connect to
+      this account. It printed a code — type it here to let it in.</p>
+
+    <section class="panel block">
+      <!-- A real form, so Enter submits and a password manager stays out of the
+           way. The submit handler cancels it; with scripting off the GET
+           reload at least re-renders the page with the code in the URL, which
+           is where the printed link puts it anyway. -->
+      <form id="d-form" method="get" action="device">
+        <label class="lab" for="d-code">The code your terminal printed</label>
+        <input id="d-code" name="code" type="text" inputmode="text"
+               autocomplete="off" autocapitalize="characters" spellcheck="false"
+               maxlength="9" placeholder="XXXX-XXXX"
+               style="font-family:ui-monospace,monospace;font-size:1.4rem;letter-spacing:.14em;text-transform:uppercase">
+        <p class="note" id="d-hint">Eight characters. It never contains the
+          letters O, I or L, or the digits 0 or 1 — so if you are squinting at
+          one of those, it is a different character.</p>
+        <p class="note" id="d-msg" role="status" aria-live="polite"></p>
+
+        <!-- Hidden until the code has been looked up, because a button that
+             says "allow" before anything says what is being allowed is asking
+             for a blind yes. -->
+        <section id="d-grant" hidden>
+          <h2 id="d-granth">This terminal is asking to</h2>
+          <ul id="d-scopes" class="note"></ul>
+        </section>
+
+        <div class="row">
+          <button class="btn" id="d-check" type="submit">Check this code</button>
+          <button class="btn" id="d-allow" type="button" hidden>Allow</button>
+        </div>
+      </form>
+
+      <p class="note" id="d-done" hidden></p>
+    </section>
+
+    <section class="panel faq block">
+      <h2>What you are agreeing to</h2>
+      <div>
+        <p><b>The terminal gets a token, not your password.</b> It is stored on that
+          machine in <code>~/.forge/config.json</code>, readable only by you, and it
+          can do exactly the things listed above and nothing else.</p>
+        <p><b>You can take it back at any time.</b> Run <code>forge logout</code> on
+          that machine, or revoke it from any other with <code>forge tokens</code>.</p>
+        <p><b>If you did not start this, close the page.</b> Nothing happens until
+          you press Allow, and a code expires ten minutes after it was printed.</p>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<script type="module" src="device.js"></script>
+</body>
+</html>

@@ -36,6 +36,7 @@ import { createAuth } from './auth.js';
 import { registerCreateRoutes } from './create.js';
 import { registerGitHubRoutes } from './github.js';
 import { registerFileRoutes } from './files.js';
+import { registerPatRoutes } from './pat-routes.js';
 import { createStreamHandler } from './stream.js';
 import { createTail } from './tail.js';
 import { injectUnfurl } from './unfurl.js';
@@ -143,6 +144,9 @@ export async function createApp({
      * the reason `auth` is -- index.js decides whether a token store exists,
      * and {} means connecting is unavailable rather than unguarded. */
     github = {},
+    /* Prompt 36: {device}. Injected whole, like `github` and `auth`, so a
+     * test can own the device-flow clock and table. */
+    patOptions = {},
 }) {
     const express = await loadExpress({ specifier: expressSpecifier });
     const app = express();
@@ -194,6 +198,17 @@ export async function createApp({
             }
             res.type('html').send(readFileSync(page, 'utf8'));
         },
+    });
+
+    /*
+     * Prompt 36: the device-code sign-in, token management, and the approval
+     * page. Mounted HERE for the reason the admin page is -- express.static
+     * below would otherwise serve public/device.html at /device with no route
+     * of its own, and an ordering that works by coincidence is one file move
+     * from not working.
+     */
+    registerPatRoutes({
+        app, repoRoot, auth: authn, fail, ...patOptions,
     });
 
     /* GET /api/forge/:slug/stream -- forge-log.md, live. */

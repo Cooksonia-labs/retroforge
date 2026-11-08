@@ -65,6 +65,7 @@ import {
     openGame,
     publishGame,
 } from './games.js';
+import { buildHere } from './build.js';
 import { DEFAULT_OUT, newGame } from './new.js';
 
 /*
@@ -163,6 +164,20 @@ export async function run(argv, {
                 prompt: positional.join(' '),
                 target: options.target,
                 visibility: options.visibility,
+                out,
+                outDir: options.out ?? DEFAULT_OUT,
+                download: options.download,
+                json: options.json,
+            });
+            return EXIT_OK;
+
+        case 'build':
+            await buildHere({
+                client,
+                /* A directory may be given; the point of the command is that
+                 * the default is the one you are standing in. */
+                dir: positional[0] ?? '.',
+                target: options.target,
                 out,
                 outDir: options.out ?? DEFAULT_OUT,
                 download: options.download,

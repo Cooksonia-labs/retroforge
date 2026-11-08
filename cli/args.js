@@ -58,7 +58,8 @@ export const DEFAULT_SERVER = 'http://127.0.0.1:3000';
  * So this list is what works TODAY, not what is planned.
  */
 export const SUBCOMMANDS = [
-    'login', 'logout', 'whoami', 'new', 'list', 'open', 'publish', 'tokens',
+    'login', 'logout', 'whoami', 'new', 'build', 'list', 'open', 'publish',
+    'tokens',
 ];
 
 export const USAGE = `forge -- Retro Forge from your terminal.
@@ -68,6 +69,7 @@ export const USAGE = `forge -- Retro Forge from your terminal.
   forge whoami                       who this terminal is, and what it may do
 
   forge new "<prompt>"               forge a game on the server and download it
+  forge build [<dir>]                build local code on the server's toolbox
   forge list                         the games you can see
   forge open <slug>                  open a game's page in your browser
   forge publish <slug>               put one of your games in the gallery
@@ -79,12 +81,15 @@ Options:
                      then ${DEFAULT_SERVER}.
   --scope <list>     login only: what to grant, comma-separated. Any of
                      ${SCOPES.join(', ')}. Defaults to all three.
-  --target <console> new only: ${TARGETS.join(', ')}.
-                     Defaults to wii.
+  --target <console> new/build only: ${TARGETS.join(', ')}.
+                     \`new\` defaults to wii; \`build\` detects it from your
+                     Makefile or CMakeLists and only needs this when it
+                     cannot tell.
   --visibility <v>   new only: ${VISIBILITY.join(', ')}. Defaults to private.
-  --out <dir>        new only: where the package lands. Defaults to ./dist
-  --no-download      new only: stream the log and stop, leaving the package
-                     on the server.
+  --out <dir>        new/build only: where packages and artefacts land.
+                     Defaults to ./dist
+  --no-download      new/build only: stream the log and stop, leaving the
+                     output on the server.
   --mine             list only: only the games you own.
   --revoke <id>      tokens only: revoke one by its id.
   --json             print machine-readable JSON instead of a table.
@@ -93,6 +98,12 @@ Options:
 
   The parser also accepts --from-repo, which belongs to a command not in this
   build yet; the flag reference is one place rather than two.
+
+  \`forge build\` uploads the source files in the current directory -- never
+  .git, node_modules, dist or build -- compiles them in the server's
+  container, and writes what came out to ./dist/<build id>/. Anything it
+  cannot upload is listed by name before it starts. Your machine never
+  compiles anything and needs no toolchain.
 
 Notes:
   Nothing here needs Docker, a checkout, or an API key. The server owns the

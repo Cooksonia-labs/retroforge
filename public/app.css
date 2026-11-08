@@ -348,6 +348,15 @@ progress::-moz-progress-bar{background:var(--blue)}
 .tree li{padding-left:calc(var(--d, 0) * 1.2em);white-space:nowrap;color:var(--ink-soft)}
 .tree li.d{color:var(--ink);font-weight:600}
 
+/* The console list is NOT a tree: it borrowed .tree's `nowrap` and clipped
+   every label wide enough to matter ("PlayStation — disc image, emulator or
+   mod…"). Same monospace column, wrapping instead, with the continuation
+   indented so a wrapped row still reads as one entry. */
+.conlist{margin:0;padding:0;list-style:none;max-height:320px;overflow-y:auto;
+  font:.85rem/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.conlist li{color:var(--ink-soft);padding-left:1.2em;text-indent:-1.2em}
+.conlist li.d{color:var(--ink);font-weight:600}
+
 /* Two panels side by side on a wide screen, stacked on a narrow one. */
 .wsgrid{display:grid;gap:20px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 @media (max-width:860px){.wsgrid{grid-template-columns:1fr}}

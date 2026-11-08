@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<app version="1">
+  <name>Lamplight</name>
+  <coder>Your Name</coder>
+  <version>0.1</version>
+  <release_date>20261107000000</release_date>
+  <short_description>3D stealth starter, one room</short_description>
+  <long_description>A courier crosses a lamplit depot past one watchman, in 3D on GX: a chase camera that will not enter a wall, a patrol with a vision cone you can see on the floor, and an exposure meter that only fills when you are both lit and looked at. Move with the stick or the D-pad, A to crouch, B to write a frame-rate capture to the card. A STARTER rather than a finished game - one room, one guard, one way out - and nothing in it has been played on hardware yet. Built with devkitPPC + libogc + GRRLIB.</long_description>
+</app>

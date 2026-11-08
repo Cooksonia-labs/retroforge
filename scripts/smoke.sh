@@ -1300,9 +1300,20 @@ toolchain_build() {
     # console's specifics.
     build_and_package "wii-starter" "Wii Starter" wii
 
+    # THE STUDIO STARTER IS BUILT HERE WITH THE REST, and that is the point of
+    # putting it in this loop rather than in a stage of its own. It is not a
+    # forge template -- forge/catalog.js's STUDIO_STARTERS excludes it, so no
+    # prompt can ever be matched to it -- but it IS a real console project that
+    # has to keep compiling for both devkitPPC targets, and the wii-vs-gc hash
+    # assertion below is exactly as load-bearing for it as for the other three.
+    #
+    # Omitting it would have been SILENT: nothing else in this repository
+    # compiles it, so it would simply have stopped building with every host test
+    # still green.
     for entry in "templates/pointer-shooter|Star Sweeper" \
                  "templates/platformer|Cavern Run" \
-                 "templates/top-down|Scrap Runner"; do
+                 "templates/top-down|Scrap Runner" \
+                 "templates/stealth-3d|Lamplight"; do
         dir="${entry%%|*}"
         title="${entry##*|}"
         name="$(basename "$dir")"
@@ -1329,6 +1340,26 @@ toolchain_build() {
         fi
         say "$name: wii and gc are different binaries, as they must be"
     done
+
+    # ---------------------------------------------------------------------
+    # THE MESH CHAIN, which only the starter has and which nothing else can
+    # check.
+    #
+    # bin2s puts each baked mesh in its own section and the linker discards
+    # sections nothing references -- so a model loader that is compiled but
+    # never CALLED from main() produces a .dol of the same size with the meshes
+    # absent, a green build, no warning, and a game that draws no figures.
+    # docs/ART.md records the same failure for textures, found the hard way.
+    #
+    # check-model-build.sh also re-bakes every .obj and compares bytes, because
+    # the .bin is a committed build INPUT here (base_rules collects $(DATA) on
+    # its first pass, so a .bin produced during the build is invisible to it)
+    # and a stale one would compile perfectly as the OLD mesh.
+    #
+    # It builds the starter a second time, which is a minute. Worth it: this is
+    # the only check in the repository that proves an asset reached a binary.
+    # ---------------------------------------------------------------------
+    ./scripts/check-model-build.sh
 
     # The three non-devkitPPC consoles, each from its own tree. Only top-down
     # is ported to any of them; the other two templates need an aiming device
@@ -1397,7 +1428,7 @@ toolchain_build() {
     boot_checks
 }
 
-head1 "5/9  Sandbox, then build, package and boot: wii-starter, three templates (wii + gc), top-down (ps1, gba, psp, genesis, n64, nds, dreamcast)"
+head1 "5/9  Sandbox, then build, package and boot: wii-starter, four templates (wii + gc), the mesh chain, top-down (ps1, gba, psp, genesis, n64, nds, dreamcast)"
 if ! command -v docker >/dev/null 2>&1; then
     skip "the sandbox check and toolchain build (stage 5)" "docker is not on PATH"
 else

@@ -16,11 +16,17 @@
  *     --target <t>       wii | gc | ps1 | gba | psp | genesis | n64 | nds |
  *                        dreamcast; the console
  *     --force            replace games/<slug>/ if it already exists
-  --no-plan          `import` only: build, and do not propose a PLAN.md even
-                     if the project has none
-  --owner <id>       whose GitHub connection to use for `task`. Defaults to
-                     the single-operator identity, which is the one a
-                     command-line run has.
+ *     --no-plan          `import` only: build, and do not propose a PLAN.md
+ *                        even if the project has none
+ *     --milestone <id>   `studio` only: which PLAN.md milestone to resume.
+ *                        Defaults to the first one not marked done.
+ *     --plan <path>       `studio` only: a PLAN.md somewhere other than the
+ *                        repository root
+ *     --memory <path>    `studio` only: the project memory file. Defaults to
+ *                        a sibling of the clone, named for the plan.
+ *     --owner <id>       whose GitHub connection to use for `task` and
+ *                        `studio`. Defaults to the single-operator identity,
+ *                        which is the one a command-line run has.
  *     --dry-run          scaffold and assemble the instructions, then stop
  *                        before the first claude call. Spends nothing and
  *                        needs no Docker.
@@ -92,6 +98,12 @@ import { LOCAL_OWNER } from '../server/auth.js';
 import { createGitHubApi } from '../server/github-api.js';
 import { KEY_ENV, createTokenStore, parseTokenKey } from '../server/github-tokens.js';
 import { repoTask } from './repo-task.js';
+import { extractSections } from './instructions.js';
+import { studioSession } from './studio.js';
+import { describeCapture, readCapture } from './perf.js';
+import { appendEntry, memoryPathFor, readMemory } from './memory.js';
+import { cloneDirFor } from './repo-task.js';
+import { PLAN_FILE } from './import.js';
 
 const REPO_ROOT = fileURLToPath(new URL('../', import.meta.url));
 
@@ -108,6 +120,15 @@ const USAGE = `usage:
   node forge/cli.js import <owner/repo | dir>          detect a homebrew
                                                       project's toolchain and
                                                       build it
+  node forge/cli.js studio <owner/repo>               resume one PLAN.md
+                                                      milestone in a connected
+                                                      repo, with the project's
+                                                      own memory, and open a
+                                                      pull request
+  node forge/cli.js perf <capture.csv> <owner/repo>   file a frame-rate
+                                                      measurement from real
+                                                      hardware in a project's
+                                                      memory
 
   Forging prints the path to the game's SD zip. Every run writes
   games/<slug>/game.json, including the runs that fail.
@@ -170,6 +191,18 @@ const USAGE = `usage:
                      the server reads as public -- the same as every game
                      forged before this field existed. The server's own
                      default for a forge somebody requests is private.
+  --milestone <id>   studio only: which PLAN.md milestone to resume -- M3, m3
+                     and 3 all mean the same one. Omitted means the first
+                     milestone not marked done, which is named before the
+                     session starts.
+  --plan <path>      studio only: a PLAN.md that is not at the repository
+                     root. One repository can hold several projects, and each
+                     plan gets its own memory.
+  --memory <path>    studio only: where the project memory lives. It defaults
+                     to a sibling of the clone named for the plan, and it is
+                     deliberately OUTSIDE the checkout -- a reused clone is
+                     reset between sessions, and anything inside it would be
+                     committed into the pull request.
   --force            replace games/<slug>/ if it already exists
   --dry-run          scaffold and assemble instructions, then stop
   --headless         drive the agent with \`claude -p\` and Claude Code's own
@@ -182,9 +215,25 @@ const USAGE = `usage:
   this for itself, so recount is for a tree that predates the field or that
   somebody edited by hand. It writes nothing when nothing is wrong.
 
-  "list", "recount", "remix" and "review" are subcommands, so a game cannot
-  be forged from those four words alone as a prompt. Rephrase if you really
-  want one.
+  Every subcommand name above is reserved, so a game cannot be forged from
+  one of those words alone as a prompt. Rephrase if you really want one.
+  (This said "those four words" until Prompt 34, by which point there were
+  seven -- which is why a test now asserts that every name in SUBCOMMANDS
+  appears in this text.)
+
+  studio is the long-project mode: it reads the repository's PLAN.md, resumes
+  one milestone, and writes what the session decided into a memory file beside
+  the clone so the next session is told it. Each session ends in a pull
+  request, an updated PLAN.md and one paragraph in that file. It needs a
+  stored GitHub connection, the same one \`task\` uses.
+
+  perf is how the 60fps bar gets answered. Nothing here can run a Wii or
+  GameCube binary, so templates/stealth-3d counts its own vertical retraces
+  and writes the tally to the memory card; this reads that file and files it as
+  a hardware finding in the project's memory, where every later pull request
+  quotes it. It refuses a capture of zero frames -- that is what a run which
+  never started writes, and recording it would read as a measurement that
+  failed rather than one that never happened.
 
   review with no screenshots tries to capture them itself with
   scripts/preview.sh. That does not work on this machine -- Dolphin reads the
@@ -200,12 +249,22 @@ const USAGE = `usage:
  * These are `node forge/cli.js <sub>` and not a real `forge` command because
  * there is no bin yet; Prompt 36 is the installable CLI.
  */
-const SUBCOMMANDS = ['remix', 'list', 'recount', 'review', 'task', 'import'];
+const SUBCOMMANDS = ['remix', 'list', 'recount', 'review', 'task', 'import', 'studio', 'perf'];
 
 function parseArgs(argv) {
     const options = {
         template: null, force: false, dryRun: false, headless: false, screenshots: [],
         proposePlan: true,
+        /*
+         * All three null, and null means "nobody asked" rather than a value.
+         * --milestone null is what lets a session pick the first milestone not
+         * marked done and SAY which one it picked; a default of 'M1' would
+         * quietly redo finished work on every run after the first.
+         */
+        milestone: null,
+        planPath: null,
+        memoryPath: null,
+        capture: null,
         /*
          * Both null, and the CLI invents neither.
          *
@@ -280,6 +339,34 @@ function parseArgs(argv) {
                         `--target must be one of ${TARGETS.join(', ')}, `
                         + `got "${options.target}"`,
                     );
+                }
+                i += 1;
+                break;
+            /*
+             * THREE STUDIO FLAGS, each following --target's shape: take the
+             * next argv entry, refuse an empty one and refuse one that starts
+             * with a dash. The dash check is what stops `--milestone --force`
+             * from silently consuming the next flag as a value and leaving
+             * the session resuming a milestone called "--force".
+             */
+            case '--milestone':
+                options.milestone = argv[i + 1] ?? null;
+                if (!options.milestone || options.milestone.startsWith('-')) {
+                    throw new ForgeError('--milestone needs a milestone id, such as M3');
+                }
+                i += 1;
+                break;
+            case '--plan':
+                options.planPath = argv[i + 1] ?? null;
+                if (!options.planPath || options.planPath.startsWith('-')) {
+                    throw new ForgeError('--plan needs a path to a PLAN.md');
+                }
+                i += 1;
+                break;
+            case '--memory':
+                options.memoryPath = argv[i + 1] ?? null;
+                if (!options.memoryPath || options.memoryPath.startsWith('-')) {
+                    throw new ForgeError('--memory needs a path to a project memory file');
                 }
                 i += 1;
                 break;
@@ -358,6 +445,55 @@ function parseArgs(argv) {
                 );
             }
             [options.source] = rest;
+            return options;
+        }
+
+        if (first === 'perf') {
+            /*
+             * A capture and the repository it belongs to. Both, because a
+             * measurement with no project is a number nobody can find again --
+             * the whole point is that it lands in a memory the next session
+             * reads.
+             */
+            if (rest.length !== 2) {
+                throw new ForgeError(
+                    `perf needs a capture and the repository it belongs to, got `
+                    + `${rest.length} argument(s):\n`
+                    + '  node forge/cli.js perf <capture.csv> <owner/repo>\n\n'
+                    + 'The capture is the CSV templates/stealth-3d writes to the '
+                    + 'memory card when you press the capture button.',
+                );
+            }
+            [options.capture, options.repo] = rest;
+            if (!options.capture.endsWith('.csv')) {
+                /* Caught here rather than handed to the parser, which would
+                 * dutifully try to read a .dol as text. */
+                throw new ForgeError(
+                    `perf reads the CSV a frame capture writes; "${options.capture}" `
+                    + 'is not one.',
+                );
+            }
+            return options;
+        }
+
+        if (first === 'studio') {
+            /*
+             * One repository, and no second argument. A studio session's
+             * subject is a milestone in the repository's own PLAN.md, not a
+             * sentence typed at a shell -- which is the whole difference from
+             * `task`. Passing a description would look like it worked and be
+             * ignored, so it is refused with the flag that does what the
+             * caller meant.
+             */
+            if (rest.length !== 1) {
+                throw new ForgeError(
+                    `studio takes one repository, got ${rest.length} argument(s):\n`
+                    + '  node forge/cli.js studio <owner/repo> [--milestone M3]\n\n'
+                    + 'What to work on comes from the repository\'s PLAN.md, not from '
+                    + 'the command line. Use --milestone to pick one.',
+                );
+            }
+            [options.repo] = rest;
             return options;
         }
 
@@ -683,27 +819,11 @@ async function importCommand(options) {
     let owner = LOCAL_OWNER;
 
     if (classified.kind === 'repo') {
-        const key = parseTokenKey(process.env[KEY_ENV]);
-        if (!key) {
-            throw new ForgeError(
-                `importing ${classified.fullName} needs a connected GitHub account, and `
-                + `${KEY_ENV} is not set, so there is no connection to read. Import a `
+        ({ owner, token } = connectionFor(options, {
+            missingKey: `importing ${classified.fullName} needs a connected GitHub account, `
+                + `and ${KEY_ENV} is not set, so there is no connection to read. Import a `
                 + 'local directory by path instead, or connect an account.',
-            );
-        }
-        owner = options.owner ?? LOCAL_OWNER;
-        const tokens = createTokenStore({
-            dir: join(REPO_ROOT, 'state', 'connections'),
-            key,
-        });
-        const record = tokens.load(owner);
-        if (!record) {
-            throw new ForgeError(
-                `no GitHub connection is stored for ${owner}. Connect one at `
-                + '/github/connect, or pass --owner for a different identity.',
-            );
-        }
-        token = record.token;
+        }));
         api = createGitHubApi({ token });
     }
 
@@ -749,27 +869,7 @@ async function importCommand(options) {
  * deliberately explicit rather than guessed.
  */
 async function taskCommand(options) {
-    const key = parseTokenKey(process.env[KEY_ENV]);
-    if (!key) {
-        throw new ForgeError(
-            `${KEY_ENV} is not set, so there is no connection to read. It is the key `
-            + 'the stored access token is encrypted with -- see server/github-tokens.js.',
-        );
-    }
-
-    const owner = options.owner ?? LOCAL_OWNER;
-    const tokens = createTokenStore({
-        dir: join(REPO_ROOT, 'state', 'connections'),
-        key,
-    });
-
-    const record = tokens.load(owner);
-    if (!record) {
-        throw new ForgeError(
-            `no GitHub connection is stored for ${owner}. Connect one at `
-            + '/github/connect, or pass --owner for a different identity.',
-        );
-    }
+    const { owner, token } = connectionFor(options);
 
     const result = await repoTask({
         repoRoot: REPO_ROOT,
@@ -777,8 +877,8 @@ async function taskCommand(options) {
         owner,
         fullName: options.repo,
         task: options.prompt,
-        token: record.token,
-        api: createGitHubApi({ token: record.token }),
+        token,
+        api: createGitHubApi({ token }),
         deps: { say: (line) => process.stdout.write(`forge: ${line}\n`) },
     });
 
@@ -795,6 +895,165 @@ async function taskCommand(options) {
      * usable -- the contract the forge path keeps for its zip path. */
     process.stdout.write(`${result.pullRequest.url}\n`);
     return 0;
+}
+
+/*
+ * THE CONNECTION LOOKUP IS taskCommand's, FACTORED OUT.
+ *
+ * Both subcommands need the same three things in the same order -- the
+ * encryption key, the identity, the stored record -- and each refusal names a
+ * different remedy. Written twice, the second copy is the one that would still
+ * say "/github/connect" after somebody moved the route.
+ */
+function connectionFor(options, { missingKey = null } = {}) {
+    const key = parseTokenKey(process.env[KEY_ENV]);
+    if (!key) {
+        /*
+         * `import` says something different here, and keeps saying it: a
+         * missing key is not fatal for an import, because importing a local
+         * DIRECTORY needs no connection at all -- so its message names that
+         * way out, where the others have none to offer.
+         */
+        throw new ForgeError(missingKey ?? (
+            `${KEY_ENV} is not set, so there is no connection to read. It is the key `
+            + 'the stored access token is encrypted with -- see server/github-tokens.js.'
+        ));
+    }
+
+    const owner = options.owner ?? LOCAL_OWNER;
+    const tokens = createTokenStore({
+        dir: join(REPO_ROOT, 'state', 'connections'),
+        key,
+    });
+
+    const record = tokens.load(owner);
+    if (!record) {
+        throw new ForgeError(
+            `no GitHub connection is stored for ${owner}. Connect one at `
+            + '/github/connect, or pass --owner for a different identity.',
+        );
+    }
+
+    return { owner, token: record.token };
+}
+
+async function studioCommand(options) {
+    const { owner, token } = connectionFor(options);
+
+    const result = await studioSession({
+        repoRoot: REPO_ROOT,
+        workspaceRoot: join(REPO_ROOT, 'workspace'),
+        owner,
+        source: options.repo,
+        token,
+        api: createGitHubApi({ token }),
+        planPath: options.planPath ?? undefined,
+        memoryPath: options.memoryPath,
+        milestone: options.milestone,
+        /*
+         * The same conduct block every forge agent gets, quoted from
+         * CLAUDE.md by the one function that knows which sections those are.
+         * A studio session writes real console C over many sessions, so the
+         * language rules and the hard rules are exactly what keep it on the
+         * rails -- more so than for a one-shot reskin, not less.
+         */
+        conduct: extractSections(readFileSync(join(REPO_ROOT, 'CLAUDE.md'), 'utf8')),
+        headless: options.headless,
+        say: (line) => process.stdout.write(`forge: ${line}\n`),
+    });
+
+    process.stdout.write(`\nforge: ${result.milestone}, session ${result.sessionNumber}\n`);
+    process.stdout.write(`forge: memory ${result.memoryPath}\n`);
+    if (result.logPath) {
+        process.stdout.write(`forge: log ${result.logPath}\n`);
+    }
+
+    /*
+     * SAID OUT LOUD, both ways. The agent's verdict decides what PLAN.md says
+     * and therefore what the next session believes, so an operator reading one
+     * screen of output should not have to open the pull request to find out
+     * whether the milestone closed.
+     */
+    if (result.acceptanceMet === true) {
+        process.stdout.write(`forge: ${result.milestone} is marked done\n`);
+    } else if (result.acceptanceMet === false) {
+        process.stdout.write(
+            `forge: ${result.milestone} is marked in progress -- the agent says its `
+            + 'acceptance is not met yet\n',
+        );
+    } else {
+        process.stdout.write(
+            `forge: ${result.milestone} has no verdict from this session, so it is left `
+            + 'as it was\n',
+        );
+    }
+
+    if (!result.changed) {
+        process.stdout.write(`${result.message}\n`);
+        /* 1, not 0: nothing went wrong and nothing was delivered either, and a
+         * script wants to tell those apart without parsing prose. The same
+         * contract taskCommand keeps. */
+        return 1;
+    }
+
+    /* Last line is the pull request URL and nothing else, so `| tail -1` is
+     * usable -- the contract every path here keeps. */
+    process.stdout.write(`${result.pullRequest.url}\n`);
+    return 0;
+}
+
+/*
+ * THE LAST STEP OF THE 60FPS BAR, AND THE ONLY ONE A PERSON HAS TO TAKE.
+ *
+ * It needs no GitHub connection and no agent: the memory file lives beside the
+ * clone on this disk, so filing a measurement is a local write. That is
+ * deliberate -- a hardware finding should be recordable from the room the
+ * console is in, without a token.
+ */
+function perfCommand(options) {
+    const owner = options.owner ?? LOCAL_OWNER;
+    const capture = readCapture(options.capture);
+
+    const planPath = options.planPath ?? PLAN_FILE;
+    const memoryPath = options.memoryPath ?? memoryPathFor({
+        cloneDir: cloneDirFor({
+            workspaceRoot: join(REPO_ROOT, 'workspace'),
+            owner,
+            fullName: options.repo,
+        }),
+        planPath,
+    });
+
+    const memory = readMemory(memoryPath);
+    const now = new Date();
+
+    const written = appendEntry(memoryPath, {
+        kind: 'measurement',
+        ref: now.toISOString().slice(0, 10),
+        when: now.toISOString(),
+        summary: `A frame capture from real hardware, filed from ${options.capture}.`,
+        notes: [{
+            kind: 'hardware',
+            text: describeCapture(capture, { when: now.toISOString().slice(0, 10) }),
+        }],
+    }, { project: options.repo });
+
+    process.stdout.write(`forge: ${describeCapture(capture)}\n`);
+    process.stdout.write(
+        `forge: filed as a hardware finding; the project now has `
+        + `${memory.entries.length + 1} memory entr`
+        + `${memory.entries.length === 0 ? 'y' : 'ies'}\n`,
+    );
+
+    /*
+     * THE VERDICT IS THE EXIT CODE, so a script can gate on it without parsing
+     * prose -- 0 when the hardware held 60fps and 1 when it did not. Neither is
+     * an error: a measurement that says no is a successful measurement, and
+     * conflating "the tool failed" with "the frame rate failed" is how a bar
+     * stops being believed.
+     */
+    process.stdout.write(`${written.path}\n`);
+    return capture.heldSixty ? 0 : 1;
 }
 
 function main() {
@@ -821,6 +1080,14 @@ function main() {
          * pull request. See the comment on that branch. */
         return importCommand(options);
     }
+    if (options.command === 'perf') {
+        return perfCommand(options);
+    }
+
+    if (options.command === 'studio') {
+        return studioCommand(options);
+    }
+
     if (options.command === 'task') {
         /*
          * RETURNS A PROMISE, and it is the only command that does.

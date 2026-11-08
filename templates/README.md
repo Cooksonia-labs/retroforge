@@ -109,7 +109,84 @@ levels stop being clearable.
 | `RUN_SPEED` | `3.4f` | `3.4f`–**unbounded** | Below `3.4f` the late stages' enemies outrun you — `test_stages.c:141`. Nothing bounds it above: at `20.0f` the arena is crossed in four frames and the suite is content. |
 | `SPAWN_CLEARANCE` | `96.0f` | `96.0f` only, as the arena stands | At `40.0f` and below, things can appear close enough to be an unavoidable hit — `test_arena.c:141`, *"must not spawn touching them"*. At `200.0f` the arena can no longer hold the enemies the curve asks for — `test_arena.c:352`. At `400.0f` it is wider than the arena — `test_arena.c:81`. Raise it only alongside `ARENA_MARGIN`/`MAX_ENEMIES_CAP`. |
 | `PICKUP_SPAWN_FRAMES` | `70` | `1`–`70` | At `200`+ a stage cannot put enough pickups in the arena during its clock to meet the quota, so it becomes unclearable — `test_stages.c:230`. |
-| `STICK_DEADZONE` | `0.25f` | `0.1f`–`0.55f` | At `0.0f` a worn stick drifts the player into an enemy while nobody is touching it — `test_input.c:140`. At `0.95f` the stick barely responds — `test_input.c:142`. |
+| `STICK_DEADZONE` | `0.25f` | `0.1f`–`0.55f` | At `0.0f` a worn stick drifts the player into an enemy while nobody is touching it — `test/top-down/test_input.c:140`. At `0.95f` the stick barely responds — `test/top-down/test_input.c:142`. |
+
+---
+
+## And one Studio starter, which is NOT in the table above
+
+`templates/stealth-3d` — working title **Lamplight** — is a 3D stealth starter
+on GX: a courier crossing a lamplit depot past one watchman. It builds for the
+Wii and the GameCube from this tree like the three games above, and it is
+deliberately **not** one of them.
+
+**It has no column in the catalog, and that is enforced rather than intended.**
+`forge/catalog.js` declares it in `STUDIO_STARTERS`, `test/forge/catalog.test.js`
+fails if it ever gains a column, and `test/public/picker.test.js` fails if it
+appears in the forge's dropdown. Two reasons:
+
+- `forge/match.js` scores the catalog's prose against a user's prompt, so a
+  column would let "a stealth game about my cat" land a project the plan
+  describes in **months** on somebody expecting a sixty-second forge. That is
+  the same error class as a PS1 row in this file offering a PS1 game to a Wii
+  forge.
+- It does not meet the REAL-GAME BAR this file opens with. No boss, no win-and-
+  lose endings, no fifteen minutes before anything repeats. It is one room, one
+  watchman and one way out, and the title screen says so.
+
+`--template stealth-3d` is therefore refused by name, with the command that
+does work: `forge studio <owner/repo> --plan templates/stealth-3d/PLAN.md`.
+See `docs/STUDIO.md`.
+
+### What it demonstrates
+
+| | **stealth-3d** |
+|---|---|
+| A chase camera | Spring-follow behind the courier, pulled in by a ray test so it cannot end up inside a wall — and the subject is simply not drawn when the camera has to come inside it |
+| A patrol | Four waypoints with a dwell at each, turning while it dwells so the window to cross behind it is visible before it closes |
+| A vision cone | A dot product against a cosine, plus a line-of-sight test — necessary **and** sufficient, so a crate actually hides you |
+| Light and shadow | Exposure summed over lamps, so standing between two is worse than beside one; a meter that fills only when you are **both** lit and looked at |
+| 3D models | `.obj` → GX vertex arrays, baked offline by `scripts/obj2gx.py` |
+| A frame measurement | `templates/common/perf.c` counts vertical retraces and writes a CSV to the card — see below |
+
+### The first 3D code in this repository
+
+Everything above was 2D before it. The three games in the table draw GRRLIB
+rectangles and circles in screen pixels; this is the first perspective
+projection, depth buffer, vertex array and light here. Two notes for anybody
+extending it:
+
+- **The frame boundary is still `GRRLIB_Render()`.** It flips *and* waits for
+  vsync, so a raw-GX loop's `VIDEO_WaitVSync()` would halve the frame rate and
+  every frame-counted timer with it. `GRRLIB_3dMode` → geometry →
+  `GRRLIB_2dMode` → HUD → `GRRLIB_Render` keeps the one flip.
+- **There is no trigonometry and no libm anywhere in it.** Facing is a unit
+  vector rather than an angle, so turning is a lerp and a renormalise and the
+  model's rotation matrix is built from the vector directly. That is what lets
+  the whole 3D core compile from one source for the host and both consoles —
+  and therefore what lets `make test` check a vision cone at all.
+
+### How its frame rate is measured, and why it is not yet
+
+**60fps on real hardware is the acceptance bar, and it is unmeasured.** Nothing
+in this repository can run a Wii or GameCube binary, so the game measures
+itself: `perf.c` counts vertical retraces, and at 60 Hz a retrace delta of
+exactly one on every frame *is* 60fps sustained. The HUD shows the tally and
+**B** writes it to the memory card as CSV.
+
+```bash
+# after a run on a console, with the card in this machine
+node forge/cli.js perf <card>/retroforge/stealth-3d-frames.csv Clarke-inc/retroforge
+```
+
+That files it as a hardware finding in the project's memory, where every later
+pull request quotes it. It exits 0 if the hardware held 60fps and 1 if it did
+not — a measurement that says no is still a successful measurement.
+
+`test/stealth-3d/test_budget.c` pins the worst frame's workload (360 triangles
+in 17 draw calls) so a regression is a test failure, and says in its own header
+that it is a **proxy**: it can show the work did not change behind your back,
+and only a console can show the display kept up.
 
 ---
 

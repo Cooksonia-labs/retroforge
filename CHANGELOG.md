@@ -331,6 +331,174 @@ Three lines per prompt, newest first.
   `make test-c` runs the top-down suite five times, and the picker lists six
   consoles.
 
+## Prompt 34 — long-project mode, and the GX 3D stealth starter
+
+- **Sessions accumulate now, and the file that makes them accumulate is
+  deliberately NOT in the repository.** `forge studio <owner/repo> --milestone
+  M3` reads a milestone out of the project's own `PLAN.md` -- the shape Prompt
+  33 fixed for exactly this consumer -- builds the prompt from that plus
+  everything earlier sessions recorded, runs the agent on an `agent/*` branch,
+  marks the milestone from the agent's own verdict inside the commit, and
+  appends one entry to the project memory. The memory is a SIBLING of the
+  clone for three separate reasons, each of which kills the obvious design: a
+  reused clone is hard-reset between sessions, so an uncommitted file there is
+  gone; `commitAll` runs `git add --all`, which is the `description.md` bug one
+  file over; and committing it on purpose fails too, because session 2 branches
+  from `origin/<default>` and would read a memory missing exactly session 1's
+  unmerged pull request. The parent writes it, from `record_note` calls -- the
+  same arrangement as git, because a memory a model can rewrite is a memory
+  that can lose a hardware finding in a tidy-up. `done()` requires an
+  acceptance VERDICT, the one tool argument whose absence had to be a refusal
+  rather than a default: `forge` writes it into `PLAN.md` and the next session
+  believes that file, so defaulting either way lies. The em dash in the plan
+  contract (U+2014) is not what anybody types, so the parser requires the id
+  and accepts any separator or none.
+
+- **What a session is NOT told is the design.** The milestone in full, every
+  other milestone by title only, under a line saying not to work on them -- a
+  session that can see them all starts on the next one, and a session that can
+  see no plan re-proposes architecture the project settled two sessions ago. A
+  first session is TOLD it is the first, because a prompt that merely omits the
+  memory leaves a session unable to tell "this project has decided nothing"
+  from "you were not told what it decided". Budgets are separate from the
+  forge's and derived rather than picked: $14 and ninety minutes against the
+  forge's $5 and thirty, since a measured reskin cost $5.17 over 47 turns and
+  died on that cap; six builds against a repo task's ZERO, because a session
+  writing console C against a cross compiler it cannot otherwise see cannot
+  meet "never let a session end with a broken build". Session spend now lands
+  in `state/sessions/<yyyy-mm>.jsonl` and is printed per run, and is
+  deliberately NOT fed into the monthly cap -- that cap pauses the whole
+  instance, and one operator's long project must not pause forging for
+  strangers.
+
+- **Three bugs the tests found before any of it ran for real.** A FAILED
+  session lost everything it had learned: `repoTask` throws on one, and the
+  capture only ran inside the default `runAgent` -- so in every test, which is
+  the only place the default is not used, the notes and the cost and the fact
+  the milestone had been attempted all vanished. A session that changed no
+  files still opened a pull request, because the status line forge writes into
+  `PLAN.md` was itself the diff, producing a pull request that ticked a
+  milestone off and contained no work. And the memory budget was measured in
+  BYTES and spent with a character slice, so the em dash in every note's
+  provenance made the prompt block overshoot the cap it was enforcing -- it
+  budgets by whole notes now, which also means a clipped memory never ends
+  mid-sentence. Plus the pin that should have existed already: nothing asserted
+  `SUBCOMMANDS` and `USAGE` agreed, and the help text still said "those four
+  words" with six subcommands in the list.
+
+- **templates/stealth-3d is the first 3D code in this repository, and it is
+  deliberately NOT a forge template.** A courier crossing a lamplit depot past
+  one watchman: a chase camera pulled in by a ray test so it cannot enter a
+  wall, a patrol that dwells and turns while dwelling, a vision cone that is
+  necessary *and* sufficient (the line-of-sight test is what makes a crate
+  cover rather than furniture), and an exposure meter that fills only when the
+  courier is both lit and looked at. Every other devkitPPC template is GRRLIB
+  2D in screen pixels, so this is the first perspective projection, depth
+  buffer, vertex array and light here. It has no catalog column, and that is
+  enforced three ways -- `STUDIO_STARTERS`, the catalog test, and a new pin on
+  the template picker -- because `pickTemplate` scores catalog prose against a
+  user's prompt, and a column would let "a stealth game about my cat" land a
+  months-long project on somebody expecting a sixty-second forge. There is NO
+  trigonometry and no libm anywhere in it: facing is a unit vector, so turning
+  is a lerp and a renormalise and the model matrix is built from the vector
+  directly -- which is what lets the whole 3D core compile from one source for
+  the host and both consoles, and therefore what lets `make test` check a
+  vision cone at all. The frame boundary is still `GRRLIB_Render()`, which was
+  a gate decision rather than a style one: a raw-GX loop ends
+  `VIDEO_WaitVSync()`, which three assertions in system-prompt.test.js forbid
+  recommending, and rightly, since GRRLIB already flips *and* waits.
+
+- **The 60fps bar is answered by the game measuring itself, because nothing
+  here can run the binary.** `templates/common/perf.c` counts vertical
+  retraces through a chained post-retrace callback -- at 60 Hz a delta of
+  exactly one on every frame IS 60fps sustained -- and writes the tally to the
+  memory card as CSV; `forge perf <capture.csv> <owner/repo>` files it as a
+  hardware finding in the project memory, exiting 0 if it held and 1 if it did
+  not. `perf_held_sixty()` means EVERY frame, not almost every, because a
+  threshold there would be that file deciding how much stutter is acceptable on
+  somebody's television. It refuses a capture of zero frames and recomputes the
+  file's own summary rather than trusting it, since "0 frames, 0% on time" in a
+  permanent record reads as a measurement that failed rather than one that never
+  happened. There is no running sum of microseconds anywhere in it: a total
+  passes 32 bits after four hours, and `long` being 32 bits on powerpc-eabi and
+  64 here means that overflow would happen only on the console, where make test
+  cannot reach it. `scripts/check-model-build.sh` proves the mesh chain reaches
+  the binary and is proved to BITE, because bin2s puts each blob in its own
+  section and the linker drops unreferenced ones -- a loader compiled but never
+  called gives a green build, a .dol of the same size, and no figures.
+
+- **Six findings in Part 2, every one from running something rather than
+  reading it.** `GRRLIB_GetMatrix()` does not exist and I called it, which is
+  exactly what CLAUDE.md's rule about never coding against a GRRLIB API from
+  memory is for. `courier_bin_size` is not an extern symbol at all -- bin2s
+  emits it as a `static const` IN the generated header -- so a hand-written
+  extern compiles perfectly and links against nothing. devkitPro's base_rules
+  collects `$(DATA)` on its FIRST pass, so a .bin produced by a Makefile rule
+  is invisible to the build that produced it, and an .obj left in data/ becomes
+  `courier.obj.o` with no rule to make it. A camera MIN_DISTANCE clamp pushes
+  the camera back INTO the wall it was pulled from, which is the
+  see-through-the-world failure the pull-in exists to prevent -- a clamp that
+  can violate the invariant it sits inside is worse than no clamp, so the wall
+  wins and the subject is simply not drawn. A crate whose face sat at exactly
+  z = -6.0 BLOCKED the watchman's patrol leg once the courier's radius was
+  added, which would have stalled the clock the whole game is timed against
+  after one lap. And `RF_NEEDS_STICK` was redefined over the shim's own
+  constant, which compiled perfectly on the host -- that build never includes
+  controls.h -- and only the cross compiler caught.
+
+- **Two bugs found the same way: by reading what a real session was actually
+  sent, rather than by any test.** `parsePlan` read the acceptance from the
+  `**Acceptance:**` LINE, and every document here is hard-wrapped at about 79
+  columns -- so the starter's own plan gave M1's acceptance as "`...--target
+  wii` and", a criterion ending in the word "and", with M3's two other
+  conditions gone. `done()` asks the agent to judge that text and `forge`
+  writes the verdict into PLAN.md where the next session believes it, so a
+  fragment is a milestone marked done against a criterion nobody stated.
+  `markMilestoneStatus` then spliced `**Status:** done` in after that first
+  line -- INSIDE the sentence. Both now share one `endsAcceptance()`: a
+  paragraph ends at a blank line, another bold field, or a heading, and
+  deliberately NOT at a list item, since a bulleted acceptance is one criterion
+  in parts. The corpus missed it because every acceptance fixture fit on one
+  line: it varied the separator, the heading level, the ordering, duplicate ids
+  and CRLF, and never varied wrapping. The new pin is on the SHIPPED plan --
+  no acceptance may end on a dangling conjunction -- because the artifact
+  triggered the bug on all five of its milestones while every fixture stayed
+  green.
+
+- **The studio path had been sending the GAME system prompt, and nothing could
+  have noticed.** It passed no `systemPromptPath`, so it took the default:
+  21,772 bytes of "customise a Wii game template" for an agent writing GX 3D in
+  somebody else's repository. Not just 11 KB of waste on every turn of a
+  90-minute session -- it carried a `request_art` contract and an instruction
+  to finish by writing `description.md`, which `DESCRIBE_MILESTONE` **refuses**
+  because that write root is a stranger's checkout. (`request_art` IS on the
+  studio set, which I had wrong at first: `STUDIO_TOOL_NAMES` derives from
+  `TOOL_NAMES` and the worker leaves it unwired so it refuses. Sending its
+  contract is therefore worse rather than better -- a contract reads as a
+  promise.) An agent told to do things its tooling blocks
+  spends turns fighting it. `forge/studio-prompt.md` (10,121 bytes) replaces it,
+  with every GX and `gu*` signature read out of the container's headers and
+  gated the same way the game prompt's are -- plus a macro exception for
+  `guMtxConcat`, which `gu.h` `#define`s to `c_guMtxConcat` or
+  `ps_guMtxConcat`, so grepping for a prototype finds nothing and a symbol
+  checker would call a real API absent. The load-bearing test is the WIRING
+  one, since a wrong-but-plausible prompt fails nothing: `studio.js` must pass
+  that constant and name the game prompt nowhere, and a second test refuses the
+  lazy fix of pointing it at `system-prompt.md`.
+
+- **It also says to verify, which no prompt here had said to a studio agent.**
+  `forge` does not run the project's tests before it commits -- the pull
+  request is the gate and a human is the reviewer -- so until CI runs, the
+  agent's verdict is the only evidence attached to the work, and the old prompt
+  never once told it to run anything. The new section names the two ways a
+  verification lies: reading a *wrapper's* exit code, because a pipeline
+  reports the LAST command's status and a suite that died then shows success
+  with no output; and reading a pass without its SKIPPED count. Every new guard
+  in this prompt is proved to bite -- 18 mutations, 18 caught, 0 survived,
+  across the cone and slab maths, the stealth meter, `perf_held_sixty`, the
+  memory heading parse, the capture recompute, the prompt budget, both halves
+  of the acceptance fix, and the prompt wiring itself.
+
 ## Prompt 33 — import any homebrew project
 
 - **The agent can build what it clones now, and most of the work was already

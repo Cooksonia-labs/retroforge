@@ -27,6 +27,37 @@ import { totalTokens } from './usage.js';
 export const SYSTEM_PROMPT_PATH = fileURLToPath(new URL('./system-prompt.md', import.meta.url));
 
 /*
+ * forge/studio-prompt.md -- the same job for a STUDIO session, and a separate
+ * file rather than a flag because the two have almost nothing in common.
+ *
+ * The game prompt is 21,869 bytes of "customise a Wii game template": a
+ * GRRLIB 2D draw-call cheatsheet, the `request_art` contract, the REAL-GAME
+ * BAR, "always update the game's identity", and an instruction to finish by
+ * writing `description.md`. A studio session is forbidden from writing
+ * `description.md` (DESCRIBE_MILESTONE turns it off precisely because that
+ * root is a stranger's checkout), is held to its milestone's acceptance rather
+ * than to the REAL-GAME BAR, and may be writing GX 3D in somebody else's
+ * repository that is not a game at all.
+ *
+ * `request_art` IS on the studio tool list -- STUDIO_TOOL_NAMES derives from
+ * TOOL_NAMES -- and studio-worker.js leaves it unwired, so it refuses
+ * legibly. That makes sending its CONTRACT worse, not better: a contract
+ * reads as a promise, and an agent that plans around a tool which then
+ * refuses has lost the turns either way.
+ *
+ * So sending it the game prompt is not merely wasteful at a session's length
+ * and price -- it instructs the agent to do two things the pipeline then
+ * refuses, which is how a model ends up fighting its own tooling.
+ *
+ * FOUND BY READING WHAT A REAL SESSION WAS SENT. The studio path had no
+ * systemPromptPath of its own, so it took runClaudeViaSdk's default, which is
+ * the game prompt -- silently, because a wrong-but-plausible system prompt
+ * produces a session that merely works less well. Nothing asserted the wiring;
+ * test/forge/studio-prompt.test.js now does.
+ */
+export const STUDIO_PROMPT_PATH = fileURLToPath(new URL('./studio-prompt.md', import.meta.url));
+
+/*
  * 30 minutes, from measurement rather than taste: the first live forge run's
  * creative invocation took 685 seconds -- 11.4 minutes -- over 28 turns, and
  * was still not finished (it was stopped by an account limit, not by this

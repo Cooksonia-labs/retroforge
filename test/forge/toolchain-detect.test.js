@@ -282,7 +282,7 @@ test('a missing or empty directory is refused without throwing', () => {
 test('detection agrees with every real console project in this repository', () => {
     /*
      * Not fixtures -- the actual projects. This is the assertion that keeps the
-     * marker table honest: a sixth template, or a changed include line, fails
+     * marker table honest: a new template, or a changed include line, fails
      * here instead of being silently routed to the wrong compiler.
      */
     for (const [dir, target] of [
@@ -290,6 +290,12 @@ test('detection agrees with every real console project in this repository', () =
         ['templates/top-down', 'wii'],
         ['templates/platformer', 'wii'],
         ['templates/pointer-shooter', 'wii'],
+        /* The Studio starter. It is not a forge template -- see
+         * STUDIO_STARTERS in forge/catalog.js -- but it IS a real console
+         * project, and `forge studio` builds it through the same detector, so
+         * it belongs in this list for exactly the reason the comment above
+         * gives: a changed include line should fail here. */
+        ['templates/stealth-3d', 'wii'],
         ['templates-gba/top-down', 'gba'],
         ['templates-psp/top-down', 'psp'],
         ['templates-ps1/top-down', 'ps1'],

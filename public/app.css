@@ -300,6 +300,58 @@ textarea::placeholder{color:var(--ink-soft);opacity:.75}
 .faq p{margin:.2em 0 1em;color:var(--ink-soft);max-width:66ch}
 @media (max-width:720px){.faq{grid-template-columns:1fr}}
 
+/* ---- studio workspace ---- */
+
+/*
+ * THE PROGRESS ELEMENT, STYLED FOR THE FIRST TIME. admin.html has used a bare
+ * `<progress>` since Prompt 28 -- deliberately, because it is announced to a
+ * screen reader with no extra markup -- but nothing ever gave it a colour, so
+ * it has been rendering in the browser's default blue on a cabinet that has
+ * no blue in it. These rules are therefore a fix as much as a feature, and
+ * they restyle the admin spend bar too. That is wanted: one bar, one colour.
+ *
+ * All four selectors are required and they cannot be combined -- a rule list
+ * containing an unknown pseudo-element is dropped whole by every engine, so
+ * `::-webkit-progress-value, ::-moz-progress-bar` in one rule styles NEITHER.
+ */
+progress{appearance:none;-webkit-appearance:none;width:100%;height:10px;
+  border:1px solid var(--line);border-radius:6px;background:var(--field);overflow:hidden}
+progress::-webkit-progress-bar{background:var(--field)}
+progress::-webkit-progress-value{background:var(--blue)}
+progress::-moz-progress-bar{background:var(--blue)}
+
+/*
+ * The milestone list: click-to-expand with a chevron, which is the brief's
+ * word and a different idiom from `.faq`'s +/-. Scoped to `.plan` so the two
+ * do not collide, and a content swap rather than a rotation because this
+ * file's own header rules out decorative animation.
+ */
+.plan details{border-bottom:1px solid var(--line)}
+.plan details:last-of-type{border-bottom:0}
+.plan summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;
+  font:600 1rem var(--disp);padding:12px 0}
+.plan summary::-webkit-details-marker{display:none}
+.plan summary::before{content:"\25B8";color:var(--ink-soft);font-size:.9em;width:1em;flex:none}
+.plan details[open] summary::before{content:"\25BE"}
+.plan summary .mid{font-family:var(--px);font-size:.6rem;color:var(--blue);flex:none}
+.plan summary .spacer{margin-left:auto}
+.plan .mbody{margin:0 0 14px 1.6em;color:var(--ink-soft);max-width:70ch}
+.plan .mbody p{margin:.2em 0 .8em;white-space:pre-wrap}
+.plan .mbody .fieldlab{display:block;margin-bottom:2px}
+.plan .bar{display:flex;align-items:center;gap:12px;margin:4px 0 18px}
+.plan .bar progress{flex:1 1 200px}
+
+/* The file tree: monospace so the indents line up, and indented by a custom
+   property rather than nine classes. */
+.tree{margin:0;padding:0;list-style:none;max-height:320px;overflow:auto;
+  font:.85rem/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.tree li{padding-left:calc(var(--d, 0) * 1.2em);white-space:nowrap;color:var(--ink-soft)}
+.tree li.d{color:var(--ink);font-weight:600}
+
+/* Two panels side by side on a wide screen, stacked on a narrow one. */
+.wsgrid{display:grid;gap:20px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+@media (max-width:860px){.wsgrid{grid-template-columns:1fr}}
+
 /* ---- footer: full-bleed band ---- */
 footer.foot{margin-top:clamp(40px,6vw,72px);background:var(--band);border-top:1px solid var(--line)}
 .foot .cols{display:grid;gap:24px;grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(0,1fr));padding-block:36px 8px}

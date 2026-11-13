@@ -123,6 +123,82 @@ RUN set -eux; \
     fi
 
 # ---------------------------------------------------------------------------
+# SEED config.guess AND config.sub, BECAUSE A 429 FROM gcc.gnu.org SILENTLY
+# CORRUPTS EVERY TARBALL.
+#
+# This is the whole failure, and it is worth writing down because nothing in
+# the error names the cause. dc-chain fetches both files from gcc.gnu.org's
+# gitweb CGI, and gitweb rate-limits:
+#
+#     Downloading config.guess
+#     --  https://gcc.gnu.org/git/gitweb.cgi?p=gcc.git;a=blob_plain;f=config.guess;hb=HEAD
+#     ERROR 429: Too Many Requests.
+#
+# Nothing checks that. `scripts/host-detect.mk:16-24` downloads when the file
+# is absent and tests only `test -f` afterwards -- a 429 still leaves a file --
+# and then `scripts/patch.mk:89-102` does this to every extracted source tree:
+#
+#     files=$(find $(src_dir) -name config.guess); \
+#     echo "$files" | while read line; do cp config.guess $line > /dev/null; done
+#
+# an unconditional `cp` of the broken download over binutils', GCC's, newlib's
+# and isl's own perfectly good copies. The build then dies forty seconds later,
+# an hour before anything it says would be useful:
+#
+#     checking build system type... configure: error: cannot guess build type
+#     make: *** [scripts/binutils.mk:13: build-sh4-binutils] Error 1
+#
+# which reads as a broken toolchain and is really a rate limiter. It is also
+# NON-DETERMINISTIC -- `main` was green on 2026-11-02 and has failed every run
+# since 2026-11-07 without a single commit to this file.
+#
+# THE FIX USES dc-chain's OWN SEAM rather than patching it. host-detect.mk
+# downloads only `ifeq ($(config_guess_check),0)`, which is "the file is not
+# there" -- so a file that IS there is left alone and no request is made.
+#
+# AND IT TAKES THEM FROM A PACKAGE RATHER THAN THE NETWORK, which is the
+# second half and the more important one. Two download sources were tried
+# first and both are worse:
+#
+#   gcc.gnu.org's gitweb   the thing that is already failing
+#   git.savannah.gnu.org   301s to cgit.git.savannah.gnu.org/cgit/... which
+#                          404s -- measured, not assumed; `wget` exits 8
+#
+# Alpine's `automake` ships /usr/share/automake-*/config.{guess,sub}, which
+# are the same upstream files, versioned by the distribution, cached by apk
+# and reachable with NO network request at all. A build box that cannot be
+# broken by somebody else's rate limiter is worth more than a current copy:
+# these two files only have to recognise the HOST, and that host is the
+# Alpine the line above installed.
+#
+# apk is called again here rather than on the apk line above on purpose. That
+# line sits BEFORE an hour of cached compiler builds, and editing it pays for
+# them again on every image -- the comment there says so. This layer is after
+# the clone and before the compilers, so a retry costs seconds.
+#
+# THE SEED IS VERIFIED BY RUNNING IT, which is the part that matters. A file
+# that is present but not a script is exactly the failure being fixed, so the
+# check is that `./config.guess` prints a host triplet -- turning a silent
+# corruption into a loud failure in the first seconds of the build, which is
+# the behaviour upstream is missing.
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    apk add --no-cache automake; \
+    src="$(find /usr/share -name config.guess -path '*automake*' | head -1)"; \
+    test -n "${src}"; \
+    cd "${KOS_BASE}/utils/dc-chain"; \
+    cp "${src}" config.guess; \
+    cp "$(dirname "${src}")/config.sub" config.sub; \
+    chmod +x config.guess config.sub; \
+    triplet="$(./config.guess)"; \
+    case "${triplet}" in \
+        *-*-*) echo "config.guess reports ${triplet}" ;; \
+        *) echo "FATAL: config.guess printed '${triplet}', not a host triplet." >&2; \
+           exit 1 ;; \
+    esac; \
+    ./config.sub "${triplet}" > /dev/null
+
+# ---------------------------------------------------------------------------
 # THE EXPENSIVE LAYER: both cross compilers, from source.
 #
 # `toolchain_profile=stable` is dc-chain's own name for the combination its

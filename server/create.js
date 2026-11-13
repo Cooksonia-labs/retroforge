@@ -34,6 +34,7 @@ import { QueueError } from './queue.js';
 import {
     DEFAULT_VISIBILITY, VISIBILITY, canList, canReach, isVisibility, ownership,
 } from './visibility.js';
+import { API_CODES } from './codes.js';
 
 /*
  * THE `forge` SCOPE GUARDS ALL THREE ROUTES HERE.
@@ -62,7 +63,8 @@ export function registerCreateRoutes({ app, repoRoot, queue, auth, fail }) {
      * a quota or back-pressure; this file does not re-derive it. */
     const passThrough = (res, cause) => {
         if (cause instanceof QueueError) {
-            fail(res, cause.status, cause.message, cause.slug ? { slug: cause.slug } : {});
+            fail(res, cause.status, cause.message,
+                cause.slug ? { slug: cause.slug, code: cause.code } : { code: cause.code });
             return true;
         }
         return false;
@@ -134,12 +136,12 @@ export function registerCreateRoutes({ app, repoRoot, queue, auth, fail }) {
         const { prompt, template = null } = req.body ?? {};
         const { visibility, error } = chosenVisibility(req.body);
         if (error) {
-            fail(res, 400, error);
+            fail(res, 400, error, { code: API_CODES.BAD_REQUEST });
             return;
         }
         const { target, error: badTarget } = chosenTarget(req.body);
         if (badTarget) {
-            fail(res, 400, badTarget);
+            fail(res, 400, badTarget, { code: API_CODES.BAD_REQUEST });
             return;
         }
 
@@ -194,17 +196,17 @@ export function registerCreateRoutes({ app, repoRoot, queue, auth, fail }) {
         const { prompt } = req.body ?? {};
         const { visibility, error: badLevel } = chosenVisibility(req.body);
         if (badLevel) {
-            fail(res, 400, badLevel);
+            fail(res, 400, badLevel, { code: API_CODES.BAD_REQUEST });
             return;
         }
 
         if (!isValidSlug(parent)) {
-            fail(res, 404, 'no such game');
+            fail(res, 404, 'no such game', { code: API_CODES.NOT_FOUND });
             return;
         }
         const dir = gameDir(repoRoot, parent);
         if (!existsSync(dir)) {
-            fail(res, 404, 'no such game');
+            fail(res, 404, 'no such game', { code: API_CODES.NOT_FOUND });
             return;
         }
 
@@ -221,12 +223,13 @@ export function registerCreateRoutes({ app, repoRoot, queue, auth, fail }) {
          * and somebody who was given one can build on it.
          */
         if (!canReach(ownership({ record, job: queue.job(parent) }), owner)) {
-            fail(res, 404, 'no such game');
+            fail(res, 404, 'no such game', { code: API_CODES.NOT_FOUND });
             return;
         }
 
         if (error) {
-            fail(res, 409, `"${parent}" has a game.json that is ${error}`, { slug: parent });
+            fail(res, 409, `"${parent}" has a game.json that is ${error}`,
+                { slug: parent, code: API_CODES.SLUG_TAKEN });
             return;
         }
         if (!record) {
@@ -234,12 +237,12 @@ export function registerCreateRoutes({ app, repoRoot, queue, auth, fail }) {
                 `"${parent}" was forged before games kept a record, so forge cannot tell `
                 + 'which template it came from. Forge it again from its own description '
                 + 'and remix the new one.',
-                { slug: parent });
+                { slug: parent, code: API_CODES.SLUG_TAKEN });
             return;
         }
         if (!record.template) {
             fail(res, 409, `"${parent}" does not say which template it came from`,
-                { slug: parent });
+                { slug: parent, code: API_CODES.SLUG_TAKEN });
             return;
         }
 
@@ -277,7 +280,7 @@ export function registerCreateRoutes({ app, repoRoot, queue, auth, fail }) {
         }
         const { visibility, error } = chosenVisibility(req.body);
         if (error) {
-            fail(res, 400, error);
+            fail(res, 400, error, { code: API_CODES.BAD_REQUEST });
             return;
         }
 
@@ -319,7 +322,8 @@ export function registerCreateRoutes({ app, repoRoot, queue, auth, fail }) {
              * to describe the set that was actually rolled over, or it tells
              * somebody their games predate the record format when the truth
              * is that the games it skipped were not theirs. */
-            fail(res, 409, noSurpriseReason(candidates, { total: games.length }));
+            fail(res, 409, noSurpriseReason(candidates, { total: games.length }),
+                { code: API_CODES.SLUG_TAKEN });
             return;
         }
 

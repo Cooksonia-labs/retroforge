@@ -42,6 +42,7 @@ import { createStreamHandler } from './stream.js';
 import { createTail } from './tail.js';
 import { injectUnfurl } from './unfurl.js';
 import { canChange, canReach, ownership } from './visibility.js';
+import { API_CODES, fail } from './codes.js';
 
 export class ServerError extends Error {}
 
@@ -66,11 +67,6 @@ export async function loadExpress({ specifier = 'express' } = {}) {
             + 'only the server does.',
         );
     }
-}
-
-/* One shape for every API failure, so a client never guesses at the body. */
-function fail(res, status, error, extra = {}) {
-    res.status(status).json({ error, ...extra });
 }
 
 /* How many trailing log lines a client may ask for. */
@@ -231,7 +227,7 @@ export async function createApp({
         sendPage: (res) => {
             const page = join(repoRoot, 'public', 'admin.html');
             if (!existsSync(page)) {
-                fail(res, 404, 'no such endpoint: GET /admin');
+                fail(res, 404, 'no such endpoint: GET /admin', { code: API_CODES.NOT_FOUND });
                 return;
             }
             res.type('html').send(readFileSync(page, 'utf8'));
@@ -302,13 +298,13 @@ export async function createApp({
     app.get('/api/games/:slug/log', (req, res) => {
         const { slug } = req.params;
         if (!isValidSlug(slug)) {
-            fail(res, 404, 'no such game');
+            fail(res, 404, 'no such game', { code: API_CODES.NOT_FOUND });
             return;
         }
 
         const dir = gameDir(repoRoot, slug);
         if (!existsSync(dir)) {
-            fail(res, 404, 'no such game');
+            fail(res, 404, 'no such game', { code: API_CODES.NOT_FOUND });
             return;
         }
         /*
@@ -320,7 +316,7 @@ export async function createApp({
          * oracle, and it must not be reachable for a game that is not yours.
          */
         if (!mayReach(slug, req)) {
-            fail(res, 404, 'no such game');
+            fail(res, 404, 'no such game', { code: API_CODES.NOT_FOUND });
             return;
         }
 
@@ -357,7 +353,7 @@ export async function createApp({
          * names that do exist.
          */
         if (!isValidSlug(slug)) {
-            fail(res, 404, 'no such game');
+            fail(res, 404, 'no such game', { code: API_CODES.NOT_FOUND });
             return;
         }
 
@@ -376,7 +372,7 @@ export async function createApp({
             viewer: authn.viewer(req),
         });
         if (!detail) {
-            fail(res, 404, 'no such game');
+            fail(res, 404, 'no such game', { code: API_CODES.NOT_FOUND });
             return;
         }
         res.json(detail);
@@ -493,13 +489,14 @@ export async function createApp({
             return;
         }
         if (!isValidSlug(slug)) {
-            fail(res, 404, 'no such game');
+            fail(res, 404, 'no such game', { code: API_CODES.NOT_FOUND });
             return;
         }
 
         const asked = req.body?.visibility;
         if (!VISIBILITY_LEVELS.includes(asked)) {
-            fail(res, 400, `visibility must be one of ${VISIBILITY_LEVELS.join(', ')}`);
+            fail(res, 400, `visibility must be one of ${VISIBILITY_LEVELS.join(', ')}`,
+                { code: API_CODES.BAD_REQUEST });
             return;
         }
 
@@ -513,7 +510,7 @@ export async function createApp({
          * not own is a 403, because its existence is not a secret from them.
          */
         if (!existsSync(dir) || !canReach(own, who)) {
-            fail(res, 404, 'no such game');
+            fail(res, 404, 'no such game', { code: API_CODES.NOT_FOUND });
             return;
         }
         if (!canChange(own, who)) {
@@ -527,13 +524,13 @@ export async function createApp({
                  */
                 ? `"${slug}" has no owner -- it was forged before games recorded one, `
                   + 'so its visibility cannot be changed. Forge it again to own it.'
-                : 'That is not your game.', { slug });
+                : 'That is not your game.', { slug, code: API_CODES.NOT_YOURS });
             return;
         }
         if (error || !record) {
             fail(res, 409,
                 `"${slug}" has no readable game.json, so there is nowhere to store this.`,
-                { slug });
+                { slug, code: API_CODES.SLUG_TAKEN });
             return;
         }
 
@@ -544,7 +541,8 @@ export async function createApp({
             /* A record this cannot be stored in -- a hand-edited status, most
              * likely. The same class whyNotWritable() refuses for, and worth
              * the sentence rather than a 500. */
-            fail(res, 409, `"${slug}" cannot be updated: ${cause.message}`, { slug });
+            fail(res, 409, `"${slug}" cannot be updated: ${cause.message}`,
+                { slug, code: API_CODES.SLUG_TAKEN });
         }
     });
 
@@ -554,7 +552,8 @@ export async function createApp({
 
     app.use((req, res) => {
         if (req.path.startsWith('/api/') || req.path.startsWith('/downloads/')) {
-            fail(res, 404, `no such endpoint: ${req.method} ${req.path}`);
+            fail(res, 404, `no such endpoint: ${req.method} ${req.path}`,
+                { code: API_CODES.NOT_FOUND });
             return;
         }
         res.status(404).type('text/plain').send('not found\n');
@@ -568,11 +567,13 @@ export async function createApp({
         }
         /* A body that is not JSON, or is over the cap. */
         if (error?.type === 'entity.parse.failed' || error?.type === 'entity.too.large') {
-            fail(res, 400, 'the request body must be JSON of the form {"prompt": "..."}');
+            fail(res, 400, 'the request body must be JSON of the form {"prompt": "..."}',
+                { code: API_CODES.BAD_REQUEST });
             return;
         }
         process.stderr.write(`server: unhandled ${error?.stack ?? error}\n`);
-        fail(res, 500, 'something went wrong on the server');
+        fail(res, 500, 'something went wrong on the server',
+            { code: API_CODES.SERVER_ERROR });
     });
 
     return app;

@@ -34,6 +34,7 @@ import {
 } from './games.js';
 import { createTail } from './tail.js';
 import { canReach, ownership } from './visibility.js';
+import { API_CODES, fail } from './codes.js';
 
 export const DEFAULT_POLL_MS = 250;
 /* Comfortably inside the 60s that proxies and load balancers tend to use. */
@@ -107,7 +108,7 @@ export function createStreamHandler({
         const { slug } = req.params;
 
         if (!isValidSlug(slug)) {
-            res.status(404).json({ error: 'no such game' });
+            fail(res, 404, 'no such game', { code: API_CODES.NOT_FOUND });
             return;
         }
 
@@ -120,7 +121,7 @@ export function createStreamHandler({
              * there is no way to send a status code, so every refusal has to
              * happen here.
              */
-            res.status(404).json({ error: 'no such game' });
+            fail(res, 404, 'no such game', { code: API_CODES.NOT_FOUND });
             return;
         }
 
@@ -140,12 +141,13 @@ export function createStreamHandler({
          */
         const who = viewer(req);
         if (!canReach(ownership({ record: readGameJson(dir).record, job }), who)) {
-            res.status(404).json({ error: 'no such game' });
+            fail(res, 404, 'no such game', { code: API_CODES.NOT_FOUND });
             return;
         }
 
         if (clients >= maxClients) {
-            res.status(503).json({ error: 'too many open log streams; try again shortly' });
+            fail(res, 503, 'too many open log streams; try again shortly',
+                { code: API_CODES.STREAM_BUSY });
             return;
         }
         clients += 1;

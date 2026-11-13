@@ -52,6 +52,7 @@ import {
 } from '../forge/game-json.js';
 import { slugify } from '../forge/slug.js';
 import { gameDir } from './games.js';
+import { API_CODES } from './codes.js';
 
 /** Jobs waiting. Past this, a POST is refused rather than silently buffered. */
 export const DEFAULT_MAX_QUEUED = 20;
@@ -108,10 +109,38 @@ export const JOB_FAILED = 'failed';
  * (503), and re-deriving that from a message in app.js would be guesswork.
  */
 export class QueueError extends Error {
-    constructor(message, { status = 409, slug = null } = {}) {
+    constructor(message, { status = 409, slug = null, code = null } = {}) {
         super(message);
         this.status = status;
         this.slug = slug;
+        /*
+         * Prompt 37. The code travels with the status for the same reason the
+         * status does: this file is where a refusal's KIND is known, and
+         * re-deriving "was that 409 a collision or an unreadable record?" from
+         * a sentence in create.js would be guesswork over prose any later
+         * prompt is free to rewrite.
+         *
+         * A 409 MAY DEFAULT; NOTHING ELSE MAY. Every 409 this class throws is
+         * a name collision, so the eight sites that say `{ status: 409, slug }`
+         * are already saying `slug_taken` and restating it would be noise.
+         * Every other status is a different KIND of refusal each time -- a 503
+         * is the queue being full or the free tier being paused, a 400 is six
+         * different shape complaints -- so a default there would be a code
+         * that is merely plausible, which is worse than none at all because a
+         * client would branch on it.
+         *
+         * Hence the throw rather than a fallback. It fires at construction, in
+         * the test that exercises the new refusal, which is the cheapest
+         * possible place to find out. ManifestError derives its code from its
+         * status instead, and its comment says why that is honest there and
+         * would be a lie here.
+         */
+        if (code === null && status !== 409) {
+            throw new Error(
+                `QueueError(${status}) must name a code from server/codes.js: ${message}`,
+            );
+        }
+        this.code = code ?? API_CODES.SLUG_TAKEN;
     }
 }
 
@@ -424,7 +453,7 @@ export function createQueue({
                     + `which is its cap of ${money(monthlyCapCents)}. `
                     + 'It resumes at the start of next month, or when whoever runs this '
                     + 'raises the cap in server/limits.json.',
-                    { status: 503, slug },
+                    { status: 503, slug, code: API_CODES.FREE_TIER_PAUSED },
                 );
             }
         }
@@ -441,7 +470,7 @@ export function createQueue({
                     `You have ${stored} ${stored === 1 ? 'game' : 'games'}, `
                     + `which is the limit of ${storedPerUser}. `
                     + 'Delete one you no longer want and then forge this.',
-                    { status: 403, slug },
+                    { status: 403, slug, code: API_CODES.STORED_GAMES_LIMIT },
                 );
             }
         }
@@ -455,7 +484,7 @@ export function createQueue({
                     `You have forged ${runs} ${runs === 1 ? 'game' : 'games'} today, `
                     + `which is the limit of ${runsPerDay}. `
                     + 'The count resets at midnight UTC.',
-                    { status: 429, slug },
+                    { status: 429, slug, code: API_CODES.FREE_TIER_EXHAUSTED },
                 );
             }
         }
@@ -692,13 +721,14 @@ export function createQueue({
             owner = null, visibility = null,
         } = {}) {
             if (typeof prompt !== 'string' || prompt.trim() === '') {
-                throw new QueueError('a prompt is required: say what game you want', { status: 400 });
+                throw new QueueError('a prompt is required: say what game you want',
+                    { status: 400, code: API_CODES.BAD_REQUEST });
             }
             if (template !== null && template !== undefined
                 && !(typeof template === 'string' && TEMPLATE_PATTERN.test(template))) {
                 throw new QueueError(
                     'template must be a name like "top-down"',
-                    { status: 400 },
+                    { status: 400, code: API_CODES.BAD_REQUEST },
                 );
             }
             /*
@@ -713,7 +743,7 @@ export function createQueue({
                 && !VISIBILITY_LEVELS.includes(visibility)) {
                 throw new QueueError(
                     `visibility must be one of ${VISIBILITY_LEVELS.join(', ')}`,
-                    { status: 400 },
+                    { status: 400, code: API_CODES.BAD_REQUEST },
                 );
             }
             /*
@@ -729,7 +759,7 @@ export function createQueue({
                 && !TARGETS.includes(target)) {
                 throw new QueueError(
                     `target must be one of ${TARGETS.join(', ')}`,
-                    { status: 400 },
+                    { status: 400, code: API_CODES.BAD_REQUEST },
                 );
             }
 
@@ -739,7 +769,7 @@ export function createQueue({
             } catch (cause) {
                 /* SlugError extends Error, not ForgeError -- catching the
                  * class would miss it, so the message is passed through. */
-                throw new QueueError(cause.message, { status: 400 });
+                throw new QueueError(cause.message, { status: 400, code: API_CODES.BAD_REQUEST });
             }
 
             /*
@@ -753,7 +783,7 @@ export function createQueue({
                     `"${prompt}" names the same game again. `
                     + 'Describe the change you want -- "twice as fast", "at night" -- '
                     + 'so the remix gets a name of its own.',
-                    { status: 400, slug },
+                    { status: 400, slug, code: API_CODES.BAD_REQUEST },
                 );
             }
 
@@ -795,7 +825,7 @@ export function createQueue({
                 }
                 throw new QueueError(
                     `"${slug}" is already ${live.state === JOB_RUNNING ? 'being forged' : 'queued'}`,
-                    { status: 409, slug },
+                    { status: 409, slug, code: API_CODES.ALREADY_FORGING },
                 );
             }
 
@@ -832,7 +862,7 @@ export function createQueue({
             if (waiting.length >= maxQueued) {
                 throw new QueueError(
                     `the queue is full (${maxQueued} waiting); try again shortly`,
-                    { status: 503, slug },
+                    { status: 503, slug, code: API_CODES.QUEUE_FULL },
                 );
             }
 
@@ -896,7 +926,8 @@ export function createQueue({
             id, owner, target = null, spawn, decide, artifactsAt = null,
         } = {}) {
             if (typeof id !== 'string' || id === '') {
-                throw new QueueError('a build id is required', { status: 500 });
+                throw new QueueError('a build id is required',
+                    { status: 500, code: API_CODES.SERVER_ERROR });
             }
             if (typeof owner !== 'string' || owner === '') {
                 /*
@@ -907,18 +938,21 @@ export function createQueue({
                  * unowned BUILD would be an artifact nobody could be refused
                  * access to.
                  */
-                throw new QueueError('a build needs an owner', { status: 500 });
+                throw new QueueError('a build needs an owner',
+                     { status: 500, code: API_CODES.SERVER_ERROR });
             }
             if (typeof spawn !== 'function' || typeof decide !== 'function') {
-                throw new QueueError('a build needs a spawn and a verdict', { status: 500 });
+                throw new QueueError('a build needs a spawn and a verdict',
+                    { status: 500, code: API_CODES.SERVER_ERROR });
             }
             if (findBySlug(id) && !finished.has(id)) {
-                throw new QueueError(`build ${id} is already queued`, { status: 409 });
+                throw new QueueError(`build ${id} is already queued`,
+                    { status: 409, code: API_CODES.ALREADY_FORGING });
             }
             if (waiting.length >= maxQueued) {
                 throw new QueueError(
                     `the queue is full (${maxQueued} waiting); try again shortly`,
-                    { status: 503 },
+                    { status: 503, code: API_CODES.QUEUE_FULL },
                 );
             }
 

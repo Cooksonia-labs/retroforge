@@ -22,6 +22,7 @@ import { QueueError } from '../../server/queue.js';
 import { loadMutations } from '../../forge/mutations.js';
 import { slugify } from '../../forge/slug.js';
 import { surprisePrompt } from '../../forge/surprise.js';
+import { API_CODES } from '../../server/codes.js';
 
 const REPO_ROOT = new URL('../../', import.meta.url).pathname;
 const MUTATIONS = loadMutations({ repoRoot: REPO_ROOT });
@@ -219,13 +220,16 @@ test('a queue refusal reaches the response with its own status', { skip: !expres
     writeGame(root, 'scrap-runner');
     const api = await serve(root, fakeQueue({
         enqueue() {
-            throw new QueueError('the forge is busy; try again shortly', { status: 503 });
+            throw new QueueError('the forge is busy; try again shortly',
+                { status: 503, code: API_CODES.QUEUE_FULL });
         },
     }));
 
     const res = await api.post('/api/surprise');
     assert.equal(res.status, 503);
-    assert.match((await res.json()).error, /busy/);
+    const body = await res.json();
+    assert.match(body.error, /busy/);
+    assert.equal(body.code, API_CODES.QUEUE_FULL, 'the code rides along with the status');
 });
 
 test('a failed game is still surprise-able', { skip: !expressAvailable }, async () => {

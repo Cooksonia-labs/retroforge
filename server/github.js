@@ -42,6 +42,7 @@ import {
 } from './auth.js';
 import { GitHubError, createGitHubApi, redact, revokeToken } from './github-api.js';
 import { KEY_ENV, TokenStoreError } from './github-tokens.js';
+import { API_CODES } from './codes.js';
 
 /* Its own cookie, so a connect round trip in one tab cannot be completed by a
  * sign-in in another. */
@@ -70,7 +71,7 @@ export const CONNECT_SCOPE = 'repo';
  * @param {object} options.auth      the createAuth instance
  * @param {object|null} options.tokens a createTokenStore instance, or null
  * @param {object} options.oauth     {clientId, clientSecret}
- * @param {Function} options.fail    app.js's fail(res, status, message)
+ * @param {Function} options.fail    app.js's fail(res, status, message, {code})
  */
 export function registerGitHubRoutes({
     app,
@@ -118,18 +119,21 @@ export function registerGitHubRoutes({
                 'Connecting from the web page needs sign-in configured, because the '
                 + 'GitHub round trip is protected by a signed cookie and there is nothing '
                 + 'here to sign it with. Set GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET and '
-                + 'SESSION_SECRET. `node forge/cli.js task` needs none of them.');
+                + 'SESSION_SECRET. `node forge/cli.js task` needs none of them.',
+                { code: API_CODES.NOT_CONFIGURED });
             return null;
         }
         if (!tokens) {
             fail(res, 501,
                 `Connecting GitHub needs ${KEY_ENV} set, because an access token is `
                 + 'never stored in the clear. Generate one with: node -e '
-                + '"console.log(require(\'crypto\').randomBytes(32).toString(\'hex\'))"');
+                + '"console.log(require(\'crypto\').randomBytes(32).toString(\'hex\'))"',
+                { code: API_CODES.NOT_CONFIGURED });
             return null;
         }
         if (!clientId || !clientSecret) {
-            fail(res, 501, 'Connecting GitHub needs the OAuth app client id and secret.');
+            fail(res, 501, 'Connecting GitHub needs the OAuth app client id and secret.',
+                { code: API_CODES.NOT_CONFIGURED });
             return null;
         }
         return auth.requireUser(req, res);
@@ -146,11 +150,13 @@ export function registerGitHubRoutes({
              * user round the connect flow and discard the signal. */
             fail(res, 409, cause instanceof TokenStoreError
                 ? cause.message
-                : `the stored connection could not be read: ${cause.message}`);
+                : `the stored connection could not be read: ${cause.message}`,
+            { code: API_CODES.NOT_CONFIGURED });
             return null;
         }
         if (!record) {
-            fail(res, 409, 'No GitHub account is connected. Connect one first.');
+            fail(res, 409, 'No GitHub account is connected. Connect one first.',
+            { code: API_CODES.NOT_CONFIGURED });
             return null;
         }
         return record;
@@ -165,21 +171,21 @@ export function registerGitHubRoutes({
     const answer = (res, cause, token = null) => {
         const message = redact(cause?.message ?? 'something went wrong', token, clientSecret);
         if (cause instanceof GitHubError && cause.status >= 400 && cause.status < 500) {
-            fail(res, cause.status, message);
+            fail(res, cause.status, message, { code: API_CODES.BAD_REQUEST });
             return;
         }
         if (cause instanceof AuthError) {
-            fail(res, cause.status, message);
+            fail(res, cause.status, message, { code: API_CODES.BAD_REQUEST });
             return;
         }
         /* A ForgeError from the task pipeline is the caller's problem to fix
          * ("you cannot push there", "that task has no usable characters"), so
          * it is a 400 rather than a 500. */
         if (cause?.constructor?.name === 'ForgeError') {
-            fail(res, 400, message);
+            fail(res, 400, message, { code: API_CODES.BAD_REQUEST });
             return;
         }
-        fail(res, 502, message);
+        fail(res, 502, message, { code: API_CODES.SERVER_ERROR });
     };
 
     /* ------------------------------------------------------------ state */
@@ -311,7 +317,8 @@ export function registerGitHubRoutes({
         );
 
         if (typeof code !== 'string' || code === '') {
-            fail(res, 400, 'that connect did not come back with a code');
+            fail(res, 400, 'that connect did not come back with a code',
+                { code: API_CODES.BAD_REQUEST });
             return;
         }
         if (!expected || typeof state !== 'string' || state === '' || state !== expected) {
@@ -323,7 +330,8 @@ export function registerGitHubRoutes({
              * can produce a valid signed state does not need to guess this one.
              */
             fail(res, 400,
-                'that connect could not be verified. Start again from /github/connect.');
+                'that connect could not be verified. Start again from /github/connect.',
+                { code: API_CODES.BAD_REQUEST });
             return;
         }
 
@@ -393,7 +401,8 @@ export function registerGitHubRoutes({
             return;
         }
         if (!runTask) {
-            fail(res, 501, 'This server was built without the repository task runner.');
+            fail(res, 501, 'This server was built without the repository task runner.',
+                { code: API_CODES.NOT_CONFIGURED });
             return;
         }
         const record = requireToken(who, res);
@@ -403,11 +412,13 @@ export function registerGitHubRoutes({
 
         const { repo, task } = req.body ?? {};
         if (typeof repo !== 'string' || repo === '') {
-            fail(res, 400, 'which repository? Send {repo: "owner/name"}.');
+            fail(res, 400, 'which repository? Send {repo: "owner/name"}.',
+                { code: API_CODES.BAD_REQUEST });
             return;
         }
         if (typeof task !== 'string' || task.trim() === '') {
-            fail(res, 400, 'what should the agent do? Send {task: "..."}.');
+            fail(res, 400, 'what should the agent do? Send {task: "..."}.',
+                { code: API_CODES.BAD_REQUEST });
             return;
         }
 

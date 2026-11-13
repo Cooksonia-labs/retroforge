@@ -33,6 +33,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { createClient } from '../../cli/api.js';
 import { EXIT_BUILD_FAILED } from '../../cli/errors.js';
@@ -41,8 +42,10 @@ import {
     MAX_FILES,
     SKIP_DIRS,
     buildHere,
+    buildRepo,
     collect,
     packManifest,
+    toManifestPath,
     uploadablePath,
 } from '../../cli/build.js';
 import { REFUSED_DIRS, parseManifest, safePath } from '../../server/manifest.js';
@@ -181,7 +184,15 @@ test('the path rule agrees with the server\'s over a corpus of real cases', () =
     ];
 
     for (const path of corpus) {
-        const client = uploadablePath(path.split('/').join(sep));
+        /*
+         * BOTH SIDES GET THE SAME STRING. The first version of this loop
+         * converted the input to the host separator before handing it to the
+         * client, which HID the asymmetry a security review later named: the
+         * two rules agreed on POSIX and diverged on Windows, because one
+         * split on `sep` and the other on `/`. Both take a `/`-separated path
+         * now, so this compares logic rather than platform.
+         */
+        const client = uploadablePath(path);
         const server = safePath(path);
         assert.equal(
             client === null, server === null,
@@ -189,14 +200,75 @@ test('the path rule agrees with the server\'s over a corpus of real cases', () =
             + `server ${JSON.stringify(server)}`,
         );
         if (client !== null) {
-            /* The client sends `/` whatever the host uses; the server rebuilds
-             * with the host separator. Compared on segments. */
+            /* The client keeps `/` -- it is a manifest field, not a path --
+             * and the server rebuilds with the host separator. */
             assert.deepEqual(client.split('/'), server.split(sep), path);
         }
     }
 
+    /*
+     * AND THE CASES THAT ONLY DIVERGED ON WINDOWS, asserted on every
+     * platform. Without these the corpus above proves agreement only where
+     * `sep === '/'`, which is every machine this was written on and not every
+     * machine it runs on.
+     */
+    for (const path of ['a\\b', 'a\\..\\b', 'C:\\Windows', 'a\\\\b', 'a\0b']) {
+        assert.equal(uploadablePath(path), null, JSON.stringify(path));
+        assert.equal(safePath(path), null, JSON.stringify(path));
+    }
+
     /* The zero guard: a corpus that accepted nothing would agree perfectly. */
     assert.ok(corpus.filter((p) => uploadablePath(p) !== null).length >= 10);
+});
+
+/*
+ * THE PROOF A SINGLE-PLATFORM TEST RUN CAN ACTUALLY GIVE.
+ *
+ * The asymmetry a security review found was PLATFORM-CONDITIONAL: the client
+ * split on `path.sep` and the server on `/`, so the two rules agreed wherever
+ * `sep === '/'` and diverged on Windows. Every machine this repo has ever run
+ * on is the first kind, which means no behavioural assertion here can see it
+ * -- measured rather than assumed:
+ *
+ *     'a\\b' split on '/'  -> one segment, refused by the segment pattern
+ *     'a\\b' split on '\\' -> two segments, ACCEPTED
+ *
+ * A server-supplied artefact name went through that function, so the same
+ * `done` event would have been refused on one operating system and written to
+ * disk on another. Not a traversal -- `..` is caught either way -- but two
+ * sibling validators whose agreement was a property of the platform.
+ *
+ * So this is a SOURCE scan, in the shape of test/cli/imports.test.js's. It
+ * asserts the platform cannot get into the decision at all, which is the
+ * thing that is true on every machine rather than on this one.
+ */
+test('the path rule does not branch on the host separator', () => {
+    const source = readFileSync(
+        fileURLToPath(new URL('../../cli/build.js', import.meta.url)), 'utf8',
+    );
+    const start = source.indexOf('export function uploadablePath');
+    assert.notEqual(start, -1, 'uploadablePath is no longer declared that way');
+    const end = source.indexOf('\n}', start);
+    const body = source.slice(start, end);
+
+    assert.equal(/\bsep\b/.test(body), false,
+        'uploadablePath must not reference path.sep: that is what made it agree '
+        + 'with server/manifest.js on POSIX and disagree on Windows');
+    assert.ok(body.includes("split('/')"),
+        'it splits on the manifest separator, which is what the server does');
+
+    /* And the control: the module DOES still use `sep`, in the one place a
+     * host path legitimately appears -- so this test is not green because the
+     * import vanished. */
+    assert.ok(/\bsep\b/.test(source), 'the module should still import sep for toManifestPath');
+});
+
+test('a host path reaches the rule only through toManifestPath', () => {
+    /* The composition collect() uses. On POSIX this is the identity; the
+     * point is that the conversion happens in ONE named place rather than
+     * inside the validator. */
+    assert.equal(toManifestPath(join('source', 'main.c')), 'source/main.c');
+    assert.equal(uploadablePath(toManifestPath(join('a', 'b', 'c.h'))), 'a/b/c.h');
 });
 
 /* ---------------------------------------------------------------- collect */
@@ -491,4 +563,124 @@ test('an artefact path the server offers is validated before it is written', asy
         client: server.client, dir: tree(ORDINARY), out: () => {}, cwd,
     }), /not a name this can safely write/);
     assert.equal(readdirSync(cwd).includes('escaped'), false);
+});
+
+/* -------------------------------------------------------------- --from-repo */
+
+test('--from-repo posts the name and uploads NOTHING', async () => {
+    /*
+     * The point of the leg: a large project costs one small request instead
+     * of eight megabytes, and a private repository's source does not pass
+     * through this machine twice. The server clones what somebody connected
+     * in a browser.
+     */
+    const cwd = scratch();
+    const screen = recorder();
+    const sent = [];
+    const impl = async (url, options = {}) => {
+        const path = new URL(String(url)).pathname;
+        if (path === '/api/build/repo') {
+            sent.push(JSON.parse(options.body));
+            return {
+                ok: true,
+                status: 201,
+                json: async () => ({
+                    id: 'build_0123456789abcdef',
+                    repo: 'octocat/hello-world',
+                    target: null,
+                    stream: '/api/build/build_0123456789abcdef/stream',
+                }),
+            };
+        }
+        if (path.endsWith('/stream')) {
+            const text = 'event: log\ndata: cc main.c\n\n'
+                + `event: done\ndata: ${JSON.stringify({
+                    id: 'build_0123456789abcdef',
+                    state: 'done',
+                    artifacts: [{ path: 'boot.dol', bytes: 3 }],
+                })}\n\n`;
+            const bytes = new TextEncoder().encode(text);
+            return {
+                ok: true,
+                status: 200,
+                body: new ReadableStream({
+                    start(c) { c.enqueue(bytes); c.close(); },
+                }),
+            };
+        }
+        if (path.includes('/artifact/')) {
+            const bytes = new TextEncoder().encode('dol');
+            return {
+                ok: true,
+                status: 200,
+                body: new ReadableStream({
+                    start(c) { c.enqueue(bytes); c.close(); },
+                }),
+            };
+        }
+        throw new Error(`unexpected ${path}`);
+    };
+    const client = createClient({ base: SERVER, token: 'rf_pat_x', fetchImpl: impl });
+
+    const result = await buildRepo({
+        client, repo: 'octocat/hello-world', out: screen.out, cwd,
+    });
+
+    assert.equal(result.state, 'done');
+    assert.deepEqual(sent, [{ repo: 'octocat/hello-world' }]);
+    /* The artefacts still come back, under the build id, exactly as for an
+     * upload -- the two legs share everything after the first request. */
+    assert.equal(
+        readFileSync(join(cwd, 'dist', 'build_0123456789abcdef', 'boot.dol'), 'utf8'),
+        'dol');
+    assert.match(screen.text(), /cc main\.c/);
+});
+
+test('--from-repo refuses a name that is not owner/repo, before any request', async () => {
+    const calls = [];
+    const client = createClient({
+        base: SERVER,
+        token: 'rf_pat_x',
+        fetchImpl: async (url) => { calls.push(String(url)); throw new Error('unreachable'); },
+    });
+
+    for (const repo of [undefined, '', 'no-slash', 42]) {
+        await assert.rejects(() => buildRepo({
+            client, repo, out: () => {}, cwd: scratch(),
+        }), /which repository\?/, JSON.stringify(repo));
+    }
+    assert.deepEqual(calls, []);
+});
+
+test('--from-repo sends a target only when one was asked for', async () => {
+    const sent = [];
+    const client = createClient({
+        base: SERVER,
+        token: 'rf_pat_x',
+        fetchImpl: async (url, options = {}) => {
+            const path = new URL(String(url)).pathname;
+            if (path === '/api/build/repo') {
+                sent.push(JSON.parse(options.body));
+                return {
+                    ok: true,
+                    status: 201,
+                    json: async () => ({ id: 'build_0123456789abcdef', stream: '/s' }),
+                };
+            }
+            const bytes = new TextEncoder().encode(
+                `event: done\ndata: ${JSON.stringify({ state: 'done', artifacts: [] })}\n\n`,
+            );
+            return {
+                ok: true,
+                status: 200,
+                body: new ReadableStream({ start(c) { c.enqueue(bytes); c.close(); } }),
+            };
+        },
+    });
+
+    await buildRepo({ client, repo: 'a/b', out: () => {}, cwd: scratch() });
+    assert.deepEqual(sent[0], { repo: 'a/b' });
+
+    await buildRepo({ client, repo: 'a/b', target: 'nds', out: () => {}, cwd: scratch() });
+    assert.deepEqual(sent[1], { repo: 'a/b', target: 'nds' });
 });

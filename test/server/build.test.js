@@ -43,7 +43,7 @@ import { createApp, loadExpress } from '../../server/app.js';
 import { SESSION_COOKIE, createSessions } from '../../server/auth.js';
 import { createPatStore } from '../../server/pat.js';
 import { createQueue } from '../../server/queue.js';
-import { outputDir, sourceDir } from '../../server/build.js';
+import { outputDir, repoBuildArgv, sourceDir } from '../../server/build-jobs.js';
 import { MANIFEST_CONTENT_TYPE } from '../../server/manifest.js';
 
 let expressAvailable = true;
@@ -152,7 +152,9 @@ function stubSpawn({ exitCode = 0, artifacts = {}, lines = ['cc main.c'] } = {})
     return { impl, spawned };
 }
 
-async function serve({ spawn: spawnBuild, queueOptions = {} } = {}) {
+async function serve({
+    spawn: spawnBuild, spawnRepo: spawnRepoBuild, github, queueOptions = {},
+} = {}) {
     const repoRoot = scratch();
     const tokens = createPatStore({ dir: join(repoRoot, 'state', 'tokens') });
     const sessions = createSessions({ secret: SECRET });
@@ -162,7 +164,13 @@ async function serve({ spawn: spawnBuild, queueOptions = {} } = {}) {
         repoRoot,
         queue,
         auth: { tokens, sessions, provider: stubProvider },
-        buildOptions: spawnBuild ? { spawnBuild } : {},
+        buildOptions: {
+            ...(spawnBuild ? { spawnBuild } : {}),
+            ...(spawnRepoBuild ? { spawnRepoBuild } : {}),
+        },
+        /* The connection store, or nothing -- which is the state a clean
+         * checkout is in and the one the 501 is for. */
+        ...(github ? { github } : {}),
     });
     const server = app.listen(0);
     await new Promise((resolve) => server.once('listening', resolve));
@@ -192,6 +200,12 @@ async function serve({ spawn: spawnBuild, queueOptions = {} } = {}) {
         }),
         get: (path, who = ALICE) => fetch(at(path), {
             headers: who ? cookie(who) : {},
+        }),
+        /** A JSON request, as a signed-in person. */
+        send: (method, path, body, who = ALICE) => fetch(at(path), {
+            method,
+            headers: { 'content-type': 'application/json', ...(who ? cookie(who) : {}) },
+            body: body === undefined ? undefined : JSON.stringify(body),
         }),
         bearer: (path, token) => fetch(at(path), {
             headers: { authorization: `Bearer ${token}` },
@@ -662,4 +676,126 @@ test('the source tree and the output are reclaimed once enough builds pile up',
             'and so did its output');
         assert.equal(existsSync(sourceDir(http.repoRoot, ALICE, ids.at(-1))), true,
             'the newest is still there');
+    });
+
+/* ------------------------------------------------- the connected-repo leg */
+
+/*
+ * NOT VERIFIED AGAINST A LIVE GITHUB, and that is stated here rather than
+ * left for somebody to infer from a green suite. This machine has no OAuth
+ * app and no RETROFORGE_TOKEN_KEY, so no clone has ever happened. What these
+ * tests DO prove is the route, the refusals, the argv the child would be
+ * given, and that it rides the same queue -- with the spawn injected.
+ */
+
+test('repo: the argv is `forge import <repo> --owner --no-plan`',
+    { skip: !expressAvailable }, async () => {
+        const spawned = [];
+        const http = await serve({
+            spawnRepo: (input) => {
+                spawned.push(input);
+                mkdirSync(dirname(input.log), { recursive: true });
+                writeFileSync(input.log, '');
+                const child = new EventEmitter();
+                child.stdout = null;
+                child.stderr = null;
+                child.kill = () => {};
+                setTimeout(() => child.emit('exit', 0, null), 5).unref?.();
+                return child;
+            },
+            github: { tokens: { connection: () => ({ connected: true }) } },
+        });
+
+        const res = await http.send('POST', '/api/build/repo',
+            { repo: 'octocat/hello-world' }, ALICE);
+        /* Read ONCE: a fetch Response body cannot be consumed twice, and
+         * reading it for an assertion message is still reading it. */
+        const body = await res.json();
+        assert.equal(res.status, 201, JSON.stringify(body));
+        assert.match(body.id, /^build_[0-9a-f]{16}$/);
+        assert.equal(body.repo, 'octocat/hello-world');
+
+        assert.equal(spawned.length, 1);
+        assert.deepEqual(
+            repoBuildArgv({ repo: spawned[0].repo, owner: spawned[0].owner }),
+            ['forge/cli.js', 'import', 'octocat/hello-world', '--owner', ALICE, '--no-plan'],
+        );
+    });
+
+test('repo: --no-plan is in the argv, so a build does not open a pull request', () => {
+    /*
+     * `forge import` PROPOSES a PLAN.md as a pull request by default, which
+     * is right for somebody adopting a project and wrong for somebody who
+     * typed `forge build`: they asked for a compile, and opening a pull
+     * request on their repository because of it is a side effect nobody
+     * asked for.
+     */
+    assert.ok(repoBuildArgv({ repo: 'a/b', owner: 'x' }).includes('--no-plan'));
+    /* And --owner, which is how the child finds the right stored connection:
+     * forge/cli.js's connectionFor() defaults to LOCAL_OWNER. */
+    assert.deepEqual(repoBuildArgv({ repo: 'a/b', owner: 'github:1', target: 'nds' }),
+        ['forge/cli.js', 'import', 'a/b', '--owner', 'github:1', '--no-plan',
+            '--target', 'nds']);
+});
+
+test('repo: a name that is not one is refused before anything spawns',
+    { skip: !expressAvailable }, async () => {
+        const spawned = [];
+        const http = await serve({
+            spawnRepo: (input) => { spawned.push(input); throw new Error('unreachable'); },
+            github: { tokens: { connection: () => ({ connected: true }) } },
+        });
+
+        for (const repo of [
+            undefined, '', 'no-slash', 'a/b/c', '../../etc/passwd', 'a/..',
+            '$(whoami)/x', 'a b/c',
+        ]) {
+            const res = await http.send('POST', '/api/build/repo', { repo }, ALICE);
+            assert.equal(res.status, 400, `${JSON.stringify(repo)}: ${res.status}`);
+        }
+        assert.deepEqual(spawned, [], 'nothing was spawned at all');
+    });
+
+test('repo: an account with no connection is told to connect one',
+    { skip: !expressAvailable }, async () => {
+        const http = await serve({
+            github: { tokens: { connection: () => ({ connected: false }) } },
+        });
+        const res = await http.send('POST', '/api/build/repo',
+            { repo: 'octocat/hello-world' }, ALICE);
+        assert.equal(res.status, 400);
+        assert.match((await res.json()).error, /\/github\/connect/);
+    });
+
+test('repo: a server with no GitHub configured refuses by NAME, not with a 404',
+    { skip: !expressAvailable }, async () => {
+        /* server/github.js's shape for the same situation: "there is nothing
+         * configured here" and "that URL is wrong" are different things to be
+         * told, and only the first tells an operator what to do. */
+        const http = await serve({});
+        const res = await http.send('POST', '/api/build/repo',
+            { repo: 'octocat/hello-world' }, ALICE);
+        assert.equal(res.status, 501);
+        const body = await res.json();
+        assert.match(body.error, /no GitHub connection configured/);
+        assert.match(body.error, /Upload the folder instead/);
+    });
+
+test('repo: it needs the build scope, like an upload does',
+    { skip: !expressAvailable }, async () => {
+        const http = await serve({
+            github: { tokens: { connection: () => ({ connected: true }) } },
+        });
+        const forgeOnly = http.tokens.mint(ALICE, { scopes: ['forge'] });
+
+        const res = await fetch(http.at('/api/build/repo'), {
+            method: 'POST',
+            headers: {
+                'content-type': 'application/json',
+                authorization: `Bearer ${forgeOnly.token}`,
+            },
+            body: JSON.stringify({ repo: 'octocat/hello-world' }),
+        });
+        assert.equal(res.status, 403);
+        assert.equal((await res.json()).code, 'scope_required');
     });

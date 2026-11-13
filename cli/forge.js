@@ -65,7 +65,7 @@ import {
     openGame,
     publishGame,
 } from './games.js';
-import { buildHere } from './build.js';
+import { buildHere, buildRepo } from './build.js';
 import { DEFAULT_OUT, newGame } from './new.js';
 
 /*
@@ -172,6 +172,24 @@ export async function run(argv, {
             return EXIT_OK;
 
         case 'build':
+            /*
+             * Two legs, one command. `--from-repo owner/name` builds the
+             * repository connected on the website; without it the folder you
+             * are standing in is uploaded. The prompt offers these as
+             * alternatives and they share everything after the first request.
+             */
+            if (options.fromRepo) {
+                await buildRepo({
+                    client,
+                    repo: positional[0],
+                    target: options.target,
+                    out,
+                    outDir: options.out ?? DEFAULT_OUT,
+                    download: options.download,
+                    json: options.json,
+                });
+                return EXIT_OK;
+            }
             await buildHere({
                 client,
                 /* A directory may be given; the point of the command is that

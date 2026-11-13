@@ -58,30 +58,42 @@ export const MAX_DECODED_BYTES = 8 * 1024 * 1024;
 /** What the server accepts. */
 export const CONTENT_TYPE = 'application/gzip';
 
-/** Would the server take this path? Null when it would not. */
-export function uploadablePath(relativePath) {
-    if (typeof relativePath !== 'string' || relativePath === ''
-        || relativePath.length > 255) {
+/**
+ * Would the server take this path? Null when it would not.
+ *
+ * TAKES A `/`-SEPARATED PATH, like the manifest field it becomes, and the
+ * argument is deliberately not a host path.
+ *
+ * The first version took a host path and split on `sep`, which made this
+ * function AGREE with server/manifest.js's safePath only on POSIX: on
+ * Windows it would split `a\b` into segments and accept it, while the server
+ * refuses a backslash outright. A security review called that what it is --
+ * two sibling validators whose rules coincide by platform rather than by
+ * construction -- and it is the second asymmetry the pair has produced (the
+ * first was an absolute path, found by the corpus test). So the platform
+ * branch is gone: callers normalise to `/` before asking, and the logic here
+ * is line-for-line the server's.
+ *
+ * @param {string} manifestPath a relative path with `/` separators
+ * @returns {string|null}
+ */
+export function uploadablePath(manifestPath) {
+    if (typeof manifestPath !== 'string' || manifestPath === ''
+        || manifestPath.length > 255) {
         return null;
     }
-    /*
-     * Absolute paths and drive letters, refused -- which the first version of
-     * this function did NOT do, and the corpus test against the server's rule
-     * is what found it: "/etc/passwd" came back as "etc/passwd" here and as
-     * null there. Unreachable from collect(), which only ever sees a path
-     * from `relative()`, but fetchArtifact passes a SERVER-supplied name
-     * through this, and two copies of a rule that disagree is the thing the
-     * copy was supposed to be safe about.
-     */
-    if (relativePath.startsWith('/') || relativePath.startsWith(sep)
-        || /^[A-Za-z]:/.test(relativePath)) {
+    /* A backslash is a separator on one machine and a legal filename
+     * character on another, which is exactly the mismatch a traversal hides
+     * in. Refused unconditionally, as the server does. */
+    if (manifestPath.includes('\\') || manifestPath.includes('\0')) {
         return null;
     }
-    if (relativePath.includes('\0')
-        || (sep !== '\\' && relativePath.includes('\\'))) {
+    /* Absolute, or a Windows drive letter. */
+    if (manifestPath.startsWith('/') || /^[A-Za-z]:/.test(manifestPath)) {
         return null;
     }
-    const segments = relativePath.split(sep).filter((part) => part !== '');
+
+    const segments = manifestPath.split('/').filter((part) => part !== '');
     if (segments.length === 0 || segments.length > MAX_DEPTH) {
         return null;
     }
@@ -93,10 +105,13 @@ export function uploadablePath(relativePath) {
     if (segments.some((segment) => SKIP_DIRS.includes(segment))) {
         return null;
     }
-    /* Sent with `/` whatever this machine uses, because it is a manifest
-     * field and not a path until the server rebuilds it. */
+    /* Rebuilt, and with `/`: it is a manifest field, not a path, until the
+     * server reassembles it with its own separator. */
     return segments.join('/');
 }
+
+/** A host-relative path as the manifest spells it. */
+export const toManifestPath = (hostPath) => String(hostPath).split(sep).join('/');
 
 /**
  * Everything in `root` worth sending, and everything that could not go.
@@ -146,7 +161,7 @@ export function collect(root) {
                 continue;
             }
 
-            const path = uploadablePath(rel);
+            const path = uploadablePath(toManifestPath(rel));
             if (path === null) {
                 skipped.push({ path: rel, why: 'the name or depth is not uploadable' });
                 continue;
@@ -215,6 +230,54 @@ export function packManifest({ files, target = null, bytes = null }) {
     })));
 }
 
+/**
+ * `forge build --from-repo <owner/repo>`.
+ *
+ * The prompt's alternative to uploading: "uploads the source (or pushes the
+ * connected repo's branch)". Nothing is uploaded -- the server clones the
+ * repository you connected in a browser, which means a large project costs
+ * one small request instead of eight megabytes, and a private repository
+ * never has its source pass through this machine twice.
+ *
+ * It shares everything after the first request: the same stream reader, the
+ * same artefact download, the same exit codes.
+ */
+export async function buildRepo({
+    client,
+    repo,
+    target = null,
+    out = (line) => process.stdout.write(`${line}\n`),
+    outDir = DEFAULT_OUT,
+    download = true,
+    json = false,
+    cwd = process.cwd(),
+}) {
+    if (typeof repo !== 'string' || !repo.includes('/')) {
+        throw new CliError(
+            'which repository? `forge build --from-repo owner/name`. It has to be '
+            + 'one you connected on the website.',
+        );
+    }
+
+    const started = await client.post('/api/build/repo', {
+        repo,
+        ...(target ? { target } : {}),
+    }, { what: `starting a build of ${repo}` });
+
+    if (!json) {
+        out(`building ${repo} on the server`
+            + `${started.target ? ` for ${started.target}` : ' (console detected from the project)'}`);
+        if (started.position) {
+            out(`  queued at position ${started.position}`);
+        }
+        out('');
+    }
+
+    return finishBuild({
+        client, started, out, outDir, download, json, cwd, skipped: [],
+    });
+}
+
 /** `forge build [<dir>]`. */
 export async function buildHere({
     client,
@@ -268,9 +331,25 @@ export async function buildHere({
         out('');
     }
 
+    return finishBuild({
+        client, started, out, outDir, download, json, cwd, skipped,
+    });
+}
+
+/**
+ * The half both legs share: watch, download, report, exit.
+ *
+ * Extracted when `--from-repo` arrived rather than copied, because the two
+ * differ only in how the build STARTS -- an upload or a clone -- and a second
+ * copy of "which artefacts came back and was it green" is a second place for
+ * the exit code to go wrong.
+ */
+async function finishBuild({
+    client, started, out, outDir, download, json, cwd, skipped,
+}) {
     const done = await follow({
         client,
-        streamPath: started.stream ?? `/api/build/${started.id}/stream`,
+        streamPath: started.stream ?? `/api/build/${encodeURIComponent(started.id)}/stream`,
         out,
         quiet: json,
     });
@@ -303,7 +382,7 @@ export async function buildHere({
                 out(`  ${file}`);
             }
         } else if (done.state === 'done') {
-            out(`  built, and nothing was downloaded `
+            out('  built, and nothing was downloaded '
                 + `(${(done.artifacts ?? []).length} artefact(s) on the server)`);
         }
     }
@@ -373,7 +452,9 @@ async function follow({ client, streamPath, out, quiet }) {
 
 /** Pulls one artefact back, into the output directory. */
 export async function fetchArtifact({ client, id, artifact, outDir, cwd = process.cwd() }) {
-    const relativePath = uploadablePath(String(artifact?.path ?? '').split('/').join(sep));
+    /* Already `/`-separated: it came out of a `done` event, which is a
+     * manifest-shaped path and not a host one. */
+    const relativePath = uploadablePath(String(artifact?.path ?? ''));
     if (relativePath === null) {
         throw new CliError(
             `the server offered an artefact at "${artifact?.path}", which is not `
@@ -387,7 +468,7 @@ export async function fetchArtifact({ client, id, artifact, outDir, cwd = proces
      * those straight into ./dist would collide with whatever `forge new` put
      * there -- and with the next build.
      */
-    const target = join(resolve(cwd, outDir), id, ...relativePath.split(sep));
+    const target = join(resolve(cwd, outDir), id, ...relativePath.split('/'));
     mkdirSync(join(target, '..'), { recursive: true });
 
     const response = await client.raw(

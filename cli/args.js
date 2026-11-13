@@ -90,20 +90,23 @@ Options:
                      Defaults to ./dist
   --no-download      new/build only: stream the log and stop, leaving the
                      output on the server.
+  --from-repo        build only: build the GitHub repository you connected
+                     on the website, instead of uploading this folder.
+                     Takes the name: forge build --from-repo owner/name
   --mine             list only: only the games you own.
   --revoke <id>      tokens only: revoke one by its id.
   --json             print machine-readable JSON instead of a table.
   -h, --help         this text.
   --version          the version of this CLI.
 
-  The parser also accepts --from-repo, which belongs to a command not in this
-  build yet; the flag reference is one place rather than two.
-
   \`forge build\` uploads the source files in the current directory -- never
   .git, node_modules, dist or build -- compiles them in the server's
   container, and writes what came out to ./dist/<build id>/. Anything it
   cannot upload is listed by name before it starts. Your machine never
   compiles anything and needs no toolchain.
+
+  \`forge build --from-repo owner/name\` builds a repository you connected on
+  the website instead, so nothing is uploaded at all -- the server clones it.
 
 Notes:
   Nothing here needs Docker, a checkout, or an API key. The server owns the

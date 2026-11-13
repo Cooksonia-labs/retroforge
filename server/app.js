@@ -183,7 +183,21 @@ export async function createApp({
      * Found by a test that asked for a 415 and got a 400.
      */
     registerBuildRoutes({
-        app, repoRoot, auth: authn, queue, fail, now, ...buildOptions,
+        app,
+        repoRoot,
+        auth: authn,
+        queue,
+        fail,
+        now,
+        /* The SAME connection store the /github routes use -- Prompt 32's
+         * encrypted records -- so `forge build --from-repo` reaches the
+         * repository somebody connected in a browser. Absent when connecting
+         * was never configured, which that route answers by name. */
+        github,
+        /* The one route here that takes JSON needs its own parser, because
+         * this whole block is mounted before the global one. */
+        jsonBody: express.json({ limit: MAX_BODY_BYTES }),
+        ...buildOptions,
     });
 
     app.use(express.json({ limit: MAX_BODY_BYTES }));

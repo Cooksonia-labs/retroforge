@@ -273,6 +273,53 @@ test('get_build_log reads a forge\'s status and its log tail', async () => {
     assert.equal(calls.find((entry) => entry.path.endsWith('/log')).search, '?tail=80');
 });
 
+test('a game that is queued but not yet scaffolded is NOT reported as missing', async () => {
+    /*
+     * THE TWO ENDPOINTS DISAGREE FOR A FEW SECONDS AND THIS IS THE SEAM.
+     *
+     * server/games.js synthesises a detail record from the live JOB when
+     * there is no directory yet, so `/api/games/:slug` answers 200 with
+     * status `queued`. The log route consults only the filesystem, so for
+     * that same window `/api/games/:slug/log` answers 404 "no such game".
+     *
+     * A client that believed the 404 would refuse the FIRST poll after
+     * every forge_game -- telling a model the game it had just made does
+     * not exist, which is the worst possible moment to say it. The
+     * end-to-end test found this, and only once the whole suite ran at
+     * once; this pins it where it costs nothing to check.
+     */
+    const { ctx } = harness({
+        'GET /api/games/a-game': [200, { slug: 'a-game', status: 'queued', download: null }],
+        'GET /api/games/a-game/log': [404, { error: 'no such game' }],
+    });
+
+    const result = await call('get_build_log', { slug: 'a-game' }, ctx);
+
+    assert.notEqual(result.isError, true,
+        `a queued game must not read as missing: ${textOf(result)}`);
+    assert.equal(result.structuredContent.status, 'queued');
+    assert.equal(result.structuredContent.done, false);
+    assert.deepEqual(result.structuredContent.lines, []);
+});
+
+test('a log failure that is NOT a 404 is still a real failure', async () => {
+    /*
+     * The reverse control. Swallowing every error from the log call would
+     * make a 500, or a token that stopped working midway, look like a
+     * game with no output yet -- and a model would poll a dead server
+     * forever rather than reporting it.
+     */
+    const { ctx } = harness({
+        'GET /api/games/a-game': [200, { slug: 'a-game', status: 'building' }],
+        'GET /api/games/a-game/log': [500, { error: 'the log could not be read' }],
+    });
+
+    const result = await call('get_build_log', { slug: 'a-game' }, ctx);
+
+    assert.equal(result.isError, true);
+    assert.equal(textOf(result), 'the log could not be read');
+});
+
 test('get_build_log marks every terminal status done, and the two running ones not', async () => {
     /*
      * The `done` flag is what a polling model loops on. Reporting

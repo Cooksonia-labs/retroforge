@@ -274,14 +274,47 @@ const getBuildLog = {
 };
 
 async function readGameLog(slug, tail, ctx) {
+    /*
+     * THE DETAIL CALL IS THE ONE THAT DECIDES WHETHER THE GAME EXISTS, and
+     * it must come first for a reason that only shows up under load.
+     *
+     * The two endpoints disagree about a game that has been accepted but
+     * not yet scaffolded. server/games.js's readGameDetail synthesises a
+     * record from the live JOB when there is no directory -- "a queued job
+     * has no directory yet, but it is still a real thing somebody can ask
+     * about" -- so `/api/games/:slug` answers 200 with status `queued`.
+     * The log route consults only the filesystem, so for those same few
+     * seconds `/api/games/:slug/log` answers 404 "no such game".
+     *
+     * A client that treated that 404 as authoritative would refuse the
+     * FIRST poll after every forge_game, telling a model the game it had
+     * just made does not exist. Found by the end-to-end test, and only
+     * when the whole suite ran at once: with a stub forge that scaffolds
+     * in ten milliseconds, a lightly loaded machine never opens the window.
+     */
     const game = await ctx.client.get(
         `${API_PREFIX}/games/${encodeURIComponent(slug)}`,
         { what: `reading ${slug}` },
     );
-    const log = await ctx.client.get(
-        `${API_PREFIX}/games/${encodeURIComponent(slug)}/log?tail=${tail}`,
-        { what: `reading ${slug}'s log` },
-    );
+
+    let log = { lines: [], total: 0, truncated: false, hasLog: false };
+    try {
+        log = await ctx.client.get(
+            `${API_PREFIX}/games/${encodeURIComponent(slug)}/log?tail=${tail}`,
+            { what: `reading ${slug}'s log` },
+        );
+    } catch (cause) {
+        /*
+         * Only that one case is swallowed. A game whose detail call just
+         * succeeded exists and is reachable by this caller, so a 404 from
+         * the log can only mean "no directory yet" -- which the log route
+         * itself reports as `hasLog: false` the moment there is one. Any
+         * other failure is real and is raised.
+         */
+        if (cause.status !== 404) {
+            throw cause;
+        }
+    }
 
     const status = game.status ?? 'unknown';
     return ok({

@@ -44,6 +44,7 @@ import { injectUnfurl } from './unfurl.js';
 import { canChange, canReach, ownership } from './visibility.js';
 import { API_CODES, fail } from './codes.js';
 import { apiBase, createV1BearerGuard, createV1Rewriter } from './v1.js';
+import { registerByokRoutes } from './byok-routes.js';
 
 export class ServerError extends Error {}
 
@@ -148,6 +149,13 @@ export async function createApp({
     /* Prompt 36: {spawnBuild}. Injected like spawnForge is, so a route test
      * needs neither Docker nor a toolchain image. */
     buildOptions = {},
+    /*
+     * Prompt 37: {save, load, describe, forget} over an encrypted store, or
+     * null when RETROFORGE_TOKEN_KEY is unset. Injected whole for the reason
+     * `github` is -- index.js decides whether a store can exist at all, and
+     * null means storing a key is unavailable rather than unguarded.
+     */
+    byok = null,
 }) {
     const express = await loadExpress({ specifier: expressSpecifier });
     const app = express();
@@ -262,6 +270,13 @@ export async function createApp({
     registerPatRoutes({
         app, repoRoot, auth: authn, fail, ...patOptions,
     });
+
+    /*
+     * Prompt 37: bring your own Anthropic key. Beside the token routes
+     * because it is the other credential a user owns, and it answers 501
+     * rather than 404 when there is no RETROFORGE_TOKEN_KEY to encrypt with.
+     */
+    registerByokRoutes({ app, auth: authn, fail, byok });
 
     /* GET /api/forge/:slug/stream -- forge-log.md, live. */
     app.get('/api/forge/:slug/stream', createStreamHandler({

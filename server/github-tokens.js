@@ -60,6 +60,18 @@ export const KEY_ENV = 'RETROFORGE_TOKEN_KEY';
 const KEY_BYTES = 32;
 const IV_BYTES = 12;
 
+/*
+ * GCM's full tag, PINNED rather than taken from the record.
+ *
+ * Node accepts a 4-, 8-, or 12-to-16-byte authentication tag and verifies
+ * whatever length it is handed, so a record carrying a deliberately
+ * truncated tag passes a check exponentially weaker than the one it looks
+ * like. Added in Prompt 37, flagged by semgrep's `gcm-no-tag-length` while
+ * server/byok.js was being written against this file as the model -- the
+ * fix belongs in both or the pattern propagates the gap.
+ */
+const TAG_BYTES = 16;
+
 /* The record format. Bumped if the shape changes, so an old file is refused
  * with a sentence rather than misparsed into a wrong token. */
 const RECORD_VERSION = 1;
@@ -139,7 +151,7 @@ export function createTokenStore({ dir, key, now = () => new Date() }) {
         ensureSecretDir(dir);
 
         const iv = randomBytes(IV_BYTES);
-        const cipher = createCipheriv('aes-256-gcm', key, iv);
+        const cipher = createCipheriv('aes-256-gcm', key, iv, { authTagLength: TAG_BYTES });
         /* The owner, bound in. See the header -- this is what stops a record
          * being filed under somebody else's name. */
         cipher.setAAD(Buffer.from(owner, 'utf8'));
@@ -194,11 +206,18 @@ export function createTokenStore({ dir, key, now = () => new Date() }) {
          */
         let token;
         try {
+            const tag = Buffer.from(record.tag, 'base64');
+            if (tag.length !== TAG_BYTES) {
+                throw new Error(
+                    `the authentication tag is ${tag.length} bytes, not ${TAG_BYTES}`,
+                );
+            }
             const decipher = createDecipheriv(
                 'aes-256-gcm', key, Buffer.from(record.iv, 'base64'),
+                { authTagLength: TAG_BYTES },
             );
             decipher.setAAD(Buffer.from(owner, 'utf8'));
-            decipher.setAuthTag(Buffer.from(record.tag, 'base64'));
+            decipher.setAuthTag(tag);
             token = Buffer.concat([
                 decipher.update(Buffer.from(record.ciphertext, 'base64')),
                 decipher.final(),

@@ -35,6 +35,7 @@ import { API_PREFIX } from './api.js';
 import {
     BUILD_ID_PATTERN,
     SLUG_PATTERN,
+    STUDIO_STARTERS,
     TARGETS,
     TARGET_DEFAULT,
     TEMPLATES,
@@ -128,9 +129,22 @@ const listTemplates = {
             defaults: { target: TARGET_DEFAULT, visibility: VISIBILITY_DEFAULT },
             note:
                 'Only "top-down" has a template tree on every console; the '
-                + 'other three exist for the Wii and GameCube only. `template` '
+                + 'other two exist for the Wii and GameCube only. `template` '
                 + 'is a hint -- the forge agent reads the prompt and may pick '
                 + 'differently.',
+            /*
+             * Named rather than merely absent. `templates/stealth-3d` is a
+             * real directory, so a model that heard of it will try to pass
+             * it; saying what it is beats a refusal it cannot interpret.
+             */
+            not_forgeable: STUDIO_STARTERS.map((name) => ({
+                name,
+                why:
+                    'a Studio starter, not a forge template -- a long project '
+                    + 'rather than something to reskin in one run. It cannot be '
+                    + 'passed to forge_game. Work on it with `forge studio '
+                    + `<owner/repo> --plan templates/${name}/PLAN.md\`.`,
+            })),
         });
     },
 };

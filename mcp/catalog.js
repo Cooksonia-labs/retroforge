@@ -1,7 +1,7 @@
 /*
  * catalog.js -- the lists this server copies from the repository it wraps.
  *
- * FOUR HAND-COPIED LISTS, AND THE COPY IS DELIBERATE -- cli/args.js's
+ * FIVE HAND-COPIED LISTS, AND THE COPY IS DELIBERATE -- cli/args.js's
  * arrangement, for cli/args.js's reason one step further out. That file may
  * not import forge/game-json.js because `files: ["cli/"]` ships a tarball
  * with no forge/ in it; this one may not import cli/args.js because
@@ -20,11 +20,15 @@
  * A test is not published, so it may reach anywhere.
  *
  * TEMPLATES IS THE ODD ONE OUT: there is no server-side list to copy.
- * server/ has no /api/templates route, public/index.html hardcodes three
- * options in its markup, and the real catalog is a markdown table in
- * templates/README.md that only the forge CHILD process parses. So this list
- * is pinned against the template directories themselves, which is the
- * nearest thing to a source of truth that exists.
+ * server/ has no /api/templates route, and public/index.html hardcodes its
+ * options in markup. The real catalog is a markdown table in
+ * templates/README.md that only the forge CHILD process parses, so that
+ * table -- read through forge/catalog.js's own parser -- is what this list
+ * is pinned against.
+ *
+ * NOT the template directories, which is the obvious choice and the wrong
+ * one: `templates/stealth-3d` is a directory and is deliberately not a
+ * forge template. See STUDIO_STARTERS below.
  */
 
 /** The consoles a game can be built for. Mirrors forge/game-json.js. */
@@ -57,6 +61,20 @@ export const DEFAULT_SERVER = 'http://127.0.0.1:3000';
  * -nds/ and -dreamcast/ each contain `top-down` and nothing else. A model
  * that asked for a platformer on a Dreamcast would get a top-down game and
  * no explanation, so list_templates says which is which up front.
+ *
+ * THREE, NOT FOUR -- `stealth-3d` IS A DIRECTORY UNDER templates/ AND IS
+ * NOT ONE OF THESE. forge/catalog.js states the rule and the reason: it is
+ * a Studio starter, a months-long project for `forge studio`, deliberately
+ * kept out of the catalog because pickTemplate() scores catalog prose
+ * against a prompt and "a stealth game about my cat" must not land one.
+ * `--template stealth-3d` is refused BY NAME there, with the command that
+ * does work.
+ *
+ * Listing it here would have been worse than in the CLI, because a model
+ * reading list_templates has no other way to find out. Caught by reading
+ * forge/catalog.js rather than by a test: the first version of
+ * test/mcp/catalog.test.js compared this list against the template
+ * DIRECTORIES, which is the wrong source of truth and passed happily.
  */
 export const TEMPLATES = [
     {
@@ -74,12 +92,18 @@ export const TEMPLATES = [
         plays: 'Aim at the screen and shoot what appears.',
         wiiOnly: true,
     },
-    {
-        name: 'stealth-3d',
-        plays: 'Move through a 3D space avoiding line of sight.',
-        wiiOnly: true,
-    },
 ];
+
+/*
+ * Directories under templates/ that are NOT forge templates.
+ *
+ * Mirrors forge/catalog.js's STUDIO_STARTERS. Named here rather than
+ * merely absent so list_templates can say what `stealth-3d` IS when a
+ * model goes looking for it -- "it exists and this is the wrong tool for
+ * it" is the useful answer, and an unexplained absence invites a model to
+ * pass the name anyway and get a refusal it cannot interpret.
+ */
+export const STUDIO_STARTERS = ['stealth-3d'];
 
 /** The consoles every template tree supports, as opposed to only `wii`/`gc`. */
 export const EVERY_TARGET_TEMPLATE = 'top-down';

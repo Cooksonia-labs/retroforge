@@ -1,5 +1,5 @@
 /*
- * mcp/catalog.js -- the four lists it copies, and the templates it cannot.
+ * mcp/catalog.js -- the five lists it copies, and the one it must not.
  *
  * THE LOAD-BEARING TESTS ARE THE AGREEMENT ONES, and they are here for the
  * reason test/cli/args.test.js gives: a hand-copied list in this repo has
@@ -17,18 +17,26 @@
  * accepts, which is the kind of bug somebody reports as "the MCP server is
  * broken" rather than "a list is out of date".
  *
- * TEMPLATES IS PINNED AGAINST THE FILESYSTEM, because there is no list to
- * import. There is no /api/templates route; public/index.html hardcodes
- * three options in markup; the real catalog is a markdown table that only
- * the forge child process parses. The template DIRECTORIES are the nearest
- * thing to a source of truth, so that is what this compares against -- and
- * it is the check that would have caught stealth-3d, which arrived in
- * Prompt 34 and is in no dropdown anywhere.
+ * TEMPLATES IS PINNED AGAINST THE PARSED CATALOG, and the first version of
+ * this file got that wrong in a way worth recording. There is no
+ * /api/templates route and public/index.html hardcodes its options in
+ * markup, so the template DIRECTORIES looked like the nearest thing to a
+ * source of truth -- and comparing against them passes with `stealth-3d`
+ * in the list, because the directory is right there under templates/.
+ *
+ * It is a Studio STARTER, not a forge template: forge/catalog.js keeps it
+ * out of the catalog deliberately, because pickTemplate() scores catalog
+ * prose against a prompt and "a stealth game about my cat" must not land a
+ * months-long 3D engine project. So the real source of truth is
+ * forge/catalog.js's parseCatalog, and the directory listing is used only
+ * for the completeness check that file's own rule states: a directory
+ * under templates/ is either a forge template WITH a catalog column, or a
+ * declared starter WITHOUT one.
  */
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
@@ -37,6 +45,7 @@ import {
     EVERY_TARGET_TEMPLATE,
     SCOPES,
     SLUG_PATTERN,
+    STUDIO_STARTERS,
     TARGETS,
     TARGET_DEFAULT,
     TEMPLATES,
@@ -48,9 +57,13 @@ import {
 } from '../../mcp/catalog.js';
 import { SCOPES as CLI_SCOPES, TARGETS as CLI_TARGETS, VISIBILITY as CLI_VISIBILITY } from '../../cli/args.js';
 import { TARGETS as SERVER_TARGETS, VISIBILITY_LEVELS } from '../../forge/game-json.js';
+import { STUDIO_STARTERS as FORGE_STUDIO_STARTERS, parseCatalog } from '../../forge/catalog.js';
 import { PAT_SCOPES } from '../../server/pat.js';
 
 const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
+
+/** The catalog the forge agent actually picks from. */
+const readCatalog = (path) => parseCatalog(readFileSync(path, 'utf8'));
 
 /* ------------------------------------------- the copies agree with both */
 
@@ -93,14 +106,50 @@ test('the default server is the one `npm start` puts up', () => {
     assert.equal(DEFAULT_SERVER, 'http://127.0.0.1:3000');
 });
 
-/* ------------------------------------------ templates, against the trees */
+/* ------------------------------- templates, against the catalog and trees */
 
-test('every template named here has a directory, and none is missed', () => {
+test('the forgeable templates are the CATALOG\'s, not the directory listing', () => {
     /*
-     * Both directions. A name with no tree is a template this would offer
-     * and the forge could not use; a tree with no name is a template
-     * nobody is told about, which is how stealth-3d could have been
-     * missed -- it is in no dropdown on the website to this day.
+     * THE SOURCE OF TRUTH IS forge/catalog.js, AND GETTING THAT WRONG IS
+     * WHAT THIS TEST CAUGHT. Its first version compared this list against
+     * the directories under templates/ -- which passes with `stealth-3d`
+     * in it, because the directory is right there.
+     *
+     * It is a Studio STARTER: a months-long project for `forge studio`,
+     * deliberately kept out of the catalog because pickTemplate() scores
+     * catalog prose against a prompt and "a stealth game about my cat"
+     * must not land one. forge/catalog.js refuses `--template stealth-3d`
+     * by name. Offering it through an MCP tool would be worse than through
+     * the CLI, because a model has no other way to find out.
+     *
+     * So the comparison is against the parsed catalog, and the directory
+     * listing is used only to check that every directory is accounted for
+     * as one thing or the other -- which is forge/catalog.js's own stated
+     * rule: "a directory under templates/ is either a forge template WITH
+     * a catalog column, or a declared starter WITHOUT one".
+     */
+    const catalog = readCatalog(join(REPO_ROOT, 'templates', 'README.md'));
+    const forgeable = catalog.templates.map((template) => template.name).sort();
+
+    assert.ok(forgeable.length >= 3,
+        `the catalog parsed ${forgeable.length} templates -- the scan is broken`);
+    assert.deepEqual(TEMPLATES.map((template) => template.name).sort(), forgeable);
+});
+
+test('the studio starters match, so an absence is explained rather than silent', () => {
+    assert.deepEqual([...STUDIO_STARTERS], [...FORGE_STUDIO_STARTERS]);
+    /* And they are NOT offered as templates, which is the whole point. */
+    for (const starter of STUDIO_STARTERS) {
+        assert.equal(TEMPLATES.some((template) => template.name === starter), false,
+            `${starter} is a Studio starter and must not be forgeable`);
+    }
+});
+
+test('every directory under templates/ is accounted for, one way or the other', () => {
+    /*
+     * forge/catalog.js's rule, mirrored: an UNDECLARED directory with no
+     * catalog column is still a failure. That is what catches a fourth
+     * template landing in templates/ and nobody telling this package.
      */
     const onDisk = readdirSync(join(REPO_ROOT, 'templates'))
         .filter((name) => {
@@ -112,9 +161,13 @@ test('every template named here has a directory, and none is missed', () => {
         })
         .sort();
 
-    assert.ok(onDisk.length >= 2,
+    assert.ok(onDisk.length >= 3,
         `only found ${onDisk.length} template directories -- the scan is broken`);
-    assert.deepEqual(TEMPLATES.map((template) => template.name).sort(), onDisk);
+
+    const known = [...TEMPLATES.map((template) => template.name), ...STUDIO_STARTERS].sort();
+    assert.deepEqual(onDisk, known,
+        'a directory under templates/ must be either a forge template this '
+        + 'offers or a declared starter this names');
 });
 
 test('the one template on every console is the one every sibling tree has', () => {

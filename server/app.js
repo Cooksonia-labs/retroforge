@@ -473,7 +473,22 @@ export async function createApp({
      */
     app.patch('/api/games/:slug/visibility', (req, res) => {
         const { slug } = req.params;
-        const who = authn.requireUser(req, res);
+        /*
+         * THE `publish` SCOPE, and this is the route it exists for.
+         *
+         * Making a game public is the one thing a terminal can do that
+         * strangers see, which is why Prompt 36 gives it a scope of its own --
+         * `forge login --scope forge` is meant to mint a credential that can
+         * spend money on games and cannot put one in front of anybody.
+         *
+         * It was MISSING here until an end-to-end test ran the real binary
+         * with a forge-only token and watched `forge publish` succeed. A scope
+         * that is granted, displayed on the approval page, listed by `forge
+         * tokens` and checked NOWHERE is worse than no scope at all: it is a
+         * promise the product does not keep. A session is unaffected -- see
+         * auth.js, scopes narrow a token rather than describe a person.
+         */
+        const who = authn.requireUser(req, res, { scope: 'publish' });
         if (!who) {
             return;
         }

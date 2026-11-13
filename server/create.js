@@ -35,6 +35,20 @@ import {
     DEFAULT_VISIBILITY, VISIBILITY, canList, canReach, isVisibility, ownership,
 } from './visibility.js';
 
+/*
+ * THE `forge` SCOPE GUARDS ALL THREE ROUTES HERE.
+ *
+ * Every one of them spends real money -- a forge, a remix and a surprise are
+ * the same agent run with different prompts -- so a token that was not
+ * granted `forge` must not reach any of them. All three were unguarded until
+ * an end-to-end test caught the sibling omission on the publish route; a
+ * scope that is granted, shown on the approval page and checked nowhere is a
+ * promise the product does not keep.
+ *
+ * A browser session is unaffected: see server/auth.js, where a scope narrows
+ * a credential living in a file on somebody's laptop rather than describing
+ * a person.
+ */
 /**
  * Registers the three creation routes.
  *
@@ -113,7 +127,7 @@ export function registerCreateRoutes({ app, repoRoot, queue, auth, fail }) {
      * handle, and /api/forge/:slug/stream is where the answer arrives.
      */
     app.post('/api/forge', (req, res) => {
-        const owner = auth.requireUser(req, res);
+        const owner = auth.requireUser(req, res, { scope: 'forge' });
         if (!owner) {
             return;
         }
@@ -172,7 +186,7 @@ export function registerCreateRoutes({ app, repoRoot, queue, auth, fail }) {
      * see it at all.
      */
     app.post('/api/games/:slug/remix', (req, res) => {
-        const owner = auth.requireUser(req, res);
+        const owner = auth.requireUser(req, res, { scope: 'forge' });
         if (!owner) {
             return;
         }
@@ -257,7 +271,7 @@ export function registerCreateRoutes({ app, repoRoot, queue, auth, fail }) {
      * third: "the only games here are other people's".
      */
     app.post('/api/surprise', (req, res) => {
-        const owner = auth.requireUser(req, res);
+        const owner = auth.requireUser(req, res, { scope: 'forge' });
         if (!owner) {
             return;
         }

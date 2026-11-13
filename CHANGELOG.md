@@ -2,6 +2,65 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 36 — the forge CLI, and three scopes that were not scopes
+
+- **`cli/`, an installable `forge` that needs Node and nothing else.** The
+  directory `forge/cli.js:249` has been pointing at since Prompt 32 -- "there
+  is no bin yet; Prompt 36 is the installable CLI". `login` is a device-code
+  flow: print a short code and a URL, the user approves in a browser where
+  they are already signed in, the terminal polls and stores a personal token
+  in `~/.forge/config.json` at 0600. `new` runs a forge on the server and
+  streams the same SSE the website reads; `build` uploads the folder you are
+  standing in and compiles it in the server's container; `list`, `open`,
+  `publish` and `tokens` are the rest. **Every module under `cli/` imports
+  Node builtins and its own siblings only**, enforced by a source scan, for
+  three reasons that agree: the directory is published, so reaching into
+  `server/` would ship a client depending on files `files: ["cli/"]` does not
+  include; CI never runs `npm install`, so a dependency would make this CLI's
+  own tests the ones that skip, on precisely the bare-Node machine the
+  done-when describes; and builtins cover all of it. The cost is three
+  hand-copied rules -- the 0600 atomic write, the target/visibility/scope
+  lists, and the upload path rule -- each of which a test imports BOTH sides
+  of and compares, which turns a copy from a risk into a pinned duplicate.
+  **Done when: `node --test test/cli/e2e.test.js` -- a real server, the real
+  binary as a child process, a real `~/.forge/config.json` at mode 600 and
+  `a-game-about-sharks-sd.zip` on disk in `./dist/`.**
+
+- **A present `Authorization` header is AUTHORITATIVE, and that is the
+  load-bearing line.** A bearer token that is malformed, unknown, revoked or
+  expired is a refusal -- never a fall-through to the cookie, and never to
+  `LOCAL_OWNER`. Mode 2 is why: with no identity provider `auth.js` answered
+  `LOCAL_OWNER` for every request, so a fall-through would have accepted a
+  REVOKED token as the operator and this prompt's done-when would have gone
+  green for the wrong reason on exactly the single-operator machine it
+  describes. The tests therefore run in UNCONFIGURED mode, which is the case
+  that was blind; configured mode passes either way. Tokens are stored as
+  `sha256(token)` rather than encrypted -- `github-tokens.js` must RECOVER
+  GitHub's token and we only ever verify ours -- which also means there is no
+  key to configure and `forge login` works on a clean checkout. Revocation
+  leaves a tombstone, so "revoked" and "unknown" stay different answers.
+  **Done when: a revoked token answers `{"code":"token_revoked"}` with exit 2
+  and a no-header control on the same server still returns
+  `local:operator`.**
+
+- **An end-to-end test found two of the three scopes enforced NOWHERE.**
+  `forge publish` succeeded with a forge-only token, and `forge` was unchecked
+  on all three create routes -- the ones that spend money. They were granted
+  at login, displayed on the approval page and listed by `forge tokens`; only
+  `build` was actually wired. A scope promised everywhere and checked in one
+  place is worse than no scope at all. The fix is three lines; the guard
+  against it recurring is `test/server/scopes.test.js`, an INVENTORY rather
+  than a sample -- a table of every route that spends money, consumes the
+  compiler or is seen by strangers, each checked three ways (refused without
+  the scope, **not** refused with it, **not** refused for a browser session),
+  plus an assertion that the table covers every scope `PAT_SCOPES` declares.
+  Two further bugs came from the same habit of letting a test disagree: a
+  build counted against the owner's `maxStoredGamesPerUser`, so a refusal
+  said "You have 3 games" to somebody who had none, and a build id with a
+  hyphen could collide with a slugified prompt in a queue keyed by slug.
+  **Done when: `make test-js` 1395 pass, 0 fail, 0 skipped over 82 files, and
+  each of the three scope checks fails its inventory test when mutated away.**
+
 ## Prompt 40 — the Dreamcast: a burned CD-R, and a proof that had to change
 
 - **The ninth console, and the only build box here that compiles its own

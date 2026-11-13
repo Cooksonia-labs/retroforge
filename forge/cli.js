@@ -246,8 +246,12 @@ const USAGE = `usage:
  * cost is that a game cannot be forged from the single-word prompt "list" --
  * stated in --help rather than left as a surprise.
  *
- * These are `node forge/cli.js <sub>` and not a real `forge` command because
- * there is no bin yet; Prompt 36 is the installable CLI.
+ * These are `node forge/cli.js <sub>` and not a real `forge` command, and
+ * since Prompt 36 that is a CHOICE rather than a gap: `cli/forge.js` is the
+ * installed one, and it talks to a SERVER over HTTP. This file runs the
+ * pipeline locally and needs the checkout, Docker and a Claude login, so two
+ * programs called `forge` on one PATH would be an ambiguity nobody can see.
+ * package.json gives this one no `bin` on purpose. See docs/CLI.md.
  */
 const SUBCOMMANDS = ['remix', 'list', 'recount', 'review', 'task', 'import', 'studio', 'perf'];
 

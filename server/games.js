@@ -33,6 +33,7 @@ import { lineageOf, withRemixCounts } from './lineage.js';
 import { parseCatalog, templateByName } from '../forge/catalog.js';
 import { SLUG_MAX } from '../forge/slug.js';
 import { canList, canReach, ownership } from './visibility.js';
+import { LEGACY_BASE, linkFor } from './v1.js';
 
 export const FORGE_LOG = 'forge-log.md';
 export const DESCRIPTION = 'description.md';
@@ -324,7 +325,7 @@ export function previewDir(repoRoot, slug) {
  * drawn placeholder. This exists so that the day a frame IS captured, it
  * appears with no further work.
  */
-export function listScreenshots(repoRoot, slug) {
+export function listScreenshots(repoRoot, slug, base = LEGACY_BASE) {
     const dir = previewDir(repoRoot, slug);
     if (!existsSync(dir)) {
         return [];
@@ -333,7 +334,7 @@ export function listScreenshots(repoRoot, slug) {
         return readdirSync(dir)
             .filter((name) => previewFileName(name) !== null)
             .sort()
-            .map((name) => `/api/games/${slug}/${PREVIEW_DIR}/${name}`);
+            .map((name) => linkFor(base, `/api/games/${slug}/${PREVIEW_DIR}/${name}`));
     } catch {
         return [];
     }
@@ -424,7 +425,9 @@ export function deriveStatus({ dir, record, error, job }) {
  * handled. Found by running a real Surprise me and watching the listing, not
  * by reading this function.
  */
-export function gameSummary({ repoRoot, slug, dir, record, error, job = null }) {
+export function gameSummary({
+    repoRoot, slug, dir, record, error, job = null, base = LEGACY_BASE,
+}) {
     /*
      * The console is resolved FIRST, because the package's name depends on it.
      * See the note on `target` below for why this is targetOf and not a
@@ -470,8 +473,8 @@ export function gameSummary({ repoRoot, slug, dir, record, error, job = null }) 
          * not a test of anything. The zip is the last step and the only
          * honest signal.
          */
-        download: hasZip ? `/downloads/${pkg}` : null,
-        discDownload: hasDisc ? `/downloads/${discName(slug)}` : null,
+        download: hasZip ? linkFor(base, `/downloads/${pkg}`) : null,
+        discDownload: hasDisc ? linkFor(base, `/downloads/${discName(slug)}`) : null,
         /*
          * Record first then job, like the four above, and for the sharpest
          * version of that reason: these two decide who may SEE the row.
@@ -588,13 +591,16 @@ function forViewer(row, viewer) {
  *
  * @param {{repoRoot: string, jobs?: Array<object>, viewer?: string|null}} input
  */
-export function listGameSummaries({ repoRoot, jobs = [], viewer = null }) {
+export function listGameSummaries({
+    repoRoot, jobs = [], viewer = null, base = LEGACY_BASE,
+}) {
     const jobBySlug = new Map(jobs.map((job) => [job.slug, job]));
 
     /* listGames already sorts newest-first and puts recordless games last,
      * and it survives a corrupt record rather than throwing -- which matters
      * here, because the listing is how somebody finds out one is corrupt. */
     const onDisk = listGames(repoRoot).map((game) => gameSummary({
+        base,
         repoRoot,
         slug: game.slug,
         dir: game.dir,
@@ -698,9 +704,11 @@ function metaDescriptions(dir) {
  * @param {{repoRoot: string, slug: string, job?: object|null,
  *          jobs?: Array<object>}} input
  */
-export function readGameDetail({ repoRoot, slug, job = null, jobs = [], viewer = null }) {
+export function readGameDetail({
+    repoRoot, slug, job = null, jobs = [], viewer = null, base = LEGACY_BASE,
+}) {
     const dir = gameDir(repoRoot, slug);
-    const stream = `/api/forge/${slug}/stream`;
+    const stream = linkFor(base, `/api/forge/${slug}/stream`);
 
     if (!existsSync(dir)) {
         /* A queued job has no directory yet, but it is still a real thing
@@ -801,12 +809,12 @@ export function readGameDetail({ repoRoot, slug, job = null, jobs = [], viewer =
     const counts = childCounts(pairs);
 
     return {
-        ...forViewer(gameSummary({ repoRoot, slug, dir, record, error, job }), viewer),
+        ...forViewer(gameSummary({ repoRoot, slug, dir, record, error, job, base }), viewer),
         ...metaDescriptions(dir),
         remixCount: counts.get(slug) ?? 0,
         lineage: lineageOf(slug, onDisk, pairs, viewer),
         controls: controlsFor(repoRoot, record?.template ?? null),
-        screenshots: listScreenshots(repoRoot, slug),
+        screenshots: listScreenshots(repoRoot, slug, base),
         description: description === null ? null : description.trim(),
         /* So a client knows whether the stream will have anything in it. */
         hasLog: existsSync(join(dir, FORGE_LOG)),

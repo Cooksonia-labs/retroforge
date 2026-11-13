@@ -53,6 +53,7 @@ import {
 } from './build-jobs.js';
 import { TARGETS } from '../forge/game-json.js';
 import { API_CODES } from './codes.js';
+import { apiBase, linkFor } from './v1.js';
 
 /* The same SSE knobs the forge stream uses, named here rather than imported
  * because stream.js does not export them individually. */
@@ -172,8 +173,8 @@ export function registerBuildRoutes({
                 position,
                 files: written,
                 target: manifest.target,
-                stream: `/api/build/${id}/stream`,
-                build: `/api/build/${id}`,
+                stream: linkFor(apiBase(req), `/api/build/${id}/stream`),
+                build: linkFor(apiBase(req), `/api/build/${id}`),
             });
         } catch (cause) {
             /* The queue refused -- full, most likely. The source tree it will
@@ -274,8 +275,8 @@ export function registerBuildRoutes({
                 position,
                 repo,
                 target: target ?? null,
-                stream: `/api/build/${id}/stream`,
-                build: `/api/build/${id}`,
+                stream: linkFor(apiBase(req), `/api/build/${id}/stream`),
+                build: linkFor(apiBase(req), `/api/build/${id}`),
             });
         } catch (cause) {
             fail(res, cause.status ?? 500, cause.message,

@@ -35,6 +35,7 @@ import {
     DEFAULT_VISIBILITY, VISIBILITY, canList, canReach, isVisibility, ownership,
 } from './visibility.js';
 import { API_CODES } from './codes.js';
+import { apiBase, linkFor } from './v1.js';
 
 /*
  * THE `forge` SCOPE GUARDS ALL THREE ROUTES HERE.
@@ -154,8 +155,8 @@ export function registerCreateRoutes({ app, repoRoot, queue, auth, fail }) {
                 position,
                 visibility,
                 target,
-                stream: `/api/forge/${slug}/stream`,
-                game: `/api/games/${slug}`,
+                stream: linkFor(apiBase(req), `/api/forge/${slug}/stream`),
+                game: linkFor(apiBase(req), `/api/games/${slug}`),
             });
         } catch (cause) {
             if (passThrough(res, cause)) {
@@ -253,8 +254,8 @@ export function registerCreateRoutes({ app, repoRoot, queue, auth, fail }) {
                 parent,
                 position,
                 visibility,
-                stream: `/api/forge/${slug}/stream`,
-                game: `/api/games/${slug}`,
+                stream: linkFor(apiBase(req), `/api/forge/${slug}/stream`),
+                game: linkFor(apiBase(req), `/api/games/${slug}`),
             });
         } catch (cause) {
             if (passThrough(res, cause)) {
@@ -344,8 +345,8 @@ export function registerCreateRoutes({ app, repoRoot, queue, auth, fail }) {
                 prompt: picked.prompt,
                 position,
                 visibility,
-                stream: `/api/forge/${slug}/stream`,
-                game: `/api/games/${slug}`,
+                stream: linkFor(apiBase(req), `/api/forge/${slug}/stream`),
+                game: linkFor(apiBase(req), `/api/games/${slug}`),
             });
         } catch (cause) {
             if (passThrough(res, cause)) {

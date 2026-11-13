@@ -35,6 +35,7 @@ import {
 import { createTail } from './tail.js';
 import { canReach, ownership } from './visibility.js';
 import { API_CODES, fail } from './codes.js';
+import { apiBase } from './v1.js';
 
 export const DEFAULT_POLL_MS = 250;
 /* Comfortably inside the 60s that proxies and load balancers tend to use. */
@@ -226,7 +227,9 @@ export function createStreamHandler({
              * rather than the real one -- readGameDetail answers null for a
              * game the caller may not see, and "may not see" must not change
              * mid-stream for somebody who was already let in. */
-            const detail = readGameDetail({ repoRoot, slug, job: queue.job(slug), viewer: who });
+            const detail = readGameDetail({
+                repoRoot, slug, job: queue.job(slug), viewer: who, base: apiBase(req),
+            });
             sendJson(res, 'done', {
                 slug,
                 status: detail?.status ?? deriveStatus({

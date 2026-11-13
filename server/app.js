@@ -43,6 +43,7 @@ import { createTail } from './tail.js';
 import { injectUnfurl } from './unfurl.js';
 import { canChange, canReach, ownership } from './visibility.js';
 import { API_CODES, fail } from './codes.js';
+import { apiBase, createV1BearerGuard, createV1Rewriter } from './v1.js';
 
 export class ServerError extends Error {}
 
@@ -163,6 +164,23 @@ export async function createApp({
         app.set('trust proxy', 1);
     }
     /*
+     * Prompt 37: /api/v1, and it goes FIRST -- before the body parser, before
+     * the build routes, before anything that could match.
+     *
+     * It rewrites `req.url` from `/api/v1/x` to `/api/x` so every route below
+     * is registered exactly once and answers on both paths. Mounted anywhere
+     * later and the request would already have been dispatched (or refused by
+     * the 404 catch-all) against a path no route has.
+     *
+     * The bearer guard sits immediately behind it, so it can see the base
+     * stamp. It exists because seven routes below resolve the caller with
+     * `viewer()` and answer 200 to a revoked token; see server/v1.js for why
+     * that is right for the website and wrong for a public API.
+     */
+    app.use(createV1Rewriter());
+    app.use(createV1BearerGuard({ principal: authn.principal }));
+
+    /*
      * Prompt 36's build routes go in BEFORE the body parser, and that
      * ordering is a decision rather than a tidiness.
      *
@@ -278,6 +296,7 @@ export async function createApp({
                 repoRoot,
                 jobs: queue.activeJobs(),
                 viewer: authn.viewer(req),
+                base: apiBase(req),
             }),
         });
     });
@@ -360,6 +379,7 @@ export async function createApp({
         const detail = readGameDetail({
             repoRoot,
             slug,
+            base: apiBase(req),
             job: queue.job(slug),
             /* Every live job, not just this game's: what bumps THIS game's
              * remix count is a queued remix OF it, which is a different job
@@ -552,7 +572,16 @@ export async function createApp({
 
     app.use((req, res) => {
         if (req.path.startsWith('/api/') || req.path.startsWith('/downloads/')) {
-            fail(res, 404, `no such endpoint: ${req.method} ${req.path}`,
+            /*
+             * originalUrl, not req.path: the v1 rewriter above has already
+             * turned `/api/v1/nope` into `/api/nope`, and telling somebody
+             * their `/api/nope` is wrong when they asked for `/api/v1/nope`
+             * sends them looking in the wrong place. The rewrite is an
+             * implementation detail and this is the one line that would
+             * otherwise leak it.
+             */
+            fail(res, 404,
+                `no such endpoint: ${req.method} ${req.originalUrl.split('?')[0]}`,
                 { code: API_CODES.NOT_FOUND });
             return;
         }

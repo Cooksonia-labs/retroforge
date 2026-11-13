@@ -31,6 +31,7 @@ import {
     readGameDetail,
 } from './games.js';
 import { API_CODES } from './codes.js';
+import { apiBase } from './v1.js';
 
 /**
  * @param {{
@@ -149,7 +150,7 @@ export function registerFileRoutes({ app, repoRoot, queue, viewer, mayReach, fai
              * would make one instead of implying something broke.
              */
             const detail = readGameDetail({
-                repoRoot, slug, job: queue.job(slug), viewer: viewer(req),
+                repoRoot, slug, job: queue.job(slug), viewer: viewer(req), base: apiBase(req),
             });
             if (!detail) {
                 fail(res, 404, 'no such game', { slug, code: API_CODES.NOT_FOUND });

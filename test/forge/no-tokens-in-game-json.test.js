@@ -36,7 +36,7 @@ const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
  * server-to-server (ghs_) and refresh (ghr_). */
 const TOKEN_PREFIXES = ['gho_', 'ghp_', 'ghu_', 'ghs_', 'ghr_'];
 
-test('the key allowlist is exactly these thirteen fields', () => {
+test('the key allowlist is exactly these fourteen fields', () => {
     /*
      * Pinned by VALUE, not by a regex over the names. The first version of
      * this test screened for /token/ and failed on `tokens` -- which is the
@@ -52,6 +52,7 @@ test('the key allowlist is exactly these thirteen fields', () => {
     assert.deepEqual(GAME_JSON_KEYS, [
         'slug', 'title', 'prompt', 'template', 'target', 'parent', 'createdAt',
         'status', 'remixCount', 'owner', 'visibility', 'costUsd', 'tokens',
+        'keySource',
     ]);
 });
 

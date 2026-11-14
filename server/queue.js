@@ -49,6 +49,9 @@ import {
     VISIBILITY_LEVELS,
     listGames as listGamesOnDisk,
     readGameJson,
+    KEY_BYOK,
+    KEY_HOUSE,
+    isHouseRun,
 } from '../forge/game-json.js';
 import { slugify } from '../forge/slug.js';
 import { gameDir } from './games.js';
@@ -413,13 +416,25 @@ export function createQueue({
      * could not be parsed, are invisible to the cap. Null is the absence of a
      * measurement, and inventing a number for it would be worse than
      * admitting the gap.
+     *
+     * SINCE PROMPT 37 IT COUNTS HOUSE RUNS ONLY. A BYOK run bills the user
+     * directly, so adding it here would let one user's spending pause the
+     * free tier for every stranger on the instance -- which is the precise
+     * failure forge/ledger.js:11 already refuses to allow for studio
+     * sessions, and it would be worse here because the person paying would be
+     * the one causing it.
+     *
+     * The reading goes through game-json.js's isHouseRun rather than an
+     * inline `!== 'byok'`, because server/admin.js sums these same records to
+     * draw the page and admin.js:107 already states the two must not be able
+     * to disagree about the cap.
      */
     function spentThisMonthCents(games, nowIso) {
         const month = monthOf(nowIso);
         let dollars = 0;
         for (const game of games) {
             const record = game.record;
-            if (!record || monthOf(record.createdAt) !== month) {
+            if (!record || monthOf(record.createdAt) !== month || !isHouseRun(record)) {
                 continue;
             }
             if (typeof record.costUsd === 'number' && Number.isFinite(record.costUsd)) {
@@ -429,30 +444,69 @@ export function createQueue({
         return Math.round(dollars * 100);
     }
 
-    function quotaRefusals({ games, who, slug }) {
+    /**
+     * What this caller may be refused for, before anything is enqueued.
+     *
+     * PROMPT 37 SPLIT THIS IN TWO, and the split is the product decision.
+     *
+     * Before, every limit here was about AGENT SPEND on one key -- the
+     * operator's -- so the monthly cap pausing everybody including the
+     * operator was coherent. Now a run is paid for by the house or by the
+     * caller, and the two limits that are about the house's money must stop
+     * applying to a run the house is not paying for:
+     *
+     *   monthlySpendCapUsdCents   house, and not the operator's own account
+     *   forgeRunsPerUserPerDay    house only -- it IS the free tier
+     *   maxStoredGamesPerUser     everybody: disk is disk
+     *   maxQueued, maxBuildMs     everybody, elsewhere: compute is compute
+     *
+     * That last pair is why Prompt 37 says "builds stay rate-limited either
+     * way" and why nothing about them changes: they live on the single
+     * `active` slot and the build timer, which no key can buy past.
+     *
+     * @param {{games: Array<object>, who: string|null, slug: string|null,
+     *          keySource?: string, isOwner?: boolean}} input
+     */
+    function quotaRefusals({
+        games, who, slug, keySource = KEY_HOUSE, isOwner = false,
+    }) {
+        const onHouseKey = keySource !== KEY_BYOK;
+
         /*
-         * THE SPEND CAP COMES FIRST, and ahead of the `if (!who)` bail below,
-         * because it is the only limit here that is not about the caller.
-         * It pauses the INSTANCE -- for everybody, including an admin, which
-         * is the point of a cap rather than a quota.
+         * THE SPEND CAP, AND IT NO LONGER COMES FIRST.
          *
-         * 503 rather than 429. The 429 beside it says "the count resets at
-         * midnight UTC", which is true of a daily allowance and false of a
-         * monthly cap; and 503 is already this file's and stream.js's code
-         * for "the server is not taking work right now". The sentence has to
-         * say the instance is paused rather than that the caller is over a
-         * limit -- these strings ARE the UI, shown verbatim by
-         * public/forge.js, and "You have forged..." would be a lie here.
+         * It used to sit above the `if (!who)` bail with a comment saying it
+         * was "the only limit here that is not about the caller". Prompt 37
+         * makes it partly about the caller, twice over -- it does not apply
+         * to a run on somebody else's key, and it does not apply to the
+         * operator's own account -- so it has to be able to see who is
+         * asking. With `who` null it applies in full, which is the strict
+         * direction and the right one for a caller nobody can identify.
+         *
+         * WHAT THE CAP IS FOR HAS NOT CHANGED: it stops the operator's bill
+         * running away while strangers forge. What has changed is the blast
+         * radius. Pausing the owner's own account was never part of that job
+         * -- it is the one account whose spending the cap exists to protect
+         * -- and pausing a BYOK user is charging them for somebody else's
+         * bill.
+         *
+         * 503 rather than 429, still. The 429 beside it says "the count
+         * resets at midnight UTC", which is true of a daily allowance and
+         * false of a monthly cap; and 503 is already this file's and
+         * stream.js's code for "the server is not taking work right now".
+         * These strings ARE the UI, shown verbatim by public/forge.js:323, so
+         * the sentence has to name the free tier rather than the instance --
+         * and it names the way through, because there now is one.
          */
-        if (Number.isFinite(monthlyCapCents)) {
+        if (Number.isFinite(monthlyCapCents) && onHouseKey && !isOwner) {
             const spent = spentThisMonthCents(games, now().toISOString());
             if (spent >= monthlyCapCents) {
                 const money = (cents) => `$${(cents / 100).toFixed(2)}`;
                 throw new QueueError(
-                    `Forging is paused: this instance has spent ${money(spent)} this month, `
-                    + `which is its cap of ${money(monthlyCapCents)}. `
-                    + 'It resumes at the start of next month, or when whoever runs this '
-                    + 'raises the cap in server/limits.json.',
+                    `The free tier is paused: this instance has spent ${money(spent)} `
+                    + `on forging this month, which is its cap of ${money(monthlyCapCents)}. `
+                    + 'It resumes at the start of next month. To forge now, add your own '
+                    + 'Anthropic API key -- runs on your key are not capped here.',
                     { status: 503, slug, code: API_CODES.FREE_TIER_PAUSED },
                 );
             }
@@ -475,19 +529,78 @@ export function createQueue({
             }
         }
 
-        if (Number.isFinite(runsPerDay)) {
+        /*
+         * THE DAILY ALLOWANCE IS THE FREE TIER, which is why this is the
+         * second limit Prompt 37 made key-aware. Counting a run the user paid
+         * for against an allowance they are paying to be outside of would
+         * charge them twice.
+         *
+         * Both halves of the count are filtered, and the second half is the
+         * one that is easy to miss: `liveFor` returns jobs that have no
+         * record yet, so a BYOK run in flight would spend a free-tier slot
+         * for the twenty minutes before it writes one. The job carries
+         * `keySource` for exactly this.
+         */
+        if (Number.isFinite(runsPerDay) && onHouseKey) {
             const today = dayOf(now().toISOString());
-            const runs = mine.filter((game) => dayOf(game.record?.createdAt) === today).length
-                + liveFor(games, who).length;
+            const runs = mine.filter((game) => dayOf(game.record?.createdAt) === today
+                && isHouseRun(game.record)).length
+                + liveFor(games, who).filter((job) => job.keySource !== KEY_BYOK).length;
             if (runs >= runsPerDay) {
                 throw new QueueError(
                     `You have forged ${runs} ${runs === 1 ? 'game' : 'games'} today, `
-                    + `which is the limit of ${runsPerDay}. `
-                    + 'The count resets at midnight UTC.',
+                    + `which is the free tier's limit of ${runsPerDay}. `
+                    + 'The count resets at midnight UTC, and runs on your own '
+                    + 'Anthropic API key do not count against it.',
                     { status: 429, slug, code: API_CODES.FREE_TIER_EXHAUSTED },
                 );
             }
         }
+    }
+
+    /**
+     * What a caller has spent today, without refusing anything.
+     *
+     * DERIVED FROM THE SAME TWO EXPRESSIONS THE REFUSAL USES, in the same
+     * function scope, because the failure this is most likely to have is
+     * disagreeing with the thing it describes -- a page that says "3 of 5"
+     * next to a 429 is worse than no page. If these ever need to diverge,
+     * that is a sign one of them is wrong.
+     *
+     * It REFUSES NOTHING and throws nothing: it is the answer to "how am I
+     * being metered", which a personal access token may ask even though it
+     * may not change the key that decides.
+     *
+     * @param {{who: string|null, keySource?: string, isOwner?: boolean}} input
+     */
+    function usageFor({ who, keySource = KEY_HOUSE, isOwner = false }) {
+        const games = listGames(repoRoot);
+        const onHouseKey = keySource !== KEY_BYOK;
+        const mine = who ? ownedBy(games, who) : [];
+        const today = dayOf(now().toISOString());
+        const runsToday = mine.filter((game) => dayOf(game.record?.createdAt) === today
+            && isHouseRun(game.record)).length
+            + (who ? liveFor(games, who).filter((job) => job.keySource !== KEY_BYOK).length : 0);
+
+        const spentCents = Number.isFinite(monthlyCapCents)
+            ? spentThisMonthCents(games, now().toISOString())
+            : null;
+
+        return {
+            keySource,
+            /* Null means unenforced rather than zero, the same reading
+             * limits.js uses: zero would say "you may forge nothing". */
+            runsToday: onHouseKey ? runsToday : null,
+            runsPerDay: Number.isFinite(runsPerDay) ? runsPerDay : null,
+            /* The two reasons a forge would be refused right now, separately,
+             * because the remedies differ: wait a day, or wait a month. */
+            freeTierExhausted: Boolean(
+                onHouseKey && Number.isFinite(runsPerDay) && runsToday >= runsPerDay,
+            ),
+            freeTierPaused: Boolean(
+                onHouseKey && !isOwner && spentCents !== null && spentCents >= monthlyCapCents,
+            ),
+        };
     }
 
     /* What a caller is allowed to see. The child handle and the output
@@ -716,9 +829,20 @@ export function createQueue({
          *
          * @returns {{slug: string, position: number}}
          */
+        usageFor,
+
         enqueue({
             prompt, template = null, parent = null, target = null,
             owner = null, visibility = null,
+            /*
+             * Prompt 37. Which key pays for this run, and whether the caller
+             * is the operator -- both resolved by server/create.js from the
+             * stored BYOK record and RETROFORGE_ADMINS, never sent by a
+             * client. A request that could name its own keySource would be a
+             * request that could opt out of the free tier's counter.
+             */
+            keySource = KEY_HOUSE,
+            isOwner = false,
         } = {}) {
             if (typeof prompt !== 'string' || prompt.trim() === '') {
                 throw new QueueError('a prompt is required: say what game you want',
@@ -802,7 +926,7 @@ export function createQueue({
              * already taken.
              */
             const games = listGames(repoRoot);
-            quotaRefusals({ games, who: owner, slug });
+            quotaRefusals({ games, who: owner, slug, keySource, isOwner });
 
             const live = active?.slug === slug
                 ? active
@@ -876,6 +1000,10 @@ export function createQueue({
                 parent,
                 owner: owner ?? null,
                 visibility: visibility ?? null,
+                /* Read by quotaRefusals through liveFor, so a BYOK run in
+                 * flight does not spend a free-tier slot for the twenty
+                 * minutes before it writes a record. */
+                keySource,
                 state: JOB_QUEUED,
                 enqueuedAt: iso(),
                 startedAt: null,

@@ -107,6 +107,7 @@ export const V1_ROUTES = Object.freeze([
     /* Who you are, and what this terminal may do. */
     { method: 'GET', path: '/api/v1/me', scope: null },
     { method: 'GET', path: '/api/v1/tokens', scope: null },
+    { method: 'GET', path: '/api/v1/me/usage', scope: null },
     { method: 'GET', path: '/api/v1/me/key', scope: null },
     { method: 'PUT', path: '/api/v1/me/key', scope: null },
     { method: 'DELETE', path: '/api/v1/me/key', scope: null },

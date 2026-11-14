@@ -611,6 +611,22 @@ export function createAuth({
         viewer,
         requireUser,
         isAdmin,
+        /*
+         * Prompt 37. Whether an OWNER ID is the operator's -- which is a
+         * different question from isAdmin(req), and the difference matters.
+         *
+         * isAdmin is about a REQUEST and deliberately refuses a token
+         * (auth.js's "a credential in a file on a laptop must not reach the
+         * spend page"). The monthly cap's exemption is about an ACCOUNT: if
+         * the operator forges from their own terminal with a personal access
+         * token, that is still their account and still the one account the
+         * cap exists to protect rather than to pause. Routing that through
+         * isAdmin would have made `forge new` the one way the operator could
+         * pause themselves.
+         *
+         * Same set, one source, two readings.
+         */
+        isOwnerId: (owner) => typeof owner === 'string' && adminIds.has(owner),
         requireAdmin,
         register,
         /* Whether this server can check a bearer token at all, so a route

@@ -50,6 +50,17 @@ function scratch() {
 
 const fakeQueue = () => ({
     job: () => null, jobs: () => [], activeJobs: () => [], buildJob: () => null,
+    /* The shape server/queue.js:usageFor really returns. Faked rather than
+     * driven through a real queue because what is under test here is the
+     * ROUTE -- who may read it, and what it refuses to include -- and the
+     * counting itself has its own tests in quotas.test.js. */
+    usageFor: ({ keySource }) => ({
+        keySource,
+        runsToday: keySource === 'byok' ? null : 0,
+        runsPerDay: 5,
+        freeTierExhausted: false,
+        freeTierPaused: false,
+    }),
 });
 
 /**
@@ -242,6 +253,72 @@ test('with no RETROFORGE_TOKEN_KEY the routes answer 501 and name the variable',
             assert.equal(refused.code, 'byok_unavailable', method);
             assert.match(refused.error, /RETROFORGE_TOKEN_KEY/, method);
         }
+    });
+
+/* ---------------------------------------------------------------- usage */
+
+test('GET /api/me/usage is readable BY A TOKEN, unlike the key routes',
+    { skip: !expressAvailable }, async () => {
+        /*
+         * The asymmetry this whole file exists to draw, stated from the other
+         * side: knowing how you are being metered is not the same as being
+         * able to change it. A CLI about to be refused for the day should
+         * find that out before it spends twenty minutes discovering it, and
+         * Prompt 38's MCP server needs exactly this to decide whether to try.
+         */
+        const repoRoot = scratch();
+        const http = await serve({ repoRoot });
+
+        for (const who of [http.asSession, http.asToken]) {
+            const response = await http.send('GET', '/api/me/usage', who);
+            assert.equal(response.status, 200);
+            const usage = await response.json();
+            assert.equal(usage.byok, false);
+            assert.equal(usage.keySource, 'house');
+            assert.equal(usage.freeTierExhausted, false);
+        }
+    });
+
+test('usage says byok once a key is stored, and never the key',
+    { skip: !expressAvailable }, async () => {
+        const http = await serve();
+        await http.send('PUT', '/api/me/key', http.asSession, { apiKey: A_KEY });
+
+        const response = await http.send('GET', '/api/me/usage', http.asToken);
+        const text = await response.text();
+        const usage = JSON.parse(text);
+
+        assert.equal(usage.byok, true);
+        assert.equal(usage.keySource, 'byok');
+        /* Null rather than 0: on a user's own key there is no daily count to
+         * report, and 0 would read as "you have used none of your five". */
+        assert.equal(usage.runsToday, null);
+        /* The hint belongs to the key-management surface, which a token may
+         * not reach -- so it must not arrive here by the back door. */
+        assert.equal(Object.hasOwn(usage, 'keyHint'), false);
+        assert.equal(text.includes('AB12'), false);
+        assert.equal(text.includes('sk-ant'), false);
+    });
+
+test('usage reports a BROKEN key as broken, and meters the house tier',
+    { skip: !expressAvailable }, async () => {
+        /* The state create.js falls back on. A user whose record will not
+         * decrypt is on the house tier whether they realise it or not, and
+         * this is the route that tells them. */
+        const http = await serve({
+            byok: { describe: () => ({ byok: true, broken: true, error: 'will not decrypt' }) },
+        });
+
+        const usage = await (await http.send('GET', '/api/me/usage', http.asSession)).json();
+        assert.equal(usage.byok, false, 'a key that cannot be read is not a key in use');
+        assert.equal(usage.byokBroken, true);
+        assert.equal(usage.keySource, 'house');
+    });
+
+test('usage is 401 to a stranger rather than a default answer',
+    { skip: !expressAvailable }, async () => {
+        const http = await serve();
+        assert.equal((await http.send('GET', '/api/me/usage', {})).status, 401);
     });
 
 /* ------------------------------------------------------------------- v1 */

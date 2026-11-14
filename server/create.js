@@ -26,7 +26,7 @@ import { existsSync } from 'node:fs';
 
 import { gameDir, isValidSlug } from './games.js';
 import {
-    TARGET_DEFAULT, TARGETS, listGames, readGameJson,
+    KEY_BYOK, KEY_HOUSE, TARGET_DEFAULT, TARGETS, listGames, readGameJson,
 } from '../forge/game-json.js';
 import { loadMutations } from '../forge/mutations.js';
 import { noSurpriseReason, pickSurprise } from '../forge/surprise.js';
@@ -59,7 +59,47 @@ import { apiBase, linkFor } from './v1.js';
  *   fail: Function,
  * }} input
  */
-export function registerCreateRoutes({ app, repoRoot, queue, auth, fail }) {
+export function registerCreateRoutes({
+    app, repoRoot, queue, auth, fail,
+    /* Prompt 37: the BYOK store, or null when no key is configured. */
+    byok = null,
+    /*
+     * Whether an owner id is the operator's -- auth.js's own allowlist, by
+     * reference rather than copied, so "the operator" cannot come to mean
+     * two different things in two files. The monthly cap does not pause
+     * these accounts. Defaults to "nobody is", which is the direction that
+     * cannot accidentally exempt a stranger.
+     */
+    isOwnerId = () => false,
+}) {
+    /**
+     * Who is paying for this run.
+     *
+     * RESOLVED HERE, NEVER SENT BY THE CLIENT. A request that could name its
+     * own keySource would be a request that could opt out of the free tier's
+     * counter by typing one word, which is the whole of the metering.
+     *
+     * A BROKEN KEY FALLS BACK TO THE HOUSE rather than refusing the forge,
+     * and that is the one judgement call in this function. byok.describe()
+     * reports `broken` for a record that will not decrypt -- a rotated
+     * RETROFORGE_TOKEN_KEY, most likely -- and the alternatives were to
+     * refuse the run or to try the key and let the agent fail twenty minutes
+     * in. Falling back costs the operator one free-tier run and tells the
+     * user through GET /api/v1/me/key, which already reports `broken`.
+     * Refusing would lock somebody out of a product they can still use.
+     */
+    function paymentFor(owner) {
+        const isOwner = isOwnerId(owner);
+        if (!byok) {
+            return { keySource: KEY_HOUSE, isOwner };
+        }
+        const described = byok.describe(owner);
+        return {
+            keySource: described.byok && !described.broken ? KEY_BYOK : KEY_HOUSE,
+            isOwner,
+        };
+    }
+
     /* The queue knows whether a refusal is the caller's fault, a collision,
      * a quota or back-pressure; this file does not re-derive it. */
     const passThrough = (res, cause) => {
@@ -148,7 +188,7 @@ export function registerCreateRoutes({ app, repoRoot, queue, auth, fail }) {
 
         try {
             const { slug, position } = queue.enqueue({
-                prompt, template, target, owner, visibility,
+                prompt, template, target, owner, visibility, ...paymentFor(owner),
             });
             res.status(201).json({
                 slug,
@@ -248,7 +288,9 @@ export function registerCreateRoutes({ app, repoRoot, queue, auth, fail }) {
         }
 
         try {
-            const { slug, position } = queue.enqueue({ prompt, parent, owner, visibility });
+            const { slug, position } = queue.enqueue({
+                prompt, parent, owner, visibility, ...paymentFor(owner),
+            });
             res.status(201).json({
                 slug,
                 parent,
@@ -334,6 +376,7 @@ export function registerCreateRoutes({ app, repoRoot, queue, auth, fail }) {
                 parent: picked.game.slug,
                 owner,
                 visibility,
+                ...paymentFor(owner),
             });
             res.status(201).json({
                 slug,

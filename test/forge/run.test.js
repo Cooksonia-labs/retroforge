@@ -985,6 +985,15 @@ test('a successful run records every field accurately', () => {
          */
         costUsd: 0.25,
         tokens: 60,
+        /*
+         * 'house', because this run came through the CLI with no key of its
+         * own. Prompt 37's reading: a run with no stored user key is paid for
+         * by whoever's ANTHROPIC_API_KEY the process inherited, which is the
+         * operator's -- and it is that word, rather than the absence of a
+         * field, that decides whether the run counts against the free tier's
+         * day and the instance's month.
+         */
+        keySource: 'house',
     });
     assert.equal(result.ok, true);
 });

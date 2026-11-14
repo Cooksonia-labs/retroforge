@@ -150,6 +150,15 @@ test('POST /api/forge accepts a prompt and hands back the slug', { skip: !expres
         target: 'wii',
         owner: 'local:operator',
         visibility: 'private',
+        /*
+         * Prompt 37: who pays. Resolved by the route from the stored BYOK
+         * record and the admin allowlist, NEVER from the body -- a request
+         * that could name its own keySource could opt out of the free tier's
+         * counter by typing one word. `isOwner` is true here because an
+         * unconfigured server's single operator IS the default allowlist.
+         */
+        keySource: 'house',
+        isOwner: true,
     }]);
 });
 
@@ -409,6 +418,8 @@ test('POST /api/games/:slug/remix enqueues against the parent', { skip: !express
         parent: 'shark-pong',
         owner: 'local:operator',
         visibility: 'private',
+        keySource: 'house',
+        isOwner: true,
     }]);
 });
 

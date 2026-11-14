@@ -144,6 +144,8 @@ test('a surprise enqueues a remix of the game it picked', { skip: !expressAvaila
         parent: 'scrap-runner',
         owner: 'local:operator',
         visibility: 'private',
+        keySource: 'house',
+        isOwner: true,
     }]);
 });
 

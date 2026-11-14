@@ -32,11 +32,15 @@
 
 import { API_CODES } from './codes.js';
 import { ByokError } from './byok.js';
+import { KEY_BYOK, KEY_HOUSE } from '../forge/game-json.js';
 
 /**
- * @param {{app: object, auth: object, fail: Function, byok?: object|null}} options
+ * @param {{app: object, auth: object, fail: Function, byok?: object|null,
+ *          queue?: object|null, isOwnerId?: Function}} options
  */
-export function registerByokRoutes({ app, auth, fail, byok = null }) {
+export function registerByokRoutes({
+    app, auth, fail, byok = null, queue = null, isOwnerId = () => false,
+}) {
     /**
      * The caller, if they are allowed to manage a key at all.
      *
@@ -71,6 +75,63 @@ export function registerByokRoutes({ app, auth, fail, byok = null }) {
         }
         return who;
     }
+
+    /*
+     * GET /api/me/usage -- how this account is being metered.
+     *
+     * THE ONE ROUTE HERE A TOKEN MAY READ, and the asymmetry is the point:
+     * knowing how you are being metered is not the same as being able to
+     * change it. A CLI that is about to be refused for the day should be
+     * able to find out before it spends twenty minutes discovering it, and
+     * Prompt 38's MCP server needs exactly this to decide whether to try.
+     *
+     * It answers for the credential that ASKED. A session and a token
+     * belonging to the same account get the same numbers, because the
+     * metering is per account; what differs is only that the token cannot
+     * then go and add a key.
+     */
+    app.get('/api/me/usage', (req, res) => {
+        const who = auth.requireUser(req, res);
+        if (!who) {
+            return;
+        }
+        /*
+         * REFUSED RATHER THAN THINNED. The counts are the route; answering
+         * without them would be a page saying nothing about your quota and
+         * looking like a page that had nothing to say.
+         *
+         * Checked here rather than thrown at wire time, which the first
+         * draft did: createApp is built with a partial fake queue in a dozen
+         * existing route tests that have nothing to do with metering, and
+         * failing their construction would have made this prompt's change
+         * look like their bug. Unreachable in production -- server/index.js
+         * always passes the real queue.
+         */
+        if (typeof queue?.usageFor !== 'function') {
+            fail(res, 500, 'this server cannot report usage: the queue is not wired in.',
+                { code: API_CODES.SERVER_ERROR });
+            return;
+        }
+        const described = byok ? byok.describe(who) : { byok: false, broken: false };
+        const usable = described.byok && !described.broken;
+        res.json({
+            /* Deliberately not `described` wholesale: this route is readable
+             * by a token, and the hint and the addedAt belong to the key
+             * management surface, which is not. */
+            byok: usable,
+            byokBroken: Boolean(described.broken),
+            /* No `queue ? … : {}` fallback. A usage route that quietly
+             * omitted the counts when wired wrong would be a page saying
+             * nothing about your quota and looking like a page that had
+             * nothing to say -- the same class of silence this prompt's
+             * `fail` refuses for error codes. The counts are the route. */
+            ...queue.usageFor({
+                who,
+                keySource: usable ? KEY_BYOK : KEY_HOUSE,
+                isOwner: isOwnerId(who),
+            }),
+        });
+    });
 
     /** What is on file. Never the key itself -- see byok.js:describe. */
     app.get('/api/me/key', (req, res) => {

@@ -229,7 +229,13 @@ export async function createApp({
     authn.register(app);
 
     /* The three routes that spend money and stamp an owner. */
-    registerCreateRoutes({ app, repoRoot, queue, auth: authn, fail });
+    registerCreateRoutes({
+        app, repoRoot, queue, auth: authn, fail,
+        /* Prompt 37: who pays for the run. Both resolved per request in
+         * create.js, never read from the body. */
+        byok,
+        isOwnerId: authn.isOwnerId,
+    });
 
     /* Connect, pick a repo, run a task, disconnect. `sessions` comes from the
      * auth config: authn does not expose its signer. */
@@ -276,7 +282,7 @@ export async function createApp({
      * because it is the other credential a user owns, and it answers 501
      * rather than 404 when there is no RETROFORGE_TOKEN_KEY to encrypt with.
      */
-    registerByokRoutes({ app, auth: authn, fail, byok });
+    registerByokRoutes({ app, auth: authn, fail, byok, queue, isOwnerId: authn.isOwnerId });
 
     /* GET /api/forge/:slug/stream -- forge-log.md, live. */
     app.get('/api/forge/:slug/stream', createStreamHandler({

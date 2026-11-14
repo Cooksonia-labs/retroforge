@@ -178,18 +178,50 @@ test('forge_game posts the prompt and returns the slug to poll', async () => {
         { tool: 'get_build_log', arguments: { slug: 'a-game-about-sharks' } });
 });
 
-test('forge_game forwards target, template and visibility when given', async () => {
+test('forge_game forwards targets, template and visibility when given', async () => {
     const { calls, ctx } = harness({
-        'POST /api/forge': [201, { slug: 'x', target: 'nds', visibility: 'unlisted' }],
+        'POST /api/forge': [201, {
+            slug: 'x', targets: ['nds', 'gba'], visibility: 'unlisted',
+        }],
     });
 
-    await call('forge_game', {
-        prompt: 'p', target: 'nds', template: 'top-down', visibility: 'unlisted',
+    const result = await call('forge_game', {
+        prompt: 'p', targets: ['nds', 'gba'], template: 'top-down', visibility: 'unlisted',
     }, ctx);
 
+    /* The LIST, forwarded as a list rather than flattened to the first or
+     * joined into a string -- the API takes `targets`, and a tool that sent
+     * one console of two would build a game the caller did not ask for. */
     assert.deepEqual(calls.find((entry) => entry.path === '/api/forge').body, {
-        prompt: 'p', target: 'nds', template: 'top-down', visibility: 'unlisted',
+        prompt: 'p', targets: ['nds', 'gba'], template: 'top-down', visibility: 'unlisted',
     });
+
+    /* And read BACK from the response, not echoed from the arguments: the
+     * server is the authority on what it accepted. */
+    assert.deepEqual(result.structuredContent.targets, ['nds', 'gba']);
+    assert.equal(result.structuredContent.target, 'nds', 'the primary is targets[0]');
+});
+
+test('forge_game reads the consoles back from the SERVER, not its own arguments', async () => {
+    /*
+     * The failure this rules out is a tool that reports what it ASKED for.
+     * The server resolves the default and is free to normalise -- so a
+     * response claiming a console the server dropped would be a lie the
+     * caller cannot detect, and the next poll would be against a game built
+     * for something else.
+     *
+     * An OLDER SERVER is the same case: one that predates Prompt 46 answers
+     * with `target` and no `targets`, and the tool has to read that rather
+     * than assume its own list came back.
+     */
+    const { ctx } = harness({
+        'POST /api/forge': [201, { slug: 'x', target: 'wii' }],
+    });
+
+    const result = await call('forge_game', { prompt: 'p', targets: ['gba'] }, ctx);
+    assert.deepEqual(result.structuredContent.targets, ['wii'],
+        'the tool echoed its own argument instead of reading the response');
+    assert.match(result.content[0].text, /for wii/);
 });
 
 test('forge_game passes the server\'s own refusal through, verbatim', async () => {

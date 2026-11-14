@@ -27,6 +27,7 @@ import { join } from 'node:path';
 
 import {
     STATUS_FAILED, STATUS_OK, TARGET_DEFAULT, listGames, readGameJson, targetOf,
+    targetsOf,
 } from '../forge/game-json.js';
 import { childCounts } from '../forge/lineage.js';
 import { lineageOf, withRemixCounts } from './lineage.js';
@@ -457,13 +458,41 @@ export function deriveStatus({ dir, record, error, job }) {
  */
 export function gameSummary({ repoRoot, slug, dir, record, error, job = null }) {
     /*
-     * The console is resolved FIRST, because the package's name depends on it.
-     * See the note on `target` below for why this is targetOf and not a
+     * The consoles are resolved FIRST, because each package's name depends on
+     * one. See the note on `target` below for why this is targetsOf and not a
      * nullable field, and packageName() for the bug this ordering fixes.
      */
-    const target = record ? targetOf(record) : (job?.target ?? TARGET_DEFAULT);
+    const targets = record
+        ? targetsOf(record)
+        : (job?.targets ?? (job?.target ? [job.target] : [TARGET_DEFAULT]));
+    const [target] = targets;
     const pkg = packageName(slug, target);
     const hasZip = existsSync(join(distDir(repoRoot), pkg));
+
+    /*
+     * ONE ROW PER CONSOLE, DERIVED AT READ TIME AND NEVER STORED.
+     *
+     * game.json keeps `targets` as a flat array of strings, and that is not a
+     * stylistic choice: GAME_JSON_KEYS is used as JSON.stringify's replacer,
+     * and an array replacer is RECURSIVE -- so `targets: [{target, status}]`
+     * would keep whichever INNER keys happen to be in the allowlist and
+     * silently drop the rest. It would appear to work today, because both
+     * `target` and `status` are in that list, and break the day `target`
+     * leaves it. Deriving from the filesystem cannot rot that way.
+     *
+     * `download` is the honest signal per console for the same reason it is
+     * for the game as a whole: a FAILED game still has a .dol, because
+     * forge/finish.js fails at the description check, which is after the
+     * build. The zip is the last step.
+     */
+    const builds = targets.map((one) => {
+        const name = packageName(slug, one);
+        const present = existsSync(join(distDir(repoRoot), name));
+        return {
+            target: one,
+            download: present ? `/downloads/${name}` : null,
+        };
+    });
     /*
      * Discs are made one at a time by hand, so the file on disk is the only
      * thing that can say whether this game has one. Deriving it from status
@@ -487,7 +516,14 @@ export function gameSummary({ repoRoot, slug, dir, record, error, job = null }) 
          * for the whole of a build the only place the chosen console exists is
          * the job.
          */
+        /* The PRIMARY console, which is targets[0]. Kept beside `targets` for
+         * every consumer written when a game had exactly one -- the install
+         * sentence, the row in `forge list`, the MCP summary. Anything showing
+         * a row PER console reads `builds` instead. */
         target,
+        /* Every console this game is for, and one build row each. */
+        targets,
+        builds,
         parent: record?.parent ?? job?.parent ?? null,
         /* The job's enqueue time rather than null, so a game being built now
          * sorts with the newest instead of falling to the bottom next to the
@@ -532,7 +568,20 @@ function pendingSummary(job) {
          * what a game runs on while it is being built for a console somebody
          * explicitly picked.
          */
-        target: job.target ?? TARGET_DEFAULT,
+        target: job.targets?.[0] ?? job.target ?? TARGET_DEFAULT,
+        /*
+         * AND THE LIST, WHICH IS THE FIFTH FIELD THROUGH THIS SEAM -- the
+         * comment above was written about the fourth and predicted this.
+         *
+         * `builds` is present and EMPTY rather than absent. A queued game has
+         * no zip for any console yet, so a row per console with a null
+         * download would be truthful and useless; an absent key would make
+         * every consumer write `summary.builds ?? []` and one of them would
+         * forget. Empty says "no packages yet" in a shape the caller can
+         * iterate.
+         */
+        targets: job.targets ?? (job.target ? [job.target] : [TARGET_DEFAULT]),
+        builds: [],
         /* A queued REMIX knows its parent before it has a directory. Reading
          * it from the job rather than hard-coding null is what stops an
          * in-flight remix being listed as a fresh forge. */

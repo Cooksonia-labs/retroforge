@@ -74,6 +74,23 @@ export function toZod(input, z) {
             case 'enum':
                 node = z.enum(field.values);
                 break;
+            /*
+             * A LIST of values from a closed set -- Prompt 46's `targets`.
+             *
+             * `.min(1)` because an empty array is not a choice: a game for no
+             * consoles cannot be built, and the server refuses it anyway, so
+             * the schema should say so where the model can read it rather than
+             * let a round trip discover it.
+             *
+             * Deliberately NOT a comma-separated string, which is how the CLI
+             * spells the same thing. A CLI has only strings; a tool schema can
+             * say "array of enum" and have the client's own validation enforce
+             * it, so the model cannot send "wii, gba" and be refused for the
+             * space.
+             */
+            case 'enum_array':
+                node = z.array(z.enum(field.values)).min(1);
+                break;
             case 'boolean':
                 node = z.boolean();
                 break;

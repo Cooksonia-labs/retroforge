@@ -54,7 +54,15 @@ test('every tool input field has a type toZod knows and a description', () => {
      * with no further detail, so catching it here is worth a test that
      * never touches zod.
      */
-    const known = new Set(['string', 'enum', 'boolean', 'integer']);
+    /*
+     * HAND-WRITTEN ON PURPOSE, and it earns the maintenance. Deriving it from
+     * toZod's own switch would make the test agree with the code by
+     * construction and assert nothing; this way, adding a type to toZod
+     * without adding it here fails -- which is what happened when Prompt 46
+     * added `enum_array`, and is the reminder that a new type also needs the
+     * per-type checks below.
+     */
+    const known = new Set(['string', 'enum', 'boolean', 'integer', 'enum_array']);
     let fields = 0;
 
     for (const tool of TOOLS) {
@@ -65,7 +73,7 @@ test('every tool input field has a type toZod knows and a description', () => {
             assert.ok(typeof field.describe === 'string' && field.describe.length > 10,
                 `${tool.name}.${name}: a parameter with no description is one the `
                 + 'model has to guess at');
-            if (field.type === 'enum') {
+            if (field.type === 'enum' || field.type === 'enum_array') {
                 assert.ok(Array.isArray(field.values) && field.values.length > 0,
                     `${tool.name}.${name}: an enum with no values`);
             }
@@ -192,10 +200,21 @@ test('the advertised schema matches what the handler requires', { skip: NEEDS_SD
 
     assert.deepEqual(forge.inputSchema.required, ['prompt']);
     assert.deepEqual(Object.keys(forge.inputSchema.properties).sort(),
-        ['prompt', 'target', 'template', 'visibility']);
-    /* The enum reaches the client, so a model picks from nine consoles
-     * rather than inventing "snes". */
-    assert.equal(forge.inputSchema.properties.target.enum.length, 9);
+        ['prompt', 'targets', 'template', 'visibility']);
+    /*
+     * AN ARRAY OF THE ENUM since Prompt 46, and both halves are asserted
+     * because either alone would pass something wrong. `type: 'array'` with
+     * no `items.enum` would let a model send ["snes"]; an enum with no array
+     * wrapper would refuse a second console. The minItems is the third: an
+     * empty list is not a choice, and the server refuses it anyway, so the
+     * schema should say so where the model can read it rather than let a
+     * round trip discover it.
+     */
+    const { targets } = forge.inputSchema.properties;
+    assert.equal(targets.type, 'array');
+    assert.equal(targets.items.enum.length, 9,
+        'a model must pick from the nine consoles rather than inventing "snes"');
+    assert.equal(targets.minItems, 1);
 });
 
 test('a tool with no arguments still advertises an object schema', { skip: NEEDS_SDK }, async () => {

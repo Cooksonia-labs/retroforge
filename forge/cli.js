@@ -75,7 +75,6 @@ import { createLog } from './log.js';
 import {
     buildGame,
     gitStatusPaths,
-    runClaude,
     runClaudeGate,
     runClaudeReadOnly,
     runScript,
@@ -85,7 +84,7 @@ import {
     KEY_SOURCES, TARGET_DEFAULT, TARGETS, VISIBILITY_LEVELS, readGameJson,
     targetOf, templateRootFor,
 } from './game-json.js';
-import { runClaudeViaSdk } from './agent-sdk.js';
+import { createProvider } from './providers/index.js';
 import { listGames } from './game-json.js';
 import { reconcileRemixCounts } from './lineage.js';
 import { renderList } from './list.js';
@@ -566,56 +565,50 @@ function parseArgs(argv) {
  * The real outside world. run.js takes all of these as dependencies so its
  * tests can supply fakes; this is the only place they are the real thing.
  *
- * ONE of them differs between the two paths -- runClaude -- and nothing else
- * does. That is deliberate and it is what makes "both paths produce the same
- * game" a testable claim rather than a hope: everything after the agent
+ * ONE of them differs between the agent paths -- `runClaude` -- and nothing
+ * else does. That is deliberate and it is what makes "every path produces the
+ * same game" a testable claim rather than a hope: everything after the agent
  * returns is literally the same code reading the same contract.
+ *
+ * Since Prompt 44 that one dependency comes from forge/providers/, so the
+ * sentence above is now enforced by construction rather than by care: there is
+ * no second place to put a model call even if somebody wanted one.
  */
 function makeDeps({ headless }) {
+    /*
+     * Built once, outside the returned object, so `runnerLabel` and
+     * `runClaude` cannot come from two different providers -- which is exactly
+     * the shape of bug that would make a log say `agent-sdk` over a run that
+     * went somewhere else.
+     */
+    const provider = createProvider({
+        repoRoot: REPO_ROOT,
+        templateRootFor,
+        maxRepairAttempts: MAX_REPAIR_ATTEMPTS,
+        headless,
+    });
+
     return {
         readFile: (path) => readFileSync(path, 'utf8'),
         createLog,
         now: () => new Date(),
         gitStatusPaths,
 
-        /* Printed and logged, so the record says which path ran rather than
-         * saying `claude -p` whatever happened. */
-        runnerLabel: headless ? 'claude -p' : 'agent-sdk',
-
-        runClaude: headless
-            ? ({ cwd, instructions, target }) => runClaude({
-                cwd,
-                instructions,
-                /* PER TARGET since Prompt 30. A PS1 game's shared engine is
-                 * in templates-ps1/, so granting templates/ would hand the
-                 * agent the Wii engine -- GRRLIB headers for a machine with
-                 * no GRRLIB -- and withhold the one it needs. `target`
-                 * reaches this path for no other reason. */
-                templatesDir: join(REPO_ROOT, templateRootFor(target)),
-            })
-            /* target reaches the SDK path because the agent compiles its own
-             * work mid-session through run_build, and it has to compile for
-             * the console the game is for. The headless path does not build
-             * at all -- Claude Code's own tools do the editing and forge's
-             * repair loop does the compiling -- so it needs nothing. */
-            : ({ cwd, instructions, target }) => runClaudeViaSdk({
-                cwd,
-                instructions,
-                target,
-                repoRoot: REPO_ROOT,
-                /*
-                 * READ-ONLY, and only this one directory. The shared engine's
-                 * headers are the cure for CLAUDE.md's "never code against a
-                 * libogc signature from memory", so the agent must reach them
-                 * -- but a sibling template is somebody else's game and the
-                 * repo root is not its business. Compare --headless, where
-                 * --add-dir grants WRITE access to all of templates/.
-                 */
-                readRoots: [join(REPO_ROOT, templateRootFor(target), 'common')],
-                /* The same number of compiles the headless path gets, so
-                 * neither path can out-iterate the other. */
-                buildBudget: MAX_REPAIR_ATTEMPTS + 1,
-            }),
+        /*
+         * THE PROVIDER, and it is still exactly ONE dependency.
+         *
+         * The two arrow functions that used to be written out here now live in
+         * forge/providers/anthropic.js, unchanged. The comment below this one
+         * is the reason they moved rather than being rewritten: Prompt 44 adds
+         * a THIRD way to run the agent, and the way to add one to a tested pair
+         * is to leave the pair alone.
+         *
+         * `runnerLabel` still says which path ran rather than saying `claude -p`
+         * whatever happened -- the provider supplies it, so a new provider
+         * cannot forget to.
+         */
+        runnerLabel: provider.label,
+        runClaude: provider.runAgent,
 
         /*
          * Always through toolchain/build.sh, never a bare make: CLAUDE.md's

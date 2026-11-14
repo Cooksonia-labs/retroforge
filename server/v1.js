@@ -103,6 +103,12 @@ export const V1_ROUTES = Object.freeze([
     { method: 'GET', path: '/api/v1/games/:slug', scope: null, auth: 'optional' },
     { method: 'GET', path: '/api/v1/games/:slug/log', scope: null, auth: 'optional' },
     { method: 'GET', path: '/api/v1/games/:slug/preview/:file', scope: null, auth: 'optional' },
+    /* Prompt 47's Source tab. `optional` like the log and the preview beside
+     * it: a public game's source is readable by anyone, which is what the
+     * gallery's view-and-remix licence means, and a private one 404s. */
+    { method: 'GET', path: '/api/v1/games/:slug/source', scope: null, auth: 'optional' },
+    { method: 'GET', path: '/api/v1/games/:slug/source.zip', scope: null, auth: 'optional' },
+    { method: 'GET', path: '/api/v1/games/:slug/source/*splat', scope: null, auth: 'optional' },
     { method: 'GET', path: '/api/v1/forge/:slug/stream', scope: null, auth: 'optional' },
     { method: 'GET', path: '/api/v1/downloads/:file', scope: null, auth: 'optional' },
     { method: 'GET', path: '/api/v1/mutations', scope: null, auth: 'none' },

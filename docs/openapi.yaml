@@ -205,6 +205,87 @@ paths:
         "404":
           description: "not_found."
 
+  /games/{slug}/source:
+    get:
+      x-forge-auth: "optional"
+      tags: ["games"]
+      operationId: "getGameSource"
+      summary: "Every file of a game's source, listed."
+      description: |
+        The game's own files AND the shared engine it compiles against,
+        in one flat list of `{path, shared, bytes}` sorted by path.
+
+        `shared: true` marks the engine half. It is included because a
+        listing of the game directory alone describes a tree that does not
+        compile: the game's `main.c` calls functions declared in
+        `templates/common`, which is not inside it. `engine` names that
+        directory so a reader knows what the second group is.
+
+        Readable for any game you can open, including a gallery game you do
+        not own -- its licence is view and remix.
+      responses:
+        "200":
+          description: "slug, files, engine and download."
+        "401":
+          description: "A token code."
+        "404":
+          description: "not_found."
+
+  /games/{slug}/source.zip:
+    get:
+      x-forge-auth: "optional"
+      tags: ["games"]
+      operationId: "getGameSourceArchive"
+      summary: "The whole source tree as a zip that compiles."
+      description: |
+        `application/zip`, as an attachment, containing one directory named
+        for the game.
+
+        THE LAYOUT IS BUILDABLE ANYWHERE, which is the point of it rather
+        than a detail: the engine files are written INTO `source/` instead of
+        beside the game as a sibling directory. A sibling resolves in a
+        checkout and does not survive `forge build`, which uploads the game
+        directory itself -- so nothing above it exists on the far side.
+        Flattened, `toolchain/build.sh <dir>` compiles the extracted tree
+        with the game's own Makefile unmodified.
+
+        Deterministic: entries carry a fixed 1980-01-01 timestamp, so two
+        downloads of an unchanged game are byte-identical and can be
+        checksummed.
+      responses:
+        "200":
+          description: "application/zip."
+        "401":
+          description: "A token code."
+        "404":
+          description: "not_found -- no such game, or it has no source."
+        "413":
+          description: "body_too_large -- the tree is over the archive limit."
+
+  /games/{slug}/source/{path}:
+    get:
+      x-forge-auth: "optional"
+      tags: ["games"]
+      operationId: "getGameSourceFile"
+      summary: "One source file, as text."
+      description: |
+        `text/plain` with `X-Content-Type-Options: nosniff`, because the
+        bytes are a stranger's and must never be rendered as a document.
+
+        `path` is a path exactly as the listing gave it, engine files
+        included (`source/game_state.h`). A path the listing did not offer
+        is a 404 whatever it looks like -- the listing is the authority, not
+        a directory root.
+      responses:
+        "200":
+          description: "text/plain."
+        "401":
+          description: "A token code."
+        "404":
+          description: "not_found -- no such game, or no such file in it."
+        "413":
+          description: "body_too_large -- the file is over the per-file limit."
+
   /forge/{slug}/stream:
     get:
       x-forge-auth: "optional"

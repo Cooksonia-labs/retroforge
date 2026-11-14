@@ -37,6 +37,7 @@ import { registerCreateRoutes } from './create.js';
 import { registerGitHubRoutes } from './github.js';
 import { registerStudioRoutes } from './studio.js';
 import { registerFileRoutes } from './files.js';
+import { registerSourceRoutes } from './source.js';
 import { registerBuildRoutes } from './build.js';
 import { registerPatRoutes } from './pat-routes.js';
 import { createStreamHandler } from './stream.js';
@@ -304,6 +305,13 @@ export async function createApp({
 
     /* The two routes that hand over raw bytes rather than JSON. */
     registerFileRoutes({ app, repoRoot, queue, viewer: authn.viewer, mayReach, fail });
+
+    /*
+     * Prompt 47: the game's own C, listed, read and zipped. The SAME
+     * `mayReach` the downloads and the log use, so source is visible to
+     * exactly the people who can already open the page.
+     */
+    registerSourceRoutes({ app, repoRoot, mayReach, fail });
 
     /*
      * The spec, verbatim and parsed.

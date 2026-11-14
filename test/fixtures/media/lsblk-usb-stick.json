@@ -1,0 +1,176 @@
+{
+   "blockdevices": [
+      {
+         "name": "nbd0",
+         "rm": false,
+         "mountpoint": null,
+         "fstype": null,
+         "label": null,
+         "size": "0B"
+      },
+      {
+         "name": "nbd1",
+         "rm": false,
+         "mountpoint": null,
+         "fstype": null,
+         "label": null,
+         "size": "0B"
+      },
+      {
+         "name": "nbd2",
+         "rm": false,
+         "mountpoint": null,
+         "fstype": null,
+         "label": null,
+         "size": "0B"
+      },
+      {
+         "name": "nbd3",
+         "rm": false,
+         "mountpoint": null,
+         "fstype": null,
+         "label": null,
+         "size": "0B"
+      },
+      {
+         "name": "nbd4",
+         "rm": false,
+         "mountpoint": null,
+         "fstype": null,
+         "label": null,
+         "size": "0B"
+      },
+      {
+         "name": "nbd5",
+         "rm": false,
+         "mountpoint": null,
+         "fstype": null,
+         "label": null,
+         "size": "0B"
+      },
+      {
+         "name": "nbd6",
+         "rm": false,
+         "mountpoint": null,
+         "fstype": null,
+         "label": null,
+         "size": "0B"
+      },
+      {
+         "name": "nbd7",
+         "rm": false,
+         "mountpoint": null,
+         "fstype": null,
+         "label": null,
+         "size": "0B"
+      },
+      {
+         "name": "vda",
+         "rm": false,
+         "mountpoint": null,
+         "fstype": null,
+         "label": null,
+         "size": "460.4G",
+         "children": [
+            {
+               "name": "vda1",
+               "rm": false,
+               "mountpoint": "/etc/hosts",
+               "fstype": "ext4",
+               "label": null,
+               "size": "460.4G"
+            }
+         ]
+      },
+      {
+         "name": "vdb",
+         "rm": false,
+         "mountpoint": null,
+         "fstype": "erofs",
+         "label": null,
+         "size": "623.3M"
+      },
+      {
+         "name": "nbd8",
+         "rm": false,
+         "mountpoint": null,
+         "fstype": null,
+         "label": null,
+         "size": "0B"
+      },
+      {
+         "name": "nbd9",
+         "rm": false,
+         "mountpoint": null,
+         "fstype": null,
+         "label": null,
+         "size": "0B"
+      },
+      {
+         "name": "nbd10",
+         "rm": false,
+         "mountpoint": null,
+         "fstype": null,
+         "label": null,
+         "size": "0B"
+      },
+      {
+         "name": "nbd11",
+         "rm": false,
+         "mountpoint": null,
+         "fstype": null,
+         "label": null,
+         "size": "0B"
+      },
+      {
+         "name": "nbd12",
+         "rm": false,
+         "mountpoint": null,
+         "fstype": null,
+         "label": null,
+         "size": "0B"
+      },
+      {
+         "name": "nbd13",
+         "rm": false,
+         "mountpoint": null,
+         "fstype": null,
+         "label": null,
+         "size": "0B"
+      },
+      {
+         "name": "nbd14",
+         "rm": false,
+         "mountpoint": null,
+         "fstype": null,
+         "label": null,
+         "size": "0B"
+      },
+      {
+         "name": "nbd15",
+         "rm": false,
+         "mountpoint": null,
+         "fstype": null,
+         "label": null,
+         "size": "0B"
+      },
+      {
+         "name": "sdb",
+         "rm": true,
+         "mountpoint": null,
+         "fstype": null,
+         "label": null,
+         "size": "29.8G",
+         "children": [
+            {
+               "name": "sdb1",
+               "rm": false,
+               "mountpoint": "/media/lindenclarke/FORGESD",
+               "fstype": "vfat",
+               "label": "FORGESD",
+               "size": "29.8G"
+            }
+         ]
+      }
+   ]
+}

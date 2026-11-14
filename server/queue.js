@@ -173,7 +173,7 @@ const TEMPLATE_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
  */
 export function forgeArgv({
     prompt, template = null, parent = null, target = null,
-    owner = null, visibility = null, env = process.env,
+    owner = null, visibility = null, keySource = KEY_HOUSE, env = process.env,
 }) {
     /*
      * A remix is the same pipeline over a copy of an existing game:
@@ -223,6 +223,20 @@ export function forgeArgv({
     }
     if (visibility) {
         args.push('--visibility', visibility);
+    }
+    /*
+     * Prompt 37. WHICH KEY PAYS, in argv beside --owner and --visibility
+     * because it is the same kind of value: a fact about the request that the
+     * child cannot work out for itself. An API key in the environment looks
+     * identical whoever it belongs to, so without this the record would say
+     * `house` for every run -- and two counters read that field.
+     *
+     * The KEY ITSELF goes the other way, in the environment, because argv is
+     * world-readable through `ps`. The word "byok" is not a secret; the key
+     * is. See forgeEnv.
+     */
+    if (keySource && keySource !== KEY_HOUSE) {
+        args.push('--key-source', keySource);
     }
     /*
      * The escape hatch the smoke test needs: with FORGE_CLAUDE_CMD pointing
@@ -298,9 +312,11 @@ export function forgeEnv({ apiKey = null, env = process.env } = {}) {
 
 export function defaultSpawnForge({
     repoRoot, prompt, template, parent = null, target = null,
-    owner = null, visibility = null, apiKey = null,
+    owner = null, visibility = null, apiKey = null, keySource = KEY_HOUSE,
 }) {
-    const argv = forgeArgv({ prompt, template, parent, target, owner, visibility });
+    const argv = forgeArgv({
+        prompt, template, parent, target, owner, visibility, keySource,
+    });
 
     return spawn(process.execPath, argv, {
         cwd: repoRoot,
@@ -902,6 +918,9 @@ export function createQueue({
                      * be read.
                      */
                     apiKey: keyFor(job),
+                    /* And the WORD, in argv, so the record can say who paid.
+                     * The key and the label travel separately on purpose. */
+                    keySource: job.keySource,
                 });
         } catch (cause) {
             settle(job, { spawnError: `forge could not be started: ${cause.message}` });

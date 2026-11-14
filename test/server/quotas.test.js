@@ -942,12 +942,17 @@ function cappedQueue(repoRoot, { capCents, day = 18, month = 9 } = {}) {
 }
 
 /** A game of Alice's that cost `usd`, dated in the given month. */
-function spentGame(repoRoot, slug, usd, { month = '2026-10', day = '05' } = {}) {
+function spentGame(repoRoot, slug, usd, { month = '2026-10', day = '05', keySource } = {}) {
     writeGame(repoRoot, slug, { owner: ALICE, visibility: 'private' });
     const path = join(repoRoot, 'games', slug, 'game.json');
     const record = JSON.parse(readFileSync(path, 'utf8'));
     record.costUsd = usd;
     record.createdAt = `${month}-${day}T12:00:00.000Z`;
+    /* Absent by default, which is what a pre-Prompt-37 record looks like and
+     * must still read as the house's. */
+    if (keySource !== undefined) {
+        record.keySource = keySource;
+    }
     writeFileSync(path, `${JSON.stringify(record, null, 2)}\n`);
 }
 
@@ -1159,6 +1164,45 @@ test('a BYOK run does not spend a free-tier slot it never used',
         assert.equal(
             (await http.send('POST', '/api/forge', { prompt: 'my second free one' }, ALICE)).status,
             201, 'only the house run counted',
+        );
+    });
+
+test("a BYOK run's COST does not count toward the instance's cap",
+    { skip: !expressAvailable }, async () => {
+        /*
+         * THE MONEY ASSERTION, and it is about the SUM rather than about who
+         * is refused -- which is why the two tests above do not cover it.
+         * Those pass a keySource into the refusal; this one is about whether
+         * a stored BYOK record inflates the monthly total that the refusal
+         * compares against.
+         *
+         * Getting it wrong is expensive and silent: a user who forges forty
+         * dollars' worth on their own key would pause the free tier for every
+         * stranger on the instance, and the operator's spend page would say
+         * they had spent money they never spent.
+         *
+         * Found by mutating forge/game-json.js:isHouseRun to `return true`
+         * and noticing nothing failed.
+         */
+        const repoRoot = scratch();
+        spentGame(repoRoot, 'alices-own-key-spree', 90.00, { keySource: 'byok' });
+        spentGame(repoRoot, 'a-house-run', 1.00);
+        const http = await serve(repoRoot, cappedQueue(repoRoot, { capCents: 5000 }));
+
+        /* $1 of house spend against a $50 cap -- the $90 is somebody else's
+         * bill and must be invisible here. */
+        const made = await http.send('POST', '/api/forge', { prompt: 'still fine' }, BOB);
+        assert.equal(made.status, 201, await made.text());
+
+        /* And the control: make the HOUSE run expensive instead, same total,
+         * and the cap trips. Without this the test would pass against a cap
+         * that had stopped working. */
+        const other = scratch();
+        spentGame(other, 'a-house-spree', 90.00);
+        const capped = await serve(other, cappedQueue(other, { capCents: 5000 }));
+        assert.equal(
+            (await capped.send('POST', '/api/forge', { prompt: 'not fine' }, BOB)).status,
+            503,
         );
     });
 

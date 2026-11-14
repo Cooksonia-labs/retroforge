@@ -896,3 +896,36 @@ test('the free-tier counter sees a BYOK job that the public view hides', () => {
         /free tier's limit of 1/,
     );
 });
+
+test('a BYOK run says so in ARGV, and a house run says nothing', () => {
+    /*
+     * THE OTHER HALF OF THE SEAM, and the half test/server/done-when.test.js
+     * found missing: the child is handed the KEY in its environment and the
+     * WORD in its argv, and it needs both. An API key in the environment
+     * looks identical whoever it belongs to, so without the word every record
+     * would say `house` -- and the free-tier counter and the monthly cap both
+     * read that field.
+     *
+     * Asserted on forgeArgv rather than through a spawn, which is why that
+     * function is exported separately.
+     */
+    const byok = forgeArgv({
+        prompt: 'a lone diver', owner: 'test:alice', keySource: 'byok', env: {},
+    });
+    assert.ok(byok.includes('--key-source'));
+    assert.equal(byok[byok.indexOf('--key-source') + 1], 'byok');
+
+    /* A house run passes nothing: the child's default is the house, so the
+     * flag would be noise on the overwhelming majority of runs. */
+    const house = forgeArgv({ prompt: 'a lone diver', owner: 'test:alice', env: {} });
+    assert.equal(house.includes('--key-source'), false);
+});
+
+test('the KEY never appears in argv, only the word', () => {
+    /* argv is world-readable through `ps`, and forge/exec.js logs the command
+     * line it ran. The key goes in the environment; see forgeEnv. */
+    const argv = forgeArgv({
+        prompt: 'a lone diver', owner: 'test:alice', keySource: 'byok', env: {},
+    });
+    assert.equal(argv.join(' ').includes('sk-ant'), false);
+});

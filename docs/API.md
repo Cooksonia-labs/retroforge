@@ -165,8 +165,12 @@ Four things worth knowing:
 - **It is checked against Anthropic before it is stored** — one request,
   one token. A key that does not work is refused now
   (`byok_key_rejected`) rather than twenty minutes into a forge that
-  fails. A wrong-vendor key gets its own sentence, because it has the
-  right shape and the wrong everything else.
+  fails, which is the failure a shape check would have let through: a
+  revoked key, a key with no credit and a key from another provider all
+  look fine. Measured against the real API, every one of those answers
+  `401`, so they all get the same "check your key" sentence; a `429` or a
+  `500` is reported as Anthropic's problem instead, because telling
+  somebody to replace a working credential is the worse mistake.
 - **It is encrypted at rest** (AES-256-GCM under `RETROFORGE_TOKEN_KEY`,
   mode 0600, the owner bound in as additional data) and **never
   returned** — `GET /api/v1/me/key` reports the last four characters and

@@ -318,13 +318,31 @@ test('401 and 403 mean the key; everything else means Anthropic', async () => {
     }
 });
 
-test('a 400 names the likeliest cause: a key from another provider', async () => {
-    /* A wrong-vendor key has the right shape and the wrong everything else,
-     * and "invalid request" would send somebody checking for a typo. */
+test('a 400 blames THIS server, because that is what a 400 means', async () => {
+    /*
+     * The first version of this asserted the opposite -- that a 400 meant a
+     * key from another provider -- and a live probe disproved it. Measured
+     * against the real API: sk-proj-..., not-a-key-at-all and a wrong
+     * sk-ant-... key ALL answer 401. A 400 is the request body being refused,
+     * which here means this file's pinned model, so the message must not send
+     * somebody to rotate a working credential.
+     */
     const verdict = await verifyAnthropicKey('sk-proj-something', {
         fetchImpl: async () => ({ ok: false, status: 400 }),
     });
-    assert.match(verdict.message, /different provider/);
+    assert.equal(verdict.ok, false);
+    assert.match(verdict.message, /problem here rather than with the key/);
+    assert.match(verdict.message, new RegExp(VERIFY_MODEL));
+    assert.equal(/different provider/.test(verdict.message), false);
+});
+
+test('a wrong-VENDOR key is a 401 in practice, and gets the key sentence', async () => {
+    /* Where the wrong-vendor case actually lands, so the pair documents the
+     * real behaviour rather than the expected one. */
+    const verdict = await verifyAnthropicKey('sk-proj-something', {
+        fetchImpl: async () => ({ ok: false, status: 401 }),
+    });
+    assert.match(verdict.message, /rejected that key/);
 });
 
 test('an unreachable Anthropic is reported as such, and stores nothing', async () => {

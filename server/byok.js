@@ -195,16 +195,30 @@ export async function verifyAnthropicKey(apiKey, { fetchImpl = fetch } = {}) {
         };
     }
     /*
-     * A 400 here is worth its own sentence, because the likeliest cause is
-     * not the key at all: it is a key for a DIFFERENT vendor, which has the
-     * right shape and the wrong everything else.
+     * A 400 is OUR request being wrong, not their key -- and the first
+     * version of this said the opposite.
+     *
+     * It read "the usual cause is a key from a different provider", which was
+     * a guess, and the guess was wrong. Measured against the real API on
+     * 2026-11-13, every bad key shape answers 401:
+     *
+     *     sk-proj-...            (an OpenAI-shaped key)  -> 401
+     *     not-a-key-at-all                               -> 401
+     *     sk-ant-api03-wrong...  (right prefix, invalid)  -> 401
+     *
+     * So a 400 means the BODY was refused -- a model id that no longer
+     * exists, most likely, since VERIFY_MODEL is pinned here and Anthropic
+     * retires models. Telling a user their key is from the wrong provider
+     * when the real problem is this file's model constant would send them to
+     * rotate a perfectly good credential.
      */
     if (response.status === 400) {
         return {
             ok: false,
             status: 400,
-            message: 'Anthropic refused that request. The usual cause is a key from a '
-                + 'different provider -- this wants an Anthropic key, beginning sk-ant-.',
+            message: 'Anthropic refused the request this server used to check that key, '
+                + `which is a problem here rather than with the key: the \`${VERIFY_MODEL}\` `
+                + 'model may have been retired. Nothing was stored.',
         };
     }
     return {

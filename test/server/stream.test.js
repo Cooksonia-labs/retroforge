@@ -38,21 +38,23 @@ try {
 const FAST = { pollMs: 10, heartbeatMs: 20, idleEndMs: 150 };
 
 /*
- * The same, with a wider idle window, for the two tests that deliberately
- * PAUSE mid-stream.
+ * A WIDER IDLE WINDOW, which was an ATTEMPT AT A FLAKE AND DID NOT FIX IT.
+ * Kept, with this note, because the next person to chase it should not start
+ * where this ended.
  *
- * `idleEndMs: 150` ends a stream that has seen no new bytes for 150ms, which
- * is what makes most of these tests terminate instead of hanging. But a test
- * that writes, waits 60ms, writes again and waits 60ms more is spending 120ms
- * of a 150ms budget on purpose -- and under the full suite's parallel load
- * those sleeps drift. The stream then ends BEFORE the second write, the
- * restart is never announced, and the failure reads as a bug in restart
- * detection rather than as a clock.
+ * "a re-forge over the same slug is announced as a restart" fails roughly one
+ * run in eight. Measured on the untouched Prompt 36 commit 26159e3, so it
+ * predates Prompt 37 -- which is the first thing worth knowing, because it
+ * fires on whatever branch happens to be running.
  *
- * Measured on the untouched Prompt 36 commit (26159e3): one failure in eight
- * isolated runs, and more often than that under `make test-js`. Pre-existing,
- * found while Prompt 37 was watching its own suite, and fixed here because a
- * gate that fails one run in eight teaches people to re-run it.
+ * The guess was the 150ms idle window closing during the test's two
+ * deliberate 60ms pauses. Widening it to 2s did not help, which rules that
+ * out and points at the other side: the stream may not have READ the original
+ * log before the rewrite lands, so no signature was ever established and
+ * there is no restart to detect. The real fix is to wait for the old line to
+ * ARRIVE rather than to sleep for a guess -- which needs `readStream` to
+ * expose events incrementally, and that is a rewrite of this file's harness
+ * rather than a constant.
  */
 const PATIENT = { ...FAST, idleEndMs: 2_000 };
 

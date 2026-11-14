@@ -35,6 +35,7 @@ import { registerAdminRoutes } from './admin.js';
 import { createAuth } from './auth.js';
 import { registerCreateRoutes } from './create.js';
 import { registerGitHubRoutes } from './github.js';
+import { registerStudioRoutes } from './studio.js';
 import { registerFileRoutes } from './files.js';
 import { registerBuildRoutes } from './build.js';
 import { registerPatRoutes } from './pat-routes.js';
@@ -157,6 +158,10 @@ export async function createApp({
      * null means storing a key is unavailable rather than unguarded.
      */
     byok = null,
+    /* Prompt 35: injectable so a test can drive a studio session without
+     * spawning one that costs $14 and takes ninety minutes. Null builds the
+     * real single-slot runner. */
+    studioRunner = null,
 }) {
     const express = await loadExpress({ specifier: expressSpecifier });
     const app = express();
@@ -243,6 +248,10 @@ export async function createApp({
     registerGitHubRoutes({
         app, repoRoot, auth: authn, sessions: auth.sessions ?? null, fail, ...github,
     });
+
+    /* The Studio workspace. Deliberately NOT spread from `github`: it reads
+     * local disk and must answer with no connection configured. */
+    registerStudioRoutes({ app, repoRoot, auth: authn, now, runner: studioRunner });
 
     /*
      * The admin page, mounted HERE -- well before express.static, which would

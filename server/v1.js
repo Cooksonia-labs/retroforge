@@ -107,6 +107,26 @@ export const V1_ROUTES = Object.freeze([
     { method: 'GET', path: '/api/v1/downloads/:file', scope: null, auth: 'optional' },
     { method: 'GET', path: '/api/v1/mutations', scope: null, auth: 'none' },
 
+    /*
+     * Studio -- the long-project workspace (Prompt 35), made public here
+     * because the mirror is a denylist and these were reachable at
+     * /api/v1/studio/* the moment they existed. The parity test found all
+     * eight on the merge, which is the denylist working as designed.
+     *
+     * All eight take `requireUser` with NO scope: a session or any valid
+     * token reaches them. They are reads of your own clone plus one POST
+     * that starts a session, and none of them is narrowed by the three
+     * scopes, which describe spending, compiling and publishing.
+     */
+    { method: 'GET', path: '/api/v1/studio/projects', scope: null, auth: 'token' },
+    { method: 'GET', path: '/api/v1/studio/project', scope: null, auth: 'token' },
+    { method: 'GET', path: '/api/v1/studio/plan', scope: null, auth: 'token' },
+    { method: 'GET', path: '/api/v1/studio/files', scope: null, auth: 'token' },
+    { method: 'GET', path: '/api/v1/studio/log', scope: null, auth: 'token' },
+    { method: 'GET', path: '/api/v1/studio/sessions', scope: null, auth: 'token' },
+    { method: 'GET', path: '/api/v1/studio/stream', scope: null, auth: 'token' },
+    { method: 'POST', path: '/api/v1/studio/session', scope: null, auth: 'token' },
+
     /* The spec itself, served from the version it describes. */
     { method: 'GET', path: '/api/v1/openapi.yaml', scope: null, auth: 'none' },
     { method: 'GET', path: '/api/v1/openapi.json', scope: null, auth: 'none' },

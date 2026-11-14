@@ -238,6 +238,12 @@ export function sdkOptions({
  * @returns {Promise<object>} the ten-field contract, plus toolCalls
  */
 export async function runSdkQuery({
+    /*
+     * Prompt 35: called with every tool call AS IT HAPPENS, for the live
+     * session log. `toolCalls` below is only readable once the session is
+     * over, which is ninety minutes too late to watch.
+     */
+    onToolCall = null,
     sdk,
     zod,
     gameDir,
@@ -271,7 +277,19 @@ export async function runSdkQuery({
         readRoots,
         runBuild,
         buildBudget,
-        record: (call) => toolCalls.push(call),
+        record: (call) => {
+            toolCalls.push(call);
+            /*
+             * Never let the log break the session. A full disk or a deleted
+             * directory must not turn a working agent run into a crash: the
+             * log is a convenience, the session is the work.
+             */
+            try {
+                onToolCall?.(call);
+            } catch {
+                /* ignored on purpose; see above */
+            }
+        },
         art,
         describe,
         /* Only the studio pipeline asks for a note sink, and only then does
@@ -406,6 +424,8 @@ export async function loadZod({ specifier = 'zod' } = {}) {
  * run.js consumes the two interchangeably and must not know which it has.
  */
 export function runClaudeViaSdk({
+    /* Prompt 35: forwarded to the worker; null means no live log. */
+    sessionLogPath = null,
     cwd,
     instructions,
     repoRoot,
@@ -451,6 +471,13 @@ export function runClaudeViaSdk({
             maxUsd,
             model,
             systemPromptPath,
+            /*
+             * Prompt 35: where the CHILD writes a live session log, if the
+             * caller wants one. It has to travel through here because
+             * spawnSync blocks the parent for the whole session -- the parent
+             * cannot report progress it is not awake to see.
+             */
+            sessionLogPath,
         }));
 
         const argv = [workerPath, requestPath, replyPath];

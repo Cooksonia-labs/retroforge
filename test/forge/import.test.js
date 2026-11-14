@@ -21,7 +21,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -221,9 +221,20 @@ test('an artefact that fails its oracle is NOT a green import', () => {
 });
 
 test('every target has an oracle, and every oracle is a real script path', () => {
+    /*
+     * "A REAL SCRIPT PATH" USED TO MEAN "A STRING SHAPED LIKE ONE". This
+     * asserted only `/^scripts\/check-.*\.py$/`, so the title was a claim the
+     * test did not make: a typo, a renamed checker, or an oracle for a console
+     * whose script was never written would all have passed, and the first
+     * evidence would have been an import failing inside Docker with the exit
+     * code of a missing file. The path is now stat'd.
+     */
     for (const target of TARGETS) {
         assert.ok(ORACLES[target], `${target} has no oracle`);
         assert.match(ORACLES[target], /^scripts\/check-.*\.py$/);
+        assert.ok(
+            existsSync(join(REPO_ROOT, ORACLES[target])),
+            `${target}'s oracle ${ORACLES[target]} does not exist`);
     }
 });
 

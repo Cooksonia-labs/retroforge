@@ -40,7 +40,7 @@ import { JailError, resolveInside } from './jail.js';
  * .png is here for the same reason -- generated sprite art is binary, and
  * request_art already tells the agent the filename and the C symbol, so
  * there is nothing a listing would add. */
-const SKIP_IN_LISTING = new Set(['build', 'node_modules', '.git']);
+export const SKIP_IN_LISTING = new Set(['build', 'node_modules', '.git']);
 const SKIP_EXTENSIONS = [
     '.dol', '.elf', '.map', '.o', '.d', '.png',
     /* Console binaries, for the same reason as the rest of this list: reading
@@ -171,6 +171,48 @@ export const DESCRIBE_MILESTONE = {
  */
 export const NOTE_KINDS = ['decision', 'constant', 'hardware'];
 
+export const MAX_LISTED_FILES = MAX_LISTED;
+
+/**
+ * The project listing, as ONE RULE WITH TWO CONSUMERS.
+ *
+ * Extracted from the `list_files` tool unchanged, because Prompt 35's Studio
+ * file tree has to show the agent exactly what the AGENT can see. A second
+ * walk in the server would drift from this one the first time either moved,
+ * and the failure would be quiet in the worst direction: a tree showing a file
+ * the agent cannot read, or hiding one it can.
+ *
+ * Files only, repository-relative, with the same four exclusions as before --
+ * dotfiles, SKIP_IN_LISTING, SKIP_EXTENSIONS, and the MAX_LISTED cap.
+ * Directories are not emitted; a consumer that needs them derives them from
+ * the paths, which is what public/studio-tree.js does.
+ *
+ * @param {{root: string, from?: string}} input `root` is what paths are
+ *        relative to; `from` is where the walk starts, already jailed by the
+ *        caller. Defaults to `root`.
+ * @returns {{files: string[], truncated: boolean}}
+ */
+export function listProjectFiles({ root, from = root }) {
+    const found = [];
+    const walk = (dir) => {
+        for (const entry of readdirSync(dir, { withFileTypes: true })) {
+            if (found.length >= MAX_LISTED) return;
+            if (entry.name.startsWith('.') || SKIP_IN_LISTING.has(entry.name)) continue;
+            const full = join(dir, entry.name);
+            if (entry.isDirectory()) {
+                walk(full);
+            } else if (!SKIP_EXTENSIONS.some((ext) => entry.name.toLowerCase().endsWith(ext))) {
+                found.push(relative(root, full));
+            }
+        }
+    };
+    walk(from);
+    /* `>=` rather than `===`: the walk checks the cap before pushing, so it
+     * can stop AT the cap and a later `===` comparison would be reading an
+     * off-by-one. Same test the tool used. */
+    return { files: found.sort(), truncated: found.length >= MAX_LISTED };
+}
+
 export function createTools({
     gameDir, readRoots = [], runBuild, buildBudget, record = () => {},
     describe = DESCRIBE_GAME,
@@ -246,20 +288,9 @@ export function createTools({
 
         list_files: guarded('list_files', ({ path = '.' }) => {
             const resolved = resolveInside(gameDir, path, { what: 'list_files path' });
-            const found = [];
-            const walk = (dir) => {
-                for (const entry of readdirSync(dir, { withFileTypes: true })) {
-                    if (found.length >= MAX_LISTED) return;
-                    if (entry.name.startsWith('.') || SKIP_IN_LISTING.has(entry.name)) continue;
-                    const full = join(dir, entry.name);
-                    if (entry.isDirectory()) {
-                        walk(full);
-                    } else if (!SKIP_EXTENSIONS.some((ext) => entry.name.toLowerCase().endsWith(ext))) {
-                        found.push(relative(gameDir, full));
-                    }
-                }
-            };
-            walk(resolved);
+            const { files: found, truncated } = listProjectFiles({
+                root: gameDir, from: resolved,
+            });
             note('list_files', `${path} -> ${found.length} files`, true);
             if (found.length === 0) {
                 return ok('(no files)');
@@ -268,12 +299,16 @@ export function createTools({
              * A truncated listing SAYS it was truncated. A silent cap reads as
              * "that is the whole game", and the agent would then confidently
              * conclude a file does not exist because it fell off the end.
+             *
+             * The flag comes from listProjectFiles rather than being
+             * recomputed here: two copies of `>= MAX_LISTED` is the drift the
+             * extraction exists to prevent.
              */
-            const truncated = found.length >= MAX_LISTED
+            const note_ = truncated
                 ? `\n\n(listing stopped at ${MAX_LISTED} files -- there are more. ` +
                   'Call list_files with a subdirectory to see them.)'
                 : '';
-            return ok(found.sort().join('\n') + truncated);
+            return ok(found.join('\n') + note_);
         }),
 
         request_art: guarded('request_art', ({ name, kind, width, height, description }) => {

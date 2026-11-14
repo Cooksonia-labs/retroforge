@@ -63,6 +63,8 @@ tags:
     description: "Who you are, your tokens, and which key pays."
   - name: "device"
     description: "Getting a token, RFC 8628 style."
+  - name: "studio"
+    description: "The long-project workspace: a repository, a plan, a session."
 
 paths:
 
@@ -259,6 +261,142 @@ paths:
       responses:
         "200":
           description: "A `mutations` array."
+
+  /studio/projects:
+    get:
+      x-forge-auth: "token"
+      tags: ["studio"]
+      operationId: "listStudioProjects"
+      summary: "The repositories you have a Studio workspace for."
+      description: |
+        What the project picker reads. A project appears once a clone
+        exists for it, which happens the first time a session or a build
+        touches it.
+      responses:
+        "200":
+          description: "A `projects` array."
+        "401":
+          description: "sign_in_required, or a token code."
+
+  /studio/project:
+    get:
+      x-forge-auth: "token"
+      tags: ["studio"]
+      operationId: "getStudioProject"
+      summary: "One workspace: whether it is cloned, and what branch it is on."
+      responses:
+        "200":
+          description: "The project."
+        "400":
+          description: "bad_request -- no ?repo=, or one outside your workspace."
+        "401":
+          description: "sign_in_required, or a token code."
+
+  /studio/plan:
+    get:
+      x-forge-auth: "token"
+      tags: ["studio"]
+      operationId: "getStudioPlan"
+      summary: "The project's PLAN.md, parsed into milestones."
+      description: |
+        `{"plan": null, "exists": false}` when the repository has no
+        PLAN.md -- not an error, because a repository gets one when
+        somebody writes one. A MALFORMED plan answers 200 with `error`
+        naming what was wrong, which is the most useful thing on the page
+        at that moment.
+      responses:
+        "200":
+          description: "plan, warnings, path, exists, and error when it will not parse."
+        "400":
+          description: "bad_request."
+        "401":
+          description: "sign_in_required, or a token code."
+
+  /studio/files:
+    get:
+      x-forge-auth: "token"
+      tags: ["studio"]
+      operationId: "listStudioFiles"
+      summary: "The project's file tree, as flat repository-relative paths."
+      description: |
+        The SAME walk the agent's `list_files` uses, so the tree shows what
+        the agent can see rather than a second opinion about it. `build`,
+        `node_modules` and `.git` are skipped on the server, and
+        `truncated` says so rather than the list silently ending.
+      responses:
+        "200":
+          description: "entries, cloned, truncated."
+        "400":
+          description: "bad_request -- a listing path outside the project."
+        "401":
+          description: "sign_in_required, or a token code."
+
+  /studio/log:
+    get:
+      x-forge-auth: "token"
+      tags: ["studio"]
+      operationId: "getStudioLog"
+      summary: "The last session's log."
+      description: |
+        A SIBLING of the clone, never a file in it, because `commitAll` runs
+        `git add --all` and anything inside the checkout would land in a
+        stranger's pull request. Truncated each run, so this is "the last
+        session" and `live: false` says not to pretend otherwise.
+      responses:
+        "200":
+          description: "The log, and live:false."
+        "400":
+          description: "bad_request."
+        "401":
+          description: "sign_in_required, or a token code."
+
+  /studio/sessions:
+    get:
+      x-forge-auth: "token"
+      tags: ["studio"]
+      operationId: "listStudioSessions"
+      summary: "What this project's sessions have cost, per run."
+      responses:
+        "200":
+          description: "A `sessions` array."
+        "400":
+          description: "bad_request."
+        "401":
+          description: "sign_in_required, or a token code."
+
+  /studio/stream:
+    get:
+      x-forge-auth: "token"
+      tags: ["studio"]
+      operationId: "streamStudioSession"
+      summary: "A running session's log, live, as Server-Sent Events."
+      responses:
+        "200":
+          description: "The event stream."
+        "400":
+          description: "bad_request."
+        "401":
+          description: "sign_in_required, or a token code."
+
+  /studio/session:
+    post:
+      x-forge-auth: "token"
+      tags: ["studio"]
+      operationId: "startStudioSession"
+      summary: "Start a session on one PLAN.md milestone."
+      description: |
+        Answers 202, not 201: the work has been accepted and will take up
+        to ninety minutes. Follow /studio/stream for the log. One session
+        runs at a time across the instance.
+      responses:
+        "202":
+          description: "Accepted, naming the milestone and when it started."
+        "400":
+          description: "bad_request."
+        "401":
+          description: "sign_in_required, or a token code."
+        "409":
+          description: "already_forging -- a session already has the slot."
 
   /openapi.yaml:
     get:

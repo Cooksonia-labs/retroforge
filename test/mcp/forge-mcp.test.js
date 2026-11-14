@@ -52,6 +52,35 @@ function scratch() {
  * to exit before that, and ignoring stdin means a case that wrongly got
  * that far closes immediately instead of hanging the suite.
  */
+/**
+ * Every `claude mcp add` invocation in a document, line continuations joined.
+ *
+ * Joined first because the examples wrap with a trailing backslash, and a
+ * line-by-line scan would see each half separately and conclude the server
+ * name was missing from all of them -- which would flag every correct
+ * multi-line example and none of the wrong ones.
+ */
+export function installLines(source) {
+    return source
+        .replace(/\\\n\s*/g, ' ')
+        .split('\n')
+        .filter((line) => line.includes('claude mcp add'));
+}
+
+/**
+ * Does `-e`/`--env` appear before the server's name?
+ *
+ * That flag is variadic in Claude Code's CLI, so it eats every following
+ * non-flag token -- including the name, which then fails as "Invalid
+ * environment variable format: retro-forge".
+ */
+export function envBeforeName(line) {
+    const after = line.slice(line.indexOf('claude mcp add') + 'claude mcp add'.length);
+    const env = after.search(/(^|\s)(-e|--env)(\s|=)/);
+    const named = after.indexOf('retro-forge');
+    return env !== -1 && (named === -1 || env < named);
+}
+
 function bin(args = [], env = {}) {
     const result = spawnSync(process.execPath, [BIN, ...args], {
         encoding: 'utf8',
@@ -175,6 +204,90 @@ test('every startup failure writes to stderr and leaves stdout EMPTY', () => {
         assert.equal(out, '', `${args.join(' ')} ${JSON.stringify(env)}: stdout must stay clean`);
         assert.ok(err.startsWith('forge-mcp: '),
             `stderr should name the program: ${JSON.stringify(err)}`);
+    }
+});
+
+test('every documented `claude mcp add` line puts -e AFTER the server name', () => {
+    /*
+     * A WRONG INSTALL LINE PASSES EVERY OTHER GATE IN THIS REPO. It
+     * typechecks, it lints, the suite is green, and it fails only when
+     * somebody pastes it into a terminal -- which is the same class of
+     * failure public/install.js exists to prevent for the console install
+     * instructions.
+     *
+     * The specific trap: `-e, --env <env...>` is VARIADIC in Claude Code's
+     * CLI, so it consumes every following non-flag token. Written the
+     * obvious way --
+     *
+     *     claude mcp add --env FORGE_TOKEN=x retro-forge -- npx ...
+     *
+     * -- the server's NAME is swallowed as a second environment variable
+     * and the command dies with "Invalid environment variable format:
+     * retro-forge". Measured against the real binary, which is the only
+     * way to know; the docs this was written from show the broken order.
+     *
+     * So the rule is the name comes first. This scans every file that
+     * carries an install line, rather than only the one that happened to
+     * be wrong -- four of them were.
+     */
+    const files = [
+        'docs/MCP.md',
+        'mcp/README.md',
+        'mcp/forge-mcp.js',
+        'public/about.html',
+        'README.md',
+    ];
+
+    let lines = 0;
+    const offences = [];
+
+    for (const name of files) {
+        const source = readFileSync(fileURLToPath(new URL(`../../${name}`, import.meta.url)), 'utf8');
+        for (const line of installLines(source)) {
+            lines += 1;
+            if (envBeforeName(line)) {
+                offences.push(`${name}: ${line.trim()}`);
+            }
+        }
+    }
+
+    assert.ok(lines >= 4,
+        `only found ${lines} install lines -- the scan is broken, or a file moved`);
+    assert.deepEqual(offences, [],
+        '`-e` is variadic and swallows the server name, so the name must come '
+        + 'first: `claude mcp add retro-forge -e KEY=val -- <command>`.');
+});
+
+test('that scan would CATCH the broken order, which is how we know it works', () => {
+    /*
+     * The negative control. Without it the test above passes against an
+     * installLines() that found nothing, a path that moved, or a predicate
+     * that always returned false -- all of which look exactly like "no
+     * offences found". The first string here is verbatim what this repo's
+     * docs said until the real binary refused it.
+     */
+    const broken = [
+        'claude mcp add --scope user --transport stdio --env FORGE_TOKEN=x retro-forge -- npx -y retroforge-mcp',
+        'claude mcp add -e FORGE_TOKEN=x retro-forge -- npx -y retroforge-mcp',
+        'claude mcp add --env FORGE_SERVER=http://h \\\n  retro-forge -- node mcp/forge-mcp.js',
+    ];
+    for (const source of broken) {
+        const found = installLines(source);
+        assert.equal(found.length, 1, `not extracted: ${source}`);
+        assert.equal(envBeforeName(found[0]), true, `not caught: ${source}`);
+    }
+
+    /* And the forms that are correct must NOT be flagged, or the gate
+     * would simply refuse everything and prove nothing either way. */
+    const fine = [
+        'claude mcp add --scope user --transport stdio retro-forge -- npx -y retroforge-mcp',
+        'claude mcp add retro-forge -e FORGE_TOKEN=x -- npx -y retroforge-mcp',
+        'claude mcp add --scope user retro-forge \\\n  -e FORGE_TOKEN=x \\\n  -- npx -y retroforge-mcp',
+    ];
+    for (const source of fine) {
+        const found = installLines(source);
+        assert.equal(found.length, 1, `not extracted: ${source}`);
+        assert.equal(envBeforeName(found[0]), false, `wrongly flagged: ${source}`);
     }
 });
 

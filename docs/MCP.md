@@ -27,9 +27,9 @@ has to have a token.
 
 ```bash
 # the usual way -- a token in the client's config
-claude mcp add --scope user --transport stdio \
-  --env FORGE_TOKEN=rf_pat_... \
-  retro-forge -- npx -y retroforge-mcp
+claude mcp add --scope user retro-forge \
+  -e FORGE_TOKEN=rf_pat_... \
+  -- npx -y retroforge-mcp
 
 # or, if you already ran `forge login` on this machine, nothing more is needed
 claude mcp add --scope user --transport stdio retro-forge -- npx -y retroforge-mcp
@@ -80,7 +80,7 @@ making and compiling games but not showing them to anybody.
 
 | Tool | What it does |
 |---|---|
-| `list_templates` | the four templates and nine consoles, offline — no token, no request |
+| `list_templates` | the three templates and nine consoles, offline — no token, no request |
 | `forge_game` | start a forge from a prompt; returns a slug immediately |
 | `get_build_log` | status and log tail for a forge (`slug`) or a build (`build_id`) |
 | `build_repo` | compile a connected GitHub repository |
@@ -192,9 +192,9 @@ mistake is caught, never what is allowed.
 `0.0.0` because that is true. Until it is, point the client at a checkout:
 
 ```bash
-claude mcp add --scope local --transport stdio \
-  --env FORGE_SERVER=http://127.0.0.1:3000 \
-  retro-forge -- node /path/to/retroforge/mcp/forge-mcp.js
+claude mcp add --scope local retro-forge \
+  -e FORGE_SERVER=http://127.0.0.1:3000 \
+  -- node /path/to/retroforge/mcp/forge-mcp.js
 ```
 
 ---
@@ -209,7 +209,7 @@ the client disconnect with a parse error naming none of the cause.
 ```
 forge-mcp: no access token for http://127.0.0.1:3000. Either run `forge login
 --server http://127.0.0.1:3000`, or set FORGE_TOKEN in this MCP server's
-environment (`claude mcp add --env FORGE_TOKEN=rf_pat_...`).
+environment (`claude mcp add retro-forge -e FORGE_TOKEN=rf_pat_... -- ...`).
 ```
 
 `claude mcp list` shows whether the handshake succeeded. If it did, the server writes a

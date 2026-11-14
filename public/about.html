@@ -490,7 +490,7 @@
             <code class="cmd">claude mcp add --scope user --transport stdio retro-forge -- npx -y retroforge-mcp</code>
             It finds the token <code>forge login</code> stored. To point it somewhere
             other than a Retro Forge on your own machine, add
-            <code>--env FORGE_SERVER=https://…</code>.</li>
+            <code>-e FORGE_SERVER=https://…</code> <b>after</b> the name <code>retro-forge</code> — <code>-e</code> takes everything that follows it, so it has to come after.</li>
           <li><b>Ask for a game.</b> “Make my roguelike idea run on a real Wii.” The
             agent plans it, calls <code>forge_game</code>, polls the log, and pulls the
             zip down beside your project.</li>

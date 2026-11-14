@@ -27,9 +27,9 @@ forge login --scope forge,build,publish
 Then either let this read the token `forge login` stored, or pass one explicitly:
 
 ```bash
-claude mcp add --scope user --transport stdio \
-  --env FORGE_TOKEN=rf_pat_... --env FORGE_SERVER=https://your-forge.example \
-  retro-forge -- npx -y retroforge-mcp
+claude mcp add --scope user retro-forge \
+  -e FORGE_TOKEN=rf_pat_... -e FORGE_SERVER=https://your-forge.example \
+  -- npx -y retroforge-mcp
 ```
 
 | Variable | Default |

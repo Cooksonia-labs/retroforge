@@ -36,7 +36,9 @@
  * then exit.
  *
  * CONFIGURATION IS ENVIRONMENT, NOT FLAGS, because that is what an MCP
- * client passes: `claude mcp add --env FORGE_TOKEN=...`. $FORGE_TOKEN then
+ * client passes: `claude mcp add retro-forge -e FORGE_TOKEN=... -- ...`.
+ * Note the ORDER: `-e` is variadic in that CLI and swallows everything
+ * after it, so the server's NAME has to come first. $FORGE_TOKEN then
  * $FORGE_SERVER, both falling back to the `~/.forge/config.json` that
  * `forge login` wrote. There is no --server flag for the same reason there
  * is no --token flag: nobody is at a prompt to type one.

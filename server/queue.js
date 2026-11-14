@@ -49,13 +49,12 @@ import {
     VISIBILITY_LEVELS,
     listGames as listGamesOnDisk,
     readGameJson,
-    KEY_BYOK,
-    KEY_HOUSE,
-    isHouseRun,
 } from '../forge/game-json.js';
+import { KEY_BYOK, KEY_HOUSE } from '../forge/key-source.js';
 import { slugify } from '../forge/slug.js';
 import { gameDir } from './games.js';
 import { API_CODES } from './codes.js';
+import { createMetering, forgeEnv } from './metering.js';
 
 /** Jobs waiting. Past this, a POST is refused rather than silently buffered. */
 export const DEFAULT_MAX_QUEUED = 20;
@@ -251,65 +250,6 @@ export function forgeArgv({
     return args;
 }
 
-/*
- * The Anthropic credentials a child must not inherit when it is running on
- * somebody else's key.
- *
- * NOTHING IN THIS REPO CONSTRUCTS AN ANTHROPIC CLIENT -- forge/exec.js shells
- * out to `claude` and forge/agent-sdk.js spawns a worker around the Agent
- * SDK, and both ride whatever credential that process finds. So BYOK is an
- * environment swap at this seam and nowhere else.
- *
- * Setting ANTHROPIC_API_KEY is not sufficient on its own, and the reason is
- * in forge/cli.js:49: the SDK "uses your CLI login without it". A user key
- * that Anthropic rejects could therefore fall back to the operator's login
- * and bill them for a run this server has recorded as `byok` -- the one
- * outcome worse than the run failing, because it is silent and it is money.
- *
- * ON A DEPLOYED SERVER THIS IS AIRTIGHT: the container has no `claude` login
- * at all, so the variable is the only credential there is. On a laptop a
- * stray ~/.claude login is a credential this code cannot reach in and
- * remove, so what is guaranteed -- and what the test asserts -- is that the
- * child's environment carries the user's key and no other Anthropic
- * variable.
- */
-export const ANTHROPIC_ENV_VARS = Object.freeze([
-    'ANTHROPIC_API_KEY',
-    'ANTHROPIC_AUTH_TOKEN',
-    'ANTHROPIC_API_URL',
-    'ANTHROPIC_BASE_URL',
-    'CLAUDE_CODE_OAUTH_TOKEN',
-]);
-
-/**
- * The environment one run gets.
- *
- * Separated from the spawn for the reason forgeArgv is, and it is the same
- * reason: this is the part that is easy to get silently wrong, and a test
- * that had to start a process to check it would not be written.
- *
- * NOT ARGV. forgeArgv's own comment explains why `--owner` travels there --
- * "env is an operator's decision, not a caller's" -- and the key is the one
- * per-request value that has to go the other way: argv lands in `ps`, and in
- * the command line forge/exec.js:271 logs, where redactInstructions covers
- * only the instructions.
- *
- * @param {{apiKey?: string|null, env?: object}} input
- */
-export function forgeEnv({ apiKey = null, env = process.env } = {}) {
-    if (!apiKey) {
-        /* The house run: the server's own environment, untouched, exactly as
-         * it has always been. */
-        return env;
-    }
-    const child = { ...env };
-    for (const name of ANTHROPIC_ENV_VARS) {
-        delete child[name];
-    }
-    child.ANTHROPIC_API_KEY = apiKey;
-    return child;
-}
-
 export function defaultSpawnForge({
     repoRoot, prompt, template, parent = null, target = null,
     owner = null, visibility = null, apiKey = null, keySource = KEY_HOUSE,
@@ -464,180 +404,22 @@ export function createQueue({
     }
 
     /*
-     * Today, as a date prefix compare rather than a parsed Date.
-     *
-     * createdAt is stored as an ISO string and nothing in this repo has ever
-     * parsed it -- listGames only ever localeCompares it. Comparing the first
-     * ten characters keeps that property: a hand-edited or malformed
-     * createdAt cannot throw here, it simply does not match today, and a
-     * value that cannot be understood counting toward nobody's quota is the
-     * failure direction that does not lock a user out.
+     * The limits, and the two functions that apply them. See
+     * server/metering.js -- everything about whether a run is allowed and
+     * who is billed for it lives there, over the four readers below, because
+     * none of it needs a child process or the `active` slot and all of it is
+     * worth testing without one.
      */
-    const dayOf = (iso8601) => (typeof iso8601 === 'string' ? iso8601.slice(0, 10) : '');
-    /* The same trick one field shorter: "2026-10". A malformed createdAt
-     * cannot throw here either, it simply matches no month -- and a value
-     * nobody can read counting toward nothing is the failure direction that
-     * does not pause the instance by accident. */
-    const monthOf = (iso8601) => (typeof iso8601 === 'string' ? iso8601.slice(0, 7) : '');
-
-    /*
-     * What every game recorded this month, in cents.
-     *
-     * DERIVED from the records, like every other count here, and for the
-     * sharpest version of the reason: an in-memory total would reset on
-     * restart, so bouncing the server would un-pause a capped instance. A cap
-     * you can clear by restarting is not a cap.
-     *
-     * Rounded to cents at the END rather than per game. game.json holds
-     * fractional dollars as the API reports them, and rounding each of two
-     * hundred records before summing would drift by up to a dollar.
-     *
-     * A record with no costUsd contributes nothing, which is the one blind
-     * spot worth naming: runs that predate Prompt 28, and runs whose reply
-     * could not be parsed, are invisible to the cap. Null is the absence of a
-     * measurement, and inventing a number for it would be worse than
-     * admitting the gap.
-     *
-     * SINCE PROMPT 37 IT COUNTS HOUSE RUNS ONLY. A BYOK run bills the user
-     * directly, so adding it here would let one user's spending pause the
-     * free tier for every stranger on the instance -- which is the precise
-     * failure forge/ledger.js:11 already refuses to allow for studio
-     * sessions, and it would be worse here because the person paying would be
-     * the one causing it.
-     *
-     * The reading goes through game-json.js's isHouseRun rather than an
-     * inline `!== 'byok'`, because server/admin.js sums these same records to
-     * draw the page and admin.js:107 already states the two must not be able
-     * to disagree about the cap.
-     */
-    function spentThisMonthCents(games, nowIso) {
-        const month = monthOf(nowIso);
-        let dollars = 0;
-        for (const game of games) {
-            const record = game.record;
-            if (!record || monthOf(record.createdAt) !== month || !isHouseRun(record)) {
-                continue;
-            }
-            if (typeof record.costUsd === 'number' && Number.isFinite(record.costUsd)) {
-                dollars += record.costUsd;
-            }
-        }
-        return Math.round(dollars * 100);
-    }
-
-    /**
-     * What this caller may be refused for, before anything is enqueued.
-     *
-     * PROMPT 37 SPLIT THIS IN TWO, and the split is the product decision.
-     *
-     * Before, every limit here was about AGENT SPEND on one key -- the
-     * operator's -- so the monthly cap pausing everybody including the
-     * operator was coherent. Now a run is paid for by the house or by the
-     * caller, and the two limits that are about the house's money must stop
-     * applying to a run the house is not paying for:
-     *
-     *   monthlySpendCapUsdCents   house, and not the operator's own account
-     *   forgeRunsPerUserPerDay    house only -- it IS the free tier
-     *   maxStoredGamesPerUser     everybody: disk is disk
-     *   maxQueued, maxBuildMs     everybody, elsewhere: compute is compute
-     *
-     * That last pair is why Prompt 37 says "builds stay rate-limited either
-     * way" and why nothing about them changes: they live on the single
-     * `active` slot and the build timer, which no key can buy past.
-     *
-     * @param {{games: Array<object>, who: string|null, slug: string|null,
-     *          keySource?: string, isOwner?: boolean}} input
-     */
-    function quotaRefusals({
-        games, who, slug, keySource = KEY_HOUSE, isOwner = false,
-    }) {
-        const onHouseKey = keySource !== KEY_BYOK;
-
-        /*
-         * THE SPEND CAP, AND IT NO LONGER COMES FIRST.
-         *
-         * It used to sit above the `if (!who)` bail with a comment saying it
-         * was "the only limit here that is not about the caller". Prompt 37
-         * makes it partly about the caller, twice over -- it does not apply
-         * to a run on somebody else's key, and it does not apply to the
-         * operator's own account -- so it has to be able to see who is
-         * asking. With `who` null it applies in full, which is the strict
-         * direction and the right one for a caller nobody can identify.
-         *
-         * WHAT THE CAP IS FOR HAS NOT CHANGED: it stops the operator's bill
-         * running away while strangers forge. What has changed is the blast
-         * radius. Pausing the owner's own account was never part of that job
-         * -- it is the one account whose spending the cap exists to protect
-         * -- and pausing a BYOK user is charging them for somebody else's
-         * bill.
-         *
-         * 503 rather than 429, still. The 429 beside it says "the count
-         * resets at midnight UTC", which is true of a daily allowance and
-         * false of a monthly cap; and 503 is already this file's and
-         * stream.js's code for "the server is not taking work right now".
-         * These strings ARE the UI, shown verbatim by public/forge.js:323, so
-         * the sentence has to name the free tier rather than the instance --
-         * and it names the way through, because there now is one.
-         */
-        if (Number.isFinite(monthlyCapCents) && onHouseKey && !isOwner) {
-            const spent = spentThisMonthCents(games, now().toISOString());
-            if (spent >= monthlyCapCents) {
-                const money = (cents) => `$${(cents / 100).toFixed(2)}`;
-                throw new QueueError(
-                    `The free tier is paused: this instance has spent ${money(spent)} `
-                    + `on forging this month, which is its cap of ${money(monthlyCapCents)}. `
-                    + 'It resumes at the start of next month. To forge now, add your own '
-                    + 'Anthropic API key -- runs on your key are not capped here.',
-                    { status: 503, slug, code: API_CODES.FREE_TIER_PAUSED },
-                );
-            }
-        }
-
-        if (!who) {
-            return;
-        }
-        const mine = ownedBy(games, who);
-
-        if (Number.isFinite(storedPerUser)) {
-            const stored = mine.length + liveFor(games, who).length;
-            if (stored >= storedPerUser) {
-                throw new QueueError(
-                    `You have ${stored} ${stored === 1 ? 'game' : 'games'}, `
-                    + `which is the limit of ${storedPerUser}. `
-                    + 'Delete one you no longer want and then forge this.',
-                    { status: 403, slug, code: API_CODES.STORED_GAMES_LIMIT },
-                );
-            }
-        }
-
-        /*
-         * THE DAILY ALLOWANCE IS THE FREE TIER, which is why this is the
-         * second limit Prompt 37 made key-aware. Counting a run the user paid
-         * for against an allowance they are paying to be outside of would
-         * charge them twice.
-         *
-         * Both halves of the count are filtered, and the second half is the
-         * one that is easy to miss: `liveFor` returns jobs that have no
-         * record yet, so a BYOK run in flight would spend a free-tier slot
-         * for the twenty minutes before it writes one. The job carries
-         * `keySource` for exactly this.
-         */
-        if (Number.isFinite(runsPerDay) && onHouseKey) {
-            const today = dayOf(now().toISOString());
-            const runs = mine.filter((game) => dayOf(game.record?.createdAt) === today
-                && isHouseRun(game.record)).length
-                + liveFor(games, who).filter((job) => job.keySource !== KEY_BYOK).length;
-            if (runs >= runsPerDay) {
-                throw new QueueError(
-                    `You have forged ${runs} ${runs === 1 ? 'game' : 'games'} today, `
-                    + `which is the free tier's limit of ${runsPerDay}. `
-                    + 'The count resets at midnight UTC, and runs on your own '
-                    + 'Anthropic API key do not count against it.',
-                    { status: 429, slug, code: API_CODES.FREE_TIER_EXHAUSTED },
-                );
-            }
-        }
-    }
+    const { quotaRefusals, usageFor } = createMetering({
+        limits: { monthlyCapCents, storedPerUser, runsPerDay },
+        readers: {
+            ownedBy,
+            liveFor,
+            listGames: () => listGames(repoRoot),
+            now,
+        },
+        QueueError,
+    });
 
     /**
      * The API key one job should run on, or null for the house key.
@@ -666,48 +448,29 @@ export function createQueue({
     }
 
     /**
-     * What a caller has spent today, without refusing anything.
+     * Why a run never started, said in a way that names the right suspect.
      *
-     * DERIVED FROM THE SAME TWO EXPRESSIONS THE REFUSAL USES, in the same
-     * function scope, because the failure this is most likely to have is
-     * disagreeing with the thing it describes -- a page that says "3 of 5"
-     * next to a 429 is worse than no page. If these ever need to diverge,
-     * that is a sign one of them is wrong.
+     * THIS CATCH ONCE HID A ReferenceError FOR AN HOUR. Extracting the
+     * metering out of this file left `keyFor` referring to a KEY_BYOK the
+     * imports no longer had -- which `node --check` cannot see, because a
+     * missing import is only an error when the line runs. The line ran
+     * inside the try above, the catch turned it into "forge could not be
+     * started: KEY_BYOK is not defined", and the job settled as failed. A
+     * bug in this repo wearing the costume of a machine that could not spawn
+     * a process.
      *
-     * It REFUSES NOTHING and throws nothing: it is the answer to "how am I
-     * being metered", which a personal access token may ask even though it
-     * may not change the key that decides.
-     *
-     * @param {{who: string|null, keySource?: string, isOwner?: boolean}} input
+     * So a ReferenceError or a TypeError is labelled as what it is. It still
+     * settles the job rather than rethrowing -- `pump` runs outside any
+     * request and an unhandled throw there would take the server down, which
+     * is a worse answer to a bug than a failed run -- but the sentence now
+     * sends the reader to the right place.
      */
-    function usageFor({ who, keySource = KEY_HOUSE, isOwner = false }) {
-        const games = listGames(repoRoot);
-        const onHouseKey = keySource !== KEY_BYOK;
-        const mine = who ? ownedBy(games, who) : [];
-        const today = dayOf(now().toISOString());
-        const runsToday = mine.filter((game) => dayOf(game.record?.createdAt) === today
-            && isHouseRun(game.record)).length
-            + (who ? liveFor(games, who).filter((job) => job.keySource !== KEY_BYOK).length : 0);
-
-        const spentCents = Number.isFinite(monthlyCapCents)
-            ? spentThisMonthCents(games, now().toISOString())
-            : null;
-
-        return {
-            keySource,
-            /* Null means unenforced rather than zero, the same reading
-             * limits.js uses: zero would say "you may forge nothing". */
-            runsToday: onHouseKey ? runsToday : null,
-            runsPerDay: Number.isFinite(runsPerDay) ? runsPerDay : null,
-            /* The two reasons a forge would be refused right now, separately,
-             * because the remedies differ: wait a day, or wait a month. */
-            freeTierExhausted: Boolean(
-                onHouseKey && Number.isFinite(runsPerDay) && runsToday >= runsPerDay,
-            ),
-            freeTierPaused: Boolean(
-                onHouseKey && !isOwner && spentCents !== null && spentCents >= monthlyCapCents,
-            ),
-        };
+    function spawnFailure(cause) {
+        const ourFault = cause instanceof ReferenceError || cause instanceof TypeError;
+        return ourFault
+            ? `forge could not be started -- this is a bug in the server, not in your `
+              + `request or your machine: ${cause.name}: ${cause.message}`
+            : `forge could not be started: ${cause.message}`;
     }
 
     /* What a caller is allowed to see. The child handle and the output
@@ -923,7 +686,7 @@ export function createQueue({
                     keySource: job.keySource,
                 });
         } catch (cause) {
-            settle(job, { spawnError: `forge could not be started: ${cause.message}` });
+            settle(job, { spawnError: spawnFailure(cause) });
             return;
         }
 
@@ -931,9 +694,7 @@ export function createQueue({
         startBuildTimer(job, child);
         collect(job, child.stdout);
         collect(job, child.stderr);
-        child.on('error', (cause) => settle(job, {
-            spawnError: `forge could not be started: ${cause.message}`,
-        }));
+        child.on('error', (cause) => settle(job, { spawnError: spawnFailure(cause) }));
         child.on('exit', (code, signal) => settle(job, { exitCode: code, signal }));
     }
 

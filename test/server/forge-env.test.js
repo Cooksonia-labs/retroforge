@@ -1,10 +1,10 @@
 /*
  * forge-env.test.js -- which credential a forge child actually gets.
  *
- * NO EXPRESS AND NO PROCESS. server/queue.js exports forgeEnv separately
- * from the spawn for the reason it exports forgeArgv separately: this is the
- * part that is easy to get silently wrong, and a test that had to start a
- * child to check it would not have been written.
+ * NO EXPRESS AND NO PROCESS. server/metering.js owns forgeEnv, separately
+ * from the spawn, for the reason queue.js exports forgeArgv separately: this
+ * is the part that is easy to get silently wrong, and a test that had to
+ * start a child to check it would not have been written.
  *
  * The failure being guarded against is the expensive kind of quiet. A BYOK
  * run whose key does not reach the child does not crash -- the Agent SDK
@@ -16,7 +16,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { ANTHROPIC_ENV_VARS, forgeEnv } from '../../server/queue.js';
+import { ANTHROPIC_ENV_VARS, forgeEnv } from '../../server/metering.js';
 
 const HOUSE = {
     PATH: '/usr/bin',

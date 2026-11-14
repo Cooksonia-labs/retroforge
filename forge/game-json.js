@@ -73,6 +73,7 @@ import {
     renameSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
+import { KEY_BYOK, KEY_HOUSE, KEY_SOURCES, isHouseRun } from './key-source.js';
 
 export const GAME_JSON = 'game.json';
 
@@ -91,42 +92,14 @@ export const GAME_JSON_KEYS = [
     'keySource',
 ];
 
-/*
- * Who paid for the run: the house key, or the user's own.
- *
- * ABSENT MEANS "house", and that is a reading of history rather than a
- * convenient default -- every run that predates Prompt 37 was on the house
- * key, because there was no other kind. The same shape as `target`'s absent-
- * means-`wii` and `visibility`'s absent-means-public: an old record is not
- * missing information, it is a record from a time when the question had one
- * answer.
- *
- * It matters because TWO counters key off it. `forgeRunsPerUserPerDay` is
- * the free tier's daily allowance and only house runs spend it; the monthly
- * `monthlySpendCapUsdCents` is the operator's own bill and only house runs
- * add to it. A BYOK run that counted toward either would be charging
- * somebody twice -- once to Anthropic, once to an allowance they are paying
- * to be outside of.
- */
-export const KEY_HOUSE = 'house';
-export const KEY_BYOK = 'byok';
-export const KEY_SOURCES = Object.freeze([KEY_HOUSE, KEY_BYOK]);
 
-/**
- * Was this run paid for by the operator?
- *
- * ONE READING, TWO CALLERS, AND THAT IS THE POINT. server/queue.js sums
- * records to decide whether the cap has been hit; server/admin.js sums the
- * same records to draw the page. server/admin.js:107 already states that the
- * page and the pause must not be able to disagree about the cap, and two
- * copies of `record.keySource !== 'byok'` is exactly how they would.
- *
- * Takes a record (or null, or something unparseable) because that is what
- * both callers have.
+/*
+ * Re-exported, NOT redefined. forge/key-source.js owns these -- see its
+ * header for why they left this file -- and game-json.js re-exports them
+ * because it is the record's schema and a reader looking for a field's legal
+ * values looks here first. One definition, two doors.
  */
-export function isHouseRun(record) {
-    return record?.keySource !== KEY_BYOK;
-}
+export { KEY_BYOK, KEY_HOUSE, KEY_SOURCES, isHouseRun };
 
 export const STATUS_OK = 'ok';
 export const STATUS_FAILED = 'failed';

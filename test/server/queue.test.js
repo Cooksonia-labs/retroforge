@@ -929,3 +929,40 @@ test('the KEY never appears in argv, only the word', () => {
     });
     assert.equal(argv.join(' ').includes('sk-ant'), false);
 });
+
+test('a programming error in the spawn path is NOT reported as a machine problem', () => {
+    /*
+     * The guard for the hour this cost. Extracting server/metering.js left
+     * `keyFor` referring to an identifier the imports no longer had, and
+     * `node --check` cannot see a missing import -- it is only an error when
+     * the line runs. The line ran inside the spawn's try, the catch turned it
+     * into "forge could not be started: KEY_BYOK is not defined", and the job
+     * settled as failed. Every test that asserted on `spawned[0]` then failed
+     * with "cannot read properties of undefined", which points at the test
+     * rather than at the bug.
+     *
+     * Both halves, because the point is the DISTINCTION: a real spawn failure
+     * must keep reading like one, or this is just noise on every message.
+     */
+    const repoRoot = scratch();
+    const ourBug = createQueue({
+        repoRoot,
+        spawnForge: () => { throw new ReferenceError('KEY_BYOK is not defined'); },
+    });
+    const { slug } = ourBug.enqueue({ prompt: 'a lone diver', owner: 'test:alice' });
+    const failed = ourBug.job(slug);
+    assert.equal(failed.state, JOB_FAILED);
+    assert.match(failed.error, /bug in the server/);
+    assert.match(failed.error, /ReferenceError/);
+
+    const theMachine = createQueue({
+        repoRoot: scratch(),
+        spawnForge: () => { throw new Error('spawn ENOENT'); },
+    });
+    const other = theMachine.enqueue({ prompt: 'a lone diver', owner: 'test:alice' });
+    const honest = theMachine.job(other.slug);
+    assert.equal(honest.state, JOB_FAILED);
+    assert.match(honest.error, /forge could not be started: spawn ENOENT/);
+    assert.equal(/bug in the server/.test(honest.error), false,
+        'a real spawn failure must not be blamed on this repo');
+});

@@ -156,6 +156,24 @@ STAGE_TD    := arena stages enemy input run spawn
 # they are reached with -I$(COMMON) and none of them includes config.h.
 STAGE_COMMON := collide sprite game_state font8x8 hiscore
 
+# HEADER-ONLY, AND IT NEEDS ITS OWN LIST because STAGE_TD names a .c AND a .h
+# for every entry -- theme.h has no .c.
+#
+# Prompt 46 moved the 56 constants that do not change when the screen does --
+# the title, the run length, frame counts, ratios, scores and every colour --
+# out of all eight config.h files into templates/top-down/source/theme.h, so a
+# reskin written once reaches every console the creator picked.
+#
+# Staging it is NOT an exception to the config.h rule above, it is the same
+# rule: a staged directory holds exactly the files that are identical on every
+# console. config.h exists to differ; theme.h exists not to. And staging is how
+# it resolves -- source/config.h does `#include "theme.h"`, which is searched in
+# source/ first (not there) and then the -I list, where $(STAGE) is. A copy left
+# in source/ would work here and defeat the point: a forged game's own
+# source/theme.h must be the one that wins, by sitting in the including file's
+# own directory.
+STAGE_HDR   := theme
+
 #---------------------------------------------------------------------------------
 # options for code generation
 #
@@ -265,13 +283,21 @@ STAGE_RESULT := $(shell \
         d=$(STAGE)/$$b.c; \
         cmp -s $$s $$d 2>/dev/null || cp $$s $$d; \
     done; \
+    for b in $(STAGE_HDR); do \
+        s=$(SHARED)/top-down/source/$$b.h; \
+        d=$(STAGE)/$$b.h; \
+        test -f $$s; \
+        cmp -s $$s $$d 2>/dev/null || cp $$s $$d; \
+    done; \
     test ! -e $(STAGE)/config.h; \
     echo staged)
 
 ifneq ($(STAGE_RESULT),staged)
 $(error staging the shared sources into $(STAGE) failed: "$(STAGE_RESULT)" -- \
 if this mentions config.h, a config.h reached the staging directory and the \
-shared logic would compile against the wrong screen size)
+shared logic would compile against the wrong screen size; if it is EMPTY, a \
+file in STAGE_TD, STAGE_COMMON or STAGE_HDR is missing from $(SHARED) -- \
+check templates/top-down/source/theme.h exists)
 endif
 
 # source first so this template's own headers win, then the staged tree, then

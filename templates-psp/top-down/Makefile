@@ -96,12 +96,30 @@ COMMON := $(SHARED)/common
 #
 # config.h is deliberately NOT in the list. Adding it would reintroduce the
 # whole bug.
+#
+# theme.h IS staged, and that is the same rule rather than an exception to it.
+# Prompt 46 moved the 56 constants that do not change when the screen does --
+# the title, the run length, frame counts, ratios, scores and every colour --
+# out of all eight config.h files and into templates/top-down/source/theme.h,
+# so a reskin written once reaches every console the creator picked. A staged
+# directory holds exactly the files that are identical everywhere; config.h
+# exists to DIFFER per console, theme.h exists NOT to.
+#
+# Staging is also how it resolves. source/config.h does `#include "theme.h"`,
+# which is searched in source/ first -- not there -- and then the -I list,
+# where $(STAGE) is. Keeping a copy in source/ would work here and defeat the
+# point: a forged game's own source/theme.h has to be the one that wins, and
+# it wins by sitting in the including file's own directory.
+#
+# It needs its own list because STAGE_BASE names a .c AND a .h for every entry
+# and theme.h has no .c.
 #---------------------------------------------------------------------------------
 STAGE := build/shared
 STAGE_BASE := arena stages enemy input run spawn
+STAGE_HDR_ONLY := theme
 
 STAGE_C := $(addprefix $(STAGE)/,$(addsuffix .c,$(STAGE_BASE)))
-STAGE_H := $(addprefix $(STAGE)/,$(addsuffix .h,$(STAGE_BASE)))
+STAGE_H := $(addprefix $(STAGE)/,$(addsuffix .h,$(STAGE_BASE) $(STAGE_HDR_ONLY)))
 
 # templates/common is staged too, into a SEPARATE directory, and for a
 # different reason: it holds no config.h at all, so there is nothing to isolate

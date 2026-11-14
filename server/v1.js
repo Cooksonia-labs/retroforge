@@ -94,6 +94,10 @@ export const V1_ROUTES = Object.freeze([
     { method: 'GET', path: '/api/v1/downloads/:file', scope: null },
     { method: 'GET', path: '/api/v1/mutations', scope: null },
 
+    /* The spec itself, served from the version it describes. */
+    { method: 'GET', path: '/api/v1/openapi.yaml', scope: null },
+    { method: 'GET', path: '/api/v1/openapi.json', scope: null },
+
     /* Publishing. */
     { method: 'PATCH', path: '/api/v1/games/:slug/visibility', scope: 'publish' },
 

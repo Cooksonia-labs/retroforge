@@ -43,6 +43,7 @@ import { createTail } from './tail.js';
 import { injectUnfurl } from './unfurl.js';
 import { canChange, canReach, ownership } from './visibility.js';
 import { API_CODES, fail } from './codes.js';
+import { parseYaml } from './yaml.js';
 import { apiBase, createV1BearerGuard, createV1Rewriter } from './v1.js';
 import { registerByokRoutes } from './byok-routes.js';
 
@@ -294,6 +295,43 @@ export async function createApp({
 
     /* The two routes that hand over raw bytes rather than JSON. */
     registerFileRoutes({ app, repoRoot, queue, viewer: authn.viewer, mayReach, fail });
+
+    /*
+     * The spec, verbatim and parsed.
+     *
+     * Both, because they answer different callers: a tool wants the YAML it
+     * can feed to a generator, and public/docs.js wants JSON it can render
+     * without carrying a parser into the browser.
+     *
+     * PARSED ONCE, AT BOOT, and a spec that will not parse REFUSES TO START
+     * -- the same posture limits.js takes ("a missing file is an error, not
+     * an unlimited server"). A server that came up serving a broken /docs
+     * would be lying to every reader until somebody happened to look.
+     */
+    const specPath = join(repoRoot, 'docs', 'openapi.yaml');
+    const specText = existsSync(specPath) ? readFileSync(specPath, 'utf8') : null;
+    const spec = specText === null ? null : parseYaml(specText);
+
+    app.get('/api/openapi.yaml', (req, res) => {
+        if (specText === null) {
+            fail(res, 501, 'this checkout has no docs/openapi.yaml.',
+                { code: API_CODES.NOT_CONFIGURED });
+            return;
+        }
+        /* text/yaml rather than application/yaml: the latter was
+         * unregistered for most of this format's life and tools accept the
+         * former. */
+        res.type('text/yaml; charset=utf-8').send(specText);
+    });
+
+    app.get('/api/openapi.json', (req, res) => {
+        if (spec === null) {
+            fail(res, 501, 'this checkout has no docs/openapi.yaml.',
+                { code: API_CODES.NOT_CONFIGURED });
+            return;
+        }
+        res.json(spec);
+    });
 
     /*
      * GET /api/mutations -- the twist list, so a page can name what it rolled.

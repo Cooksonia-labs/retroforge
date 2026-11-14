@@ -78,6 +78,46 @@ export const ANTHROPIC_ENV_VARS = Object.freeze([
 ]);
 
 /**
+ * The same list for OpenAI, and it is SHORTER for a reason worth stating.
+ *
+ * Claude Code reads five variables because it is somebody else's program.
+ * forge owns the OpenAI loop outright -- forge/providers/openai.js is the only
+ * reader -- so this list is not a guess about a third party's behaviour but an
+ * inventory of this repo's own: `OPENAI_API_KEY`, and `FORGE_OPENAI_BASE`,
+ * which redirects the endpoint.
+ *
+ * `FORGE_OPENAI_BASE` IS CLEARED, which is the entry a reader will question.
+ * It is an operator's knob, and on a house run the operator's knob rightly
+ * applies. On a BYOK run it would send the USER'S credential to an endpoint
+ * the user never chose, and the page promises "their key, our server, their
+ * bill" with the vendor named. `ANTHROPIC_BASE_URL` is in the list above for
+ * exactly the same reason, and this follows that precedent rather than
+ * inventing a looser rule for the second vendor.
+ *
+ * `FORGE_OPENAI_MAX_TURNS` is deliberately NOT here: it is a limit, not a
+ * credential or a destination, and an operator's ceiling on turns should hold
+ * however the run is paid for.
+ */
+export const OPENAI_ENV_VARS = Object.freeze([
+    'OPENAI_API_KEY',
+    'FORGE_OPENAI_BASE',
+]);
+
+/**
+ * Which variable carries one provider's key into the child.
+ *
+ * The map is the thing that makes "clear BOTH vendors, set exactly one"
+ * expressible without an `if` per vendor -- and a provider missing from it is
+ * a throw rather than a run with no credential, because a run with no
+ * credential falls back to the operator's login and bills the wrong person in
+ * silence. That is the failure this whole file exists to prevent.
+ */
+export const PROVIDER_ENV = Object.freeze({
+    anthropic: Object.freeze({ keyVar: 'ANTHROPIC_API_KEY', clears: ANTHROPIC_ENV_VARS }),
+    openai: Object.freeze({ keyVar: 'OPENAI_API_KEY', clears: OPENAI_ENV_VARS }),
+});
+
+/**
  * The environment one run gets.
  *
  * Separated from the spawn for the reason forgeArgv is, and it is the same
@@ -90,19 +130,65 @@ export const ANTHROPIC_ENV_VARS = Object.freeze([
  * the command line forge/exec.js:271 logs, where redactInstructions covers
  * only the instructions.
  *
- * @param {{apiKey?: string|null, env?: object}} input
+ * SINCE PROMPT 44 IT CLEARS BOTH VENDORS AND SETS ONE. A child that could see
+ * an Anthropic variable AND an OpenAI key would have two credentials and a
+ * choice, and `FORGE_PROVIDER` would decide -- so a user paying with an
+ * OpenAI key could have their build quietly run on the operator's Claude
+ * login. Nothing fails, nothing logs, and the money moves: the sentence
+ * test/server/forge-env.test.js already uses about the one-vendor case.
+ *
+ * `FORGE_PROVIDER` is therefore SET rather than left alone, because it is the
+ * variable that picks which credential gets used. Clearing the other vendor is
+ * only half the job: with `FORGE_PROVIDER=openai` in the server's environment
+ * and a user's Anthropic key, the child would reach for an OpenAI key that is
+ * no longer there and fail -- which is better than billing the wrong person,
+ * and still not right.
+ *
+ * @param {{apiKey?: string|null, provider?: string|null, env?: object}} input
  */
-export function forgeEnv({ apiKey = null, env = process.env } = {}) {
+export function forgeEnv({ apiKey = null, provider = null, env = process.env } = {}) {
     if (!apiKey) {
         /* The house run: the server's own environment, untouched, exactly as
-         * it has always been. */
+         * it has always been. The operator's own FORGE_PROVIDER applies, which
+         * is right -- the house key is the operator's. */
         return env;
     }
-    const child = { ...env };
-    for (const name of ANTHROPIC_ENV_VARS) {
-        delete child[name];
+    /*
+     * NO DEFAULT. A key with no provider named is a bug in the caller, and the
+     * two ways of papering over it are both worse than a throw: defaulting to
+     * Anthropic would hand `api.anthropic.com` an OpenAI key, and defaulting
+     * to whatever the environment says would make the server's config decide
+     * which vendor a user's key is offered to. The same reasoning
+     * forge/providers/index.js:requireProvider gives for not falling back --
+     * "the worst case here is a run billed to the wrong account".
+     */
+    if (!provider) {
+        throw new Error(
+            'forgeEnv needs the provider a key belongs to. A key with no provider '
+            + 'named would be offered to whichever vendor the environment happened '
+            + `to select. Valid: ${Object.keys(PROVIDER_ENV).join(', ')}.`,
+        );
     }
-    child.ANTHROPIC_API_KEY = apiKey;
+    const chosen = PROVIDER_ENV[provider];
+    if (!chosen) {
+        throw new Error(
+            `"${provider}" is not a provider a key can be run on. `
+            + `Valid: ${Object.keys(PROVIDER_ENV).join(', ')}.`,
+        );
+    }
+
+    const child = { ...env };
+    /* EVERY vendor's variables go, not just the other one's: the chosen
+     * vendor's stale entries have to clear too, or an operator's
+     * ANTHROPIC_AUTH_TOKEN would sit beside the user's ANTHROPIC_API_KEY and
+     * Claude Code would be free to prefer it. */
+    for (const { clears } of Object.values(PROVIDER_ENV)) {
+        for (const name of clears) {
+            delete child[name];
+        }
+    }
+    child[chosen.keyVar] = apiKey;
+    child.FORGE_PROVIDER = provider;
     return child;
 }
 

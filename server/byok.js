@@ -138,6 +138,27 @@ export const VERIFY_MODEL = 'claude-haiku-4-5';
 const ANTHROPIC_VERSION = '2023-06-01';
 
 /**
+ * Where an OpenAI key is checked, and the model it is checked FOR.
+ *
+ * `GET /v1/models` is the cheapest authenticated request OpenAI has: it spends
+ * no tokens at all, where the Anthropic check above has to spend one because
+ * that API has no equivalent free endpoint. It also answers a second question
+ * for free -- whether this key's project can actually SEE the model a forge
+ * would ask for -- which is worth having, because a key with the wrong project
+ * scope is valid, stores fine, and then fails twenty minutes into the user's
+ * first build.
+ *
+ * `FORGE_OPENAI_MODEL` duplicates forge/providers/index.js's MODELS.openai
+ * default on purpose, in the same bargain VERIFY_MODEL above already strikes
+ * with forge/exec.js's DEFAULT_GATE_MODEL: server/ and forge/ are separate
+ * halves and neither imports the other's model map. Unlike that one, the copy
+ * is CHECKED -- test/server/byok-openai.test.js imports both and fails if they
+ * drift, so the duplicate cannot quietly become a different model.
+ */
+export const OPENAI_MODELS_URL = 'https://api.openai.com/v1/models';
+export const FORGE_OPENAI_MODEL = 'gpt-6.1-sol';
+
+/**
  * How much of a key may be shown back.
  *
  * Four characters. Enough to tell two keys apart in a list -- which is the
@@ -270,6 +291,155 @@ export async function verifyAnthropicKey(apiKey, { fetchImpl = fetch } = {}) {
 }
 
 /**
+ * The same question, asked of OpenAI.
+ *
+ * Same verdict shape, same discipline, same refusal to call a working key bad:
+ * 401 or 403 is the key, everything else is OpenAI. The asymmetries with the
+ * Anthropic check above are both deliberate:
+ *
+ *   - IT SPENDS NOTHING. A listing is authenticated and free, so there is no
+ *     reason to charge the user tokens to find out their key works.
+ *   - A 400 IS STILL THIS SERVER'S FAULT, and here it is nearly impossible:
+ *     the request has no body. If one ever arrives, saying so is still better
+ *     than telling somebody to rotate a good credential.
+ *
+ * On success it also reports, as a NOTE rather than a refusal, whether the
+ * model a forge would use is in the list. That distinction is the point: the
+ * key is valid either way, so refusing the save would lock every OpenAI user
+ * out of the product the day OpenAI retires a model -- which is exactly the
+ * trap the Anthropic check's 400 comment was written after walking into.
+ */
+export async function verifyOpenaiKey(apiKey, {
+    fetchImpl = fetch,
+    model = FORGE_OPENAI_MODEL,
+} = {}) {
+    let response;
+    try {
+        response = await fetchImpl(OPENAI_MODELS_URL, {
+            method: 'GET',
+            headers: { authorization: `Bearer ${apiKey}` },
+        });
+    } catch (cause) {
+        return {
+            ok: false,
+            status: 0,
+            message: `OpenAI could not be reached to check that key: ${cause.message}. `
+                + 'Nothing was stored; try again.',
+        };
+    }
+
+    /*
+     * MEASURED AGAINST THE REAL API ON 2026-11-14, with no valid key, because
+     * the mapping below is a claim about somebody else's server:
+     *
+     *     no authorization header                  -> 401
+     *     sk-proj-not-a-real-key-at-all            -> 401
+     *     sk-ant-api03-... (an Anthropic key)      -> 401
+     *
+     * So every bad shape is a 401 here, exactly as the Anthropic check found
+     * for its own API, and a 400 really is this server's request being wrong.
+     *
+     * AND OPENAI'S OWN MESSAGE ECHOES PART OF THE KEY -- "Incorrect API key
+     * provided: sk-proj-*****************-all" -- which is why none of these
+     * branches forwards the vendor's text. Passing it through would put a
+     * fragment of a credential into an HTTP response, and from there into
+     * whatever logs that response.
+     */
+    if (response.status === 401 || response.status === 403) {
+        return {
+            ok: false,
+            status: response.status,
+            message: 'OpenAI rejected that key. Check it at '
+                + 'https://platform.openai.com/api-keys -- it may have been revoked, '
+                + 'or copied with a character missing.',
+        };
+    }
+    if (response.status === 400) {
+        return {
+            ok: false,
+            status: 400,
+            message: 'OpenAI refused the request this server used to check that key, '
+                + 'which is a problem here rather than with the key. Nothing was stored.',
+        };
+    }
+    if (!response.ok) {
+        return {
+            ok: false,
+            status: response.status,
+            message: `OpenAI answered ${response.status} when checking that key, which is `
+                + 'a problem at their end rather than with the key. Nothing was stored; '
+                + 'try again shortly.',
+        };
+    }
+
+    return { ok: true, ...(await modelNote(response, model)) };
+}
+
+/**
+ * Whether the forge model is in a listing -- or SILENCE if that cannot be told.
+ *
+ * Every uncertain case returns nothing rather than a warning, and that is the
+ * whole design. "Your key cannot see gpt-6.1-sol" is a sentence that sends
+ * somebody to their OpenAI project settings, so it must never be produced by a
+ * body this code failed to understand:
+ *
+ *   - A body that will not parse, or whose `data` is not an array, says
+ *     nothing about the model. Absence of evidence read as absence of the
+ *     model is the mistake.
+ *   - A TRUNCATED listing says nothing either. `has_more` means the model
+ *     could be on the next page, and a count read off a capped list is the
+ *     cursor-pagination trap -- a confident wrong answer.
+ */
+async function modelNote(response, model) {
+    if (!model) {
+        return {};
+    }
+    let body;
+    try {
+        body = await response.json();
+    } catch {
+        return {};
+    }
+    if (!Array.isArray(body?.data) || body.has_more === true) {
+        return {};
+    }
+    if (body.data.some((entry) => entry?.id === model)) {
+        return {};
+    }
+    return {
+        note: `That key works, and it is stored. It cannot see \`${model}\`, though, `
+            + 'which is the model a forge asks for -- so either this key\'s project '
+            + 'has no access to it, or the model has been retired. Builds on this key '
+            + `will fail until that is sorted; \`FORGE_OPENAI_BASE\` and the operator's `
+            + '`FORGE_MODEL` can both point elsewhere.',
+    };
+}
+
+/**
+ * The check for one provider, by name.
+ *
+ * A map rather than an `if`, for createArtProvider's reason: adding a third
+ * vendor must be a line here, and a provider with no verifier must be a
+ * startup error rather than a key that stores unchecked.
+ */
+export const VERIFIERS = Object.freeze({
+    anthropic: verifyAnthropicKey,
+    openai: verifyOpenaiKey,
+});
+
+/** Checks a key against whichever vendor it belongs to. */
+export async function verifyKey(apiKey, { provider, fetchImpl = fetch } = {}) {
+    const name = requireKeyProvider(provider);
+    const verifier = VERIFIERS[name];
+    if (!verifier) {
+        /* Unreachable through requireKeyProvider, and kept because the thing
+         * it guards is a key stored with no check at all. */
+        throw new ByokError(`no verifier is wired up for ${name}`, { status: 500 });
+    }
+    return verifier(apiKey, { fetchImpl });
+}
+
+/**
  * The store.
  *
  * `verify` is injectable for the reason every other dependency in this repo
@@ -278,10 +448,26 @@ export async function verifyAnthropicKey(apiKey, { fetchImpl = fetch } = {}) {
  * select a stub -- server/index.js builds the real one or none at all, the
  * same arrangement server/app.js describes for the auth provider.
  *
- * @param {{dir: string, key: Buffer, now?: Function, verify?: Function}} options
+ * THE DEFAULT IS `verifyKey`, NOT `verifyAnthropicKey`, and that is this
+ * commit's quietest fix. Prompt 37 defaulted to the Anthropic check because
+ * Anthropic was the only provider; left alone, an OpenAI key would have been
+ * offered to `api.anthropic.com`, come back 401, and been reported to the user
+ * as "Anthropic rejected that key" -- about a key they never gave Anthropic.
+ *
+ * `fetchImpl` reaches the DEFAULT verifier only, and exists so that default can
+ * be exercised at all. Every test here injects `verify`, which means the
+ * default was the one code path nothing covered -- and the default was where
+ * the wrong-vendor bug above lived. A store built the way server/index.js
+ * builds it can now be driven without a network, so "an OpenAI key is checked
+ * against OpenAI" is a test rather than a reading of this comment. Ignored
+ * when `verify` is supplied: an injected verifier owns its own transport.
+ *
+ * @param {{dir: string, key: Buffer, now?: Function, verify?: Function,
+ *          fetchImpl?: Function}} options
  */
 export function createByokStore({
-    dir, key, now = () => new Date(), verify = verifyAnthropicKey,
+    dir, key, now = () => new Date(), fetchImpl = fetch,
+    verify = (apiKey, options) => verifyKey(apiKey, { ...options, fetchImpl }),
 }) {
     if (!Buffer.isBuffer(key) || key.length !== KEY_BYTES) {
         throw new ByokError(
@@ -534,7 +720,20 @@ export function createByokStore({
             keys,
         }, null, 2)}\n`);
 
-        return { byok: true, provider: name, keyHint: hintFor(trimmed), addedAt };
+        return {
+            byok: true,
+            provider: name,
+            keyHint: hintFor(trimmed),
+            addedAt,
+            /*
+             * Forwarded only when the verifier produced one, so the field is
+             * absent rather than null on the ordinary success. A note is a
+             * true thing the user needs to read -- "stored, but it cannot see
+             * the model" -- and it rides a 201 rather than a refusal because
+             * the key IS stored and IS valid.
+             */
+            ...(verdict.note ? { note: verdict.note } : {}),
+        };
     }
 
     /**

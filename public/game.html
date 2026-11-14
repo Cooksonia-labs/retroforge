@@ -75,7 +75,12 @@
             </select>
             <span class="note" id="g-visstatus" role="status"></span>
           </p>
-          <p><a class="btn" id="g-dl" href="#" hidden>Download SD package</a></p>
+          <p><a class="btn" id="g-dl" href="#" hidden>Download SD package</a><span id="g-cardinstall"></span></p>
+          <!-- The install-to-card button and its plan. Both are built by
+               public/install-card.js, not written here: the button is absent
+               where showDirectoryPicker is -- about 69% of visitors, measured,
+               not guessed -- and the per-console steps take its place. -->
+          <div class="note" id="g-cardplan" hidden></div>
           <!-- Filled by game.js from the game's own console, not written here:
                a GameCube has no Homebrew Channel and no SD slot, so one static
                sentence cannot serve both. public/install.js holds the copy and

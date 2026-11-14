@@ -11,6 +11,7 @@ import {
     postJson, stateWords, templateWords, toast,
 } from './app.js';
 import { DEFAULT_TARGET, TARGETS, installNote } from './install.js';
+import { wireInstallToCard } from './install-card-view.js';
 import { appendLogLine } from './logview.js';
 
 initChrome();
@@ -203,6 +204,20 @@ function finish(slug, status, download) {
         const note = installNote(watchingTarget);
         $('dl').textContent = note.button;
         $('zipname').textContent = note.note;
+
+        /*
+         * THE CONSOLE COMES FROM `watchingTarget`, NOT FROM THE DONE EVENT.
+         * server/stream.js's `done` payload carries slug, status and
+         * download and NO target -- so reading it from the event would make
+         * every freshly forged game offer the Wii's layout. `watchingTarget`
+         * is set from the start response, which does carry it.
+         */
+        wireInstallToCard({
+            slot: $('cardinstall'),
+            panel: $('cardplan'),
+            target: watchingTarget,
+            downloadUrl: download,
+        });
         els.donecard.classList.add('on');
         loadGames();
         return;

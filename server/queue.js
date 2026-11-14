@@ -237,15 +237,74 @@ export function forgeArgv({
     return args;
 }
 
+/*
+ * The Anthropic credentials a child must not inherit when it is running on
+ * somebody else's key.
+ *
+ * NOTHING IN THIS REPO CONSTRUCTS AN ANTHROPIC CLIENT -- forge/exec.js shells
+ * out to `claude` and forge/agent-sdk.js spawns a worker around the Agent
+ * SDK, and both ride whatever credential that process finds. So BYOK is an
+ * environment swap at this seam and nowhere else.
+ *
+ * Setting ANTHROPIC_API_KEY is not sufficient on its own, and the reason is
+ * in forge/cli.js:49: the SDK "uses your CLI login without it". A user key
+ * that Anthropic rejects could therefore fall back to the operator's login
+ * and bill them for a run this server has recorded as `byok` -- the one
+ * outcome worse than the run failing, because it is silent and it is money.
+ *
+ * ON A DEPLOYED SERVER THIS IS AIRTIGHT: the container has no `claude` login
+ * at all, so the variable is the only credential there is. On a laptop a
+ * stray ~/.claude login is a credential this code cannot reach in and
+ * remove, so what is guaranteed -- and what the test asserts -- is that the
+ * child's environment carries the user's key and no other Anthropic
+ * variable.
+ */
+export const ANTHROPIC_ENV_VARS = Object.freeze([
+    'ANTHROPIC_API_KEY',
+    'ANTHROPIC_AUTH_TOKEN',
+    'ANTHROPIC_API_URL',
+    'ANTHROPIC_BASE_URL',
+    'CLAUDE_CODE_OAUTH_TOKEN',
+]);
+
+/**
+ * The environment one run gets.
+ *
+ * Separated from the spawn for the reason forgeArgv is, and it is the same
+ * reason: this is the part that is easy to get silently wrong, and a test
+ * that had to start a process to check it would not be written.
+ *
+ * NOT ARGV. forgeArgv's own comment explains why `--owner` travels there --
+ * "env is an operator's decision, not a caller's" -- and the key is the one
+ * per-request value that has to go the other way: argv lands in `ps`, and in
+ * the command line forge/exec.js:271 logs, where redactInstructions covers
+ * only the instructions.
+ *
+ * @param {{apiKey?: string|null, env?: object}} input
+ */
+export function forgeEnv({ apiKey = null, env = process.env } = {}) {
+    if (!apiKey) {
+        /* The house run: the server's own environment, untouched, exactly as
+         * it has always been. */
+        return env;
+    }
+    const child = { ...env };
+    for (const name of ANTHROPIC_ENV_VARS) {
+        delete child[name];
+    }
+    child.ANTHROPIC_API_KEY = apiKey;
+    return child;
+}
+
 export function defaultSpawnForge({
     repoRoot, prompt, template, parent = null, target = null,
-    owner = null, visibility = null,
+    owner = null, visibility = null, apiKey = null,
 }) {
     const argv = forgeArgv({ prompt, template, parent, target, owner, visibility });
 
     return spawn(process.execPath, argv, {
         cwd: repoRoot,
-        env: process.env,
+        env: forgeEnv({ apiKey }),
         /*
          * Not detached. The child dies with the server on purpose: the
          * requirement is that killing the server must not CORRUPT a game
@@ -283,6 +342,12 @@ export function createQueue({
      */
     runsPerDay = null,
     storedPerUser = null,
+    /*
+     * Prompt 37's key store, or null. Injected whole like every other
+     * dependency here; null means every run is a house run, which is exactly
+     * what an instance with no RETROFORGE_TOKEN_KEY is.
+     */
+    byok = null,
     maxBuildMs = null,
     monthlyCapCents = null,
     /* Injected for the same reason lineage.js injects it: a quota test should
@@ -559,6 +624,32 @@ export function createQueue({
     }
 
     /**
+     * The API key one job should run on, or null for the house key.
+     *
+     * READ AT SPAWN TIME from the store, never carried on the job. A job can
+     * wait behind another run for twenty minutes, and in that window the user
+     * can remove their key or add one; the record is the source of truth and
+     * this is the last moment it can be consulted.
+     *
+     * A key that will not decrypt is treated as no key -- the same fallback
+     * server/create.js:paymentFor already made when it decided this run's
+     * keySource, so the two agree and the record cannot say `byok` about a
+     * run that went out on the house key.
+     */
+    function keyFor(job) {
+        if (!byok || job.keySource !== KEY_BYOK || !job.owner) {
+            return null;
+        }
+        try {
+            return byok.load(job.owner);
+        } catch {
+            /* Reported to the user by GET /api/me/key, which says `broken`.
+             * Here it is simply not a key. */
+            return null;
+        }
+    }
+
+    /**
      * What a caller has spent today, without refusing anything.
      *
      * DERIVED FROM THE SAME TWO EXPRESSIONS THE REFUSAL USES, in the same
@@ -801,6 +892,16 @@ export function createQueue({
                     parent: job.parent,
                     owner: job.owner,
                     visibility: job.visibility,
+                    /*
+                     * Resolved HERE, at the moment the child starts, rather
+                     * than held on the job from enqueue time. A job can wait
+                     * in the queue for twenty minutes behind another run, and
+                     * a key the user removed in that window must not still be
+                     * spent -- nor a key they added be ignored. The record is
+                     * the source of truth and this is the last moment it can
+                     * be read.
+                     */
+                    apiKey: keyFor(job),
                 });
         } catch (cause) {
             settle(job, { spawnError: `forge could not be started: ${cause.message}` });

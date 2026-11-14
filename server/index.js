@@ -277,6 +277,8 @@ export async function start({
         storedPerUser: limits.maxStoredGamesPerUser,
         maxBuildMs: limits.maxBuildMinutesPerRun * 60_000,
         monthlyCapCents: limits.monthlySpendCapUsdCents,
+        /* Prompt 37: read at spawn time to decide whose key a run spends. */
+        byok,
     });
     const app = await createApp({
         repoRoot, queue, auth, limits, github, byok,

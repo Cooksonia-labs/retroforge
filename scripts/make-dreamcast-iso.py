@@ -257,17 +257,34 @@ def build_iso(files: list[tuple[str, bytes]], *, volume_id: str) -> bytes:
         extent += max(1, (len(body) + SECTOR - 1) // SECTOR)
     total_sectors = extent
 
-    root = root_directory(file_extents)
-    # The root's own `.` and `..` records must carry its real length.
-    root = bytearray(root)
-    root[0:0] = b""  # keep the type explicit for readers of this code
-    root = bytes(root)
+    # TWO PASSES, AND THE SECOND ONE IS NOT OPTIONAL.
+    #
+    # The root's own `.` and `..` records have to state the root directory's
+    # length, which is not known until the directory has been built -- so it
+    # is built once with zeros there, its length measured, and built again
+    # with the real value.
+    #
+    # Both passes must occupy the same number of SECTORS, because
+    # `root_sectors` above was taken from the first one and every file extent
+    # is placed after it. Sectors and not bytes: both are padded, so a
+    # difference smaller than a sector genuinely does not matter and the
+    # assertion deliberately does not complain about one. A record's length
+    # field is fixed-width, so writing a real length where a zero was cannot
+    # change anything -- which is the kind of reasoning that stays true until
+    # somebody edits directory_record, hence checking it rather than trusting
+    # it.
+    draft = root_directory(file_extents)
     records = bytearray()
-    records += directory_record(b"\x00", root_extent, len(root), is_dir=True)
-    records += directory_record(b"\x01", root_extent, len(root), is_dir=True)
+    records += directory_record(b"\x00", root_extent, len(draft), is_dir=True)
+    records += directory_record(b"\x01", root_extent, len(draft), is_dir=True)
     for (identifier, (_, body), file_extent) in zip(names, files, file_extents):
         records += directory_record(identifier, file_extent, len(body), is_dir=False)
     root = pad_to_sector(bytes(records))
+    assert len(root) == len(draft), (
+        f"the root directory measured {len(draft)} bytes and then wrote "
+        f"{len(root)} -- both are sector-padded, so this is a whole sector of "
+        "difference and every file extent after it is now wrong"
+    )
 
     l_table, m_table = path_table(root_extent)
 

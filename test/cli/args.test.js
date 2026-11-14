@@ -20,6 +20,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+    BOOLEAN,
+    VALUED,
     DEFAULT_SERVER,
     SCOPES,
     SUBCOMMANDS,
@@ -188,4 +190,85 @@ test('a misspelled scope is refused by NAME, not quietly narrowed', () => {
     assert.throws(() => parseScopeList('forge,publsh'), /"publsh"/);
     assert.throws(() => parseScopeList(''), /--scope needs at least one/);
     assert.throws(() => parseScopeList(',,'), /--scope needs at least one/);
+});
+
+/*
+ * EVERY FLAG SETS ITS OWN FIELD, driven by the flag tables themselves.
+ *
+ * Both parsing loops end in a catch-all `default`/`else`, and a catch-all
+ * cannot fail. A flag added to BOOLEAN or VALUED but left out of its switch
+ * silently becomes a different flag -- `--yes` set `download: false` and
+ * `--media` set `revoke`, each for one commit, with every test in this file
+ * green. Sampling a few flags cannot catch that; the inventory can, and it
+ * grows by itself when a tenth flag is added.
+ */
+test('every BOOLEAN flag sets its own field and nothing else', () => {
+    /* The field each flag owns. A new member of BOOLEAN with no row here
+     * fails the completeness check below rather than being untested. */
+    const owns = {
+        '--from-repo': 'fromRepo',
+        '--json': 'json',
+        '--mine': 'mine',
+        '--yes': 'yes',
+        '--no-download': 'download',
+    };
+    assert.deepEqual(Object.keys(owns).sort(), [...BOOLEAN].sort(),
+        'the table and BOOLEAN have drifted apart');
+
+    const base = parseArgs(['list']).options;
+    for (const [flag, field] of Object.entries(owns)) {
+        const { options } = parseArgs(['list', flag]);
+        /* --no-download is the one that turns a true OFF; the rest turn a
+         * false ON. Either way it must be the only field that moved. */
+        const expected = flag === '--no-download' ? false : true;
+        assert.equal(options[field], expected, `${flag} did not set ${field}`);
+
+        const moved = Object.keys(options)
+            .filter((key) => options[key] !== base[key]);
+        assert.deepEqual(moved, [field],
+            `${flag} changed ${moved.join(', ')} instead of just ${field}`);
+    }
+});
+
+test('every VALUED flag sets its own field and nothing else', () => {
+    const owns = {
+        '--server': ['server', 'http://example.test'],
+        '--scope': ['scope', 'forge'],
+        '--target': ['target', 'psp'],
+        '--visibility': ['visibility', 'public'],
+        '--out': ['out', 'somewhere'],
+        '--revoke': ['revoke', 'tok_1'],
+        '--media': ['media', '/Volumes/FORGESD'],
+    };
+    assert.deepEqual(Object.keys(owns).sort(), [...VALUED.keys()].sort(),
+        'the table and VALUED have drifted apart');
+
+    const base = parseArgs(['list']).options;
+    for (const [flag, [field, value]] of Object.entries(owns)) {
+        const { options } = parseArgs(['list', flag, value]);
+        const moved = Object.keys(options)
+            .filter((key) => options[key] !== base[key]);
+        assert.deepEqual(moved, [field],
+            `${flag} changed ${moved.join(', ')} instead of just ${field}`);
+    }
+});
+
+test('--media and --yes are install flags that reach the options', () => {
+    const { command, positional, options } = parseArgs([
+        'install', 'demo-game', '--media', '/Volumes/FORGESD', '--yes',
+    ]);
+    assert.equal(command, 'install');
+    assert.deepEqual(positional, ['demo-game']);
+    assert.equal(options.media, '/Volumes/FORGESD');
+    assert.equal(options.yes, true);
+    /* The two fields the catch-all arms would have corrupted. */
+    assert.equal(options.download, true);
+    assert.equal(options.revoke, null);
+});
+
+test('--media refuses a missing value rather than eating --yes', () => {
+    assert.throws(() => parseArgs(['install', 'demo', '--media', '--yes']),
+        /--media needs the path of a mounted card/);
+    assert.throws(() => parseArgs(['install', 'demo', '--media']),
+        /--media needs the path of a mounted card/);
 });

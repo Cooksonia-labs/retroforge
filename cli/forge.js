@@ -67,6 +67,7 @@ import {
 } from './games.js';
 import { buildHere, buildRepo } from './build.js';
 import { DEFAULT_OUT, newGame } from './new.js';
+import { installGame } from './install.js';
 
 /*
  * A literal, PINNED to package.json by test/cli/forge.test.js rather than
@@ -218,6 +219,24 @@ export async function run(argv, {
         case 'tokens':
             await manageTokens({
                 client, revoke: options.revoke, out, json: options.json,
+            });
+            return EXIT_OK;
+
+        case 'install':
+            /*
+             * The only arm that writes outside this process's own output
+             * directory, so it is handed the real platform and environment
+             * rather than defaults -- cli/media.js needs both to tell a card
+             * from a hard disk, and `install.js` asks before it writes.
+             */
+            await installGame({
+                client,
+                slug: positional[0],
+                media: options.media,
+                yes: options.yes,
+                outDir: options.out ?? DEFAULT_OUT,
+                out,
+                json: options.json,
             });
             return EXIT_OK;
 

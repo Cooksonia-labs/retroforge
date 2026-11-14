@@ -59,7 +59,7 @@ export const DEFAULT_SERVER = 'http://127.0.0.1:3000';
  */
 export const SUBCOMMANDS = [
     'login', 'logout', 'whoami', 'new', 'build', 'list', 'open', 'publish',
-    'tokens',
+    'tokens', 'install',
 ];
 
 export const USAGE = `forge -- Retro Forge from your terminal.
@@ -74,6 +74,10 @@ export const USAGE = `forge -- Retro Forge from your terminal.
   forge open <slug>                  open a game's page in your browser
   forge publish <slug>               put one of your games in the gallery
   forge tokens                       the access tokens on your account
+
+  forge install <slug>               write a game onto an SD card or memory
+                                     stick, laid out the way the console
+                                     wants it
 
 Options:
   --server <url>     which Retro Forge to talk to. Defaults to
@@ -93,6 +97,12 @@ Options:
   --from-repo        build only: build the GitHub repository you connected
                      on the website, instead of uploading this folder.
                      Takes the name: forge build --from-repo owner/name
+  --media <path>     install only: the mounted card to write to. Only
+                     needed when nothing removable is mounted, or when more
+                     than one thing is.
+  --yes              install only: skip the confirmation. For scripts; it is
+                     never implied, and it still cannot reach a system
+                     location.
   --mine             list only: only the games you own.
   --revoke <id>      tokens only: revoke one by its id.
   --json             print machine-readable JSON instead of a table.
@@ -107,6 +117,12 @@ Options:
 
   \`forge build --from-repo owner/name\` builds a repository you connected on
   the website instead, so nothing is uploaded at all -- the server clones it.
+
+  \`forge install <slug>\` finds your card, shows you the volume by name and
+  the exact files it is about to write, and writes them only after you type
+  yes. It lays them out as the console expects -- apps/ for a Wii,
+  PSP/GAME/ for a PSP, the game's own folder for a cartridge -- then ejects.
+  You never open a file manager and you never unzip anything.
 
 Notes:
   Nothing here needs Docker, a checkout, or an API key. The server owns the
@@ -129,8 +145,20 @@ Exit codes: 0 ok, 1 something went wrong, 2 this terminal is not connected
 (run \`forge login\`), 3 the forge or build failed on the server.`;
 
 /** Flags that take a value, and the sentence said when the value is missing. */
-const VALUED = new Map([
+/*
+ * EXPORTED SO A TEST CAN BE KEYED OFF THEM, not for callers.
+ *
+ * Both of the loops below end in a catch-all arm, and a catch-all cannot
+ * fail: a flag added to one of these collections and forgotten in its switch
+ * does not error -- it silently becomes a DIFFERENT flag. `--yes` became
+ * --no-download and `--media` became --revoke, for one commit each, with
+ * every existing test green. The guard is therefore an inventory driven by
+ * these collections rather than a sample: every member must set its own
+ * field. A tenth flag with no arm then fails immediately.
+ */
+export const VALUED = new Map([
     ['--server', 'a URL'],
+    ['--media', 'the path of a mounted card'],
     ['--scope', `a comma-separated list of ${SCOPES.join(', ')}`],
     ['--target', `a console: ${TARGETS.join(', ')}`],
     ['--visibility', `one of ${VISIBILITY.join(', ')}`],
@@ -139,7 +167,7 @@ const VALUED = new Map([
 ]);
 
 /** Flags that are simply on. */
-const BOOLEAN = new Set(['--from-repo', '--json', '--no-download', '--mine']);
+export const BOOLEAN = new Set(['--from-repo', '--json', '--no-download', '--mine', '--yes']);
 
 /**
  * argv (without node and the script) into a command and its options.
@@ -158,6 +186,8 @@ export function parseArgs(argv) {
         visibility: null,
         out: null,
         revoke: null,
+        media: null,
+        yes: false,
         fromRepo: false,
         mine: false,
         json: false,
@@ -185,7 +215,17 @@ export function parseArgs(argv) {
                 options.json = true;
             } else if (arg === '--mine') {
                 options.mine = true;
+            } else if (arg === '--yes') {
+                options.yes = true;
             } else {
+                /*
+                 * --no-download, the only one left. NAMED FLAGS ABOVE, NOT
+                 * HERE: this arm is a catch-all, so a new boolean added to
+                 * the set above and forgotten here does not fail -- it
+                 * silently becomes --no-download. `--yes` did exactly that
+                 * for one commit. A test now runs every member of BOOLEAN
+                 * and asserts it sets its OWN field.
+                 */
                 options.download = false;
             }
             continue;
@@ -209,6 +249,10 @@ export function parseArgs(argv) {
                 case '--visibility':
                     options.visibility = requireOneOf(arg, value, VISIBILITY); break;
                 case '--out': options.out = value; break;
+                case '--media': options.media = value; break;
+                /* --revoke, and the same catch-all hazard as the booleans
+                 * above: a new valued flag left out of this switch becomes a
+                 * token id. `--media` did, until the test below caught it. */
                 default: options.revoke = value; break;
             }
             continue;

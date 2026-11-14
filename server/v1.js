@@ -136,6 +136,9 @@ export const V1_ROUTES = Object.freeze([
     { method: 'GET', path: '/api/v1/studio/sessions', scope: null, auth: 'token' },
     { method: 'GET', path: '/api/v1/studio/stream', scope: null, auth: 'token' },
     { method: 'POST', path: '/api/v1/studio/session', scope: null, auth: 'token' },
+    /* Prompt 47: the agent half of the editing loop. `forge` scope, not null
+     * -- it spends tokens, like every other route that does. */
+    { method: 'POST', path: '/api/v1/studio/ask', scope: 'forge', auth: 'token' },
 
     /* The spec itself, served from the version it describes. */
     { method: 'GET', path: '/api/v1/openapi.yaml', scope: null, auth: 'none' },

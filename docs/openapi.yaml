@@ -393,6 +393,58 @@ paths:
         "401":
           description: "sign_in_required, or a token code."
 
+  /studio/ask:
+    post:
+      x-forge-scope: "forge"
+      x-forge-auth: "token"
+      tags: ["studio"]
+      operationId: "askStudioAgent"
+      summary: "Ask the agent to change the selected code."
+      description: |
+        Body: `{repo, path, prompt, selection?, from?, to?}`.
+
+        The other half of the editing loop. A hand edit is PUT /studio/file;
+        this asks the agent for one change and lands it as an ordinary commit
+        on the same `agent/*` branch, through the same `commitAll`. A hand
+        commit and an agent commit are the same kind of object in the same
+        history.
+
+        QUEUED AND STREAMED, not held open: the answer is a build id and a
+        stream URL, watched exactly like a build. The route that already
+        existed for agent work, POST /github/task, holds one synchronous HTTP
+        request open for up to thirty minutes and ends in a pull request --
+        which is not an editor.
+
+        The agent has NO GIT TOOL. It cannot commit, branch, push or reach a
+        remote, because none of those are among the tools it is given; the
+        parent commits afterwards.
+
+        WHAT LIMITS IT is a per-ask ceiling the SDK enforces by STOPPING the
+        session, and every ask is written to the session ledger so the month's
+        editor spending has an answer.
+
+        The monthly spend cap deliberately does NOT apply: it sums game
+        records, and forge/ledger.js states the decoupling as a product
+        decision -- that cap pauses the whole instance, and one operator's
+        long project should not pause forging for strangers. Capping here
+        would be that backwards: strangers forging games would pause the
+        operator's own editor.
+
+        The free-tier DAILY counter does not apply either -- it counts forge
+        runs, which produce games, and spending one of five daily games on
+        "rename this variable" would make the editor unusable.
+      responses:
+        "201":
+          description: "id, position, path, stream and build."
+        "400":
+          description: "bad_request -- no prompt, no path, or outside the clone."
+        "401":
+          description: "A token code."
+        "413":
+          description: "body_too_large -- the prompt or the selection is over its limit."
+        "503":
+          description: "queue_full -- try again shortly."
+
   /studio/file:
     get:
       x-forge-auth: "token"

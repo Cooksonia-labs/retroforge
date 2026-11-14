@@ -64,6 +64,7 @@ import {
     writeManifest,
 } from './manifest.js';
 import { TARGETS } from '../forge/game-json.js';
+import { askArgv } from './studio-ask.js';
 
 /** Where an upload is written. Under workspace/, which is gitignored. */
 export const BUILDS_DIR = join('workspace', 'builds');
@@ -419,4 +420,20 @@ export function createReclaimer({ repoRoot, keep = KEPT_BUILDS }) {
             rmSync(outputDir(repoRoot, old.id), { recursive: true, force: true });
         }
     };
+}
+
+/**
+ * Spawns `node forge/ask.js <request.json>` with its output going to the log.
+ *
+ * The same shape as defaultSpawnBuild, because the queue cannot tell the two
+ * apart and should not have to: both are a child process whose stdout is the
+ * job's log and whose exit code is its verdict.
+ */
+export function defaultSpawnAsk({ repoRoot, request, log }) {
+    return spawnWithLog({
+        repoRoot,
+        argv: askArgv({ request }),
+        log,
+        header: `# Ask log\n\n- **Started:** ${new Date().toISOString()}\n\n`,
+    });
 }

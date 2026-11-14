@@ -312,6 +312,100 @@ function problemRow(problem, group) {
     return li;
 }
 
+/* ------------------------------------------------------- asking the agent */
+
+/** The selected text and its line range, or nulls when nothing is selected. */
+function selectionNow() {
+    if (!editor || !editor.somethingSelected()) {
+        return { selection: null, from: null, to: null };
+    }
+    const start = editor.getCursor('from');
+    const end = editor.getCursor('to');
+    return {
+        selection: editor.getSelection(),
+        /* 1-based, because that is what a compiler, a gutter and a person all
+         * mean by a line number. CodeMirror counts from 0. */
+        from: start.line + 1,
+        to: end.line + 1,
+    };
+}
+
+async function askAgent() {
+    if (!current || !project) {
+        say(nodes.askStatus, 'Open a file first.');
+        return;
+    }
+    const prompt = nodes.askPrompt.value.trim();
+    if (prompt === '') {
+        say(nodes.askStatus, 'Say what to change.');
+        nodes.askPrompt.focus();
+        return;
+    }
+
+    const where = selectionNow();
+    nodes.askGo.disabled = true;
+    say(nodes.askStatus, 'Asking…');
+
+    let started;
+    try {
+        started = await api('/api/v1/studio/ask', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+                repo: project, path: current.path, prompt, ...where,
+            }),
+        });
+    } catch (error) {
+        say(nodes.askStatus, error.message);
+        nodes.askGo.disabled = false;
+        return;
+    }
+
+    /*
+     * Watched like a build, because it IS one as far as the queue is
+     * concerned -- a spawned process with an id and a log. The same stream,
+     * the same done event.
+     */
+    streaming?.close();
+    const source = new EventSource(started.stream);
+    streaming = source;
+    const lines = [];
+
+    source.addEventListener('log', (event) => {
+        lines.push(event.data);
+        say(nodes.askStatus, `Working… ${lines.length} lines`);
+    });
+
+    source.addEventListener('done', async (event) => {
+        source.close();
+        streaming = null;
+        nodes.askGo.disabled = false;
+        const outcome = JSON.parse(event.data);
+
+        if (outcome.state !== 'done') {
+            say(nodes.askStatus, outcome.error ?? 'The agent did not finish.');
+            return;
+        }
+        nodes.askPrompt.value = '';
+        /*
+         * RELOADED FROM DISK, not merged. The agent edited the file through
+         * its own tools; whatever is in this editor is the version from
+         * before it ran, and keeping it on screen would mean the next Save
+         * silently reverts the agent's work.
+         */
+        await openFile(current.path);
+        say(nodes.askStatus,
+            'Done — the agent committed its change, and the file above is reloaded.');
+    });
+
+    source.addEventListener('error', () => {
+        source.close();
+        streaming = null;
+        nodes.askGo.disabled = false;
+        say(nodes.askStatus, 'The stream stopped. Reload to see what happened.');
+    });
+}
+
 /* ----------------------------------------------------------------- wiring */
 
 /**
@@ -326,6 +420,9 @@ export function showEditor({ repo, paths }) {
         return;
     }
     nodes.panel.hidden = false;
+    if (nodes.askBox) {
+        nodes.askBox.hidden = false;
+    }
     say(nodes.state, 'Pick a file on the left to open it.');
 }
 
@@ -351,6 +448,10 @@ export function mountEditor() {
         build: el('ed-build'),
         problems: el('pb-list'),
         problemsNote: el('pb-note'),
+        askBox: el('ask-box'),
+        askPrompt: el('ask-prompt'),
+        askGo: el('ask-go'),
+        askStatus: el('ask-status'),
     };
     editor = makeEditor(nodes.mount, { mode: null });
     if (!window.CodeMirror) {
@@ -363,4 +464,11 @@ export function mountEditor() {
     }
     nodes.save.addEventListener('click', save);
     nodes.build.addEventListener('click', build);
+    nodes.askGo?.addEventListener('click', askAgent);
+    nodes.askPrompt?.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            askAgent();
+        }
+    });
 }

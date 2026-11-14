@@ -48,6 +48,7 @@ import { gameDir, isValidSlug } from './games.js';
 import { canChange, canReach, ownership } from './visibility.js';
 import { cloneFor } from './studio-clone.js';
 import { API_CODES } from './codes.js';
+import { registerStudioAskRoute } from './studio-ask.js';
 
 /**
  * Registers POST /api/build/project.
@@ -202,4 +203,17 @@ function resolveClone({ repoRoot, who, repo, res, fail }) {
         return null;
     }
     return { dir, name: String(repo).split('/')[1] };
+}
+
+/**
+ * Both in-place routes: build a project, and ask the agent about one.
+ *
+ * ONE ENTRY POINT so server/build.js has one call rather than two. They
+ * belong together because they are the same shape -- a spawned process with
+ * a build id, riding the build queue, writing one log, watched on one stream
+ * -- and differ only in which child runs.
+ */
+export function registerInPlaceRoutes(deps) {
+    registerProjectBuildRoute(deps);
+    registerStudioAskRoute(deps);
 }

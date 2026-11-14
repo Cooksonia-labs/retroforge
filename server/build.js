@@ -42,6 +42,7 @@ import {
     buildVerdict,
     KEPT_BUILDS,
     createReclaimer,
+    defaultSpawnAsk,
     defaultSpawnBuild,
     defaultSpawnRepoBuild,
     isBuildId,
@@ -73,7 +74,7 @@ export { KEPT_BUILDS };
  *   now?: () => Date,
  * }} input
  */
-import { registerProjectBuildRoute } from './build-project.js';
+import { registerInPlaceRoutes } from './build-project.js';
 
 export function registerBuildRoutes({
     app,
@@ -88,6 +89,9 @@ export function registerBuildRoutes({
      * route without a GitHub connection -- which is the one part of this that
      * cannot be verified on the machine it was written on. */
     spawnRepoBuild = defaultSpawnRepoBuild,
+    /* Prompt 47's ask. Injected like the other two, so a route test needs no
+     * Anthropic key and no worker process. */
+    spawnAsk = defaultSpawnAsk,
     /* {tokens} from server/index.js's readGitHub. Absent means connecting was
      * never configured, which is a normal state and gets a named refusal
      * rather than a 404 -- server/github.js's shape for the same situation. */
@@ -292,14 +296,16 @@ export function registerBuildRoutes({
     });
 
     /*
-     * POST /api/build/project -- compile a game or a clone that is already
-     * here. Registered from inside this function rather than from createApp
-     * because `remember` is a closure over the reclamation list above, and
-     * the one thing that route must not do is start a second one.
+     * The two routes that compile or edit something ALREADY on this machine:
+     * POST /api/build/project and POST /api/studio/ask. Registered from
+     * inside this function rather than from createApp because `remember` is
+     * a closure over the reclamation list above, and neither route may start
+     * a second one. Both ride this queue, this log and this stream.
      */
-    registerProjectBuildRoute({
+    registerInPlaceRoutes({
         app, repoRoot, auth, queue, fail, jsonBody,
-        spawnBuild, remember, newBuildId, logFor, buildVerdict, linkFor, apiBase,
+        spawnBuild, spawnAsk, remember, newBuildId, logFor, buildVerdict,
+        linkFor, apiBase,
     });
 
     /* GET /api/build/:id -- state, and what it produced. */

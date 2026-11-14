@@ -85,3 +85,12 @@
   #ed-mount .CodeMirror,.edplain{height:320px}
   .pb{flex-wrap:wrap;gap:6px}
 }
+
+/* ---- ask the agent ----
+   Below the editor and apart from Save/Build: those cost nothing and this
+   spends tokens, so it does not share a row with buttons pressed by reflex. */
+.askbox{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}
+.askbox input{flex:1;min-width:220px;padding:8px 10px;border-radius:8px;
+  border:1px solid var(--line);background:var(--field);color:var(--ink);
+  font:inherit}
+.askbox input:focus-visible{outline:2px solid var(--blue);outline-offset:-1px}

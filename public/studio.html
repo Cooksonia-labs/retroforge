@@ -168,6 +168,22 @@
             <button class="btn small" id="ed-save" type="button">Save</button>
             <button class="btn small quiet" id="ed-build" type="button">Build</button>
           </div>
+
+          <!-- The agent half of the loop. Deliberately BELOW the editor and
+               separate from Save and Build: those three cost nothing and this
+               one spends tokens, so it should not sit in the same row as the
+               buttons somebody presses without thinking. -->
+          <div class="askbox" id="ask-box" hidden>
+            <label class="fieldlab" for="ask-prompt">Ask the agent</label>
+            <input id="ask-prompt" type="text" maxlength="2000" autocomplete="off"
+                   placeholder="make the sharks turn faster"
+                   aria-describedby="ask-note">
+            <button class="btn small quiet" id="ask-go" type="button">Ask</button>
+          </div>
+          <p class="note" id="ask-note">Changes land as an ordinary commit on the
+            same branch, beside the ones you make by hand. Select code first to
+            point the agent at it.</p>
+          <p class="note" id="ask-status" hidden></p>
           <!-- Save COMMITS on the agent/* branch rather than merely writing,
                and the reason is not convenience: a reused clone is hard-reset
                before every session, so an uncommitted edit does not survive

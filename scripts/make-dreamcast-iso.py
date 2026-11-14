@@ -357,7 +357,13 @@ def main(argv: list[str]) -> int:
         return 2
 
     name = args.game_dir.name
-    output = args.output or args.game_dir.parent / f"{name}.iso"
+    # `<slug>-dreamcast.iso`, and the suffix is NOT cosmetic: server/games.js
+    # looks for exactly this name to decide whether a Dreamcast game has a
+    # disc to offer, and `forge burn` refuses when it is not there. The two
+    # are cross-checked by test/scripts/dreamcast-iso.test.js against the
+    # server's own DREAMCAST_ISO_SUFFIX, because a name written in one place
+    # and looked for in another has no gate between them.
+    output = args.output or args.game_dir.parent / f"{name}-dreamcast.iso"
     volume_id = args.volume_id or name
 
     try:

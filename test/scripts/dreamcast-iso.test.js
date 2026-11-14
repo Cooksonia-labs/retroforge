@@ -327,3 +327,43 @@ test('the mount check is not silently skipped where it can run', () => {
         assert.ok(reason.length > 10, `the reason is too terse: ${reason}`);
     }
 });
+
+/*
+ * THE NAME THE SERVER LOOKS FOR, cross-checked rather than assumed.
+ *
+ * The script writes a filename and server/games.js looks for a filename, and
+ * those are two separate sources with nothing between them. Get it wrong and
+ * `forge burn` refuses with "its disc kit has not been built" for a game whose
+ * image is sitting right there -- a failure that reads as a missing build.
+ */
+test('the default output name is the one the server looks for',
+    { skip: (noPython ?? false) }, async (t) => {
+        const { DREAMCAST_ISO_SUFFIX, dreamcastIsoName } =
+            await import('../../server/games.js');
+
+        const work = mkdtempSync(join(tmpdir(), 'forge-dcname-'));
+        t.after(() => rmSync(work, { recursive: true, force: true }));
+        const game = join(work, 'demo-game');
+        mkdirSync(game, { recursive: true });
+        writeFileSync(join(game, '1ST_READ.BIN'), Buffer.alloc(2048, 7));
+
+        /* No -o, so the script picks the name. */
+        const result = spawnSync('python3', [SCRIPT, game], { encoding: 'utf8' });
+        assert.equal(result.status, 0, result.stderr);
+
+        const expected = dreamcastIsoName('demo-game');
+        assert.equal(expected, `demo-game${DREAMCAST_ISO_SUFFIX}`);
+        assert.ok(existsSync(join(work, expected)),
+            `the script wrote ${readdirSync(work).join(', ')}, not ${expected}`);
+        /* And it is a real image, not an empty file with the right name. */
+        assert.equal(readFileSync(join(work, expected))
+            .subarray(0x8001, 0x8006).toString('ascii'), 'CD001');
+
+        /* It must NOT be the Wii's collector-disc name: that one is a
+         * second-best output for a drive-modded Wii, and for a Dreamcast the
+         * disc is the only way to play. One name for both would make the two
+         * mean each other. */
+        const { discName } = await import('../../server/games.js');
+        assert.notEqual(expected, discName('demo-game'));
+        assert.ok(!existsSync(join(work, discName('demo-game'))));
+    });

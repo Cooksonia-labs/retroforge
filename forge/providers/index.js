@@ -28,6 +28,7 @@
 
 import { DEFAULT_GATE_MODEL } from '../exec.js';
 import { createAnthropicProvider } from './anthropic.js';
+import { createOpenaiProvider } from './openai.js';
 
 export const ANTHROPIC = 'anthropic';
 export const OPENAI = 'openai';
@@ -146,7 +147,16 @@ export function createProvider({
         });
     }
 
-    throw new ProviderError(
-        `the ${name} provider is not wired up yet. Use ${ANTHROPIC}.`,
-    );
+    /*
+     * No `headless` dimension here: forge owns the loop, so there is one way
+     * to run it. That asymmetry with Anthropic is real and is not papered
+     * over with a flag that would do nothing.
+     */
+    return createOpenaiProvider({
+        repoRoot,
+        templateRootFor,
+        maxRepairAttempts,
+        model: modelFor(name, { env }),
+        env,
+    });
 }

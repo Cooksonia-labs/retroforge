@@ -17,7 +17,9 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import {
     ANTHROPIC,
@@ -182,19 +184,48 @@ test('a misspelled FORGE_PROVIDER stops the run', () => {
     );
 });
 
-test('openai is refused BY NAME until it is wired up', () => {
+test('both providers are selectable, and get their own model', () => {
     /*
-     * Deliberately present in PROVIDER_NAMES and refused here, rather than
-     * absent from the list: a provider the account page can offer and the
-     * server cannot run is worse than one that says so out loud. The next
-     * commit replaces this.
+     * This replaces a test that asserted openai was REFUSED by name, which was
+     * true for exactly one commit and is the right thing to delete rather than
+     * weaken: a test pinning a temporary state is a test that has to be
+     * rewritten the moment the state changes.
      */
-    assert.throws(() => createProvider({ ...wiring, provider: OPENAI }), (error) => {
-        assert.ok(error instanceof ProviderError);
-        assert.match(error.message, /openai provider is not wired up yet/);
-        assert.match(error.message, /Use anthropic/);
-        return true;
-    });
+    const anthropic = createProvider({ ...wiring, provider: ANTHROPIC });
+    assert.equal(anthropic.name, ANTHROPIC);
+
+    const openai = createProvider({ ...wiring, provider: OPENAI, env: {} });
+    assert.equal(openai.name, OPENAI);
+    assert.equal(typeof openai.runAgent, 'function');
+
+    /*
+     * OpenAI has NO headless dimension -- forge owns the loop, so there is one
+     * way to run it. The label says `openai` either way rather than borrowing
+     * a name from the Anthropic pair.
+     */
+    assert.equal(openai.label, 'openai');
+    assert.equal(createProvider({ ...wiring, provider: OPENAI, env: {}, headless: true }).label,
+        'openai');
+
+    /* And the two labels are distinguishable in a log, which is the whole
+     * point of carrying one. */
+    assert.notEqual(openai.label, anthropic.label);
+});
+
+test('the factory resolves the model, so a provider has no second opinion', () => {
+    /*
+     * createOpenaiProvider takes `model` and does not read the map: index.js
+     * owns it. Two places honouring FORGE_MODEL is two places to honour it
+     * differently, and the one that lost would be silent.
+     */
+    const source = readFileSync(
+        fileURLToPath(new URL('../../forge/providers/openai.js', import.meta.url)), 'utf8');
+    assert.ok(!source.includes("from './index.js'"),
+        'openai.js imports the model map, which is a circular import');
+    /* Substring, not a regex: a multi-line regex literal is the kind of
+     * thing a patch script mangles, and it did once here. */
+    assert.ok(source.includes('    model,'),
+        'createOpenaiProvider no longer takes model as a parameter');
 });
 
 /* ------------------------------------------------ the Anthropic provider */

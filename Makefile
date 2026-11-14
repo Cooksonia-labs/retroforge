@@ -372,7 +372,15 @@ PUBLIC_TESTS := $(wildcard $(TEST_DIR)/public/*.test.js)
 # runs. That is the point of them: the done-when is about a machine with only
 # Node on it.
 CLI_TESTS    := $(wildcard $(TEST_DIR)/cli/*.test.js)
-JS_TESTS     := $(FORGE_TESTS) $(SERVER_TESTS) $(PUBLIC_TESTS) $(CLI_TESTS)
+# scripts/ got its first test in Prompt 45: make-dreamcast-iso.py writes an
+# ISO9660 filesystem by hand, and the only honest way to check a byte format
+# is to hand it to somebody else's reader -- so that test drives the operating
+# system's own ISO driver. It is a .test.js running a Python script because
+# node --test is the one runner this repo has; there is no pytest here and
+# adding one would be a new dependency for a single file.
+SCRIPT_TESTS := $(wildcard $(TEST_DIR)/scripts/*.test.js)
+JS_TESTS     := $(FORGE_TESTS) $(SERVER_TESTS) $(PUBLIC_TESTS) $(CLI_TESTS) \
+                $(SCRIPT_TESTS)
 
 # "test" is also a directory name, so without .PHONY make would decide the
 # target is already up to date and do nothing.
@@ -658,6 +666,9 @@ test-js:
 	fi
 	@if [ -z "$(CLI_TESTS)" ]; then \
 	    echo "no cli tests were found -- is $(TEST_DIR)/cli/ empty?"; exit 1; \
+	fi
+	@if [ -z "$(SCRIPT_TESTS)" ]; then \
+	    echo "no script tests were found -- is $(TEST_DIR)/scripts/ empty?"; exit 1; \
 	fi
 	@echo "JavaScript test files: $(words $(JS_TESTS))"
 	node --test $(JS_TESTS)

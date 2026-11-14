@@ -59,7 +59,7 @@ export const DEFAULT_SERVER = 'http://127.0.0.1:3000';
  */
 export const SUBCOMMANDS = [
     'login', 'logout', 'whoami', 'new', 'build', 'list', 'open', 'publish',
-    'tokens', 'install',
+    'tokens', 'install', 'burn',
 ];
 
 export const USAGE = `forge -- Retro Forge from your terminal.
@@ -78,6 +78,8 @@ export const USAGE = `forge -- Retro Forge from your terminal.
   forge install <slug>               write a game onto an SD card or memory
                                      stick, laid out the way the console
                                      wants it
+  forge burn <slug>                  build a verified disc image and burn it,
+                                     or print the one command that does
 
 Options:
   --server <url>     which Retro Forge to talk to. Defaults to
@@ -97,11 +99,12 @@ Options:
   --from-repo        build only: build the GitHub repository you connected
                      on the website, instead of uploading this folder.
                      Takes the name: forge build --from-repo owner/name
-  --media <path>     install only: the mounted card to write to. Only
-                     needed when nothing removable is mounted, or when more
-                     than one thing is.
-  --yes              install only: skip the confirmation. For scripts; it is
-                     never implied, and it still cannot reach a system
+  --media <path>     install: the mounted card to write to. Only needed
+                     when nothing removable is mounted, or when more than
+                     one thing is. burn: the optical device, if the default
+                     is not the right one.
+  --yes              install/burn only: skip the confirmation. For scripts;
+                     it is never implied, and it still cannot reach a system
                      location.
   --mine             list only: only the games you own.
   --revoke <id>      tokens only: revoke one by its id.
@@ -123,6 +126,14 @@ Options:
   yes. It lays them out as the console expects -- apps/ for a Wii,
   PSP/GAME/ for a PSP, the game's own folder for a cartridge -- then ejects.
   You never open a file manager and you never unzip anything.
+
+  \`forge burn <slug>\` is the Dreamcast path, and the Dreamcast is the one
+  console here with no "but": a stock, unmodified machine boots a burned
+  CD-R, with no modchip and nothing installed. It verifies the image by
+  reading it, then burns it if you have a drive and prints the exact one
+  command if you do not. The disc does not SELF-boot until you supply your
+  own IP.BIN bootstrap -- that file carries Sega's licence text, which this
+  project does not generate -- and every one of those surfaces says so.
 
 Notes:
   Nothing here needs Docker, a checkout, or an API key. The server owns the

@@ -208,6 +208,23 @@ Nine rules that are not guesses:
       mirror that was down -- `curl: (7) Failed to connect to
       mirror2.evolution-host.com`. An hour-long compiler build must not begin
       with a dice roll.
+    - **AND THE LAYER CACHE HID A BUILD THAT COULD NOT SUCCEED, which is the
+      most expensive of the three.** `coreutils` was installed AFTER the
+      compiler layer, deliberately, so that adding it would not invalidate an
+      hour of cached builds. That was right for the reason it was written for
+      -- `fmt`, which only the KallistiOS layer needs -- and wrong for one
+      nobody had reached: arm-eabi GCC 8.5.0 runs
+      `contrib/download_prerequisites`, which hard-codes
+      `chksum='sha512sum --check'`, and **busybox applets take no GNU long
+      options**. So the ARM half of the toolchain had never actually built;
+      the GitHub cache had been serving it. Invalidating that cache from a
+      layer upstream of it is what finally ran the code, and it said
+      `error: Cannot verify integrity of possibly corrupted file
+      gmp-6.1.0.tar.bz2` forty-three minutes in, about a file whose 2,383,840
+      bytes were perfect. **A cached layer is not evidence that a layer
+      builds**, and an error naming a file can be about an argument. Both
+      consumers are now served before the compilers and both are PROBED
+      there, because each costs most of an hour to observe.
   - **A digest-pinned FROM and a `--platform` on `docker run` do not mix.** On
     Docker 29 the daemon stops finding the local image and tries to pull it
     (`pull access denied`). The platform pin belongs in the Dockerfile's FROM,

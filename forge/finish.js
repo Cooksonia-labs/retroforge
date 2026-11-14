@@ -21,6 +21,22 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { ForgeError } from './errors.js';
+/*
+ * THE ZIP NAME FROM server/games.js RATHER THAN A FOURTH COPY OF THE RULE.
+ *
+ * This fallback used to spell the rule out -- `(target === 'wii' || target ===
+ * 'gc') ? '-sd' : `-${target}`` -- and that was the third implementation of
+ * "one zip per game" in the repo. Prompt 46 gave the GameCube its own suffix,
+ * which made this copy wrong the moment it was written: a gc game would have
+ * been told to look for a -sd.zip that nothing writes any more.
+ *
+ * server/games.js owns the map, the download route reads it, and
+ * test/server/games.test.js pins every row of it to the route's own suffixes.
+ * forge/cli.js already imports from server/, so this is an established seam
+ * rather than a new one.
+ */
+import { packageName } from '../server/games.js';
+import { gameTreePathFor } from './game-json.js';
 import { capturePreview } from './preview.js';
 import {
     VERDICT_INCONCLUSIVE,
@@ -44,7 +60,14 @@ import {
 export function finishGame({
     repoRoot, gameDir, gameDirRelative, slug, title, logPath,
     lastResultWasError, prompt, conduct, deps, say, log, fail, target = null,
+    targets = null,
 }) {
+    /*
+     * The consoles to package for. `targets` since Prompt 46; `target` alone
+     * for every caller written when a game had exactly one, which is why the
+     * fallback is a list of one rather than an error.
+     */
+    const packageTargets = targets ?? (target ? [target] : [null]);
     /*
      * The player-facing paragraph, required rather than nice-to-have.
      *
@@ -110,21 +133,47 @@ export function finishGame({
         fail(`make-icon.sh failed, so the game has no icon to package:\n${icon.output}`);
     }
 
-    say('forge: scripts/package-sd.sh');
-    const packageStarted = deps.now();
-    /* `target` as well as the directory: the packager has to look in the
-     * path the BUILD wrote to, and those differ per console. */
-    const packaged = deps.runPackage({ gameDir, repoRoot, target });
-    log.script({
-        name: 'scripts/package-sd.sh',
-        argv: packaged.argv,
-        ok: packaged.ok,
-        durationMs: deps.now() - packageStarted,
-        output: packaged.output,
-    });
-    if (!packaged.ok) {
-        fail(`package-sd.sh failed, so there is no zip:\n${packaged.output}`);
+    /*
+     * ONE PACKAGE PER CONSOLE, which is what the creator actually downloads.
+     *
+     * `target` as well as the directory: the packager has to look in the path
+     * the BUILD wrote to, and those differ per console. The DIRECTORY differs
+     * too since Prompt 46 -- the primary console's tree is the game root and
+     * every other one is a subdirectory -- so gameTreePathFor decides it
+     * rather than this loop.
+     *
+     * A FAILURE HERE IS STILL FATAL, for every console rather than only the
+     * first. A game that packaged for two of three and reported success would
+     * put a download on its page that 404s, which is the shape of wrong this
+     * repo keeps finding: built, recorded, and hollow.
+     */
+    const zipPaths = new Map();
+    for (const one of packageTargets) {
+        if (packageTargets.length > 1) {
+            say(`forge: scripts/package-sd.sh (${one})`);
+        } else {
+            say('forge: scripts/package-sd.sh');
+        }
+        const packageStarted = deps.now();
+        const packaged = deps.runPackage({
+            gameDir: gameTreePathFor(gameDir, one, packageTargets),
+            repoRoot,
+            target: one,
+        });
+        log.script({
+            name: 'scripts/package-sd.sh',
+            argv: packaged.argv,
+            ok: packaged.ok,
+            durationMs: deps.now() - packageStarted,
+            output: packaged.output,
+        });
+        if (!packaged.ok) {
+            fail(`package-sd.sh failed for ${one}, so there is no zip:\n${packaged.output}`);
+        }
+        zipPaths.set(one, packaged.zipPath
+            ?? join(repoRoot, 'dist', packageName(slug, one)));
     }
+    const packaged = { zipPath: zipPaths.get(packageTargets[0]) };
 
     /*
      * THE FALLBACK KNOWS ABOUT THE TARGET, and that one word is a real bug fix.
@@ -143,25 +192,14 @@ export function finishGame({
      * about anything. The check belongs in the PRODUCTION runPackage in
      * forge/cli.js, which is the code that actually wrote the file; it is there.
      */
-    /*
-     * The fallback mirrors scripts/package-sd.sh's own rule rather than
-     * listing consoles: wii and gc share -sd.zip because both really load from
-     * a card, and every other target gets -<target>.zip.
-     *
-     * It was `target === 'ps1' ? '-ps1' : '-sd'`, which was right when ps1 was
-     * the only exception and has been wrong since Prompt 39 -- a gba or psp
-     * build that reached this line would have been told to look for a
-     * -sd.zip that nothing writes. Masked all along by runPackage's regex,
-     * which parses the real name out of package-sd.sh's own output and makes
-     * this `??` unreachable in practice. A sixth console is where guessing
-     * from a list of one stops being defensible.
-     */
-    const suffix = (target === 'wii' || target === 'gc') ? '-sd' : `-${target}`;
-    const zipPath = packaged.zipPath
-        ?? join(repoRoot, 'dist', `${slug}${suffix}.zip`);
+    const zipPath = packaged.zipPath;
 
     return {
         zipPath,
+        /* Every console's package, which the game page needs a row each for.
+         * `zipPath` stays the primary's so the one-line "forge: wrote ..."
+         * and every existing caller keep working. */
+        zipPaths,
         descriptionWords: description.trim().split(/\s+/).length,
         review,
     };

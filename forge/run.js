@@ -14,7 +14,9 @@
 
 import { join } from 'node:path';
 
-import { GAME_JSON, STATUS_FAILED, STATUS_OK, writeGameJson } from './game-json.js';
+import {
+    GAME_JSON, STATUS_FAILED, STATUS_OK, gameTreePathFor, writeGameJson,
+} from './game-json.js';
 import { buildRepairInstructions } from './instructions.js';
 import { finishGame } from './finish.js';
 import { reconcileAndReport } from './lineage.js';
@@ -250,8 +252,12 @@ function runPrepared({ prepared, prompt, repoRoot, options, deps, say, startedAt
  * the inside could be made to lie by any early return added later.
  */
 function runLoop({ prepared, prompt, repoRoot, options, deps, say, startedAt, spend }) {
+    /* One entry per console, filled by the fan-out below. The RESULT per
+     * target rather than a count, because "ok" means every selected console
+     * passed and the game page shows a row for each. */
+    const perTargetBuilds = new Map();
     const {
-        slug, title, gameDir, gameDirRelative, template, target, parent,
+        slug, title, gameDir, gameDirRelative, template, target, targets, parent,
         copiedFiles, dirtyBefore, conduct, pick, systemPrompt,
     } = prepared;
 
@@ -468,10 +474,48 @@ function runLoop({ prepared, prompt, repoRoot, options, deps, say, startedAt, sp
             throw new ForgeError(reason);
         }
 
-        say('forge: toolchain/build.sh');
+        /*
+         * THE FAN-OUT, AND IT IS INSIDE THE REPAIR LOOP ON PURPOSE.
+         *
+         * Every selected console is built on every attempt, so a game that
+         * compiles for the Wii and fails for the GBA gets REPAIRED rather than
+         * reported. Building the extra consoles only after the primary had
+         * settled would have made their failures unfixable -- the agent would
+         * already have been paid and dismissed.
+         *
+         * OVER TARGETS AND NOT OVER TREES, which matters for exactly one pair:
+         * wii and gc share a directory, and building it once for the Wii does
+         * not produce a GameCube binary. build.sh's own target stamp cleans the
+         * objects when the console changes, which is what makes two builds of
+         * one directory safe -- the same thing scripts/smoke.sh does to the
+         * template.
+         *
+         * STOPS AT THE FIRST FAILURE rather than collecting all of them. The
+         * repair instructions carry ONE compiler output and the agent is told
+         * to read the first error; handing it two consoles' cascades would bury
+         * the cause it is meant to find. A console that fails for its own
+         * reason surfaces on the next attempt.
+         */
+        say(`forge: toolchain/build.sh (${targets.length > 1 ? `${targets.length} consoles` : target})`);
         builds += 1;
         const buildStarted = deps.now();
-        const build = deps.runBuild({ gameDir, repoRoot, target });
+        let build = null;
+        let failedTarget = null;
+        for (const one of targets) {
+            if (targets.length > 1) {
+                say(`forge:   ${one}`);
+            }
+            build = deps.runBuild({
+                gameDir: gameTreePathFor(gameDir, one, targets),
+                repoRoot,
+                target: one,
+            });
+            perTargetBuilds.set(one, build);
+            if (!build.ok) {
+                failedTarget = one;
+                break;
+            }
+        }
         lastBuildOutput = build.output;
         log.build({
             attempt: builds,
@@ -479,15 +523,38 @@ function runLoop({ prepared, prompt, repoRoot, options, deps, say, startedAt, sp
             durationMs: deps.now() - buildStarted,
             output: build.output,
             artifactPath: build.artifactPath,
+            target: failedTarget ?? null,
         });
 
         if (build.ok) {
+            /*
+             * EVERY console passed, which is what `ok` means for a
+             * multi-target game -- requirement 3. This is not an extra check:
+             * the loop above BREAKS on the first failure, so reaching here
+             * with build.ok means it ran to completion and every target
+             * returned ok. Asserted rather than left implied, because the day
+             * somebody makes that loop collect failures instead of breaking,
+             * `build` becomes the LAST result and this flag would start
+             * meaning "the last console passed".
+             */
+            const failed = [...perTargetBuilds].filter(([, r]) => !r.ok).map(([t]) => t);
+            if (failed.length > 0 || perTargetBuilds.size !== targets.length) {
+                throw new ForgeError(
+                    `internal: the build loop reported success with ${failed.length} `
+                    + `failed target(s) (${failed.join(', ') || 'none'}) and `
+                    + `${perTargetBuilds.size} of ${targets.length} attempted. A game `
+                    + 'is ok only when every console its creator picked passed.',
+                );
+            }
             built = true;
-            say(`forge: built on attempt ${builds}`);
+            say(targets.length > 1
+                ? `forge: built for ${targets.join(', ')} on attempt ${builds}`
+                : `forge: built on attempt ${builds}`);
             break;
         }
 
-        say(`forge: build failed (attempt ${builds} of ${MAX_REPAIR_ATTEMPTS + 1})`);
+        say(`forge: build failed for ${failedTarget} `
+            + `(attempt ${builds} of ${MAX_REPAIR_ATTEMPTS + 1})`);
 
         if (repair === MAX_REPAIR_ATTEMPTS) {
             failure =
@@ -580,6 +647,10 @@ function runLoop({ prepared, prompt, repoRoot, options, deps, say, startedAt, sp
         /* The revision inside this rebuilds the game, and it has to rebuild
          * it for the console it was built for. */
         target,
+        /* And package for EVERY console the creator picked. A game is "ok"
+         * only when all of them passed, so a zip missing for one of three is
+         * not a partial success -- it is a download that 404s. */
+        targets,
         logPath: repoRelative(repoRoot, log.path),
         lastResultWasError,
         /* The self-review needs the request; a revision needs the rules. */

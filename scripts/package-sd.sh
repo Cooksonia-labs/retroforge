@@ -76,6 +76,25 @@ esac
 
 game_dir="$(cd "$game_arg" && pwd -P)"
 game_name="$(basename "$game_dir")"
+
+# AND SINCE PROMPT 46 THE LAST COMPONENT MAY BE THE TREE, NOT THE GAME.
+#
+# A multi-target game is laid out one directory per tree -- the primary console
+# at games/<slug>/ and every other at games/<slug>/<tree>/ -- so `basename`
+# gives `gba` where it used to give the slug. Every use of $game_name below is
+# the GAME's name: where the build wrote its artifact, and what the zip is
+# called. Left uncorrected this looked in dist/gba/gba/ for gba.gba and
+# refused, which is how it was found -- by forging wii,gba,psp and reading the
+# failure rather than by reasoning about it.
+#
+# The SAME derivation as toolchain/build.sh's, deliberately, and recognised by
+# the parent being `games` rather than by matching the last component against
+# console names: a game whose slug happens to contain one -- `forge "a game
+# about the dreamcast"` -- must not be reinterpreted as a tree. The two scripts
+# have to agree about where the build wrote, so they agree by using one rule.
+if [[ "$(basename "$(dirname "$(dirname "$game_dir")")")" == games ]]; then
+    game_name="$(basename "$(dirname "$game_dir")")"
+fi
 [[ -n "$game_name" ]] || die "could not derive a game name from: $game_arg"
 
 command -v zip >/dev/null 2>&1 || die "zip is not installed or not on PATH"

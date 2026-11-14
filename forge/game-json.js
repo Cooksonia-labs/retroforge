@@ -233,6 +233,29 @@ export function gameTreeDir(target) {
 }
 
 /**
+ * Where a console builds, inside a game directory.
+ *
+ * The PRIMARY tree is the game directory itself and every other tree is a
+ * subdirectory of it, so this is the one function that knows the difference --
+ * callers pass a target and get a path, and cannot accidentally build the
+ * primary console in `games/<slug>/ppc` (which does not exist) or an extra one
+ * in the root (which is another console's tree).
+ *
+ * @param {string} gameDir
+ * @param {string} target
+ * @param {string[]} targets every console the game is for
+ * @returns {string}
+ */
+export function gameTreePathFor(gameDir, target, targets) {
+    const trees = gameTrees(targets);
+    const dir = gameTreeDir(target);
+    if (trees.length === 0 || trees[0].dir === dir) {
+        return gameDir;
+    }
+    return join(gameDir, dir);
+}
+
+/**
  * The distinct tree directories a set of targets needs, in TARGETS order.
  *
  * De-duplicated, so forging for wii+gc lays out ONE directory and builds it

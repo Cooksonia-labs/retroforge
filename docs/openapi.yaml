@@ -642,6 +642,47 @@ paths:
         "503":
           description: "queue_full."
 
+  /build/project:
+    post:
+      x-forge-scope: "build"
+      x-forge-auth: "token"
+      tags: ["build"]
+      operationId: "buildProject"
+      summary: "Compile a game or a clone that is already on this server."
+      description: |
+        Body: exactly one of `{slug}` (a forged game you own) or
+        `{repo: "owner/name"}` (your clone of a connected repository), plus an
+        optional `target`.
+
+        NOT THE SAME AS /build/repo, AND THE DIFFERENCE MATTERS. That route
+        takes the `owner/repo` leg, which runs `prepareClone` -- `checkout
+        --detach origin/<default>`, `reset --hard`, `clean -fdx`. Pointed at a
+        clone you have edited, it would destroy the uncommitted edit and then
+        compile the default branch instead of your `agent/*` work, reporting
+        success the whole way. This route builds the tree as it sits, so what
+        compiles is what is on disk.
+
+        OWNERSHIP, not reachability. A game's source is READABLE for anything
+        you can open, including a gallery game you do not own; building writes
+        `dist/<slug>/`, which is the owner's download, so it is refused for a
+        game that is not yours.
+
+        Same queue, same ceiling, same stream and same verdict as every other
+        build.
+      responses:
+        "201":
+          description: "id, position, slug or repo, target, stream and build."
+        "400":
+          description: "bad_request -- not exactly one project, a bad target, or no clone yet."
+        "401":
+          description: "A token code."
+        "403":
+          description: "not_yours -- the game is somebody else's, or nobody's."
+        "404":
+          description: "not_found -- no such game, or not one you may see."
+        "503":
+          description: "queue_full."
+
   /build/{id}:
     get:
       x-forge-auth: "token"

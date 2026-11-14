@@ -147,6 +147,9 @@ export const V1_ROUTES = Object.freeze([
     /* Compiling code you already have. */
     { method: 'POST', path: '/api/v1/build', scope: 'build', auth: 'token' },
     { method: 'POST', path: '/api/v1/build/repo', scope: 'build', auth: 'token' },
+    /* Prompt 47: compile a directory that is already here -- a forged game or
+     * a connected repository's clone. NOT the repo leg, which resets. */
+    { method: 'POST', path: '/api/v1/build/project', scope: 'build', auth: 'token' },
     { method: 'GET', path: '/api/v1/build/:id', scope: 'build', auth: 'token' },
     { method: 'GET', path: '/api/v1/build/:id/artifact/*splat', scope: 'build', auth: 'token' },
     { method: 'GET', path: '/api/v1/build/:id/stream', scope: 'build', auth: 'token' },

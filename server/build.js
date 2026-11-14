@@ -40,6 +40,8 @@ import {
 } from './manifest.js';
 import {
     buildVerdict,
+    KEPT_BUILDS,
+    createReclaimer,
     defaultSpawnBuild,
     defaultSpawnRepoBuild,
     isBuildId,
@@ -62,7 +64,7 @@ const HEARTBEAT_MS = 15_000;
 const MAX_CLIENTS = 50;
 
 /** How many finished builds' output is kept before the oldest goes. */
-export const KEPT_BUILDS = 20;
+export { KEPT_BUILDS };
 
 /**
  * @param {{
@@ -71,6 +73,8 @@ export const KEPT_BUILDS = 20;
  *   now?: () => Date,
  * }} input
  */
+import { registerProjectBuildRoute } from './build-project.js';
+
 export function registerBuildRoutes({
     app,
     repoRoot,
@@ -103,8 +107,11 @@ export function registerBuildRoutes({
     now = () => new Date(),
 }) {
     let clients = 0;
-    /** Finished builds, oldest first, so output can be reclaimed. */
-    const kept = [];
+    /* Reclamation lives in build-jobs.js with the path functions it deletes
+     * through. Every path it touches is derived from a BUILD ID, which is
+     * what makes POST /api/build/project safe to hand it: a user's game or
+     * clone is never reachable from one. */
+    const remember = createReclaimer({ repoRoot });
 
     /*
      * POST /api/build -- upload a source tree and compile it.
@@ -282,6 +289,17 @@ export function registerBuildRoutes({
             fail(res, cause.status ?? 500, cause.message,
                 { code: cause.code ?? API_CODES.SERVER_ERROR });
         }
+    });
+
+    /*
+     * POST /api/build/project -- compile a game or a clone that is already
+     * here. Registered from inside this function rather than from createApp
+     * because `remember` is a closure over the reclamation list above, and
+     * the one thing that route must not do is start a second one.
+     */
+    registerProjectBuildRoute({
+        app, repoRoot, auth, queue, fail, jsonBody,
+        spawnBuild, remember, newBuildId, logFor, buildVerdict, linkFor, apiBase,
     });
 
     /* GET /api/build/:id -- state, and what it produced. */
@@ -478,21 +496,4 @@ export function registerBuildRoutes({
         return build;
     }
 
-    /*
-     * Keeps the last KEPT_BUILDS trees and drops the rest.
-     *
-     * Bounded because this server is meant to stay up, which is the reason
-     * queue.js bounds its `finished` map. Both the SOURCE and the OUTPUT go:
-     * a source tree is somebody's code and there is no reason to keep it once
-     * they have their artefacts.
-     */
-    function remember({ owner, id }) {
-        kept.push({ owner, id });
-        while (kept.length > KEPT_BUILDS) {
-            const old = kept.shift();
-            rmSync(sourceDir(repoRoot, old.owner, old.id), { recursive: true, force: true });
-            rmSync(logFor(repoRoot, old.owner, old.id), { force: true });
-            rmSync(outputDir(repoRoot, old.id), { recursive: true, force: true });
-        }
-    }
 }

@@ -128,6 +128,12 @@ export const V1_ROUTES = Object.freeze([
     { method: 'GET', path: '/api/v1/me/key', scope: null, auth: 'session' },
     { method: 'PUT', path: '/api/v1/me/key', scope: null, auth: 'session' },
     { method: 'DELETE', path: '/api/v1/me/key', scope: null, auth: 'session' },
+    /* Prompt 44: the same three, per vendor. The bare paths above still mean
+     * the Anthropic key, because they are published and a published route
+     * does not change meaning for the convenience of a later prompt. */
+    { method: 'GET', path: '/api/v1/me/key/:provider', scope: null, auth: 'session' },
+    { method: 'PUT', path: '/api/v1/me/key/:provider', scope: null, auth: 'session' },
+    { method: 'DELETE', path: '/api/v1/me/key/:provider', scope: null, auth: 'session' },
     { method: 'DELETE', path: '/api/v1/tokens/current', scope: null, auth: 'token' },
     { method: 'DELETE', path: '/api/v1/tokens/:id', scope: null, auth: 'token' },
 

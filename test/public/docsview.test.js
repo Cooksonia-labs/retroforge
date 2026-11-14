@@ -259,6 +259,44 @@ test('{braces} are left for the reader to fill rather than faked', () => {
     assert.match(curlFor({ method: 'GET', path: '/games/{slug}', auth: 'optional' }), /\{slug\}/);
 });
 
+test('a PATH-LEVEL `parameters` block is not rendered as a route', () => {
+    /*
+     * OpenAPI lets a path carry fixed fields beside its verbs, and a path with
+     * a `{provider}` segment describes that segment ONCE for all three rather
+     * than three times. Flattened blindly -- which is what this did -- the
+     * page grew a row reading "PARAMETERS /me/key/{provider}", with no
+     * summary and a curl command for a method that does not exist.
+     *
+     * On a fixture rather than only through the committed spec, so the rule is
+     * asserted rather than today's document. The integration test below caught
+     * it, which is how it was found; this one says what the rule is.
+     */
+    const spec = {
+        tags: [{ name: 'account' }],
+        paths: {
+            '/me/key/{provider}': {
+                parameters: [{
+                    name: 'provider', in: 'path', required: true,
+                    schema: { type: 'string', enum: ['anthropic', 'openai'] },
+                }],
+                summary: 'a path-level summary, which is also not an operation',
+                get: {
+                    tags: ['account'],
+                    summary: 'Whether a key is stored for one provider.',
+                    responses: { 200: { description: 'byok' } },
+                },
+            },
+        },
+    };
+
+    const rows = operations(spec);
+    assert.deepEqual(rows.map((row) => row.method), ['GET']);
+    /* And nothing downstream invented a request for it. */
+    for (const row of rows) {
+        assert.match(curlFor(row), /^curl /);
+    }
+});
+
 /* ------------------------------------------- the document actually shipped */
 
 test('the committed docs/openapi.yaml renders into sections and codes', () => {

@@ -42,16 +42,36 @@ export function tagOrder(spec) {
 /**
  * Every operation in the document, flattened.
  *
+ * A PATH ITEM IS NOT ALL OPERATIONS, which this used to assume. OpenAPI lets a
+ * path carry fixed fields beside its verbs, and `parameters` is the one that
+ * turns up in practice: a path with a `{provider}` segment describes that
+ * segment ONCE for all three verbs rather than three times. Flattened blindly,
+ * that renders a row reading "PARAMETERS /me/key/{provider}" with no summary
+ * and a curl command for a method that does not exist -- on the page strangers
+ * read to learn the API.
+ *
+ * An allowlist of METHODS rather than a denylist of field names: the question
+ * is "which of these is an operation", and that set is closed. A denylist
+ * would need an edit every time OpenAPI gains a field, and the failure would
+ * be a documentation key rendered as a route.
+ *
  * @param {object} spec the parsed openapi.yaml
  * @returns {Array<{method: string, path: string, tag: string, summary: string,
  *                  description: string, scope: string|null,
  *                  responses: Array<{status: string, description: string}>}>}
  */
+const HTTP_METHODS = new Set([
+    'get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace',
+]);
+
 export function operations(spec) {
     const rows = [];
     for (const [path, byMethod] of Object.entries(spec?.paths ?? {})) {
         for (const [method, operation] of Object.entries(byMethod ?? {})) {
             if (!operation || typeof operation !== 'object') {
+                continue;
+            }
+            if (!HTTP_METHODS.has(method.toLowerCase())) {
                 continue;
             }
             rows.push({

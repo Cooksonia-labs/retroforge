@@ -69,8 +69,27 @@ for (const route of V1_ROUTES) {
 const documented = new Set();
 const scopeInSpec = new Map();
 const authInSpec = new Map();
+/*
+ * A path item holds OPERATIONS and a few fixed fields beside them, and only
+ * the operations are routes. `parameters` is the one that turns up in
+ * practice: a path with a `{provider}` segment describes it ONCE for all three
+ * verbs rather than three times, which is what OpenAPI's path-level
+ * `parameters` is for.
+ *
+ * An allowlist of METHODS rather than a denylist of field names, because the
+ * question being asked is "which of these is a route" and that set is closed
+ * and known. A denylist would have to grow every time OpenAPI gains a field,
+ * and the failure would be this gate reporting a documentation key as a route
+ * reachable nowhere -- which is what it did when `parameters` first appeared.
+ */
+const HTTP_METHODS = new Set([
+    'get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace',
+]);
 for (const [path, operations] of Object.entries(doc.paths ?? {})) {
     for (const [method, operation] of Object.entries(operations ?? {})) {
+        if (!HTTP_METHODS.has(method.toLowerCase())) {
+            continue;
+        }
         const key = `${method.toUpperCase()} ${path}`;
         documented.add(key);
         if (operation && operation['x-forge-scope']) {

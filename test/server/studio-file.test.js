@@ -257,6 +257,68 @@ test('a custom message is used, and a missing one is not empty', { skip: !ready 
     assert.equal(git(clone, ['log', '-1', '--pretty=%s']), 'Edit source/main.c in Studio');
 });
 
+test('a save commits ONLY the file it wrote, not the build output beside it',
+    { skip: !ready }, async () => {
+        /*
+         * THE BUG THIS COMMIT FIXED, and it was found by running the loop
+         * rather than by reading it: Build compiles the clone IN PLACE, so
+         * after one build the checkout holds `build/*.o`, a `.elf` and a
+         * `.dol` -- seventeen untracked files in the real case. `commitAll`
+         * ran `git add --all`, so the NEXT Save swept every one of them into
+         * the user's branch and, from there, into their pull request.
+         *
+         * It is the `description.md` bug one directory over, and CLAUDE.md
+         * already records that shape: forge must not write its own files into
+         * a stranger's checkout, because `git add --all` will commit them.
+         *
+         * The fixture puts the same litter in place -- an artefact directory
+         * and a stray binary -- and the assertion is that they are STILL
+         * untracked afterwards. Without the `paths` option this fails.
+         */
+        const { root, clone } = workspace();
+        mkdirSync(join(clone, 'build'), { recursive: true });
+        writeFileSync(join(clone, 'build', 'main.o'), 'object code\n');
+        writeFileSync(join(clone, 'game.elf'), 'elf\n');
+
+        const base = await serve(root);
+        const { status, body } = await put(base, {
+            path: 'source/config.h', content: '#define LIVES 5\n',
+        });
+        assert.equal(status, 200);
+        assert.equal(body.committed, true);
+
+        const committed = git(clone, ['show', '--name-only', '--pretty=format:', 'HEAD'])
+            .split('\n').filter(Boolean);
+        assert.deepEqual(committed, ['source/config.h'],
+            `the commit swept up build output: ${committed.join(', ')}`);
+
+        /* And they are still there, untracked -- not deleted, just not ours. */
+        const untracked = git(clone, ['status', '--porcelain', '--untracked-files=all']);
+        assert.match(untracked, /build\/main\.o/);
+        assert.match(untracked, /game\.elf/);
+    });
+
+test('an unchanged file is "nothing to commit" even when litter is present',
+    { skip: !ready }, async () => {
+        /*
+         * The other half, and it is the one a narrowed `add` could get wrong
+         * in reverse: `hasChanges` must ask about THIS FILE, not about the
+         * worktree. Asking globally would see the build output, report
+         * changes, and make an empty commit for a file nobody edited.
+         */
+        const { root, clone } = workspace();
+        writeFileSync(join(clone, 'stray.elf'), 'elf\n');
+        const base = await serve(root);
+        const before = git(clone, ['rev-parse', 'HEAD']);
+
+        const { body } = await put(base, {
+            path: 'source/config.h', content: '#define LIVES 3\n',
+        });
+        assert.equal(body.written, true);
+        assert.equal(body.committed, false, 'litter made an unchanged file look changed');
+        assert.equal(git(clone, ['rev-parse', 'HEAD']), before);
+    });
+
 /* ------------------------------ the refusals, inherited from forge/git.js */
 
 test('a save on the DEFAULT branch is refused, and the file is still written',

@@ -38,7 +38,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const read = (name) => readFileSync(
@@ -46,13 +46,19 @@ const read = (name) => readFileSync(
 );
 
 const CSS = read('app.css');
+
 /*
- * The page-specific sheet. It declares no tokens and SPENDS several, so it is
- * exactly where an undeclared one would hide: app.css would still audit clean
- * and the colour would silently resolve to nothing. Audited against app.css's
- * declarations, which is the arrangement the two files are in.
+ * Every OTHER stylesheet in public/, discovered rather than listed.
+ *
+ * These are page-specific sheets that declare no tokens and SPEND many, which
+ * is exactly where an undeclared one hides: app.css audits perfectly clean
+ * and the colour resolves to nothing on the page that uses it. Enumerated
+ * from the directory so a sheet added next week is covered without anybody
+ * remembering this file -- a hard-coded list is the thing that goes stale.
  */
-const SOURCE_CSS = read('source.css');
+const OTHER_SHEETS = readdirSync(fileURLToPath(new URL('../../public/', import.meta.url)))
+    .filter((name) => name.endsWith('.css') && name !== 'app.css')
+    .sort();
 
 /** CSS has only block comments. */
 function stripComments(source) {
@@ -107,22 +113,29 @@ test('every token used without a fallback is declared in :root', () => {
         `used but never declared: ${undeclared.join(', ')}`);
 });
 
-test('source.css spends only tokens app.css declares', () => {
+test('every page stylesheet spends only tokens app.css declares', () => {
     /*
      * The split put the declarations in one file and most of their uses in
-     * another, which is the arrangement that makes a typo invisible: a
+     * others, which is the arrangement that makes a typo invisible: a
      * `var(--code-keword)` in source.css resolves to nothing, renders as the
      * inherited colour, and app.css still audits perfectly clean.
      */
-    const { undeclared, counts } = auditTokens(CSS + SOURCE_CSS);
-    assert.ok(counts.root > 20, `parse failed: ${counts.root} tokens in :root`);
-    assert.deepEqual(undeclared, [],
-        `source.css uses tokens nothing declares: ${undeclared.join(', ')}`);
+    assert.ok(OTHER_SHEETS.length > 0,
+        'no page stylesheets found -- the directory scan failed');
 
-    /* The control: source.css really does spend the --code-* set, so an audit
-     * that silently read an empty file would fail here rather than pass. */
+    for (const name of OTHER_SHEETS) {
+        const { undeclared, counts } = auditTokens(CSS + read(name));
+        assert.ok(counts.root > 20, `parse failed: ${counts.root} tokens in :root`);
+        assert.deepEqual(undeclared, [],
+            `${name} uses tokens nothing declares: ${undeclared.join(', ')}`);
+    }
+
+    /* The control: these sheets really do spend the --code-* set, so an audit
+     * that silently read empty files would fail here rather than pass. */
+    const all = OTHER_SHEETS.map(read).join('\n');
     for (const token of ['--code-comment', '--code-keyword', '--code-string']) {
-        assert.ok(SOURCE_CSS.includes(`var(${token})`), `source.css never uses ${token}`);
+        assert.ok(all.includes(`var(${token})`),
+            `no page stylesheet uses ${token} -- is the scan reading anything?`);
     }
 });
 

@@ -244,9 +244,19 @@ export function assertAgentBranch(branch) {
     }
 }
 
-/** True if there is anything to commit. */
-export function hasChanges(dir) {
-    return git(['status', '--porcelain', '--untracked-files=all'], { cwd: dir }).stdout !== '';
+/**
+ * True if there is anything to commit.
+ *
+ * `paths` narrows the question to those files, which is what a hand edit
+ * needs: a Studio save must not report "nothing to commit" as "something to
+ * commit" because a build left object files lying around beside it.
+ */
+export function hasChanges(dir, { paths = null } = {}) {
+    const args = ['status', '--porcelain', '--untracked-files=all'];
+    if (paths) {
+        args.push('--', ...paths);
+    }
+    return git(args, { cwd: dir }).stdout !== '';
 }
 
 /**
@@ -259,7 +269,26 @@ export function hasChanges(dir) {
  * branch the user has, which is not what "only ever works on agent/<task>"
  * says.
  */
-export function commitAll(dir, message, { expectedBranch = null, token = null } = {}) {
+export function commitAll(dir, message, {
+    expectedBranch = null,
+    token = null,
+    /*
+     * WHICH FILES. Null means everything, which is what an agent session
+     * wants: it may have touched any number of files and the parent cannot
+     * know which.
+     *
+     * A HAND EDIT PASSES THE ONE FILE IT WROTE, and that is not tidiness --
+     * it is the `description.md` bug one directory over. `git add --all` in
+     * somebody else's checkout commits whatever is lying there, and since
+     * Prompt 47 Build compiles the clone IN PLACE, what is lying there is
+     * `build/*.o`, a `.elf` and a `.dol`. Found by building a real clone and
+     * reading `git status`: seventeen untracked artefacts that the next Save
+     * would have swept into the user's branch and then into their pull
+     * request. Narrowing the add is the fix; asking the user's repository to
+     * carry a .gitignore for our toolchain is not.
+     */
+    paths = null,
+} = {}) {
     const head = headBranch(dir);
     if (head === null) {
         throw new GitError(
@@ -286,11 +315,12 @@ export function commitAll(dir, message, { expectedBranch = null, token = null } 
         );
     }
 
-    if (!hasChanges(dir)) {
+    if (!hasChanges(dir, { paths })) {
         return { committed: false, branch: head, base };
     }
 
-    gitOrThrow(['add', '--all'], { cwd: dir });
+    /* `--` so a path that looks like a flag or a ref is still a path. */
+    gitOrThrow(paths ? ['add', '--', ...paths] : ['add', '--all'], { cwd: dir });
     gitOrThrow([
         /* A fresh clone on a server has no user identity configured, and git
          * refuses to commit without one. Set per-invocation rather than

@@ -26,6 +26,7 @@ import { TARGETS, installNote } from './install.js';
 import { appendLogLine, renderLog } from './logview.js';
 import { matrixRows, projectBuild } from './studio-matrix.js';
 import { planView } from './studio-plan.js';
+import { mountEditor, openFromTree, showEditor } from './studio-editor.js';
 import { treeView } from './studio-tree.js';
 
 const el = (id) => document.getElementById(id);
@@ -104,8 +105,23 @@ function renderTree(view) {
         li.style.setProperty('--d', String(entry.depth));
         if (entry.dir) {
             li.className = 'd';
+            li.textContent = `${entry.name}/`;
+            treeList.appendChild(li);
+            continue;
         }
-        li.textContent = entry.dir ? `${entry.name}/` : entry.name;
+        /*
+         * Prompt 47: a FILE row is a button, because clicking it opens the
+         * editor. A directory is still plain text -- there is nothing to open
+         * -- and making every row a control would put a dozen empty stops in
+         * the keyboard order for no destination.
+         */
+        const open = document.createElement('button');
+        open.type = 'button';
+        open.dataset.path = entry.path;
+        open.setAttribute('aria-current', 'false');
+        open.textContent = entry.name;
+        open.addEventListener('click', () => openFromTree(entry.path));
+        li.appendChild(open);
         treeList.appendChild(li);
     }
     say(treeNote, view.empty
@@ -275,10 +291,17 @@ async function loadProject(repo) {
 
         const strip = projectBuild(project.value.detected);
         renderConsoles(strip);
-        renderTree(treeView(
-            files.status === 'fulfilled' ? files.value.entries : [],
-            { truncated: files.status === 'fulfilled' && files.value.truncated },
-        ));
+        const listed = files.status === 'fulfilled' ? files.value.entries : [];
+        renderTree(treeView(listed, {
+            truncated: files.status === 'fulfilled' && files.value.truncated,
+        }));
+        /*
+         * Prompt 47: the editor is pointed at this project and handed the
+         * listing. The listing is what resolves a compiler's container path
+         * -- `/work/games/x/source/main.c` -- to a row it can open, so the
+         * Problems panel is only clickable because of this line.
+         */
+        showEditor({ repo, paths: listed.map((entry) => entry.path) });
         renderPlan(plan.status === 'fulfilled' ? plan.value : { plan: null, warnings: [] });
         renderMatrix(games.status === 'fulfilled' ? games.value.games : [], strip);
         renderSession(
@@ -434,5 +457,8 @@ export function initWorkspace() {
         );
         loadProject(repo);
     });
+    /* Once, before anything loads: it only builds the editor box and binds
+     * Save and Build. Nothing is fetched until a file is opened. */
+    mountEditor();
     loadWorkspace();
 }

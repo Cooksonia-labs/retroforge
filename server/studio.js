@@ -399,7 +399,13 @@ export function registerStudioRoutes({
 
         let result;
         try {
-            result = commitAll(dir, message);
+            /*
+             * ONLY THE FILE THAT WAS EDITED. Build compiles the clone in
+             * place, so `build/*.o`, the .elf and the .dol are sitting
+             * untracked beside it -- `git add --all` would commit all of
+             * them into the user's branch and their pull request.
+             */
+            result = commitAll(dir, message, { paths: [wanted] });
         } catch (cause) {
             /*
              * The file is already written at this point and is deliberately

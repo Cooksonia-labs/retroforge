@@ -410,6 +410,43 @@ RUN set -eux; \
 # from the ELF header: the machine type must be EM_SH (42) and the entry must
 # sit in that window. A binary linked anywhere else builds perfectly and does
 # not run.
+#
+# READ AS NUMBERS, FROM THE HEADER BYTES -- AND THE FIRST VERSION DID NOT.
+# It matched readelf's human description against `hitachi sh`, and current
+# binutils prints
+#
+#     Machine:  Renesas / SuperH SH
+#
+# because Hitachi's semiconductor business became Renesas and binutils
+# renamed EM_SH's description to follow. So the probe compiled and LINKED
+# against KallistiOS -- the hard part, and the only part that was ever in
+# doubt -- and then the guard rejected its own success, with
+#
+#     FATAL: the probe is for 'Renesas / SuperH SH', not an SH core.
+#
+# an hour and a half into the build. `e_machine` is 42 whatever anyone calls
+# it; a description is prose and prose gets reworded. The description is
+# still PRINTED, because it is useful to a person reading the log, but
+# nothing branches on it.
+#
+# EI_CLASS and EI_DATA are asserted too, rather than assumed: the entry point
+# is read as four little-endian bytes at 0x18, which is only right for a
+# 32-bit little-endian ELF -- and a Dreamcast binary always is one. An
+# assumption that holds is still better written down.
+#
+# AND THE ENTRY POINT IS ASSEMBLED FROM HEX BYTES, NOT SUMMED, because the
+# arithmetic version was wrong in a way that only a CORRECT binary reveals.
+# `awk '{v += $1 * 256^(NR-1)} END {printf "0x%08x", v}'` converts through a
+# signed 32-bit int, and busybox awk clamps there -- so 0x8c010000, which is
+# 2,348,810,240 and above 2^31, came back as
+#
+#     FATAL: the entry point is 0x80000000, outside the 0x8c0xxxxx window
+#
+# Every valid Dreamcast entry point is above 2^31, so that guard would have
+# rejected every correct binary and passed nothing. Reversing four hex bytes
+# into a string does no integer conversion at all. Proven in both directions
+# against synthetic ELF headers: a correct one accepted, and a wrong machine,
+# a wrong entry and a 64-bit class each refused by name.
 # ---------------------------------------------------------------------------
 RUN set -eux; \
     mkdir -p /tmp/probe; \
@@ -433,10 +470,20 @@ RUN set -eux; \
     bash -lc '. ${KOS_BASE}/environ.sh && make'; \
     test -s probe.elf \
       || { echo "FATAL: no probe.elf was produced." >&2; exit 1; }; \
-    machine="$(sh-elf-readelf -h probe.elf | sed -n 's/^ *Machine: *//p')"; \
-    echo "$machine" | grep -qi 'hitachi sh' \
-      || { echo "FATAL: the probe is for '$machine', not an SH core." >&2; exit 1; }; \
-    entry="$(sh-elf-readelf -h probe.elf | sed -n 's/^ *Entry point address: *//p')"; \
+    sh-elf-readelf -h probe.elf | grep -E 'Class|Data|Machine|Entry point'; \
+    eiclass="$(od -An -tu1 -j4 -N1 probe.elf | tr -d ' ')"; \
+    eidata="$(od -An -tu1 -j5 -N1 probe.elf | tr -d ' ')"; \
+    [ "$eiclass" = 1 ] && [ "$eidata" = 1 ] \
+      || { echo "FATAL: the probe is EI_CLASS=$eiclass EI_DATA=$eidata; a Dreamcast" >&2; \
+           echo "       binary is always 32-bit little-endian (1 and 1)." >&2; exit 1; }; \
+    emachine="$(od -An -tu1 -j18 -N2 probe.elf \
+      | tr -s ' ' '\n' | grep -v '^$' \
+      | awk '{ v += $1 * (256 ^ (NR - 1)) } END { printf "%d\n", v }')"; \
+    [ "$emachine" = 42 ] \
+      || { echo "FATAL: e_machine is $emachine, not EM_SH (42) -- the probe did not" >&2; \
+           echo "       come out as an SH binary." >&2; exit 1; }; \
+    entry="0x$(od -An -tx1 -j24 -N4 probe.elf | tr -d ' \n' \
+      | sed 's/\(..\)\(..\)\(..\)\(..\)/\4\3\2\1/')"; \
     case "$entry" in \
         0x8c0*) ;; \
         *) echo "FATAL: the entry point is $entry, outside the 0x8c0xxxxx window" >&2; \
@@ -444,7 +491,7 @@ RUN set -eux; \
            exit 1 ;; \
     esac; \
     size="$(wc -c < probe.elf)"; \
-    echo "KallistiOS probe OK: ${size}-byte SH-4 ELF, entry ${entry}"; \
+    echo "KallistiOS probe OK: ${size}-byte SH-4 ELF (e_machine=42), entry ${entry}"; \
     cd /; rm -rf /tmp/probe
 
 LABEL org.opencontainers.image.title="retroforge-toolchain-dreamcast"

@@ -564,6 +564,46 @@ instance, and one operator's long project should not pause forging for
 strangers. A test asserts `server/queue.js` and `server/admin.js` do not
 import it.
 
+## The IDE: source, the editor and pinned CDN assets (Prompt 47)
+
+**BELOW the first `---`, like the three blocks above it, and for the same
+reason.** `forge/instructions.js` sends every forge agent only the lead and the
+*Language rules* / *Hard rules* sections, and
+`test/forge/instructions.test.js` fails if the lead passes 6,000 bytes. A CDN
+pin is bytes no agent can act on.
+
+Read **`docs/IDE.md`** before touching the Source tab, Studio's editor, the
+Problems panel or `forge open`. Five things from it that cost real time:
+
+- **The exported source tree is FLATTENED into `source/`, and the sibling
+  `common/` layout is the trap.** It resolves in a checkout and dies on
+  upload, because `forge build` hands the uploaded directory to
+  `import <dir>` AS the game directory — so nothing above it exists. The
+  templates' shared-layer guard was widened to allow it (`COMMON` empty AND no
+  `source/game_state.h`), because the old one tested a proxy instead of the
+  rule.
+- **Build must use `import <dir>`, never `/api/build/repo`.** That route runs
+  `prepareClone` — `reset --hard`, `clean -fdx`, detach onto
+  `origin/<default>` — so it would destroy the user's uncommitted edit and
+  compile the wrong branch while reporting success.
+- **`commitAll` stages by name, not `--all`**, because the agent's `run_build`
+  and the user's Build both compile a clone IN PLACE and leave object files in
+  it. The rule is about UNTRACKED files rather than names: a project that
+  legitimately versions a `build/` directory must keep having its changes
+  committed.
+- **CDN assets are pinned by version AND SHA-512, with `crossorigin`.**
+  highlight.js **11.12.0** (core + `c`, `makefile`, `xml`, `markdown`) and
+  CodeMirror **6.65.7** (core + `mode/clike`), both from cdnjs. An
+  `integrity` without `crossorigin` is SILENTLY NOT ENFORCED, which is why
+  `scripts/check-cdn-pins.sh` checks for both — nothing else in the repo can
+  see these, since `no-html-sinks` strips string literals and never opens an
+  `.html` file. Monaco was ruled out on a measurement: 289 files behind an AMD
+  loader whose runtime children cannot be pinned.
+- **Compiler paths carry a container prefix and there are TWO.** `/work/` for
+  a game inside the repository, `/game/` for one outside it — and the second
+  is what an extracted download actually produces. Both come off before a
+  problem is matched back onto the listing.
+
 ## Anything blocked on Linden goes in `docs/followups/` as a doc
 
 **If a session ends with something outstanding that only Linden can do, it is a

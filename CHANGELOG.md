@@ -2,6 +2,41 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 47 — the IDE: your code, visible and editable
+
+- **The exported source tree is FLATTENED, and the obvious layout is the one
+  that breaks.** A game directory alone does not compile: its `main.c` calls
+  functions declared in `templates/common`, twenty-six files that are not
+  inside it. Shipping those as a sibling `common/` is what the game's own
+  Makefile looks for first and it works perfectly in a checkout — and dies the
+  moment `forge build` uploads the tree, because the server hands the uploaded
+  directory to `import <dir>` AS the game directory, so nothing above it
+  exists on the far side. Flattened into `source/`, `SOURCES` already compiles
+  it and `INCLUDES` already finds its headers. Proven rather than argued: the
+  extracted zip builds a 1,571,664-byte `boot.dol` in `/tmp` with nothing
+  around it, and `forge open` → `forge build` round-trips the same tree
+  through the server. The templates' shared-layer guard had to change to allow
+  it — it tested whether `COMMON` was SET, a proxy, instead of whether the
+  engine can be compiled, which is the rule.
+- **Build compiles a DIRECTORY, not a branch, and `/api/build/repo` would have
+  looked like it worked.** That route takes the `owner/repo` leg, which runs
+  `prepareClone` — `checkout --detach origin/<default>`, `reset --hard`,
+  `clean -fdx`. A Build button wired there would destroy the uncommitted edit
+  AND compile the default branch instead of the user's unpushed `agent/*`
+  work, reporting success the whole way. `POST /api/v1/build/project` builds
+  the tree as it sits. Save commits rather than merely writing, for the
+  adjacent reason: a reused clone is hard-reset before every session, so an
+  uncommitted edit does not survive to the next one.
+- **`git add --all` was committing build output into strangers' repositories,
+  and that predates this prompt.** Since Prompt 33 the agent's own `run_build`
+  compiles a clone in place, so agent pull requests could carry object files, a
+  `.elf` and a `.dol`. Prompt 47 made it routine by giving the user a Build
+  button over the same clone — one real run left seventeen untracked
+  artefacts beside the edit. `commitAll` now stages tracked changes plus
+  non-artefact untracked files; the rule is about untracked files rather than
+  names, because a pathspec exclusion would silently stop committing a project
+  that legitimately versions a `build/` directory.
+
 ## Prompt 37 — the public API, and a record that did not say who paid
 
 - **`/api/v1` is a URL REWRITE, not a second registration, and that is the

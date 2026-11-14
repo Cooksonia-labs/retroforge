@@ -125,6 +125,31 @@ message(STATUS "RetroForge shared sources: ${RF_SHARED}")
 set(RF_SHARED_BASENAMES stages enemy arena run spawn input)
 set(RF_STAGE_DIR "${CMAKE_CURRENT_BINARY_DIR}/shared-top-down")
 
+# HEADER-ONLY SHARED FILES, which need their own list because the loop below
+# stages a .c AND a .h for every entry in RF_SHARED_BASENAMES. theme.h has no
+# .c, so putting it there would fail the EXISTS check on theme.c.
+#
+# theme.h is Prompt 46's: the 56 constants that do NOT change when the screen
+# does -- the title, the run length, frame counts, ratios, scores and every
+# colour -- which used to be copied into all eight config.h files. A game is
+# for the consoles its creator picked, so the agent's reskin has to reach every
+# one of them, and it cannot while each tree owns a private copy of the title
+# and the palette.
+#
+# STAGED WHILE config.h IS NOT, which is the same rule and not an exception to
+# it. The staging directory holds exactly the files that are identical on every
+# console. config.h exists to DIFFER -- staging it would put the Wii's 640x480
+# numbers back beside the shared sources and reintroduce the whole bug -- and
+# theme.h exists NOT to, so a copy here is the only way the staged sources
+# reach it. source/config.h does `#include "theme.h"` and this template's
+# source/ has none, so the lookup falls through to the -I list, where
+# RF_STAGE_DIR already is.
+#
+# That same fall-through is what lets a forged GAME's own theme.h win instead:
+# a game owns a file by that name in its own source directory, and C searches
+# the including file's own directory before any -I.
+set(RF_SHARED_HEADER_ONLY theme)
+
 set(RF_GAME_SOURCES "")
 set(RF_STAGED_HEADERS "")
 foreach(_base IN LISTS RF_SHARED_BASENAMES)
@@ -156,6 +181,27 @@ foreach(_base IN LISTS RF_SHARED_BASENAMES)
     endforeach()
 endforeach()
 
+foreach(_base IN LISTS RF_SHARED_HEADER_ONLY)
+    set(_from "${RF_SHARED}/top-down/source/${_base}.h")
+    set(_to "${RF_STAGE_DIR}/${_base}.h")
+
+    if(NOT EXISTS "${_from}")
+        message(FATAL_ERROR
+            "the shared header ${_from} is missing. source/config.h includes "
+            "it by name, so this template cannot compile without it.")
+    endif()
+
+    add_custom_command(
+        OUTPUT "${_to}"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_from}" "${_to}"
+        DEPENDS "${_from}"
+        COMMENT "staging ${_base}.h, the console-independent constants"
+        VERBATIM
+    )
+
+    list(APPEND RF_STAGED_HEADERS "${_to}")
+endforeach()
+
 # ---------------------------------------------------------------------------
 # THE GUARDS. Three of them, because the first two each miss a way to break it.
 #
@@ -171,12 +217,19 @@ endforeach()
 # sources MUST be the staged copies.
 # ---------------------------------------------------------------------------
 
-if("config" IN_LIST RF_SHARED_BASENAMES)
-    message(FATAL_ERROR
-        "config.h must never be staged: it would put the Wii config.h back "
-        "beside the shared sources, which is the bug the staging exists to "
-        "prevent. See the comment above.")
-endif()
+# BOTH lists, not just the first. When RF_SHARED_HEADER_ONLY was added for
+# theme.h it created a second way to stage a header by name, and a guard that
+# only watched the original list would have let `config` through it silently --
+# which is the whole bug, arriving by the newer door. The rule is "config.h is
+# never staged", so the check is over every list that can stage one.
+foreach(_list RF_SHARED_BASENAMES RF_SHARED_HEADER_ONLY)
+    if("config" IN_LIST ${_list})
+        message(FATAL_ERROR
+            "config.h must never be staged (found in ${_list}): it would put "
+            "the Wii config.h back beside the shared sources, which is the bug "
+            "the staging exists to prevent. See the comment above.")
+    endif()
+endforeach()
 
 # A loop over an empty list passes, so the count is checked before the loop
 # rather than trusting it to be non-empty.

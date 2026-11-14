@@ -67,10 +67,34 @@ function findEndOfCentralDirectory(buf) {
         throw new ZipError('that is too small to be a zip archive');
     }
     const earliest = Math.max(0, buf.length - EOCD_MIN - MAX_COMMENT);
+    /*
+     * A SIGNATURE ALONE IS NOT ENOUGH, so a candidate is checked for
+     * self-consistency: in a real record the central directory ends exactly
+     * where the record begins. Scanning backwards already handles a signature
+     * buried in compressed data, but not one inside the archive COMMENT --
+     * that sits AFTER the true record, so the backwards scan reaches it first
+     * and then reports "truncated", which is both wrong and misdirecting.
+     *
+     * The first match is kept as a fallback rather than discarded, so an
+     * archive that is genuinely odd still reaches the refusal that names its
+     * oddity -- a ZIP64 record holds 0xffffffff here and would never be
+     * self-consistent, and "that archive is ZIP64" is far more use than "that
+     * is not a zip archive".
+     */
+    let fallback = -1;
     for (let at = buf.length - EOCD_MIN; at >= earliest; at -= 1) {
-        if (buf.readUInt32LE(at) === SIG_EOCD) {
+        if (buf.readUInt32LE(at) !== SIG_EOCD) {
+            continue;
+        }
+        if (fallback < 0) {
+            fallback = at;
+        }
+        if (buf.readUInt32LE(at + 16) + buf.readUInt32LE(at + 12) === at) {
             return at;
         }
+    }
+    if (fallback >= 0) {
+        return fallback;
     }
     throw new ZipError(
         'that is not a zip archive -- no end-of-central-directory record',

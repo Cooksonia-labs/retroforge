@@ -244,19 +244,77 @@ export function assertAgentBranch(branch) {
     }
 }
 
+/*
+ * What a build leaves behind, and what must never enter somebody else's
+ * repository.
+ *
+ * THIS IS A REAL DEFECT AND IT PREDATES PROMPT 47 FOR THE AGENT. Since
+ * Prompt 33 the agent's `run_build` compiles the clone IN PLACE
+ * (forge/repo-worker.js calls buildGame on the checkout), and repo-task.js
+ * then commits with `git add --all` -- so an agent pull request could carry
+ * object files, a .elf and a .dol. Prompt 47 made it routine by giving the
+ * user a Build button over the same clone; driving that loop once left
+ * seventeen untracked artefacts sitting beside the edit.
+ *
+ * It is the `description.md` lesson in CLAUDE.md, which says it plainly:
+ * forge's own files must not land in a stranger's checkout, because
+ * `git add --all` will commit them.
+ *
+ * MATCHED AGAINST UNTRACKED FILES ONLY, which is the part worth getting
+ * right. A pathspec exclusion would also drop a TRACKED file -- a project
+ * that legitimately versions a `build/` directory of scripts would silently
+ * stop having its changes committed, which is a worse bug than the one being
+ * fixed. Anything git already tracks is the project's business and is always
+ * staged; this list only decides which NEW files are forge's litter.
+ */
+export const BUILD_ARTIFACT_PATTERNS = Object.freeze([
+    /* Directories make.sh and build.sh write into. */
+    /^build\//, /^dist\//,
+    /* Intermediates, on every toolchain here. */
+    /\.(o|d|a|map|lst|sym)$/,
+    /* The linked outputs, one per console. */
+    /\.(elf|dol|gba|nds|z64|gen|bin|cue|iso|pbp)$/i,
+    /^EBOOT\.PBP$/, /^1ST_READ\.BIN$/,
+]);
+
+/** Is this untracked path something a build produced rather than the user? */
+export function isBuildArtifact(path) {
+    return BUILD_ARTIFACT_PATTERNS.some((pattern) => pattern.test(String(path ?? '')));
+}
+
+/**
+ * The files a commit would stage: tracked changes, plus untracked files that
+ * are not build output.
+ *
+ * `paths` narrows it to those files, which is what a hand edit needs -- a
+ * Studio save commits the one file it wrote.
+ */
+export function stageable(dir, { paths = null } = {}) {
+    const limit = paths ? ['--', ...paths] : [];
+
+    /* Tracked modifications and deletions. Always staged, whatever they are
+     * named: a tracked file is the project's business. */
+    const tracked = git(['diff', '--name-only', 'HEAD', ...limit], { cwd: dir })
+        .stdout.split('\n').filter(Boolean);
+
+    /* New files, minus anything .gitignore already excludes, minus ours. */
+    const untracked = git(['ls-files', '--others', '--exclude-standard', ...limit],
+        { cwd: dir }).stdout
+        .split('\n')
+        .filter(Boolean)
+        .filter((path) => !isBuildArtifact(path));
+
+    return { tracked, untracked, all: [...tracked, ...untracked] };
+}
+
 /**
  * True if there is anything to commit.
  *
- * `paths` narrows the question to those files, which is what a hand edit
- * needs: a Studio save must not report "nothing to commit" as "something to
- * commit" because a build left object files lying around beside it.
+ * Asks the SAME question the staging asks, so a worktree holding nothing but
+ * build output reports no changes rather than producing an empty commit.
  */
 export function hasChanges(dir, { paths = null } = {}) {
-    const args = ['status', '--porcelain', '--untracked-files=all'];
-    if (paths) {
-        args.push('--', ...paths);
-    }
-    return git(args, { cwd: dir }).stdout !== '';
+    return stageable(dir, { paths }).all.length > 0;
 }
 
 /**
@@ -319,8 +377,12 @@ export function commitAll(dir, message, {
         return { committed: false, branch: head, base };
     }
 
-    /* `--` so a path that looks like a flag or a ref is still a path. */
-    gitOrThrow(paths ? ['add', '--', ...paths] : ['add', '--all'], { cwd: dir });
+    /*
+     * STAGED BY NAME rather than with `--all`, so forge's own build output
+     * cannot ride along into somebody else's commit. `--` keeps a path that
+     * looks like a flag or a ref a path. See BUILD_ARTIFACT_PATTERNS.
+     */
+    gitOrThrow(['add', '--', ...stageable(dir, { paths }).all], { cwd: dir });
     gitOrThrow([
         /* A fresh clone on a server has no user identity configured, and git
          * refuses to commit without one. Set per-invocation rather than

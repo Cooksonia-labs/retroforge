@@ -26,7 +26,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -41,6 +41,8 @@ import {
     defaultBranch,
     hasChanges,
     headBranch,
+    isBuildArtifact,
+    stageable,
     pushBranch,
     remoteUrl,
 } from '../../forge/git.js';
@@ -253,4 +255,132 @@ test('a repo whose DEFAULT branch is in the agent namespace is still refused', (
 
     assert.equal(repo.tip(), before);
     assert.equal(repo.fileOnRemote('README.md'), 'original');
+});
+
+/* ------------------- build output never enters somebody else's repository */
+
+test('a commit stages the edit and NOT the build output beside it', () => {
+    /*
+     * A REAL DEFECT, AND IT PREDATES PROMPT 47 FOR THE AGENT. Since Prompt 33
+     * `run_build` compiles the clone IN PLACE, and this function staged with
+     * `git add --all` -- so an agent pull request could carry object files, a
+     * .elf and a .dol. Prompt 47 made it routine by putting a Build button
+     * over the same clone; driving that loop once left seventeen untracked
+     * artefacts beside the edit.
+     *
+     * It is CLAUDE.md's `description.md` lesson: forge's own files must not
+     * land in a stranger's checkout, because `git add --all` commits them.
+     */
+    const repo = fixture('main');
+    sh(['checkout', '--quiet', '-b', 'agent/work'], repo.work);
+
+    writeFileSync(join(repo.work, 'README.md'), 'a real edit\n');
+    mkdirSync(join(repo.work, 'build'), { recursive: true });
+    writeFileSync(join(repo.work, 'build', 'main.o'), 'object code\n');
+    writeFileSync(join(repo.work, 'game.elf'), 'linked\n');
+    writeFileSync(join(repo.work, 'boot.dol'), 'dol\n');
+
+    const result = commitAll(repo.work, 'edit the readme');
+    assert.equal(result.committed, true);
+
+    const staged = sh(['show', '--name-only', '--pretty=format:', 'HEAD'], repo.work)
+        .split('\n').filter(Boolean);
+    assert.deepEqual(staged, ['README.md'],
+        `build output was committed: ${staged.join(', ')}`);
+
+    /* Still on disk -- not ours to commit, and not ours to delete either. */
+    const left = sh(['status', '--porcelain', '--untracked-files=all'], repo.work);
+    assert.match(left, /build\/main\.o/);
+    assert.match(left, /game\.elf/);
+});
+
+test('a TRACKED file in build/ is still committed', () => {
+    /*
+     * THE CASE A PATHSPEC EXCLUSION WOULD BREAK, and the reason the rule is
+     * about untracked files rather than about names. A project that
+     * legitimately versions a `build/` directory -- of scripts, of fixtures --
+     * would silently stop having its changes committed, which is a worse bug
+     * than the one being fixed. Anything git already tracks is the project's
+     * business.
+     */
+    const repo = fixture('main');
+    mkdirSync(join(repo.work, 'build'), { recursive: true });
+    writeFileSync(join(repo.work, 'build', 'rules.mk'), 'original\n');
+    sh(['add', '-A'], repo.work);
+    sh([...AS, 'commit', '--quiet', '-m', 'track a build directory'], repo.work);
+    sh(['checkout', '--quiet', '-b', 'agent/work'], repo.work);
+
+    writeFileSync(join(repo.work, 'build', 'rules.mk'), 'the agent changed this\n');
+    /* And an untracked artefact right beside it, which must still be skipped. */
+    writeFileSync(join(repo.work, 'build', 'rules.o'), 'object\n');
+
+    assert.equal(commitAll(repo.work, 'edit a tracked build file').committed, true);
+    const staged = sh(['show', '--name-only', '--pretty=format:', 'HEAD'], repo.work)
+        .split('\n').filter(Boolean);
+    assert.deepEqual(staged, ['build/rules.mk']);
+});
+
+test('a worktree holding ONLY build output has nothing to commit', () => {
+    /* Otherwise every build would produce an empty commit, or worse, a commit
+     * of nothing but object files with a message about somebody's edit. */
+    const repo = fixture('main');
+    sh(['checkout', '--quiet', '-b', 'agent/work'], repo.work);
+    mkdirSync(join(repo.work, 'build'), { recursive: true });
+    writeFileSync(join(repo.work, 'build', 'main.o'), 'object\n');
+
+    assert.equal(hasChanges(repo.work), false);
+    assert.equal(commitAll(repo.work, 'nothing here').committed, false);
+});
+
+test('a deletion is committed, which `ls-files --others` alone would miss', () => {
+    /* Staging only new files would leave a removed file in the tree forever.
+     * `diff --name-only HEAD` is what catches it. */
+    const repo = fixture('main');
+    sh(['checkout', '--quiet', '-b', 'agent/work'], repo.work);
+    rmSync(join(repo.work, 'README.md'));
+
+    assert.equal(hasChanges(repo.work), true);
+    assert.equal(commitAll(repo.work, 'remove the readme').committed, true);
+    assert.equal(
+        sh(['ls-tree', '--name-only', 'HEAD'], repo.work).includes('README.md'), false);
+});
+
+test('.gitignore is still respected', () => {
+    /* `--exclude-standard`: a file the project itself ignores is not ours to
+     * commit either, artefact or not. */
+    const repo = fixture('main');
+    sh(['checkout', '--quiet', '-b', 'agent/work'], repo.work);
+    writeFileSync(join(repo.work, '.gitignore'), 'secret.txt\n');
+    writeFileSync(join(repo.work, 'secret.txt'), 'not for the repo\n');
+    writeFileSync(join(repo.work, 'kept.c'), 'int x;\n');
+
+    commitAll(repo.work, 'add a file');
+    const staged = sh(['show', '--name-only', '--pretty=format:', 'HEAD'], repo.work);
+    assert.equal(staged.includes('secret.txt'), false);
+    assert.ok(staged.includes('kept.c'));
+});
+
+test('the artefact rule matches output and not source', () => {
+    /* `build.sh` and `scripts/build/run.sh` are source; only a `build/` at the
+     * ROOT is where a build writes. A rule that matched `build` anywhere would
+     * drop a legitimate directory. */
+    for (const path of ['build/main.o', 'dist/x/boot.dol', 'game.elf', 'a/b/t.o',
+        'out.z64', 'EBOOT.PBP', 'x.map', 'disc.cue']) {
+        assert.equal(isBuildArtifact(path), true, path);
+    }
+    for (const path of ['source/main.c', 'Makefile', 'README.md', 'build.sh',
+        'scripts/build/run.sh', 'source/config.h', 'meta.xml', 'PLAN.md']) {
+        assert.equal(isBuildArtifact(path), false, path);
+    }
+});
+
+test('stageable narrows to the paths it is given', () => {
+    /* What a Studio hand-save relies on: one file, whatever else is dirty. */
+    const repo = fixture('main');
+    sh(['checkout', '--quiet', '-b', 'agent/work'], repo.work);
+    writeFileSync(join(repo.work, 'README.md'), 'one\n');
+    writeFileSync(join(repo.work, 'other.c'), 'two\n');
+
+    assert.deepEqual(stageable(repo.work, { paths: ['README.md'] }).all, ['README.md']);
+    assert.deepEqual(stageable(repo.work).all.sort(), ['README.md', 'other.c']);
 });

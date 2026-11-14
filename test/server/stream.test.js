@@ -37,26 +37,6 @@ try {
 
 const FAST = { pollMs: 10, heartbeatMs: 20, idleEndMs: 150 };
 
-/*
- * A WIDER IDLE WINDOW, which was an ATTEMPT AT A FLAKE AND DID NOT FIX IT.
- * Kept, with this note, because the next person to chase it should not start
- * where this ended.
- *
- * "a re-forge over the same slug is announced as a restart" fails roughly one
- * run in eight. Measured on the untouched Prompt 36 commit 26159e3, so it
- * predates Prompt 37 -- which is the first thing worth knowing, because it
- * fires on whatever branch happens to be running.
- *
- * The guess was the 150ms idle window closing during the test's two
- * deliberate 60ms pauses. Widening it to 2s did not help, which rules that
- * out and points at the other side: the stream may not have READ the original
- * log before the rewrite lands, so no signature was ever established and
- * there is no restart to detect. The real fix is to wait for the old line to
- * ARRIVE rather than to sleep for a guess -- which needs `readStream` to
- * expose events incrementally, and that is a rewrite of this file's harness
- * rather than a constant.
- */
-const PATIENT = { ...FAST, idleEndMs: 2_000 };
 
 function scratch() {
     const dir = mkdtempSync(join(tmpdir(), 'retroforge-stream-'));
@@ -115,7 +95,13 @@ async function readStream(url, { timeoutMs = 5000 } = {}) {
         clearTimeout(timer);
     }
 
-    const events = body.split('\n\n')
+    return { status: 200, events: parseEvents(body), headers: null };
+}
+
+/* One parser, two readers. Extracted when openStream below needed it, rather
+ * than copied -- two SSE parsers is two chances for one to drift. */
+function parseEvents(body) {
+    return body.split('\n\n')
         .map((block) => block.trim())
         .filter((block) => block.length > 0 && !block.startsWith(':'))
         .map((block) => {
@@ -126,8 +112,69 @@ async function readStream(url, { timeoutMs = 5000 } = {}) {
                 .join('\n');
             return { event, data };
         });
+}
 
-    return { status: 200, events, headers: null };
+/*
+ * The same, but readable WHILE it is open -- for the tests that have to act
+ * at a point in the middle of a stream.
+ *
+ * `readStream` above awaits `response.text()`, which buffers to close, so a
+ * test that needs to write something only after the stream has read the
+ * ORIGINAL log had nothing to wait on and slept for a guess instead. That is
+ * what made the restart test flaky: under the full suite's parallel load the
+ * guess was sometimes wrong, the rewrite landed before the first read, no
+ * signature was ever established, and the failure read as broken restart
+ * detection rather than as a clock.
+ *
+ * So this one drains `response.body` chunk by chunk into `seen`, which the
+ * caller can poll. Same parsing, same return shape, available as a promise.
+ */
+function openStream(url, { timeoutMs = 10_000 } = {}) {
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), timeoutMs);
+    const live = { seen: '' };
+
+    live.finished = (async () => {
+        try {
+            const response = await fetch(url, { signal: abort.signal });
+            if (response.status !== 200) {
+                return { status: response.status, json: await response.json(), events: [] };
+            }
+            const decoder = new TextDecoder();
+            for await (const chunk of response.body) {
+                live.seen += decoder.decode(chunk, { stream: true });
+            }
+            return { status: 200, events: parseEvents(live.seen) };
+        } catch (cause) {
+            if (cause.name !== 'AbortError') {
+                throw cause;
+            }
+            return { status: 200, timedOut: true, events: parseEvents(live.seen) };
+        } finally {
+            clearTimeout(timer);
+        }
+    })();
+
+    return live;
+}
+
+/**
+ * Waits for something to become true, rather than for a length of time.
+ *
+ * The whole point of the two functions above it. A sleep encodes a guess
+ * about how fast the machine is; this encodes the condition the next line
+ * actually depends on, and says which condition failed when it gives up.
+ */
+async function until(what, condition, { timeoutMs = 5000 } = {}) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        if (condition()) {
+            return;
+        }
+        /* eslint-disable-next-line no-await-in-loop -- polling is the point */
+        await new Promise((resolve) => { setTimeout(resolve, 5); });
+    }
+    throw new Error(`timed out waiting for ${what}`);
 }
 
 const logLines = (events) => events.filter((e) => e.event === 'log').map((e) => e.data);
@@ -261,18 +308,27 @@ test('a re-forge over the same slug is announced as a restart', { skip: !express
         + `\n- **Started:** ${stamp}\n`;
     const path = writeLog(repoRoot, 'redone-game', `${header('2026-10-18T02:11:29Z')}old line\n`);
     const queue = stubQueue({ slug: 'redone-game', state: 'running', position: 0 });
-    /* PATIENT: this test pauses twice on purpose. See the constant. */
-    const base = await serve(repoRoot, queue, PATIENT);
+    const base = await serve(repoRoot, queue);
 
-    const pending = readStream(`${base}/api/forge/redone-game/stream`);
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    /*
+     * NO SLEEPS. Each step waits for the condition the NEXT step depends on,
+     * which is what makes this deterministic -- the two 60ms guesses it used
+     * to make were the whole flake: under load the rewrite could land before
+     * the stream had read the original log, so there was no signature to
+     * compare against and no restart to announce.
+     */
+    const pending = openStream(`${base}/api/forge/redone-game/stream`);
+    await until('the original log to reach the client',
+        () => pending.seen.includes('old line'));
 
     writeFileSync(path, `${header('2026-10-18T09:00:00Z')}brand new line\n`);
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    await until('the rewritten log to reach the client',
+        () => pending.seen.includes('brand new line'));
+
     writeRecord(repoRoot, 'redone-game', 'ok');
     queue.current = { slug: 'redone-game', state: 'done', position: null };
 
-    const { events } = await pending;
+    const { events } = await pending.finished;
     assert.ok(events.some((e) => e.event === 'restart'), 'the restart went unannounced');
     const lines = logLines(events);
     assert.ok(lines.includes('old line'));

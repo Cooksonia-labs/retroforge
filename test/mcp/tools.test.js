@@ -26,7 +26,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createClient } from '../../mcp/api.js';
-import { TOOLS, runTool, toolNamed } from '../../mcp/tools.js';
+import {
+    BUILD_TERMINAL,
+    GAME_RUNNING,
+    GAME_TERMINAL,
+    TOOLS,
+    runTool,
+    toolNamed,
+} from '../../mcp/tools.js';
 
 /**
  * A client whose transport is a scripted table, plus the call log.
@@ -271,6 +278,23 @@ test('get_build_log reads a forge\'s status and its log tail', async () => {
     assert.equal(result.structuredContent.done, false);
     assert.deepEqual(result.structuredContent.lines, ['cc main.c']);
     assert.equal(calls.find((entry) => entry.path.endsWith('/log')).search, '?tail=80');
+});
+
+test('the running and terminal statuses are disjoint and cover all seven', () => {
+    /*
+     * GAME_RUNNING exists to make this checkable. The `done` flag is
+     * computed from GAME_TERMINAL alone, so a status missing from BOTH
+     * lists would silently read as not-done forever -- a poller looping
+     * until the client gave up. Comparing the union against server/games.js
+     * is what turns the second list from documentation into a control.
+     */
+    const server = [...GAME_RUNNING, ...GAME_TERMINAL].sort();
+
+    assert.deepEqual(server, [
+        'building', 'failed', 'interrupted', 'no-record', 'ok', 'queued', 'unreadable',
+    ], 'the two lists must together be exactly server/games.js\'s seven statuses');
+    assert.equal(new Set(server).size, server.length,
+        'a status in both lists would be both done and not done');
 });
 
 test('a game that is queued but not yet scaffolded is NOT reported as missing', async () => {

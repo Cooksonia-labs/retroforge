@@ -33,7 +33,7 @@
  */
 
 import { API_PREFIX, createClient } from './api.js';
-import { SCOPES } from './catalog.js';
+import { confirmationSchema } from './confirm.js';
 import { rootToPath } from './download.js';
 import { note } from './errors.js';
 import { TOOLS, runTool } from './tools.js';
@@ -180,17 +180,16 @@ function makeContext({ mcp, client, cwd, caches, drainOptions }) {
                     mode: 'form',
                     message: `Publish "${detail.slug}"? It is ${detail.from} now; `
                         + `afterwards ${detail.afterwards}.`,
-                    requestedSchema: {
-                        type: 'object',
-                        properties: {
-                            confirm: {
-                                type: 'boolean',
-                                title: `Publish "${detail.slug}"?`,
-                                description: `${detail.from} -> ${detail.to}.`,
-                            },
-                        },
-                        required: ['confirm'],
-                    },
+                    /* Built by confirm.js rather than written out here, so
+                     * the form a person sees and the requirement a
+                     * text-only client gets cannot describe different
+                     * changes -- and so the schema's spec constraints are
+                     * asserted in one place. */
+                    requestedSchema: confirmationSchema({
+                        slug: detail.slug,
+                        current: detail.from,
+                        wanted: detail.to,
+                    }),
                 });
                 /* `decline` and `cancel` are both "no". They are kept
                  * distinct in the spec because they mean different things to
@@ -267,6 +266,3 @@ export async function connectStdio(mcp) {
 export function banner({ base, from, version }) {
     note(`v${version} ready -- ${base}, token from ${from === 'env' ? '$FORGE_TOKEN' : '~/.forge/config.json'}`);
 }
-
-/** The scopes a token would need to use every tool. Reported by --help. */
-export const ALL_SCOPES = SCOPES;

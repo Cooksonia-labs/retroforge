@@ -288,6 +288,26 @@ export function applyRename({
     const makefile = join(dir, 'Makefile');
     const metaXml = join(dir, 'meta.xml');
     const configH = join(dir, 'source', 'config.h');
+    /*
+     * WHERE THE TITLE AND THE SAVE NAME LIVE, which is not always config.h
+     * since Prompt 46.
+     *
+     * That prompt split top-down's config.h: the constants that change when
+     * the screen does stayed, and the console-independent ones -- the title,
+     * the save name, the counts, the scores and every colour -- moved to a
+     * theme.h the console trees share, so one reskin reaches every selected
+     * console instead of only the first.
+     *
+     * platformer and pointer-shooter are NOT split and still carry both in
+     * config.h, so this resolves per game rather than assuming either shape.
+     * Getting it wrong is not subtle: substitute() below is `required`, and
+     * when the title moved out from under it the rename refused 76 tests'
+     * worth of runs with "the template has changed shape and this rename is
+     * a no-op" -- which is that guard working exactly as written.
+     */
+    const themeH = join(dir, 'source', 'theme.h');
+    const reskinH = existsSync(themeH) ? themeH : configH;
+    const reskinName = existsSync(themeH) ? 'theme.h' : 'config.h';
     const mainC = join(dir, 'source', 'main.c');
     const cmakeLists = join(dir, 'CMakeLists.txt');
     const isoXml = join(dir, 'iso.xml');
@@ -467,10 +487,10 @@ export function applyRename({
 
     /* The title screen. hud_draw_title() reads GAME_TITLE and nothing else does
      * (CUSTOMIZING.md:49). */
-    record(substitute(configH, {
+    record(substitute(reskinH, {
         pattern: /^(#define\s+GAME_TITLE\s+)"(?:[^"\\]|\\.)*"/m,
         replacement: `$1"${escapeC(title)}"`,
-        what: 'config.h GAME_TITLE',
+        what: `${reskinName} GAME_TITLE`,
     }));
 
     /*
@@ -479,10 +499,10 @@ export function applyRename({
      * exactly one of these two fires per template. Without it a new game would
      * read and overwrite the high score of whichever template it came from.
      */
-    const savedViaConfig = substitute(configH, {
+    const savedViaConfig = substitute(reskinH, {
         pattern: /^(#define\s+SAVE_NAME\s+)"(?:[^"\\]|\\.)*"/m,
         replacement: `$1"${escapeC(slug)}"`,
-        what: 'config.h SAVE_NAME',
+        what: `${reskinName} SAVE_NAME`,
         required: false,
     });
     record(savedViaConfig);
@@ -600,9 +620,19 @@ export function verifyRename(dir, { slug, title }) {
             problems.push('meta.xml: no <name> element at all');
         }
     }
-    if (field('source/config.h', /^#define\s+GAME_TITLE\s+"((?:[^"\\]|\\.)*)"/m,
+    /*
+     * theme.h first, config.h second -- the same per-game resolution
+     * applyRename does, and for the same reason: top-down's title moved to
+     * theme.h in Prompt 46 while platformer's and pointer-shooter's did not.
+     * Checking only one of the two would make this verifier either blind to
+     * a split template or wrong about an unsplit one.
+     */
+    const titleHeader = existsSync(join(dir, 'source', 'theme.h'))
+        ? 'source/theme.h'
+        : 'source/config.h';
+    if (field(titleHeader, /^#define\s+GAME_TITLE\s+"((?:[^"\\]|\\.)*)"/m,
         'GAME_TITLE', title) === null) {
-        problems.push('source/config.h: no GAME_TITLE define at all');
+        problems.push(`${titleHeader}: no GAME_TITLE define at all`);
     }
 
     /*
@@ -612,13 +642,13 @@ export function verifyRename(dir, { slug, title }) {
      * would let a template with neither pass silently, which means sharing
      * another game's high score file.
      */
-    const viaConfig = field('source/config.h',
+    const viaConfig = field(titleHeader,
         /^#define\s+SAVE_NAME\s+"((?:[^"\\]|\\.)*)"/m, 'SAVE_NAME', slug);
     const viaMain = field('source/main.c',
         /hiscore_mount\("((?:[^"\\]|\\.)*)"/, 'the hiscore_mount() name', slug);
     if (viaConfig === null && viaMain === null) {
         problems.push(
-            'neither source/config.h SAVE_NAME nor a literal name at ' +
+            `neither ${titleHeader} SAVE_NAME nor a literal name at ` +
             'hiscore_mount() in source/main.c -- the save file is not this game\'s',
         );
     }

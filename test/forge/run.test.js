@@ -560,7 +560,10 @@ test('the scaffolded game is renamed before the agent ever sees it', () => {
         new RegExp(`^TARGET\\s*:=\\s*${SLUG}$`, 'm'));
     assert.match(readFileSync(join(gameDir, 'meta.xml'), 'utf8'),
         /<name>PONG PADDLES SHARKS<\/name>/);
-    assert.match(readFileSync(join(gameDir, 'source', 'config.h'), 'utf8'),
+    /* theme.h, not config.h: Prompt 46 moved the title out of top-down's
+     * config.h and into the console-independent half, so one reskin reaches
+     * every console a multi-target game selected. */
+    assert.match(readFileSync(join(gameDir, 'source', 'theme.h'), 'utf8'),
         /#define GAME_TITLE "PONG PADDLES SHARKS"/);
 });
 

@@ -78,7 +78,46 @@ const IV_BYTES = 12;
  * same commit: copying the pattern without the fix would have left two.
  */
 const TAG_BYTES = 16;
-const RECORD_VERSION = 1;
+/*
+ * TWO VERSIONS, AND BOTH ARE READ.
+ *
+ * v1 (Prompt 37) is FLAT -- one key per account, Anthropic's, with the fields
+ * at the top level. v2 (Prompt 44) has a `keys` map, because a user may now
+ * bring an Anthropic key, an OpenAI key, or both.
+ *
+ * A v1 record on disk still loads, as the Anthropic key. That is not
+ * politeness: anybody who added a key between Prompt 37 and now has one, and a
+ * migration that silently reported "you have no key" would send them to
+ * re-paste a credential that is sitting right there -- and `describe` would
+ * have said `byok: false` while a run on the house key quietly billed the
+ * operator.
+ */
+const RECORD_V1 = 1;
+const RECORD_VERSION = 2;
+
+/*
+ * Which providers a key can be stored for.
+ *
+ * Deliberately a copy of forge/providers/index.js's PROVIDER_NAMES rather than
+ * an import: server/ and forge/ are separate halves, and the three other lists
+ * this repo duplicates across that line (TARGETS, VISIBILITY, SCOPES) all
+ * carry the same bargain -- the copy only decides how early a mistake is
+ * caught, never what is allowed. A test imports both and fails if they drift.
+ */
+export const KEY_PROVIDERS = Object.freeze(['anthropic', 'openai']);
+export const DEFAULT_KEY_PROVIDER = 'anthropic';
+
+/** A provider name, or a refusal naming the set. */
+export function requireKeyProvider(provider) {
+    const name = provider ?? DEFAULT_KEY_PROVIDER;
+    if (!KEY_PROVIDERS.includes(name)) {
+        throw new ByokError(
+            `"${name}" is not a provider keys can be stored for. `
+            + `Valid: ${KEY_PROVIDERS.join(', ')}.`,
+        );
+    }
+    return name;
+}
 
 /** Where the records live, relative to the repo root. */
 export const BYOK_DIR = join('state', 'keys');
@@ -264,6 +303,72 @@ export function createByokStore({
         return join(dir, `${createHash('sha256').update(owner).digest('hex')}.json`);
     };
 
+    /*
+     * THE AAD BINDS THE PROVIDER AS WELL AS THE OWNER, which v1 could not do
+     * because it had only one slot.
+     *
+     * Without it, an Anthropic blob moved into the `openai` slot of the same
+     * user's record would decrypt perfectly and then be sent to OpenAI as a
+     * Bearer token. That is the "a wrong-vendor credential is worse than none"
+     * failure: the key is real, so the refusal comes back as a confusing 401
+     * from the wrong vendor rather than as "you have no key".
+     *
+     * v1 records were sealed with the owner alone, so they are opened that
+     * way. THE VERSION IS A PROPERTY OF THE SLOT, NOT OF THE RECORD -- see
+     * `slotFor`. An AAD is baked into the GCM tag at seal time, so a blob
+     * written by v1 cannot be reinterpreted by moving it into a v2 record; it
+     * either gets re-sealed or it keeps saying how to open it.
+     */
+    const aadFor = (owner, provider, aadVersion) => Buffer.from(
+        aadVersion === RECORD_V1 ? owner : `${owner}:${provider}`, 'utf8',
+    );
+
+    /** Fresh sealed fields, always under the current AAD. */
+    function seal(owner, provider, plaintext) {
+        const iv = randomBytes(IV_BYTES);
+        const cipher = createCipheriv('aes-256-gcm', key, iv, { authTagLength: TAG_BYTES });
+        cipher.setAAD(aadFor(owner, provider, RECORD_VERSION));
+        const ciphertext = Buffer.concat([
+            cipher.update(plaintext, 'utf8'),
+            cipher.final(),
+        ]);
+        return {
+            iv: iv.toString('base64'),
+            tag: cipher.getAuthTag().toString('base64'),
+            ciphertext: ciphertext.toString('base64'),
+        };
+    }
+
+    /** The key in one slot, or a refusal naming the provider. */
+    function openSlot(owner, provider, slot) {
+        try {
+            const tag = Buffer.from(slot.tag, 'base64');
+            if (tag.length !== TAG_BYTES) {
+                throw new Error(
+                    `the authentication tag is ${tag.length} bytes, not ${TAG_BYTES}`,
+                );
+            }
+            const decipher = createDecipheriv(
+                'aes-256-gcm', key, Buffer.from(slot.iv, 'base64'),
+                { authTagLength: TAG_BYTES },
+            );
+            decipher.setAAD(aadFor(owner, provider, slot.aadV));
+            decipher.setAuthTag(tag);
+            return Buffer.concat([
+                decipher.update(Buffer.from(slot.ciphertext, 'base64')),
+                decipher.final(),
+            ]).toString('utf8');
+        } catch (cause) {
+            throw new ByokError(
+                `the stored ${provider} API key for ${owner} failed to decrypt `
+                + `(${cause.message}). `
+                + `Either ${KEY_ENV} changed, or the record was altered. `
+                + 'Remove the key and add it again.',
+                { status: 500 },
+            );
+        }
+    }
+
     function readRecord(owner) {
         const file = fileFor(owner);
         if (!existsSync(file)) {
@@ -278,13 +383,89 @@ export function createByokStore({
                 { status: 500 },
             );
         }
-        if (record?.v !== RECORD_VERSION) {
+        if (record?.v !== RECORD_VERSION && record?.v !== RECORD_V1) {
             throw new ByokError(
-                `the stored API key for ${owner} is version ${record?.v}, not ${RECORD_VERSION}`,
+                `the stored API key for ${owner} is version ${record?.v}, `
+                + `not ${RECORD_V1} or ${RECORD_VERSION}`,
                 { status: 500 },
             );
         }
         return record;
+    }
+
+    /**
+     * The sealed fields for one provider, or null.
+     *
+     * The ONE place that knows the two record shapes. Everything below reads
+     * through it, so "does a v1 record still work" is one branch rather than
+     * four -- and it NORMALISES, so nothing downstream handles two shapes.
+     *
+     * `aadV` is the field that makes the migration safe. A slot carries how it
+     * was sealed, because that is a fact about the ciphertext rather than
+     * about the record it currently sits in: v1's blob is bound to the owner
+     * alone, and moving it into a v2 record does not change that. Absent means
+     * the current version, since every slot `seal` writes is current.
+     */
+    function slotFor(record, provider) {
+        if (record === null) {
+            return null;
+        }
+        const legacy = record.v === RECORD_V1;
+        /* v1 held exactly one key, and it was Anthropic's -- that was the only
+         * provider Prompt 37 supported. */
+        const raw = legacy
+            ? (provider === 'anthropic' ? record : null)
+            : (record.keys?.[provider] ?? null);
+        if (!raw) {
+            return null;
+        }
+        return {
+            iv: raw.iv,
+            tag: raw.tag,
+            ciphertext: raw.ciphertext,
+            /* In the clear on purpose, and tolerated as absent: a v1 record
+             * written before `hintFor` existed must still load. */
+            hint: raw.hint ?? null,
+            addedAt: raw.addedAt ?? null,
+            aadV: legacy ? RECORD_V1 : (raw.aadV ?? RECORD_VERSION),
+        };
+    }
+
+    /**
+     * One provider's slot, ready to be written into a v2 record.
+     *
+     * A LEGACY BLOB IS RE-SEALED HERE, and that is the only way to get the
+     * provider binding: the AAD is inside the GCM tag, so carrying a v1 blob
+     * across verbatim would leave it openable the v1 way -- owner only --
+     * forever, for exactly the accounts that predate this commit. Re-sealing
+     * needs the plaintext, which is why this decrypts a key `save` otherwise
+     * has no business reading.
+     *
+     * A blob that will NOT open is carried verbatim WITH ITS MARKER INTACT
+     * rather than dropped. `describe` then still reports "broken, remove it
+     * and add it again"; dropping it would say "you have no key" about a key
+     * the user can see on the page, and would make a bad `RETROFORGE_TOKEN_KEY`
+     * -- which is recoverable by putting the right one back -- into a deletion
+     * that is not.
+     */
+    function carry(owner, provider, slot) {
+        const label = { hint: slot.hint, addedAt: slot.addedAt };
+        if (slot.aadV !== RECORD_VERSION) {
+            try {
+                return { ...seal(owner, provider, openSlot(owner, provider, slot)), ...label };
+            } catch {
+                return {
+                    iv: slot.iv,
+                    tag: slot.tag,
+                    ciphertext: slot.ciphertext,
+                    aadV: slot.aadV,
+                    ...label,
+                };
+            }
+        }
+        return {
+            iv: slot.iv, tag: slot.tag, ciphertext: slot.ciphertext, ...label,
+        };
     }
 
     /**
@@ -294,40 +475,66 @@ export function createByokStore({
      * check fails. A store-then-check would leave a rejected key on disk for
      * the next forge to pick up.
      */
-    async function save(owner, apiKey) {
+    async function save(owner, apiKey, { provider = DEFAULT_KEY_PROVIDER } = {}) {
+        const name = requireKeyProvider(provider);
         if (typeof apiKey !== 'string' || apiKey.trim() === '') {
             throw new ByokError('an API key is required');
         }
         const trimmed = apiKey.trim();
 
-        const verdict = await verify(trimmed);
+        const verdict = await verify(trimmed, { provider: name });
         if (!verdict.ok) {
             throw new ByokError(verdict.message, { status: 400 });
         }
 
-        ensureSecretDir(dir);
-        const iv = randomBytes(IV_BYTES);
-        const cipher = createCipheriv('aes-256-gcm', key, iv, { authTagLength: TAG_BYTES });
-        cipher.setAAD(Buffer.from(owner, 'utf8'));
-        const ciphertext = Buffer.concat([
-            cipher.update(trimmed, 'utf8'),
-            cipher.final(),
-        ]);
+        /*
+         * READ-MODIFY-WRITE, because the other provider's key lives in the
+         * same file. Writing a fresh record would silently delete an OpenAI
+         * key when somebody rotated their Anthropic one -- and the next run
+         * would fall back to the house key, which is the operator's bill.
+         *
+         * Read BEFORE the write and after the verify, so a rejected key never
+         * disturbs what is already there.
+         */
+        const existing = (() => {
+            try {
+                return readRecord(owner);
+            } catch {
+                /* An unreadable record is replaced rather than preserved:
+                 * there is nothing in it this can keep, and refusing would
+                 * leave the user unable to store a key at all. */
+                return null;
+            }
+        })();
 
+        const keys = {};
+        for (const other of KEY_PROVIDERS) {
+            if (other === name) {
+                continue;
+            }
+            const slot = slotFor(existing, other);
+            if (slot) {
+                keys[other] = carry(owner, other, slot);
+            }
+        }
+
+        ensureSecretDir(dir);
         const addedAt = now().toISOString();
+        keys[name] = {
+            ...seal(owner, name, trimmed),
+            /* In the clear on purpose: neither is secret, and a page has to
+             * say "ending AB12, added on the 3rd" without decrypting. */
+            hint: hintFor(trimmed),
+            addedAt,
+        };
+
         writeSecretFile(fileFor(owner), `${JSON.stringify({
             v: RECORD_VERSION,
             owner,
-            iv: iv.toString('base64'),
-            tag: cipher.getAuthTag().toString('base64'),
-            ciphertext: ciphertext.toString('base64'),
-            /* In the clear on purpose: neither is secret, and `describe` has
-             * to answer without decrypting anything. */
-            hint: hintFor(trimmed),
-            addedAt,
+            keys,
         }, null, 2)}\n`);
 
-        return { byok: true, keyHint: hintFor(trimmed), addedAt };
+        return { byok: true, provider: name, keyHint: hintFor(trimmed), addedAt };
     }
 
     /**
@@ -340,36 +547,14 @@ export function createByokStore({
      * would bill the operator for a run the user was supposed to pay for, and
      * report nothing.
      */
-    function load(owner) {
+    function load(owner, { provider = DEFAULT_KEY_PROVIDER } = {}) {
+        const name = requireKeyProvider(provider);
         const record = readRecord(owner);
-        if (record === null) {
+        const slot = slotFor(record, name);
+        if (slot === null) {
             return null;
         }
-        try {
-            const tag = Buffer.from(record.tag, 'base64');
-            if (tag.length !== TAG_BYTES) {
-                throw new Error(
-                    `the authentication tag is ${tag.length} bytes, not ${TAG_BYTES}`,
-                );
-            }
-            const decipher = createDecipheriv(
-                'aes-256-gcm', key, Buffer.from(record.iv, 'base64'),
-                { authTagLength: TAG_BYTES },
-            );
-            decipher.setAAD(Buffer.from(owner, 'utf8'));
-            decipher.setAuthTag(tag);
-            return Buffer.concat([
-                decipher.update(Buffer.from(record.ciphertext, 'base64')),
-                decipher.final(),
-            ]).toString('utf8');
-        } catch (cause) {
-            throw new ByokError(
-                `the stored API key for ${owner} failed to decrypt (${cause.message}). `
-                + `Either ${KEY_ENV} changed, or the record was altered. `
-                + 'Remove the key and add it again.',
-                { status: 500 },
-            );
-        }
+        return openSlot(owner, name, slot);
     }
 
     /**
@@ -378,7 +563,8 @@ export function createByokStore({
      * A separate function rather than a flag on `load`, so a display route
      * cannot accidentally hold a credential.
      */
-    function describe(owner) {
+    function describe(owner, { provider = DEFAULT_KEY_PROVIDER } = {}) {
+        const name = requireKeyProvider(provider);
         let record;
         try {
             /*
@@ -398,8 +584,8 @@ export function createByokStore({
              * accident. `load` remains the only way to actually obtain one.
              */
             record = readRecord(owner);
-            if (record !== null) {
-                load(owner);
+            if (slotFor(record, name) !== null) {
+                load(owner, { provider: name });
             }
         } catch (cause) {
             /* Broken rather than absent: "you have no key" would send
@@ -407,26 +593,80 @@ export function createByokStore({
              * would go unmentioned. */
             return { byok: false, broken: true, error: cause.message };
         }
-        if (record === null) {
+        const slot = slotFor(record, name);
+        if (slot === null) {
             return { byok: false, broken: false };
         }
         return {
             byok: true,
             broken: false,
-            keyHint: record.hint ?? null,
-            addedAt: record.addedAt ?? null,
+            keyHint: slot.hint ?? null,
+            addedAt: slot.addedAt ?? null,
         };
     }
 
-    /** Deletes it. Returns whether there was one. */
-    function forget(owner) {
+    /**
+     * Every provider's state at once, for the account page's key forms.
+     *
+     * Keyed off KEY_PROVIDERS rather than off what happens to be in the
+     * record, so a provider with no key is PRESENT and false rather than
+     * missing -- a page iterating this cannot silently omit a form.
+     */
+    function describeAll(owner) {
+        return Object.fromEntries(
+            KEY_PROVIDERS.map((name) => [name, describe(owner, { provider: name })]),
+        );
+    }
+
+    /**
+     * Deletes ONE provider's key. Returns whether there was one.
+     *
+     * The file goes only when no key is left in it. Deleting the whole record
+     * to remove one key is the mirror of the bug `save` guards against: a user
+     * removing their OpenAI key would silently lose their Anthropic one and
+     * the next run would go on the house key.
+     */
+    function forget(owner, { provider = DEFAULT_KEY_PROVIDER } = {}) {
+        const name = requireKeyProvider(provider);
         const file = fileFor(owner);
         if (!existsSync(file)) {
             return false;
         }
-        rmSync(file, { force: true });
+
+        let record;
+        try {
+            record = readRecord(owner);
+        } catch {
+            /* Unreadable: there is nothing to preserve, so removing the file
+             * is both the only option and what the user asked for. */
+            rmSync(file, { force: true });
+            return true;
+        }
+
+        if (slotFor(record, name) === null) {
+            return false;
+        }
+
+        const keys = {};
+        for (const other of KEY_PROVIDERS) {
+            if (other === name) {
+                continue;
+            }
+            const slot = slotFor(record, other);
+            if (slot) {
+                keys[other] = carry(owner, other, slot);
+            }
+        }
+
+        if (Object.keys(keys).length === 0) {
+            rmSync(file, { force: true });
+            return true;
+        }
+        writeSecretFile(file, `${JSON.stringify({
+            v: RECORD_VERSION, owner, keys,
+        }, null, 2)}\n`);
         return true;
     }
 
-    return { save, load, describe, forget };
+    return { save, load, describe, describeAll, forget };
 }

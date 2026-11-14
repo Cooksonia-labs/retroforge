@@ -146,12 +146,30 @@ GitHub app configured says so by name.
 
 ```
 forge list [--mine] [--json]
-forge open <slug>
+forge open <slug> [<dir>] [--browser] [--json]
 forge publish <slug>
 ```
 
-`forge open` checks the game exists, then opens its page. On a machine with no browser —
-a container, an ssh session — it prints the URL, which is the useful thing anyway.
+`forge open` **pulls a game's source** into a local folder — `./<slug>` unless you name
+one — ready for any editor. It writes the same tree the website's "Download source"
+writes: the game's own files plus the shared engine it compiles against, flattened into
+`source/` so `toolchain/build.sh` and `forge build` both work on it anywhere, not only
+inside a checkout.
+
+```
+$ forge open pong-but-the-paddles-are-sharks
+pong-but-the-paddles-are-sharks: 46 files -> /tmp/pong-but-the-paddles-are-sharks
+  20 written for this game, 26 from the shared engine (templates/common).
+  forge build /tmp/pong-but-the-paddles-are-sharks   # or open it in any editor
+```
+
+Most of what lands is the shared engine, identical in every game, so the summary says
+which half is which — somebody looking for what makes *this* game different should not
+start in `sprite.c`.
+
+**This changed in Prompt 47.** It used to open the game's page in a browser; `--browser`
+still does exactly that, and on a machine with no browser — a container, an ssh session —
+it prints the URL, which is the useful thing anyway.
 
 `forge publish` makes a game public, which in this product *is* the gallery. It needs the
 `publish` scope.

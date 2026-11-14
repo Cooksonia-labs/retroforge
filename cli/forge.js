@@ -64,7 +64,9 @@ import {
     manageTokens,
     openGame,
     publishGame,
+    requireSlug,
 } from './games.js';
+import { pullSource } from './source.js';
 import { buildHere, buildRepo } from './build.js';
 import { DEFAULT_OUT, newGame } from './new.js';
 
@@ -208,7 +210,25 @@ export async function run(argv, {
             return EXIT_OK;
 
         case 'open':
-            await openGame({ client, slug: positional[0], out, json: options.json });
+            /*
+             * PROMPT 47 CHANGED WHAT THIS DOES: it pulls the source now, and
+             * `--browser` asks for the page, which is what it used to do.
+             * The prompt says `forge open <slug>` should leave "a local
+             * folder ready for any editor"; the old behaviour is kept rather
+             * than deleted because opening the page is still the right thing
+             * sometimes and somebody may have it in a script.
+             */
+            if (options.browser) {
+                await openGame({ client, slug: positional[0], out, json: options.json });
+                return EXIT_OK;
+            }
+            await pullSource({
+                client,
+                slug: requireSlug(positional[0], 'open'),
+                dir: positional[1] ?? null,
+                out,
+                json: options.json,
+            });
             return EXIT_OK;
 
         case 'publish':

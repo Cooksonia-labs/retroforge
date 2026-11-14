@@ -37,6 +37,25 @@ try {
 
 const FAST = { pollMs: 10, heartbeatMs: 20, idleEndMs: 150 };
 
+/*
+ * The same, with a wider idle window, for the two tests that deliberately
+ * PAUSE mid-stream.
+ *
+ * `idleEndMs: 150` ends a stream that has seen no new bytes for 150ms, which
+ * is what makes most of these tests terminate instead of hanging. But a test
+ * that writes, waits 60ms, writes again and waits 60ms more is spending 120ms
+ * of a 150ms budget on purpose -- and under the full suite's parallel load
+ * those sleeps drift. The stream then ends BEFORE the second write, the
+ * restart is never announced, and the failure reads as a bug in restart
+ * detection rather than as a clock.
+ *
+ * Measured on the untouched Prompt 36 commit (26159e3): one failure in eight
+ * isolated runs, and more often than that under `make test-js`. Pre-existing,
+ * found while Prompt 37 was watching its own suite, and fixed here because a
+ * gate that fails one run in eight teaches people to re-run it.
+ */
+const PATIENT = { ...FAST, idleEndMs: 2_000 };
+
 function scratch() {
     const dir = mkdtempSync(join(tmpdir(), 'retroforge-stream-'));
     test.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -62,8 +81,8 @@ function stubQueue(job = null) {
     };
 }
 
-async function serve(repoRoot, queue) {
-    const app = await createApp({ repoRoot, queue, streamOptions: FAST });
+async function serve(repoRoot, queue, streamOptions = FAST) {
+    const app = await createApp({ repoRoot, queue, streamOptions });
     const server = app.listen(0);
     await new Promise((resolve) => server.once('listening', resolve));
     test.after(() => new Promise((resolve) => server.close(resolve)));
@@ -240,7 +259,8 @@ test('a re-forge over the same slug is announced as a restart', { skip: !express
         + `\n- **Started:** ${stamp}\n`;
     const path = writeLog(repoRoot, 'redone-game', `${header('2026-10-18T02:11:29Z')}old line\n`);
     const queue = stubQueue({ slug: 'redone-game', state: 'running', position: 0 });
-    const base = await serve(repoRoot, queue);
+    /* PATIENT: this test pauses twice on purpose. See the constant. */
+    const base = await serve(repoRoot, queue, PATIENT);
 
     const pending = readStream(`${base}/api/forge/redone-game/stream`);
     await new Promise((resolve) => setTimeout(resolve, 60));

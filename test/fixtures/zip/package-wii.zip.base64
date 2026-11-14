@@ -1,0 +1,46 @@
+# A real zip, produced by the real `zip` command, frozen as base64.
+#
+# WHY BASE64 AND WHY COMMITTED. Both zip readers -- cli/zip.js and
+# public/zip.js -- need one archive to agree about, and the obvious
+# source (dist/*.zip) is gitignored, so a test leaning on it passes here
+# and finds nothing on a clean clone. Building one at test time with
+# `zip` would make a bare-Node run depend on an external tool, which is
+# exactly what cli/ exists not to do. A base64 text file is deterministic,
+# diffable, needs no tooling, and is still a genuine archive rather than
+# something a hand-written writer produced -- which would only prove a
+# reader agrees with its own author.
+#
+# Shape: exactly what scripts/package-sd.sh writes for --target wii,
+# apps/<slug>/{boot.dol,meta.xml,icon.png}, plus a padded file so that
+# BOTH compression methods appear -- stored (icon.png, the directory
+# entries) and deflate (boot.dol, meta.xml, pad.txt). A fixture with only
+# one method leaves half of readFile() unexercised.
+#
+# apps/                        stored, directory
+# apps/demo-game/              stored, directory
+# apps/demo-game/boot.dol         9 bytes, deflate
+# apps/demo-game/icon.png         8 bytes, stored
+# apps/demo-game/pad.txt       4000 bytes, deflate
+# apps/demo-game/meta.xml        41 bytes, deflate
+#
+# Total uncompressed: 4058 bytes across 4 files. Archive: 1087 bytes.
+UEsDBAoAAAAAAJKibV0AAAAAAAAAAAAAAAAFABwAYXBwcy9VVAkAA1Op92pTqfdqdXgLAAEE9QEA
+AAQAAAAAUEsDBAoAAAAAAJKibV0AAAAAAAAAAAAAAAAPABwAYXBwcy9kZW1vLWdhbWUvVVQJAANT
+qfdqU6n3anV4CwABBPUBAAAEAAAAAFBLAwQUAAAACACSom1d45LR9gcAAAAJAAAAFwAcAGFwcHMv
+ZGVtby1nYW1lL2Jvb3QuZG9sVVQJAANTqfdqU6n3anV4CwABBPUBAAAEAAAAAHPx93EBIwBQSwME
+CgAAAAAAkqJtXaQJB3oIAAAACAAAABcAHABhcHBzL2RlbW8tZ2FtZS9pY29uLnBuZ1VUCQADU6n3
+alOp92p1eAsAAQT1AQAABAAAAACJUE5HDQoaClBLAwQUAAAACACSom1dKbjD+BYAAACgDwAAFgAc
+AGFwcHMvZGVtby1nYW1lL3BhZC50eHRVVAkAA1Op92pTqfdqdXgLAAEE9QEAAAQAAAAA7cExAQAA
+AMKgbOtfyhg+QAEAAABvA1BLAwQUAAAACACSom1dqAVWrSYAAAApAAAAFwAcAGFwcHMvZGVtby1n
+YW1lL21ldGEueG1sVVQJAANTqfdqU6n3anV4CwABBPUBAAAEAAAAALNJLChQKEstKs7Mz7NVMlSy
+s8lLzE21c0nNzbfRBzNt9IFK7LgAUEsBAh4DCgAAAAAAkqJtXQAAAAAAAAAAAAAAAAUAGAAAAAAA
+AAAQAO1BAAAAAGFwcHMvVVQFAANTqfdqdXgLAAEE9QEAAAQAAAAAUEsBAh4DCgAAAAAAkqJtXQAA
+AAAAAAAAAAAAAA8AGAAAAAAAAAAQAO1BPwAAAGFwcHMvZGVtby1nYW1lL1VUBQADU6n3anV4CwAB
+BPUBAAAEAAAAAFBLAQIeAxQAAAAIAJKibV3jktH2BwAAAAkAAAAXABgAAAAAAAEAAACkgYgAAABh
+cHBzL2RlbW8tZ2FtZS9ib290LmRvbFVUBQADU6n3anV4CwABBPUBAAAEAAAAAFBLAQIeAwoAAAAA
+AJKibV2kCQd6CAAAAAgAAAAXABgAAAAAAAEAAACkgeAAAABhcHBzL2RlbW8tZ2FtZS9pY29uLnBu
+Z1VUBQADU6n3anV4CwABBPUBAAAEAAAAAFBLAQIeAxQAAAAIAJKibV0puMP4FgAAAKAPAAAWABgA
+AAAAAAEAAACkgTkBAABhcHBzL2RlbW8tZ2FtZS9wYWQudHh0VVQFAANTqfdqdXgLAAEE9QEAAAQA
+AAAAUEsBAh4DFAAAAAgAkqJtXagFVq0mAAAAKQAAABcAGAAAAAAAAQAAAKSBnwEAAGFwcHMvZGVt
+by1nYW1lL21ldGEueG1sVVQFAANTqfdqdXgLAAEE9QEAAAQAAAAAUEsFBgAAAAAGAAYAEwIAABYC
+AAAAAA==

@@ -1,0 +1,106 @@
+/*
+ * source.css -- the tab strip and the source browser, for game.html alone.
+ *
+ * ITS OWN FILE BECAUSE IT SERVES ONE PAGE. app.css is loaded by all eight
+ * pages and was already at 513 lines, over the repo's ~500 guideline; folding
+ * a file tree and a code viewer into it would have put it at 611 and made the
+ * other seven pages download rules they can never use.
+ *
+ * THE THEME TOKENS STAY IN app.css, and that split is deliberate rather than
+ * tidy-minded: --code-comment and the rest are declared in all three theme
+ * blocks there, beside every other token, so the "one place that knows the
+ * palette" stays one place. This file only SPENDS them.
+ * test/public/css-tokens.test.js audits both files for a var() that resolves
+ * to nothing, and app.css alone for the three-blocks rule.
+ */
+/* ---- tabs (Prompt 47) ----
+   The first tabs in the codebase. The nearest existing segmented control is
+   .stage/.stage.now -- the build theatre's pips -- so these are built from the
+   same tokens rather than a new palette, and the selected state uses the amber
+   accent exactly as .stage.now does. State lives on aria-selected, not on a
+   class: one source of truth, and the attribute a screen reader reads is the
+   one the stylesheet reacts to. */
+.tabs{display:flex;gap:4px;margin:26px 0 0;border-bottom:1px solid var(--line)}
+.tab{padding:9px 16px;border:1px solid transparent;border-bottom:none;
+  border-radius:8px 8px 0 0;background:none;cursor:pointer;
+  font:600 .9rem var(--disp);color:var(--ink-soft);margin-bottom:-1px}
+.tab:hover{color:var(--ink);background:var(--raised)}
+.tab[aria-selected="true"]{color:var(--ink);background:var(--cloud);
+  border-color:var(--line);border-bottom:1px solid var(--cloud)}
+.tab:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.pane{padding-top:4px}
+
+/* ---- the source browser ----
+   A tree beside a viewer. The viewer is a SCREEN like .console and stays dark
+   in both themes for the same reason that one does: --con-* and --code-* are
+   defined identically in all three theme blocks, so a code listing reads the
+   same on a light laptop and a dark one. Syntax colour is ours rather than
+   highlight.js's own stylesheet, which is one fixed palette and would be wrong
+   in two of this site's three theme states. */
+/* background on the BOX, not only on its two halves: the tree is capped at
+   520px and .srcfile is a header plus 520px of code, so the grid row is the
+   taller of the two and the uncovered strip under the tree showed the panel
+   through -- a white band under a dark file list in light mode. */
+.srcbox{display:grid;grid-template-columns:minmax(180px,250px) minmax(0,1fr);
+  gap:0;background:var(--bezel);border:1px solid var(--bezel-line);
+  border-radius:8px;overflow:hidden;margin:14px 0}
+/* THE TREE IS DARK IN BOTH THEMES, like the code beside it and like .console
+   above. It used --field first, which is #ffffff in light mode, and a rendered
+   check is what settled it: one bordered box with a white left half and a
+   black right half reads as two components that failed to agree, not as one
+   panel. --con-* and --bezel are already theme-independent for exactly this
+   reason -- the build log is a screen, and so is this. */
+.srctree{background:var(--bezel);border-right:1px solid var(--bezel-line);
+  max-height:520px;overflow:auto;padding:8px 0}
+.srctree .dir{display:block;padding:3px 10px;color:var(--con-dim);
+  font:600 .78rem var(--disp);text-transform:none}
+.srctree button{display:block;width:100%;text-align:left;padding:4px 10px;
+  border:none;background:none;cursor:pointer;color:var(--con-ink);
+  font:.82rem/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.srctree button:hover{background:var(--con-bg)}
+.srctree button[aria-current="true"]{background:var(--blue);color:var(--btn-ink);font-weight:700}
+.srctree button:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+/* The engine half, marked. Not decoration: these twenty-six files are the same
+   in every game on the site, so a reader looking for what makes THIS game
+   different needs to know which rows cannot answer that. */
+.srctree .shared{color:var(--con-dim)}
+.srctree button[aria-current="true"] .shared{color:var(--btn-ink)}
+.srctree .tag{float:right;margin-left:8px;font:600 .66rem var(--disp);
+  color:var(--con-dim);letter-spacing:.04em}
+.srctree button[aria-current="true"] .tag{color:var(--btn-ink)}
+.srcfile{display:flex;flex-direction:column;min-width:0;background:var(--con-bg)}
+.srchead{display:flex;gap:12px;align-items:center;padding:8px 12px;
+  border-bottom:1px solid var(--bezel-line);background:var(--bezel);min-width:0}
+/* The global `code` rule (line 116) paints --raised with a --line border, which
+   is a pale lozenge on this dark bezel -- the filename was barely legible in a
+   rendered check. Reset it the way .doccurl code already does. */
+.srchead code{background:transparent;border:0;padding:0;color:var(--con-ink);
+  font-size:.82rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.srchead .note{margin:0;flex:1;font-size:.76rem;white-space:nowrap}
+/* overflow-x on the code and NOT white-space:pre-wrap, which is what .console
+   does and is wrong for source: a wrapped line breaks the line numbering a
+   compiler error refers to. */
+.srccode{margin:0;padding:14px 16px;max-height:520px;overflow:auto;
+  background:var(--con-bg);color:var(--con-ink);
+  font:.82rem/1.65 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.srccode code{white-space:pre;display:block}
+
+/* highlight.js tokens, mapped onto our own variables. The class names are
+   highlight.js's public contract; the colours are this site's. */
+.hljs-comment,.hljs-quote{color:var(--code-comment);font-style:italic}
+.hljs-keyword,.hljs-selector-tag,.hljs-literal,.hljs-section,.hljs-doctag,
+.hljs-name,.hljs-strong{color:var(--code-keyword)}
+.hljs-string,.hljs-attr,.hljs-symbol,.hljs-bullet,.hljs-addition,
+.hljs-meta .hljs-string{color:var(--code-string)}
+.hljs-number,.hljs-regexp,.hljs-link,.hljs-deletion{color:var(--code-number)}
+.hljs-title,.hljs-title_,.hljs-type,.hljs-built_in,.hljs-class .hljs-title,
+.hljs-variable,.hljs-template-variable,.hljs-attribute{color:var(--code-type)}
+/* A C preprocessor line is .hljs-meta, which is most of a config.h. */
+.hljs-meta{color:var(--code-type)}
+.hljs-emphasis{font-style:italic}
+
+@media (max-width:760px){
+  .srcbox{grid-template-columns:minmax(0,1fr)}
+  .srctree{border-right:none;border-bottom:1px solid var(--bezel-line);max-height:220px}
+}

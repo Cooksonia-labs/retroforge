@@ -11,6 +11,7 @@ import { installNote } from './install.js';
 import { renderLog } from './logview.js';
 import { namesTheOriginal } from './order.js';
 import { qrElement } from './qr.js';
+import { mountSourceTab } from './source-tab.js';
 
 initChrome();
 
@@ -439,6 +440,13 @@ $('remixForm').addEventListener('submit', async (event) => {
         notFound('No game was named in the address.');
         return;
     }
+    /*
+     * The tab strip is wired BEFORE the game is fetched, and not inside the
+     * try: a game whose record fails to load should still let somebody read
+     * the code. The Source tab fetches nothing until it is first selected, so
+     * mounting it early costs one listener and no request.
+     */
+    mountSourceTab({ slug });
     try {
         render(await api(`/api/games/${encodeURIComponent(slug)}`));
     } catch (error) {

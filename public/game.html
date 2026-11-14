@@ -24,6 +24,67 @@
 <meta name="twitter:title" content="Retro Forge">
 <meta name="twitter:description" content="A game made with Retro Forge — download it and play it on real hardware.">
 <link rel="stylesheet" href="app.css">
+<!-- Only this page has a file tree and a code viewer, so only this page loads
+     the rules for them. The --code-* tokens they use live in app.css with
+     every other token, in all three theme blocks. -->
+<link rel="stylesheet" href="source.css">
+
+<!-- highlight.js 11.12.0, pinned by version AND by hash.
+     THE FIRST THIRD-PARTY SCRIPT THIS SITE HAS EVER LOADED, so this is where
+     the rule gets set rather than followed: nothing in public/ carried an
+     `integrity` attribute before, and the one existing external asset (the
+     Google Fonts stylesheet) is still unpinned. scripts/check-cdn-pins.sh is
+     the gate, because nothing else could see these -- the sink scanner strips
+     string literals before it looks, so a URL is invisible to every other
+     check in the repo.
+
+     `crossorigin="anonymous"` is not optional decoration. An `integrity`
+     without it is SILENTLY NOT ENFORCED on a cross-origin fetch, which is the
+     worst of both worlds: the attribute is there, the reviewer is satisfied,
+     and nothing is checked.
+
+     `defer` on all five so order is still guaranteed and the parser is not
+     blocked.
+
+     THE FOUR GRAMMARS ARE REDUNDANT TODAY AND ARE LOADED ANYWAY. The first
+     draft of this comment said the core bundle "registers NO grammars, so
+     each language is its own file", and asking the live page proved that
+     wrong: cdnjs's default highlight.min.js is upstream's COMMON build and
+     already registers 36 languages, c, makefile, xml and markdown among
+     them. So these four tags add nothing right now.
+
+     They stay because "common" is upstream's editorial choice, not a
+     contract -- a later release that drops makefile from it would turn every
+     Makefile on this site grey with nothing failing, and CI has no network
+     to notice. Loading each grammar explicitly makes the dependency a fact
+     about this page that test/public/source-view.test.js can assert offline,
+     in both directions: nothing is named that is not loaded, and nothing
+     loaded here may go missing. 10 KB for a guarantee.
+
+     Every hash below was computed from the bytes the CDN actually serves
+     (openssl dgst -sha512 | base64), not copied from the cdnjs API.
+
+     NO THEME STYLESHEET, deliberately. highlight.js's own themes are a single
+     fixed palette, and this site has a light/dark toggle plus a
+     prefers-color-scheme default -- so github-dark.min.css would be wrong in
+     two of the three states. The token colours live in app.css against
+     --code-* variables defined in all three theme blocks instead, which costs
+     one less pinned asset and follows the toggle for free. -->
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/highlight.min.js"
+        integrity="sha512-gzqHAlI1hVdzJ4wiQj/MkppDr6zgEdCoBsrXKRidcaZsSPvNQ3Fy5p7PpMt/8mltxTxMHj1Ur5NWbJdqIfpxgA=="
+        crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/languages/c.min.js"
+        integrity="sha512-IsEbsjDrJEenVhSGW3sdc7bv4ZRLnXlRlKCwbUz9lCU0QpvAG9Wb7GC+u6ndn3VHp0NNWb/FJFgIR2UtNg94Ig=="
+        crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/languages/makefile.min.js"
+        integrity="sha512-3Orrj71ijetSN/m7+Ixxbj1Yj7UgytazOD+hxE1ajLpGxQ9WMOKJPcPkOm7AeZenfxVN13cIoJZ0uoU59sfvUg=="
+        crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/languages/xml.min.js"
+        integrity="sha512-ZLCE8BodiD+bfITWbCRnV9VTkV52Yc/IQFTv9INChJqHNTLW7TzvXSRikp/lILEBjNV8MsnoM4nI0vqb54EDNg=="
+        crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/languages/markdown.min.js"
+        integrity="sha512-jGa30miczRqQ/oPPbIy8Cdnr3bo9EVebP98EvECqDb1Etw4MgJl6fR2trNOH0NKdi3KVc3m0FOR5VBksmUWtOw=="
+        crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
 <body>
 
@@ -97,36 +158,96 @@
                invisible to a grep for it. -->
           <p class="note" id="g-discnote" hidden>Modded consoles only; most Wiis cannot boot burned DVD-Rs; SD is the normal way to play.</p>
 
-          <!-- Shown only when a build did not finish. index.html's failure
-               card has linked here promising "Read the full log" since
-               Prompt 22; this is where that promise is kept. -->
-          <section id="g-failed" hidden>
-            <h2 style="margin-top:28px">What went wrong</h2>
-            <p class="note" id="g-failwhy"></p>
-            <div class="console" id="g-log" role="log" aria-label="The end of the build log"></div>
-            <p class="note" id="g-logmore" hidden></p>
-            <p>
-              <button class="btn" id="g-retry" type="button">Try a fix</button>
-              <span class="demo-note" style="margin-top:0" id="g-retrynote"></span>
-            </p>
-            <p class="note" id="g-retrystatus" hidden></p>
-          </section>
 
-          <h2 style="margin-top:28px">Open this page on a phone</h2>
-          <p class="note">Point a phone camera at the code. The address is underneath if
-            you would rather type or copy it.</p>
-          <div id="g-qr" hidden></div>
+      <!-- Prompt 47. The code is a first-class surface, so it gets a real tab
+           rather than a link away to somewhere else: this page is where
+           somebody arrives, and "an IDE with an AI pair, not a prompt toy"
+           has to be true at the place they land.
 
-          <h2 style="margin-top:28px">Make your own version</h2>
-          <p class="note" id="g-remixnote">Describe one change. You get a new game of your own;
-            this one is left alone.</p>
-          <form class="remixbox" id="remixForm">
-            <input id="remix-prompt" type="text" maxlength="120" autocomplete="off"
-                   placeholder="make everything twice as fast" aria-label="What to change">
-            <button class="btn small" id="remix-go" type="submit">Make it</button>
-          </form>
-          <p class="note" id="remix-status" hidden></p>
+           FULL WIDTH, OUTSIDE .gamehead, and that is why the panels below
+           moved out of the hero's right-hand column. A file tree beside a
+           code viewer does not fit in a column sized to sit next to a 640px
+           screenshot -- and the build log, which was already in there, reads
+           better with the room too.
+
+           role="tablist" and aria-selected rather than two divs and a class:
+           these are the first tabs in the codebase, so this is the pattern
+           every later one copies. game.js moves focus with the arrow keys. -->
         </div>
+      </div>
+
+      <div class="tabs" role="tablist" aria-label="Game and source">
+        <button class="tab" type="button" role="tab" id="tab-about"
+                aria-controls="pane-about" aria-selected="true">About this game</button>
+        <button class="tab" type="button" role="tab" id="tab-source"
+                aria-controls="pane-source" aria-selected="false" tabindex="-1">Source</button>
+      </div>
+
+      <div class="pane" id="pane-about" role="tabpanel" aria-labelledby="tab-about">
+        <!-- Shown only when a build did not finish. index.html's failure
+             card has linked here promising "Read the full log" since
+             Prompt 22; this is where that promise is kept. -->
+        <section id="g-failed" hidden>
+          <h2 style="margin-top:28px">What went wrong</h2>
+          <p class="note" id="g-failwhy"></p>
+          <div class="console" id="g-log" role="log" aria-label="The end of the build log"></div>
+          <p class="note" id="g-logmore" hidden></p>
+          <p>
+            <button class="btn" id="g-retry" type="button">Try a fix</button>
+            <span class="demo-note" style="margin-top:0" id="g-retrynote"></span>
+          </p>
+          <p class="note" id="g-retrystatus" hidden></p>
+        </section>
+
+        <h2 style="margin-top:28px">Open this page on a phone</h2>
+        <p class="note">Point a phone camera at the code. The address is underneath if
+          you would rather type or copy it.</p>
+        <div id="g-qr" hidden></div>
+
+        <h2 style="margin-top:28px">Make your own version</h2>
+        <p class="note" id="g-remixnote">Describe one change. You get a new game of your own;
+          this one is left alone.</p>
+        <form class="remixbox" id="remixForm">
+          <input id="remix-prompt" type="text" maxlength="120" autocomplete="off"
+                 placeholder="make everything twice as fast" aria-label="What to change">
+          <button class="btn small" id="remix-go" type="submit">Make it</button>
+        </form>
+        <p class="note" id="remix-status" hidden></p>
+
+      </div>
+
+      <div class="pane" id="pane-source" role="tabpanel" aria-labelledby="tab-source" hidden>
+        <p class="note" id="src-status">Loading the source…</p>
+
+        <!-- Both halves of what the download contains, said before the tree
+             rather than after it: a reader who thinks these are all "their"
+             files will go looking for what makes this game different in
+             sprite.c, which is the same file in every game on the site. -->
+        <p class="note" id="src-summary" hidden></p>
+
+        <div class="srcbox" id="src-box" hidden>
+          <nav class="srctree" id="src-tree" aria-label="Source files"></nav>
+          <div class="srcfile">
+            <div class="srchead">
+              <code id="src-path">—</code>
+              <span class="note" id="src-meta"></span>
+              <a class="btn small quiet" id="src-raw" href="#" target="_blank"
+                 rel="noopener">Open raw</a>
+            </div>
+            <!-- `textContent` is what makes rendering a stranger's .c file
+                 safe; highlight.js escapes the text it is handed and is only
+                 ever called as highlightElement(el) on this element. The
+                 string-returning form assigned to innerHTML is both the sink
+                 and a test failure. See test/public/no-html-sinks.test.js. -->
+            <pre class="srccode"><code id="src-code"></code></pre>
+          </div>
+        </div>
+
+        <p><a class="btn" id="src-dl" href="#" download>Download source</a></p>
+        <p class="note">A zip holding the game's own files and the shared
+          engine it compiles against, laid out so
+          <code>toolchain/build.sh</code> builds it anywhere — not only inside
+          a checkout.</p>
       </div>
     </div>
   </div>

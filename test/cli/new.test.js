@@ -22,6 +22,7 @@ import { join } from 'node:path';
 import { createClient } from '../../cli/api.js';
 import { EXIT_BUILD_FAILED } from '../../cli/errors.js';
 import { newGame, packageFileName } from '../../cli/new.js';
+import { API } from '../../cli/args.js';
 
 const SERVER = 'http://127.0.0.1:3000';
 
@@ -79,7 +80,7 @@ function forgeServer({
         const path = new URL(String(url)).pathname;
         calls.push({ path, method: options.method ?? 'GET' });
 
-        if (path === '/api/forge') {
+        if (path === `${API}/forge`) {
             return {
                 ok: true,
                 status: 201,
@@ -88,8 +89,8 @@ function forgeServer({
                     position: 0,
                     visibility: 'private',
                     target: 'wii',
-                    stream: '/api/forge/a-game-about-sharks/stream',
-                    game: '/api/games/a-game-about-sharks',
+                    stream: `${API}/forge/a-game-about-sharks/stream`,
+                    game: `${API}/games/a-game-about-sharks`,
                     ...created,
                 }),
             };
@@ -97,7 +98,7 @@ function forgeServer({
         /* Whatever the 201 said the stream was -- which is the point of the
          * "comes from the 201" test, where it is deliberately not a path this
          * client would ever have composed. */
-        if (path === (created.stream ?? '/api/forge/a-game-about-sharks/stream')) {
+        if (path === (created.stream ?? `${API}/forge/a-game-about-sharks/stream`)) {
             return { ok: true, status: 200, body: sseBody(records) };
         }
         if (path.startsWith('/downloads/')) {
@@ -180,7 +181,7 @@ test('a green forge streams its log and lands a zip in ./dist', async () => {
 test('a PlayStation run downloads -ps1.zip, from code that knows no suffixes', async () => {
     const cwd = scratch();
     const { client, calls } = forgeServer({
-        created: { slug: 'a-ps1-game', target: 'ps1', stream: '/api/forge/a-ps1-game/stream' },
+        created: { slug: 'a-ps1-game', target: 'ps1', stream: `${API}/forge/a-ps1-game/stream` },
         records: [
             ['done', '{"slug":"a-ps1-game","status":"ok","download":"/downloads/a-ps1-game-ps1.zip"}'],
         ],
@@ -384,7 +385,7 @@ test('the target and visibility are sent only when asked for', async () => {
     const sent = [];
     const impl = async (url, options = {}) => {
         const path = new URL(String(url)).pathname;
-        if (path === '/api/forge') {
+        if (path === `${API}/forge`) {
             sent.push(JSON.parse(options.body));
             return {
                 ok: true,

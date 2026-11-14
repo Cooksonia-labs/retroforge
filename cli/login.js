@@ -32,7 +32,7 @@ import {
     modeOf,
     saveEntry,
 } from './config.js';
-import { SCOPES } from './args.js';
+import { API, SCOPES } from './args.js';
 
 /* A poll loop needs a floor, whatever the server advertises: a zero or
  * missing interval would be a spin. */
@@ -67,7 +67,7 @@ export async function login({
     /* No token yet, by definition. */
     const client = createClient({ base: server, fetchImpl });
 
-    const started = await client.post('/api/device/code', { scopes },
+    const started = await client.post(`${API}/device/code`, { scopes },
         { what: 'starting a sign-in' });
 
     const ours = `${server}/device?code=${encodeURIComponent(started.user_code)}`;
@@ -102,7 +102,7 @@ export async function login({
     for (;;) {
         await wait(interval * 1000);
 
-        const answer = await client.post('/api/device/token',
+        const answer = await client.post(`${API}/device/token`,
             { device_code: started.device_code }, { what: 'waiting for approval' });
 
         if (answer.status === 'ok') {
@@ -140,7 +140,7 @@ async function finish({ server, config, path, answer, out, fetchImpl, now, json 
      * would otherwise surface as a mysterious failure on the NEXT command,
      * after the config had already been written.
      */
-    const me = await client.get('/api/me', { what: 'checking the new token' });
+    const me = await client.get(`${API}/me`, { what: 'checking the new token' });
     if (!me?.user) {
         throw new CliError(
             'the server issued a token and then did not recognise it. '
@@ -207,7 +207,7 @@ export async function logout({
     let revoked = false;
     let note = null;
     try {
-        await client.del('/api/tokens/current', { what: 'revoking the token' });
+        await client.del(`${API}/tokens/current`, { what: 'revoking the token' });
         revoked = true;
     } catch (cause) {
         /*
@@ -245,7 +245,7 @@ export async function logout({
 export async function whoami({
     server, client, out = (line) => process.stdout.write(`${line}\n`), json = false,
 }) {
-    const me = await client.get('/api/me', { what: 'asking who this terminal is' });
+    const me = await client.get(`${API}/me`, { what: 'asking who this terminal is' });
     if (json) {
         out(JSON.stringify({ server, ...me }, null, 2));
         return me;

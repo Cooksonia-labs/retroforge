@@ -38,7 +38,9 @@ import {
     burnInstructions,
     burnPlanFor,
     findBurner,
+    verifyDiscImage,
     verifyIsoImage,
+    verifyWiiDisc,
 } from '../../cli/burn.js';
 import { INSERT_AND_TURN_ON } from '../../cli/last-word.js';
 
@@ -443,22 +445,188 @@ test('a failed burn says the IMAGE is fine', { skip: noPython ?? false }, async 
     });
 });
 
-test('a game with no disc image is refused with the reason for its console', async () => {
+test('a game with nothing to burn is refused with ITS console\'s reason', async () => {
+    /*
+     * ONE MESSAGE PER CONSOLE, because the fix differs and the first version
+     * of this got it actively wrong: reading `discDownload` for a PS1 game
+     * found nothing and said "discs are only for the Dreamcast and the
+     * PlayStation" -- to somebody holding a PlayStation game.
+     */
     for (const [target, expected] of [
-        ['dreamcast', /disc kit has not been built/],
-        ['wii', /discs are only for the Dreamcast and the PlayStation/],
+        ['dreamcast', /disc image has not been built.*make-dreamcast-iso/s],
+        ['wii', /collector disc has not been pressed.*SD is the normal way/s],
+        ['gc', /collector disc has not been pressed/],
+        ['ps1', /disc package has not been built/],
+        /* A card console is told to use the other command, not that discs
+         * are for consoles including its own. */
+        ['gba', /loads from a card, not a disc -- use `forge install`/],
+        ['psp', /loads from a card, not a disc/],
     ]) {
         await assert.rejects(() => burnGame({
-            client: fakeClient({ slug: 'g', target, discDownload: null }),
+            client: fakeClient({ slug: 'g', target, discDownload: null, download: null }),
             slug: 'g',
             out: () => {},
             platform: 'darwin',
         }), (error) => {
-            assert.equal(error.code, BURN_CODES.NO_IMAGE);
-            assert.match(error.message, expected);
+            assert.equal(error.code, BURN_CODES.NO_IMAGE, target);
+            assert.match(error.message, expected, target);
+            /* And no message tells a console's owner that discs are for that
+             * same console while refusing them. */
+            if (target === 'ps1') {
+                assert.doesNotMatch(error.message, /only for the Dreamcast/);
+            }
             return true;
         }, target);
     }
+});
+
+test('a Wii collector disc is verified by ITS header, not as an ISO9660', () => {
+    /*
+     * A Wii disc is an encrypted partition structure with a header at offset
+     * 0 -- there is no CD001 anywhere near sector 16. The ISO verifier called
+     * a perfectly good image a corrupt download, which sends somebody to
+     * re-fetch a file that was already right.
+     */
+    const wii = Buffer.alloc(2048 * 20);
+    wii.write('RTRF01', 0, 'ascii');
+    wii.writeUInt32BE(0x5d1c9ea3, 0x18);
+    wii.write('Sample Template ISO', 0x20, 'ascii');
+
+    const verified = verifyDiscImage(wii, 'wii');
+    assert.equal(verified.gameId, 'RTRF01');
+    assert.equal(verified.volumeId, 'Sample Template ISO');
+    assert.equal(verifyDiscImage(wii, 'gc').gameId, 'RTRF01');
+
+    /* The ISO verifier WOULD have refused it, which is the point. */
+    assert.throws(() => verifyIsoImage(wii), /not an ISO9660 image/);
+
+    /* And something that is not a Wii disc is refused by its own name. */
+    assert.throws(() => verifyWiiDisc(Buffer.alloc(2048 * 20)), (error) => {
+        assert.equal(error.code, BURN_CODES.NOT_A_WII_DISC);
+        assert.match(error.message, /not the 0x5d1c9ea3 a Wii disc carries/);
+        return true;
+    });
+    assert.throws(() => verifyWiiDisc(Buffer.alloc(16)), /too small to hold a disc header/);
+
+    /* A console this cannot verify says so rather than guessing. */
+    assert.throws(() => verifyDiscImage(wii, 'genesis'), (error) => {
+        assert.equal(error.code, BURN_CODES.NOT_BURNABLE);
+        return true;
+    });
+});
+
+test('a PlayStation image needs cdrdao, not xorriso or hdiutil', () => {
+    /*
+     * A PS1 image here is MODE2/2352 RAW -- 2352-byte sectors with their
+     * subheaders -- which cdrecord/wodim does not interpret and xorriso will
+     * not write. cdrdao has native raw cue/bin support and is what the PS1
+     * community uses. Researched, because a wrong burn command costs a disc.
+     */
+    const cue = burnPlanFor('linux', { image: '/d/g.cue', kind: 'cue' });
+    assert.equal(cue.tool, 'cdrdao');
+    assert.deepEqual(cue.argv, ['cdrdao', 'write', '--device', '/dev/sr0', '/d/g.cue']);
+    assert.ok(!cue.argv.includes('xorriso'));
+    assert.deepEqual(cue.dryRun,
+        ['cdrdao', 'write', '--simulate', '--device', '/dev/sr0', '/d/g.cue']);
+    assert.match(cue.note, /cdrecord and xorriso do not/);
+
+    /* macOS ships NOTHING that reads a cue sheet, and says so rather than
+     * offering hdiutil burn for a file it cannot handle. */
+    const mac = burnPlanFor('darwin', { image: '/d/g.cue', kind: 'cue' });
+    assert.equal(mac.tool, 'cdrdao');
+    assert.ok(!mac.argv.includes('hdiutil'));
+    assert.match(mac.note, /ships NOTHING that writes a cue sheet/);
+    assert.equal(mac.dryRun, null);
+
+    /* And an ISO on the same platform is still hdiutil -- the kind decides,
+     * so this is not a blanket replacement. */
+    assert.deepEqual(burnPlanFor('darwin', { image: '/d/g.iso' }).argv,
+        ['hdiutil', 'burn', '/d/g.iso']);
+});
+
+test('forge burn on a PS1 game uses its PACKAGE and the cue command', async (t) => {
+    /*
+     * THE END-TO-END PS1 PATH, and it is here because two mutations survived
+     * without it: forcing `kind = 'iso'` and reverting the artifact choice to
+     * `discDownload` both passed every other assertion in this file. The
+     * plan-level tests check `burnPlanFor` directly; nothing exercised
+     * burnGame's own dispatch.
+     *
+     * A PlayStation's deliverable is the `.bin`/`.cue` pair inside its
+     * package zip. `discDownload` is the WII's collector-disc field and is
+     * null for a PS1 game, so reading it finds nothing and refuses a game
+     * that is perfectly ready.
+     */
+    const work = mkdtempSync(join(tmpdir(), 'forge-ps1-'));
+    t.after(() => rmSync(work, { recursive: true, force: true }));
+    const pkg = join(work, 'demo-ps1.zip');
+    writeFileSync(pkg, Buffer.from('PK\u0003\u0004a package'));
+
+    const lines = [];
+    const result = await burnGame({
+        client: fakeClient({
+            slug: 'demo', target: 'ps1',
+            download: '/downloads/demo-ps1.zip',
+            /* Null, as it really is for a PS1 game. */
+            discDownload: null,
+        }),
+        slug: 'demo',
+        out: (line) => lines.push(line),
+        platform: 'linux',
+        deps: {
+            imagePath: pkg,
+            spawn: { spawnImpl: fakeSpawn({ status: 0, stdout: '' }) },
+        },
+    });
+
+    assert.equal(result.burned, false);
+    const text = lines.join('\n');
+    /*
+     * cdrdao, because the image is raw MODE2/2352. Asserted on the COMMAND
+     * rather than on the absence of the word "xorriso" -- the note names
+     * xorriso deliberately, to say it will not write a cue sheet, and a
+     * `doesNotMatch(/xorriso/)` failed on that explanation.
+     */
+    assert.match(text, /cdrdao write --device \/dev\/sr0/);
+    assert.doesNotMatch(text, /xorriso -as cdrecord/);
+    assert.doesNotMatch(text, /hdiutil burn/);
+    /* And it did not refuse a ready game for having no discDownload. */
+    assert.doesNotMatch(text, /nothing to burn yet/);
+});
+
+test('forge burn on a Wii game uses discDownload and the ISO command', async (t) => {
+    /* The control for the test above: the artifact choice is per-console in
+     * BOTH directions, so a blanket switch to `download` fails here. */
+    const work = mkdtempSync(join(tmpdir(), 'forge-wiidisc-'));
+    t.after(() => rmSync(work, { recursive: true, force: true }));
+    const iso = join(work, 'demo-disc.iso');
+    const wii = Buffer.alloc(2048 * 20);
+    wii.write('RTRF01', 0, 'ascii');
+    wii.writeUInt32BE(0x5d1c9ea3, 0x18);
+    wii.write('Demo Game', 0x20, 'ascii');
+    writeFileSync(iso, wii);
+
+    const lines = [];
+    await burnGame({
+        client: fakeClient({
+            slug: 'demo', target: 'wii',
+            download: '/downloads/demo-sd.zip',
+            discDownload: '/downloads/demo-disc.iso',
+        }),
+        slug: 'demo',
+        out: (line) => lines.push(line),
+        platform: 'linux',
+        deps: {
+            imagePath: iso,
+            spawn: { spawnImpl: fakeSpawn({ status: 0, stdout: '' }) },
+        },
+    });
+
+    const text = lines.join('\n');
+    assert.match(text, /xorriso -as cdrecord/);
+    assert.doesNotMatch(text, /cdrdao write/);
+    /* Verified by its Wii header, so the title it read appears. */
+    assert.match(text, /Demo Game/);
 });
 
 test('no slug is a question, not a stack trace', async () => {

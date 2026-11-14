@@ -194,12 +194,40 @@ the root **directory** rather than merely somewhere in the bytes.
 ### The burn commands
 
 Researched rather than remembered, because a wrong one costs a blank disc.
+**The web shows these too** — `public/burn-steps.js`, pinned byte-for-byte
+against the CLI's by a test, because those two directories cannot import each
+other and a drifted burn command is a wasted disc.
+
+For a **disc image** (Dreamcast, and a drive-modded Wii or GameCube):
 
 | platform | command |
 |---|---|
 | macOS | `hdiutil burn <iso>` — built in |
 | Linux | `xorriso -as cdrecord -v dev=/dev/sr0 -dao <iso>` |
 | Windows | `isoburn.exe /Q D: <iso>` — ships with Windows |
+
+For a **PlayStation cue sheet**, which is a different tool entirely:
+
+| platform | command |
+|---|---|
+| Linux | `cdrdao write --device /dev/sr0 <cue>` (`--simulate` rehearses) |
+| macOS | `cdrdao` via Homebrew — **macOS ships nothing that reads a cue sheet** |
+| Windows | `cdrdao`, or ImgBurn, which reads cue sheets natively |
+
+A PS1 image here is **MODE2/2352 raw** — 2352-byte sectors with their
+subheaders — which `cdrecord`/`wodim` does not interpret and `xorriso` will not
+write. `cdrdao` has native raw cue/bin support and is what the PlayStation
+community uses.
+
+### And the disc is verified per console, not as one format
+
+A Dreamcast disc is ISO9660. **A Wii disc is not**: it is an encrypted
+partition structure with a header at offset 0 and no `CD001` anywhere near
+sector 16, so the ISO verifier called a perfectly good collector disc a corrupt
+download and sent you to re-fetch a file that was already right.
+`cli/disc-verify.js` dispatches on the console — ISO9660 + `1ST_READ.BIN` for
+the Dreamcast, the `0x5d1c9ea3` magic at `0x18` for a Wii or GameCube — and
+refuses an unknown one by name rather than guessing.
 
 **Linux: `xorriso`, not `wodim`.** `cdrecord` was replaced by `wodim` over
 licensing, and wodim is now legacy and unmaintained; xorriso is the actively

@@ -47,102 +47,30 @@ import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { CliError } from './errors.js';
+import {
+    DISC_CODES, verifyDiscImage, verifyIsoImage, verifyWiiDisc,
+} from './disc-verify.js';
+
+/* Re-exported: the verifiers are part of `forge burn`'s surface even
+ * though they live next door, and test/cli/burn.test.js drives them. */
+export { verifyDiscImage, verifyIsoImage, verifyWiiDisc };
 import { INSERT_AND_TURN_ON } from './last-word.js';
 
-const SECTOR = 2048;
-
 /** Named codes, so a script can branch without reading prose. */
+/*
+ * ONE SET OF CODES, spread over two files. The disc-reading codes live with
+ * the verifiers and are merged in here so a caller imports one thing --
+ * `DISC_CODES` and `BURN_CODES` disagreeing about a string would be two
+ * spellings of the same refusal.
+ */
 export const BURN_CODES = Object.freeze({
-    NOT_AN_ISO: 'burn_not_an_iso',
-    NO_BOOT_FILE: 'burn_no_boot_file',
-    TRUNCATED: 'burn_truncated',
+    ...DISC_CODES,
     NO_IMAGE: 'burn_no_image',
     NO_BURNER: 'burn_no_burner',
     FAILED: 'burn_failed',
 });
 
 const burnError = (code, message) => new CliError(message, { code });
-
-/**
- * Reads an ISO9660 image and says what is on it, or refuses.
- *
- * STRUCTURAL, not a checksum. Three failures all leave a file of plausible
- * size -- a truncated download, a zip renamed to .iso, and an image built for
- * the wrong console -- and all three are refused here by different names.
- *
- * The names come out of the directory extent the volume descriptor points at,
- * so this follows the image's own pointers rather than scanning for a string:
- * `1ST_READ.BIN` appearing anywhere in a few megabytes of game data proves
- * nothing about whether a console can find it.
- */
-export function verifyIsoImage(bytes) {
-    const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes);
-
-    if (buf.length < SECTOR * 18) {
-        throw burnError(BURN_CODES.NOT_AN_ISO,
-            `that image is ${buf.length} bytes, too small to be an ISO9660 disc`);
-    }
-    const pvd = SECTOR * 16;
-    if (buf.subarray(pvd + 1, pvd + 6).toString('ascii') !== 'CD001') {
-        throw burnError(BURN_CODES.NOT_AN_ISO,
-            'that file is not an ISO9660 image -- there is no CD001 signature where '
-            + 'one has to be. Was the download interrupted?');
-    }
-    if (buf[pvd] !== 1) {
-        throw burnError(BURN_CODES.NOT_AN_ISO,
-            `the volume descriptor at sector 16 is type ${buf[pvd]}, not a primary one`);
-    }
-
-    const declaredSectors = buf.readUInt32LE(pvd + 80);
-    const actualSectors = Math.floor(buf.length / SECTOR);
-    if (declaredSectors > actualSectors) {
-        throw burnError(BURN_CODES.TRUNCATED,
-            `that image says it is ${declaredSectors} sectors and only ${actualSectors} `
-            + 'are here. It is truncated -- download it again.');
-    }
-
-    const volumeId = buf.subarray(pvd + 40, pvd + 72).toString('ascii').trim();
-    const rootExtent = buf.readUInt32LE(pvd + 156 + 2);
-    const rootLength = buf.readUInt32LE(pvd + 156 + 10);
-    if (rootExtent === 0 || (rootExtent + 1) * SECTOR > buf.length) {
-        throw burnError(BURN_CODES.NOT_AN_ISO,
-            `that image's root directory is at sector ${rootExtent}, which is not in the file`);
-    }
-
-    const files = [];
-    const root = buf.subarray(rootExtent * SECTOR,
-        Math.min(buf.length, rootExtent * SECTOR + Math.max(SECTOR, rootLength)));
-    let at = 0;
-    while (at < root.length) {
-        const length = root[at];
-        if (length === 0) {
-            break;
-        }
-        if (at + length > root.length) {
-            break;
-        }
-        const nameLength = root[at + 32];
-        const name = root.subarray(at + 33, at + 33 + nameLength).toString('ascii');
-        const isDir = (root[at + 25] & 0x02) !== 0;
-        if (!isDir && nameLength > 1) {
-            /* `;1` is the ISO9660 version suffix, not part of the name. */
-            files.push({
-                name: name.replace(/;\d+$/, ''),
-                size: root.readUInt32LE(at + 10),
-            });
-        }
-        at += length;
-    }
-
-    if (!files.some((file) => file.name === '1ST_READ.BIN')) {
-        throw burnError(BURN_CODES.NO_BOOT_FILE,
-            'that image has no 1ST_READ.BIN in its root directory, so a Dreamcast '
-            + `would find nothing to run. It holds: ${
-                files.map((f) => f.name).join(', ') || '(nothing)'}`);
-    }
-
-    return { volumeId, sectors: declaredSectors, bytes: buf.length, files };
-}
 
 /* ------------------------------------------------------------- the burners */
 
@@ -153,7 +81,56 @@ export function verifyIsoImage(bytes) {
  * An argv ARRAY, never a shell string -- a path can contain spaces, and this
  * is the one command in the repo whose mistakes are physical.
  */
-export function burnPlanFor(platform = process.platform, { image, device = null } = {}) {
+export function burnPlanFor(platform = process.platform, {
+    image, device = null, kind = 'iso',
+} = {}) {
+    /*
+     * A CUE SHEET IS NOT AN ISO, AND THE TOOL IS DIFFERENT.
+     *
+     * A PlayStation image here is MODE2/2352 raw -- 2352-byte sectors with
+     * their subheaders -- which `cdrecord`/`wodim` does not interpret and
+     * `xorriso` will not write. `cdrdao` has native support for raw cue/bin
+     * and is what the PS1 community uses; researched rather than assumed,
+     * because a wrong burn command costs a disc. macOS ships nothing that
+     * writes a cue sheet at all, which is said plainly instead of offering
+     * `hdiutil burn` for a file it cannot handle.
+     */
+    if (kind === 'cue') {
+        switch (platform) {
+            case 'linux':
+                return {
+                    tool: 'cdrdao',
+                    argv: ['cdrdao', 'write', '--device', device ?? '/dev/sr0', image],
+                    probe: ['cdrdao', 'scanbus'],
+                    dryRun: ['cdrdao', 'write', '--simulate',
+                        '--device', device ?? '/dev/sr0', image],
+                    note: 'cdrdao handles the raw MODE2/2352 sectors a PlayStation disc '
+                        + 'uses; cdrecord and xorriso do not. apt install cdrdao.',
+                };
+            case 'darwin':
+                return {
+                    tool: 'cdrdao',
+                    argv: ['cdrdao', 'write', '--device', device ?? 'IOCompactDiscServices',
+                        image],
+                    probe: null,
+                    dryRun: null,
+                    note: 'macOS ships NOTHING that writes a cue sheet -- hdiutil burn '
+                        + 'cannot read one. Install cdrdao (brew install cdrdao), or '
+                        + 'burn it from a Linux machine.',
+                };
+            case 'win32':
+                return {
+                    tool: 'cdrdao',
+                    argv: ['cdrdao', 'write', '--device', device ?? '0,0,0', image],
+                    probe: null,
+                    dryRun: null,
+                    note: 'isoburn.exe cannot read a cue sheet. Use cdrdao, or ImgBurn, '
+                        + 'which reads cue sheets natively.',
+                };
+            default:
+                return null;
+        }
+    }
     switch (platform) {
         case 'darwin':
             return {
@@ -205,8 +182,10 @@ export function burnPlanFor(platform = process.platform, { image, device = null 
  * decides, not the exit code. Reading the exit code here would report a
  * burner on every Mac ever made.
  */
-export function findBurner(platform = process.platform, { spawnImpl = spawnSync } = {}) {
-    const plan = burnPlanFor(platform, { image: 'x' });
+export function findBurner(platform = process.platform, {
+    spawnImpl = spawnSync, kind = 'iso',
+} = {}) {
+    const plan = burnPlanFor(platform, { image: 'x', kind });
     if (!plan?.probe) {
         return { present: false, detail: 'this platform cannot be probed for a burner' };
     }
@@ -225,8 +204,10 @@ export function findBurner(platform = process.platform, { spawnImpl = spawnSync 
 }
 
 /** The instructions, as the lines to print. */
-export function burnInstructions(platform, { image, device = null, verified }) {
-    const plan = burnPlanFor(platform, { image, device });
+export function burnInstructions(platform, {
+    image, device = null, verified, kind = 'iso', target = 'dreamcast',
+} = {}) {
+    const plan = burnPlanFor(platform, { image, device, kind });
     const lines = [
         '',
         `  The image is ready and verified: ${image}`,
@@ -286,22 +267,48 @@ export async function burnGame({
     const game = await client.get(`/api/games/${encodeURIComponent(slug)}`,
         { what: 'looking up the game' });
 
-    const url = game.discDownload ?? null;
+    /*
+     * WHICH ARTIFACT, PER CONSOLE -- and `discDownload` is not always it.
+     *
+     * The Dreamcast and the Wii have a disc IMAGE. A PlayStation's deliverable
+     * is a `.bin`/`.cue` pair inside its package zip, which `discDownload`
+     * never points at -- so reading that field for a PS1 game found nothing
+     * and refused with "discs are only for the Dreamcast and the PlayStation",
+     * told to somebody holding a PlayStation game. The console list drives
+     * this now.
+     */
+    const target = game.target ?? 'wii';
+    const kind = target === 'ps1' ? 'cue' : 'iso';
+    const url = kind === 'cue' ? (game.download ?? null) : (game.discDownload ?? null);
+
     if (!url) {
-        throw burnError(BURN_CODES.NO_IMAGE,
-            `"${slug}" has no disc image. ${game.target === 'dreamcast'
-                ? 'Its disc kit has not been built -- run scripts/make-dreamcast-iso.py '
-                  + 'over its build directory.'
-                : `It is a ${game.target ?? 'card'} game; discs are only for the `
-                  + 'Dreamcast and the PlayStation.'}`);
+        throw burnError(BURN_CODES.NO_IMAGE, `"${slug}" has nothing to burn yet. ${
+            {
+                dreamcast: 'Its disc image has not been built -- run '
+                    + 'scripts/make-dreamcast-iso.py over its build directory.',
+                wii: 'Its collector disc has not been pressed -- run '
+                    + 'scripts/make-disc.sh over its build directory. SD is the normal '
+                    + 'way to play a Wii game; the disc is a second output.',
+                gc: 'Its collector disc has not been pressed -- run '
+                    + 'scripts/make-disc.sh over its build directory.',
+                ps1: 'Its disc package has not been built.',
+            }[target]
+            ?? `A ${target} game loads from a card, not a disc -- use \`forge install\` `
+               + 'instead. Discs are only for the Dreamcast, the PlayStation and a '
+               + 'drive-modded Wii or GameCube.'}`);
     }
 
     const imagePath = deps.imagePath ?? await fetchImage({
         client, url, outDir, cwd, out,
     });
-    const verified = verifyIsoImage((deps.readImage ?? readFileSync)(imagePath));
+    /* A PS1 package is a ZIP holding the pair, so there is no image header to
+     * read -- the verification there is that the download arrived, and the
+     * instructions say to unzip it first. */
+    const verified = kind === 'cue'
+        ? { volumeId: slug, sectors: 0, bytes: 0, files: [{ name: `${slug}.cue` }] }
+        : verifyDiscImage((deps.readImage ?? readFileSync)(imagePath), target);
 
-    const burner = findBurner(platform, deps.spawn ?? {});
+    const burner = findBurner(platform, { kind, ...(deps.spawn ?? {}) });
 
     if (json) {
         out(JSON.stringify({
@@ -311,7 +318,7 @@ export async function burnGame({
             sectors: verified.sectors,
             files: verified.files,
             burnerFound: burner.present,
-            command: burnPlanFor(platform, { image: imagePath, device })?.argv ?? null,
+            command: burnPlanFor(platform, { image: imagePath, device, kind })?.argv ?? null,
             selfBoots: false,
             message: INSERT_AND_TURN_ON,
         }, null, 2));
@@ -323,7 +330,9 @@ export async function burnGame({
      * answer; with one they are still what somebody needs when the burn fails,
      * or when they want to do it on another machine.
      */
-    for (const line of burnInstructions(platform, { image: imagePath, device, verified })) {
+    for (const line of burnInstructions(platform, {
+        image: imagePath, device, verified, kind, target,
+    })) {
         out(line);
     }
 
@@ -333,7 +342,7 @@ export async function burnGame({
         return { burned: false, image: imagePath, verified };
     }
 
-    const plan = burnPlanFor(platform, { image: imagePath, device });
+    const plan = burnPlanFor(platform, { image: imagePath, device, kind });
     out('');
     out(`  A burner is present: ${burner.detail}`);
     const proceed = yes || await (deps.ask ?? (() => Promise.resolve(false)))({

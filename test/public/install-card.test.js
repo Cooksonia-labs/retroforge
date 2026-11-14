@@ -637,7 +637,7 @@ test('with a picker, the button is placed and the panel stays empty', () => {
     assert.equal(panel.hidden, true);
 });
 
-test('a disc target gets neither a button nor card steps', () => {
+test('a disc target gets no card button, and no card steps either', () => {
     for (const target of ['ps1', 'dreamcast']) {
         const doc = fakeDocument();
         const slot = fakeSlot(doc);
@@ -647,11 +647,57 @@ test('a disc target gets neither a button nor card steps', () => {
             win: { showDirectoryPicker: () => {} },
         });
         assert.equal(button, null, target);
-        /* And no card instructions either -- the note beside the download
-         * already explains that the deliverable is a disc. Showing
-         * "unzip onto your card" there would be actively wrong. */
+        /* No card instructions: showing "unzip onto your card" for a console
+         * with no card slot would be actively wrong. */
         assert.equal(panel.hidden, true, target);
     }
+});
+
+test('a disc target WITH an image shows the burn command', () => {
+    /*
+     * The last clause of Prompt 45: `forge burn` prints the exact one
+     * command, and "the web shows the same". The page used to say "burn it
+     * following the included README" -- a redirection to a file inside a zip
+     * the reader has not opened yet.
+     */
+    const doc = fakeDocument();
+    const slot = fakeSlot(doc);
+    const panel = fakeSlot(doc);
+    const button = wireInstallToCard({
+        slot,
+        panel,
+        target: 'dreamcast',
+        downloadUrl: '/downloads/demo-dreamcast.zip',
+        discUrl: '/downloads/demo-dreamcast.iso',
+        doc,
+        win: { showDirectoryPicker: () => {} },
+    });
+
+    assert.equal(button, null, 'a disc target must not get a card button');
+    assert.equal(panel.hidden, false, 'the burn command was not shown');
+    const text = panel.children[0].children.map((c) => c.textContent).join('\n');
+    /* The exact command, naming the file the reader will actually have. */
+    assert.match(text, /hdiutil burn demo-dreamcast\.iso/);
+    assert.match(text, /xorriso -as cdrecord .*demo-dreamcast\.iso/);
+    /* Both halves of the Dreamcast story. */
+    assert.match(text, /no modchip, no softmod/);
+    assert.match(text, /IP\.BIN/);
+    assert.ok(text.trimEnd().endsWith(INSERT_AND_TURN_ON));
+});
+
+test('a disc target with NO image built gets no command for a missing file', () => {
+    const doc = fakeDocument();
+    const panel = fakeSlot(doc);
+    wireInstallToCard({
+        slot: fakeSlot(doc),
+        panel,
+        target: 'dreamcast',
+        downloadUrl: '/downloads/demo-dreamcast.zip',
+        discUrl: null,
+        doc,
+        win: { showDirectoryPicker: () => {} },
+    });
+    assert.equal(panel.hidden, true, 'it printed a command for an image that is not there');
 });
 
 test('nothing is wired without a download to install', () => {

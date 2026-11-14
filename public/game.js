@@ -364,6 +364,7 @@ function render(game) {
             panel: $('g-cardplan'),
             target: game.target,
             downloadUrl: game.download,
+            discUrl: game.discDownload,
         });
     } else {
         const no = $('g-nodl');

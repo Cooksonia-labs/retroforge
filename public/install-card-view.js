@@ -19,6 +19,7 @@
  */
 
 import { installNote } from './install.js';
+import { burnSteps, imageNameFrom } from './burn-steps.js';
 import {
     fallbackSteps,
     runInstall,
@@ -145,14 +146,22 @@ export function wireInstallToCard({
     panel,
     target,
     downloadUrl,
+    /* The disc image's URL, for a disc target's burn command. Separate from
+     * downloadUrl, which is the card package. */
+    discUrl = null,
     doc = globalThis.document,
     win = globalThis,
     fetchImpl = (...args) => win.fetch(...args),
 } = {}) {
-    if (!slot || !panel || !downloadUrl) {
+    if (!slot || !panel) {
         return null;
     }
     const note = installNote(target);
+    /* A card target needs a package to install; a disc target needs only its
+     * image URL, and the two arrive in different fields. */
+    if (note.toCard && !downloadUrl) {
+        return null;
+    }
 
     const show = (lines) => {
         panel.hidden = false;
@@ -167,6 +176,21 @@ export function wireInstallToCard({
      * card step at all and the note beside the download already says so.
      */
     if (!note.toCard) {
+        /*
+         * A DISC TARGET SHOWS THE BURN COMMAND, which is the last clause of
+         * Prompt 45: `forge burn` prints the exact one command, and "the web
+         * shows the same". Before this the page said "burn it following the
+         * included README" -- a redirection to a file inside a zip the reader
+         * has not opened. public/burn-steps.js holds the commands and is
+         * pinned against cli/burn.js's, byte for byte.
+         *
+         * Only when there is really an image: a game with no disc built yet
+         * gets no command for a file it does not have.
+         */
+        const image = imageNameFrom(discUrl);
+        if (image) {
+            show(burnSteps(image));
+        }
         return null;
     }
     if (!supportsDirectoryPicker(win)) {

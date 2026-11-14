@@ -32,6 +32,7 @@ import { INSERT_AND_TURN_ON as CLI } from '../../cli/last-word.js';
 import { TARGETS, installNote } from '../../public/install.js';
 import { fallbackSteps, successLines } from '../../public/install-card.js';
 import { burnInstructions } from '../../cli/burn.js';
+import { burnSteps } from '../../public/burn-steps.js';
 
 const SENTENCE = 'insert it and turn the console on.';
 
@@ -115,6 +116,10 @@ const SURFACES = [
         }),
     },
     {
+        name: 'web: the burn command on a disc target\'s page',
+        lines: () => burnSteps('demo-dreamcast.iso'),
+    },
+    {
         name: 'cli: burn instructions on a platform with no known command',
         lines: () => burnInstructions('sunos', {
             image: '/dist/g.iso',
@@ -132,7 +137,7 @@ test('every surface that ends a route ends on the sentence', () => {
             `${surface.name} ends on "${last.trim()}"`);
     }
     /* The list is not allowed to quietly shrink to nothing. */
-    assert.ok(SURFACES.length >= 4);
+    assert.ok(SURFACES.length >= 5);
 });
 
 test('every console\'s fallback steps end on it, not just the Wii\'s', () => {
@@ -173,6 +178,7 @@ test('every module that ends a route uses the shared constant', () => {
         '../../cli/install.js',
         '../../cli/burn.js',
         '../../public/install-card.js',
+        '../../public/burn-steps.js',
     ];
     for (const relative of owners) {
         const source = read(relative);

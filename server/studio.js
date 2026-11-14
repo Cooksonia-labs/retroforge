@@ -26,14 +26,18 @@
  * and does not need to be told that is why.
  */
 
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import { PLAN_FILE } from '../forge/import.js';
-import { resolveInside } from '../forge/jail.js';
-import { ledgerPathFor, readMonth } from '../forge/ledger.js';
+import { commitAll } from '../forge/git.js';
 import { parsePlan, planWarnings } from '../forge/plan.js';
-import { cloneDirFor } from '../forge/repo-task.js';
+import { resolveInside } from '../forge/jail.js';
+import {
+    MAX_FILE_BYTES, StudioBranchError, StudioRequestError, cloneFor, refuseOutside,
+    studioFile,
+} from './studio-clone.js';
+import { SESSION_MONTHS, listStudioProjects, studioSessions } from './studio-projects.js';
 import { listProjectFiles } from '../forge/tools.js';
 import { createStudioStreamHandler } from './studio-stream.js';
 import { createStudioRunner, sessionLogPathFor } from './studio-runner.js';
@@ -41,13 +45,11 @@ import { detectToolchain } from '../forge/toolchain-detect.js';
 import { API_CODES, fail } from './codes.js';
 
 /*
- * How many month files back to read when answering "this project's sessions".
- * The ledger is one file per calendar month, so a project worked on across a
- * year has twelve. Twelve is read rather than all of them because the panel
- * shows recent history and an instance running for years should not re-read
- * every file to draw one strip -- and `truncated` says when that bit.
+ * Re-exported, not redeclared. It moved to studio-projects.js with the code
+ * that reads the ledger; this keeps `import { SESSION_MONTHS } from
+ * './studio.js'` working for the tests and callers that already say it.
  */
-export const SESSION_MONTHS = 12;
+export { SESSION_MONTHS };
 
 /* A listing cap on top of listProjectFiles' own 200, because the tree is a
  * panel rather than a file manager and a 200-row tree is already unreadable. */
@@ -56,8 +58,6 @@ export const MAX_TREE_ROWS = 200;
 /* The same tail /api/games/:slug/log uses, so one renderer serves both. A
  * session log carries the agent's whole final message, so it is not small. */
 export const LOG_TAIL = 400;
-
-class StudioRequestError extends Error {}
 
 /*
  * A session's identity, derived rather than invented: it is the (owner,
@@ -68,163 +68,6 @@ class StudioRequestError extends Error {}
  */
 function keyFor(owner, repo, plan) {
     return [owner, repo, plan || PLAN_FILE].join('\u0000');
-}
-
-/*
- * A jail refusal, with the server's filesystem left out of it.
- *
- * resolveInside names both resolved paths in its message, which is exactly
- * right for an agent tool -- the agent is inside the sandbox and the absolute
- * path is the most useful thing it can be told. It is wrong HERE: these
- * responses go to a browser, and handing any signed-in user the instance's
- * directory layout is a disclosure the panel gets nothing from. Caught live,
- * by reading what a traversal attempt actually returned rather than only its
- * status code.
- *
- * The offending INPUT is still named, because a refusal nobody can act on is
- * a dead end -- it is the one part of the message the caller already knows.
- */
-function refuseOutside(what, input) {
-    return new StudioRequestError(
-        `${what} "${input}" is outside this project`,
-    );
-}
-
-/**
- * The clone directory for a request, or a refusal naming what was wrong.
- *
- * `cloneDirFor` throws for a name that is not `owner/repo`, for an owner id
- * with no usable characters, and for `.`/`..` components -- all of which are
- * client mistakes rather than server faults, so they become 400s carrying the
- * message rather than a 500 carrying nothing.
- */
-function cloneFor({ repoRoot, owner, repo }) {
-    if (typeof repo !== 'string' || repo.trim() === '') {
-        throw new StudioRequestError('name a repository as ?repo=owner/name');
-    }
-    try {
-        return cloneDirFor({
-            workspaceRoot: join(repoRoot, 'workspace'),
-            owner,
-            fullName: repo.trim(),
-        });
-    } catch (cause) {
-        /*
-         * cloneDirFor's own refusals are about the NAME ("...is not a
-         * repository name of the form owner/repo") and are safe to forward.
-         * Its last step is a resolveInside, though, which names absolute
-         * paths -- reachable via a symlink planted under workspace/ -- so
-         * anything mentioning the root is replaced rather than forwarded.
-         */
-        const message = String(cause.message ?? '');
-        throw message.includes(repoRoot)
-            ? refuseOutside('the repository', String(repo).trim())
-            : new StudioRequestError(message);
-    }
-}
-
-/**
- * Every clone this owner has, newest first.
- *
- * THE ONLY WAY TO FIND A PROJECT WITHOUT A TOKEN. /api/github/repos lists what
- * a GitHub token can push to, which needs the connection this deliberately
- * does not. A clone on disk is the other half of the same question -- what has
- * actually been worked on here -- and it is the half that still answers when
- * nothing is configured.
- */
-export function listStudioProjects({ repoRoot, owner }) {
-    const root = join(repoRoot, 'workspace');
-    let ownerDir;
-    try {
-        ownerDir = cloneDirFor({ workspaceRoot: root, owner, fullName: 'x/y' })
-            .replace(/\/x\/y$/, '');
-    } catch {
-        return [];
-    }
-    if (!existsSync(ownerDir)) {
-        return [];
-    }
-
-    const found = [];
-    for (const org of readdirSync(ownerDir, { withFileTypes: true })) {
-        if (!org.isDirectory()) {
-            continue;
-        }
-        const orgDir = join(ownerDir, org.name);
-        for (const name of readdirSync(orgDir, { withFileTypes: true })) {
-            /*
-             * Directories only. The siblings of a clone -- `<repo>.memory.md`
-             * and `<repo>.task-log.md` -- live in this same folder by design,
-             * and listing them as projects would offer somebody a repository
-             * called "night-courier.memory.md".
-             */
-            if (!name.isDirectory()) {
-                continue;
-            }
-            const dir = join(orgDir, name.name);
-            found.push({
-                repo: `${org.name}/${name.name}`,
-                /* A clone is a git checkout; a bare directory that happens to
-                 * be here is not, and saying so beats pretending. */
-                cloned: existsSync(join(dir, '.git')),
-                updatedAt: safeMtime(dir),
-            });
-        }
-    }
-
-    return found.sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')));
-}
-
-function safeMtime(path) {
-    try {
-        return statSync(path).mtime.toISOString();
-    } catch {
-        return null;
-    }
-}
-
-/**
- * The ledger rows for one repository, newest first.
- *
- * Filtered on `owner` as well as `repo`. The ledger is one file per month for
- * the whole instance, so two operators' sessions share it, and a panel keyed
- * only on the repository name would show one account's costs and pull requests
- * to another.
- */
-export function studioSessions({ repoRoot, owner, repo, now = () => new Date() }) {
-    const dir = dirname(ledgerPathFor({ repoRoot, when: now().toISOString() }));
-    if (!existsSync(dir)) {
-        return { sessions: [], unreadable: 0, months: 0, truncated: false };
-    }
-
-    const months = readdirSync(dir)
-        .filter((name) => name.endsWith('.jsonl'))
-        .sort()
-        .reverse();
-
-    const sessions = [];
-    let unreadable = 0;
-    for (const month of months.slice(0, SESSION_MONTHS)) {
-        /* readMonth takes a date, not a filename, and skips-and-counts a line
-         * that will not parse -- which is the right behaviour for a file an
-         * appending process can be killed in the middle of. */
-        const when = `${month.replace(/\.jsonl$/, '')}-01T00:00:00.000Z`;
-        const read = readMonth({ repoRoot, when });
-        unreadable += read.unreadable;
-        for (const row of read.sessions) {
-            if (row?.repo === repo && row?.owner === owner) {
-                sessions.push(row);
-            }
-        }
-    }
-
-    sessions.sort((a, b) => String(b?.at ?? '').localeCompare(String(a?.at ?? '')));
-    return {
-        sessions,
-        unreadable,
-        months: Math.min(months.length, SESSION_MONTHS),
-        truncated: months.length > SESSION_MONTHS,
-    };
 }
 
 /**
@@ -249,6 +92,12 @@ export function registerStudioRoutes({
         try {
             res.json(answer({ who, req }));
         } catch (cause) {
+            if (cause instanceof StudioBranchError) {
+                /* 409: the request was fine and the repository's state
+                 * forbids it. See the class's own comment. */
+                fail(res, 409, cause.message, { code: API_CODES.BRANCH_REFUSED });
+                return;
+            }
             if (cause instanceof StudioRequestError) {
                 /*
                  * THROUGH fail(), WITH A CODE, because these routes are
@@ -461,6 +310,117 @@ export function registerStudioRoutes({
                 logPath: sessionLogPathFor(dir),
             };
         },
+    }));
+
+    /*
+     * ONE FILE'S CONTENT, AND THE WRITE THAT GOES WITH IT (Prompt 47).
+     *
+     * /api/studio/files has listed the clone since Prompt 35 and could not
+     * open anything -- which is the difference between a file browser and an
+     * editor, and the whole of what item 2 asks for.
+     *
+     * The path is resolved by forge/jail.js's `resolveInside`, exactly as the
+     * listing and the plan routes do. That is the enforcement and there is no
+     * second copy of it here: it canonicalises through symlinks, so a link
+     * planted inside the clone pointing at /etc cannot be followed, and the
+     * refusal is rewritten by `refuseOutside` so the message never names an
+     * absolute server path.
+     */
+    app.get('/api/studio/file', handler(({ who, req }) => {
+        const { dir, file, wanted } = studioFile({ repoRoot, who, req });
+        if (!existsSync(dir)) {
+            throw new StudioRequestError('this project has not been cloned yet');
+        }
+        if (!existsSync(file) || !statSync(file).isFile()) {
+            throw new StudioRequestError(`there is no ${wanted} in this project`);
+        }
+        const size = statSync(file).size;
+        if (size > MAX_FILE_BYTES) {
+            throw new StudioRequestError(
+                `${wanted} is ${size} bytes, over the ${MAX_FILE_BYTES}-byte editor limit`,
+            );
+        }
+        const content = readFileSync(file, 'utf8');
+        return {
+            path: wanted,
+            content,
+            bytes: size,
+            lines: content === '' ? 0 : content.split('\n').length,
+        };
+    }));
+
+    /*
+     * SAVE COMMITS. IT DOES NOT MERELY WRITE, and that is the one design
+     * decision in this route worth stating.
+     *
+     * `prepareClone` hard-resets a reused clone -- `reset --hard`, `clean
+     * -fdx` -- so an edit written to disk and left uncommitted is GONE the
+     * next time any session starts, with no warning and nothing to recover.
+     * A "draft" state on the server would therefore be a promise this cannot
+     * keep. Writing and committing in one step is what makes Save mean saved.
+     *
+     * The commit goes through forge/git.js's `commitAll` and inherits every
+     * refusal it already has rather than restating any: HEAD must be a
+     * branch, it must start with `agent/`, it must not be the default branch,
+     * and an undeterminable default branch is a refusal rather than a guess
+     * at `main`. CLAUDE.md puts that rule there; this route is a caller.
+     */
+    app.put('/api/studio/file', handler(({ who, req }) => {
+        const { dir, file, wanted } = studioFile({ repoRoot, who, req, from: req.body });
+        if (!existsSync(dir)) {
+            throw new StudioRequestError('this project has not been cloned yet');
+        }
+        const content = req.body?.content;
+        if (typeof content !== 'string') {
+            throw new StudioRequestError('send the new text as a "content" string');
+        }
+        if (Buffer.byteLength(content, 'utf8') > MAX_FILE_BYTES) {
+            throw new StudioRequestError(
+                `that is over the ${MAX_FILE_BYTES}-byte editor limit`,
+            );
+        }
+        if (!existsSync(file) || !statSync(file).isFile()) {
+            /*
+             * EXISTING FILES ONLY. Creating one is a different feature with
+             * different questions (where may it go, what makes a name legal)
+             * and this prompt does not ask for it -- so it refuses plainly
+             * rather than inventing an answer.
+             */
+            throw new StudioRequestError(
+                `there is no ${wanted} in this project, and Save does not create files`,
+            );
+        }
+
+        writeFileSync(file, content, 'utf8');
+
+        const message = typeof req.body?.message === 'string' && req.body.message.trim() !== ''
+            ? req.body.message.trim()
+            : `Edit ${wanted} in Studio`;
+
+        let result;
+        try {
+            result = commitAll(dir, message);
+        } catch (cause) {
+            /*
+             * The file is already written at this point and is deliberately
+             * left that way: the edit is on disk where the next Build reads
+             * it, and un-writing it would throw away the user's typing to
+             * make an error message tidier. The answer says committed: false
+             * so the panel can say what actually happened.
+             */
+            throw new StudioBranchError(String(cause.message ?? cause));
+        }
+
+        return {
+            path: wanted,
+            written: true,
+            committed: result.committed,
+            branch: result.branch,
+            base: result.base,
+            /* `false` is a real outcome, not a failure: saving a file whose
+             * text did not change leaves nothing to commit. */
+            commit: result.commit ?? null,
+        };
     }));
 
     app.get('/api/studio/sessions', handler(({ who, req }) => {

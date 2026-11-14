@@ -128,6 +128,10 @@ export const V1_ROUTES = Object.freeze([
     { method: 'GET', path: '/api/v1/studio/project', scope: null, auth: 'token' },
     { method: 'GET', path: '/api/v1/studio/plan', scope: null, auth: 'token' },
     { method: 'GET', path: '/api/v1/studio/files', scope: null, auth: 'token' },
+    /* Prompt 47 turns the listing into an editor: one file's text, and the
+     * write that commits it on the agent/* branch. */
+    { method: 'GET', path: '/api/v1/studio/file', scope: null, auth: 'token' },
+    { method: 'PUT', path: '/api/v1/studio/file', scope: null, auth: 'token' },
     { method: 'GET', path: '/api/v1/studio/log', scope: null, auth: 'token' },
     { method: 'GET', path: '/api/v1/studio/sessions', scope: null, auth: 'token' },
     { method: 'GET', path: '/api/v1/studio/stream', scope: null, auth: 'token' },

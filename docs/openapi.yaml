@@ -393,6 +393,63 @@ paths:
         "401":
           description: "sign_in_required, or a token code."
 
+  /studio/file:
+    get:
+      x-forge-auth: "token"
+      tags: ["studio"]
+      operationId: "getStudioFile"
+      summary: "One file from the connected repository's working tree."
+      description: |
+        `?repo=owner/name&path=<path in the clone>`.
+
+        The path is resolved with the same jail the listing uses, which
+        canonicalises through symlinks -- a link inside the clone pointing
+        outside it is refused, and the refusal never names a server path.
+      responses:
+        "200":
+          description: "path, content, bytes and lines."
+        "400":
+          description: "bad_request -- no repo, no path, outside the clone, or too large."
+        "401":
+          description: "A token code."
+    put:
+      x-forge-auth: "token"
+      tags: ["studio"]
+      operationId: "putStudioFile"
+      summary: "Write one file, and commit it."
+      description: |
+        Body: `{repo, path, content, message?}`.
+
+        SAVE COMMITS; IT DOES NOT MERELY WRITE, and that is not a convenience.
+        `prepareClone` hard-resets a reused clone (`reset --hard`, `clean
+        -fdx`), so an edit written and left uncommitted is gone the next time
+        any session starts. There is deliberately no draft state on the
+        server, because it could not be kept.
+
+        The commit goes through the same `commitAll` the agent's work does and
+        inherits its refusals unchanged: HEAD must be a branch, it must start
+        with `agent/`, it must not be the default branch, and an
+        undeterminable default branch is a refusal rather than a guess.
+
+        `committed: false` with `written: true` is a real and ordinary
+        outcome: saving a file whose text did not change leaves nothing to
+        commit.
+
+        Save does not create files. A path that is not already in the tree is
+        refused rather than invented.
+      responses:
+        "200":
+          description: "path, written, committed, branch, base and commit."
+        "400":
+          description: "bad_request -- no repo/path/content, outside the clone, or no such file."
+        "401":
+          description: "A token code."
+        "409":
+          description: |
+            branch_refused -- HEAD is detached, is the default branch, or is
+            not an `agent/*` branch. The file is still written; only the
+            commit was refused.
+
   /studio/files:
     get:
       x-forge-auth: "token"
@@ -926,6 +983,7 @@ x-forge-error-codes:
   unsupported_media: "The right bytes under the wrong Content-Type."
   body_too_large: "Over one of the upload ceilings."
   already_forging: "That game is being forged right now."
+  branch_refused: "The repository's HEAD forbids a commit: detached, the default branch, or not an agent/* branch. A Studio save still wrote the file."
   slug_taken: "That name is taken, or its record cannot be read."
   queue_full: "The queue is full. Try again shortly."
   stream_busy: "Too many log streams are open. Try again shortly."

@@ -2,6 +2,64 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 38 — the MCP server, and two endpoints that disagree
+
+- **`mcp/`, Retro Forge as six tools an agent calls.** `list_templates`,
+  `forge_game`, `get_build_log`, `build_repo`, `download_package` and
+  `publish_to_gallery`, over stdio, authenticating with Prompt 36's personal
+  access tokens and honouring its three scopes. **Its own npm package**,
+  `retroforge-mcp`, rather than a second `bin` on the root: the root's
+  stated design is that `npm i -g` ships a `forge` whose modules pull in
+  nothing, and an MCP server must import the SDK -- a separate manifest is
+  also what lets this directory honestly DECLARE a dependency where `cli/`
+  may not. The rule it gets instead is builtins, siblings, and declared
+  dependencies **imported lazily, in `mcp/server.js` alone**, enforced by a
+  source scan that checks the KIND of import as well as the name. That is
+  not a tidiness preference: CI runs `make test` with no `npm install`, and
+  a static import does not make one test skip, it stops the module graph
+  resolving. Tool schemas are therefore declared as plain objects and
+  translated to zod at startup, so 128 of the 143 tests run on a bare
+  machine and only the SDK wiring and the done-when are gated -- both
+  naming their reason, because a dependency-gated skip is how a suite
+  reports green while covering nothing. **Done when: `node --test
+  test/mcp/e2e.test.js` -- a real server on an ephemeral port, the real
+  `mcp/forge-mcp.js` as a child process, the SDK's own `Client` over
+  stdio, and `a-game-about-sharks-sd.zip` on disk with its bytes checked.**
+
+- **The first `publish_to_gallery` call never writes, and that is the
+  whole mechanism.** It reads the game's current visibility and returns
+  what it WOULD do -- the levels, who could then see it, and the exact
+  arguments to replay -- so the decision stays the person's rather than
+  the model's. CLAUDE.md asks for outward-facing actions to be confirmed,
+  and an agent calling a tool is precisely the case that rule was written
+  for. **Widening is gated; narrowing is not**: `public -> private` is the
+  REMEDY for having published, and a round trip in front of somebody
+  undoing a mistake gets the incentives backwards. Elicitation is used
+  where the client advertises it and never attempted blind, since the SDK
+  throws rather than degrading. Only a literal `true` confirms -- the
+  string `"false"` is truthy, and a model that sent it must not publish.
+  The gate is pure so the negative is provable, and it is proven twice:
+  against a recording fetch that sees no PATCH, and end to end by reading
+  the server's own record back.
+
+- **Two endpoints disagree about a game that has been accepted and not yet
+  scaffolded, and `get_build_log` believed the wrong one.**
+  `GET /api/games/:slug` synthesises a record from the live JOB when there
+  is no directory -- "a queued job has no directory yet, but it is still a
+  real thing somebody can ask about" -- while the log route consults only
+  the filesystem and answers 404 `no such game` for the same few seconds.
+  So the FIRST poll after every `forge_game` refused, telling a model the
+  game it had just made did not exist. The detail call decides existence;
+  a 404 from the log after it has succeeded can only mean "no directory
+  yet", and only that status is swallowed. **It was found by the
+  end-to-end test and only with the whole suite running at once** -- the
+  stub forge scaffolds in ten milliseconds, so a lightly loaded machine
+  never opens the window and the file passed alone. A second find came
+  from reading rather than running: `list_templates` was offering
+  `stealth-3d`, which `forge/catalog.js` deliberately keeps out of the
+  catalog, and the test missed it because it compared against the template
+  DIRECTORIES -- the obvious source of truth and the wrong one.
+
 ## Prompt 36 — the forge CLI, and three scopes that were not scopes
 
 - **`cli/`, an installable `forge` that needs Node and nothing else.** The

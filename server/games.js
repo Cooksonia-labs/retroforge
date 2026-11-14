@@ -112,11 +112,32 @@ export const NDS_SUFFIX = '-nds.zip';
 export const DREAMCAST_SUFFIX = '-dreamcast.zip';
 
 /*
+ * AND THE GAMECUBE, WHICH IS THE ONE SUFFIX ADDED BECAUSE A PREMISE EXPIRED
+ * RATHER THAN BECAUSE A CONSOLE DID.
+ *
+ * Every comment above argues from honesty: the filename must not contradict
+ * the button in front of it. The GameCube's did not have that problem -- it
+ * really does load from an SD card, through an SD Gecko, so "-sd.zip" was
+ * true. It shared the Wii's name for a different reason, stated twice above:
+ * "a game has exactly one console, so only one package is ever wanted."
+ *
+ * Prompt 46 is exactly the removal of that premise. A game forged for wii AND
+ * gc wants two packages, and two packages cannot be one filename -- the second
+ * build would have overwritten the first and the download would have served
+ * one console's binary under both names, with nothing to notice it. So the
+ * GameCube gets its own, and the Wii keeps the unsuffixed one for the same
+ * reason toolchain/build.sh keeps dist/<slug>/ for the Wii: the default
+ * target's path is the one that does not move.
+ */
+export const GC_SUFFIX = '-gc.zip';
+
+/*
  * WHICH PACKAGE A CONSOLE'S GAME IS IN -- a map, now that there are eight.
  *
- * wii and gc share one name because both load from an SD card and a game has
- * exactly one console, so only one package is ever wanted. The other three
- * each needed their own, which turned "the zip is always <slug>-sd.zip" into a
+ * wii and gc USED TO share one name, because both load from an SD card and a
+ * game had exactly one console -- see GC_SUFFIX for why Prompt 46 ended that.
+ * The other three each needed their own, which turned "the zip is always
+ * <slug>-sd.zip" into a
  * decision -- and a decision made in one place rather than at each of the four
  * sites that used to write zipName() out.
  *
@@ -126,7 +147,7 @@ export const DREAMCAST_SUFFIX = '-dreamcast.zip';
  */
 const PACKAGE_SUFFIX_BY_TARGET = {
     wii: DOWNLOAD_SUFFIX,
-    gc: DOWNLOAD_SUFFIX,
+    gc: GC_SUFFIX,
     ps1: PS1_SUFFIX,
     gba: GBA_SUFFIX,
     psp: PSP_SUFFIX,
@@ -206,6 +227,11 @@ export function downloadTarget(name) {
     for (const [suffix, build, kind] of [
         [DOWNLOAD_SUFFIX, zipName, 'SD package'],
         [DISC_SUFFIX, discName, 'disc image'],
+        /* Added with GC_SUFFIX. A name packageName() can PRODUCE and this
+         * resolver does not accept is a game that builds, packages and then
+         * 404s on its own page -- which is the failure the table test below
+         * this file exists to catch, and did. */
+        [GC_SUFFIX, gcName, 'GameCube SD package'],
         [PS1_SUFFIX, ps1Name, 'PlayStation disc image'],
         [GBA_SUFFIX, gbaName, 'Game Boy Advance ROM'],
         [PSP_SUFFIX, pspName, 'PSP package'],
@@ -235,6 +261,11 @@ export function zipName(slug) {
 /** `dist/<slug>-disc.iso`, which scripts/make-disc.sh writes and nothing else. */
 export function discName(slug) {
     return `${slug}${DISC_SUFFIX}`;
+}
+
+/** `dist/<slug>-gc.zip`, which scripts/package-sd.sh --target gc writes. */
+export function gcName(slug) {
+    return `${slug}${GC_SUFFIX}`;
 }
 
 /** `dist/<slug>-ps1.zip`, which scripts/package-sd.sh --target ps1 writes. */

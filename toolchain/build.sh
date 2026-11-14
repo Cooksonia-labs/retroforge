@@ -135,6 +135,24 @@ esac
 # also strips any trailing slash so the game name cannot come out empty.
 game_dir="$(cd "$game_arg" && pwd -P)"
 game_name="$(basename "$game_dir")"
+
+# AND SINCE PROMPT 46 THE LAST COMPONENT MAY BE THE TREE, NOT THE GAME.
+#
+# A multi-target game is laid out one directory per tree -- games/<slug>/ppc,
+# games/<slug>/gba -- so `basename` gives `gba` where it used to give the slug.
+# Every use of $game_name downstream is the GAME's name: the Makefile's TARGET,
+# the artifact, dist/<slug>/ and the zip. Left uncorrected, three games forged
+# for three consoles would all have produced dist/gba/gba.gba and overwritten
+# each other, which is the kind of wrong that looks like it worked.
+#
+# RECOGNISED BY THE PARENT BEING `games`, the same test the tree Makefiles use
+# for the same question, rather than by matching the last component against a
+# list of console names. A game whose slug happens to BE a console name --
+# `forge "a game about the dreamcast"` slugifies to something containing it --
+# must not be reinterpreted as a tree, and a list would eventually do that.
+if [[ "$(basename "$(dirname "$(dirname "$game_dir")")")" == games ]]; then
+    game_name="$(basename "$(dirname "$game_dir")")"
+fi
 [[ -n "$game_name" ]] || die "could not derive a game name from: $game_arg"
 # WHAT MAKES A DIRECTORY A GAME DEPENDS ON THE CONSOLE. devkitPPC builds are
 # a Makefile; PSn00bSDK builds are CMake. Checking the right one means a

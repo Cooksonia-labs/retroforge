@@ -168,17 +168,25 @@ fi
 #
 # A SUFFIX PER NON-CARD TARGET, and the rule is honesty rather than mechanism.
 #
-# wii and gc share -sd.zip because both really do load from an SD card and a
-# game has exactly one console, so only one package is ever wanted. ps1 broke
-# that because "-sd.zip" would be a lie about a disc image.
+# wii and gc USED TO share -sd.zip because both really do load from an SD card
+# and a game had exactly one console, so only one package was ever wanted. ps1
+# broke that because "-sd.zip" would be a lie about a disc image.
 #
-# The two new ones split the same way. A PSP package IS a removable-card
-# package -- it is dragged onto a memory stick -- but calling it "-sd" would
-# name the wrong kind of card, and a GBA ROM is not a card package at all.
-# Both get their own suffix, so the filename never contradicts the download
-# button in front of it. See install.js, whose whole purpose is that
-# agreement.
-if [[ "$target" == wii || "$target" == gc ]]; then
+# The others split the same way. A PSP package IS a removable-card package --
+# it is dragged onto a memory stick -- but calling it "-sd" would name the
+# wrong kind of card, and a GBA ROM is not a card package at all. Each gets
+# its own suffix, so the filename never contradicts the download button in
+# front of it. See install.js, whose whole purpose is that agreement.
+#
+# AND SINCE PROMPT 46 THE GAMECUBE HAS ITS OWN, because that prompt removed the
+# premise rather than because the GameCube changed. A game forged for wii AND
+# gc wants two packages, and two packages cannot share a filename -- the second
+# build would simply have overwritten the first, and the download would have
+# served one console's binary under both names with nothing to notice it. The
+# Wii keeps the unsuffixed name for the same reason it keeps dist/<slug>/: the
+# default target's path is the one that does not move. See GC_SUFFIX in
+# server/games.js, which has to agree with this line.
+if [[ "$target" == wii ]]; then
     zip_path="$REPO_ROOT/dist/$game_name-sd.zip"
 else
     zip_path="$REPO_ROOT/dist/$game_name-$target.zip"

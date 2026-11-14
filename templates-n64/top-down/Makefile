@@ -46,8 +46,39 @@ BUILD_DIR   := build
 #
 # Both are listed and the first that exists wins -- a template has to keep
 # building after forge/cli.js copies it into games/<slug>/.
-SHARED      := $(firstword $(wildcard ../../templates ../templates))
-COMMON      := $(SHARED)/common
+# WHERE THE SHARED TREE AND THE SHARED ENGINE ARE, which since Prompt 46
+# depends on whether this directory is a template in the repo or one tree of a
+# forged game.
+#
+#     templates-<console>/top-down/   a template            -> ../../templates
+#     games/<slug>/                   a game's PRIMARY tree -> ../../templates
+#     games/<slug>/<tree>/            a game's EXTRA tree   -> ../../../templates
+#
+# A multi-target game keeps its primary console's tree AT THE GAME ROOT, exactly
+# where a single-target game has always been, and adds one subdirectory per
+# further tree. So the first two rows are the old layout unchanged and only the
+# third is new -- which is why nothing the agent is told, and no doc that says
+# `source/config.h`, had to change.
+#
+# DETECTED FROM THIS DIRECTORY'S POSITION rather than by trying both depths in a
+# wildcard. A wildcard list cannot tell the contexts apart -- `../../templates`
+# and `../../../templates` are simply different places -- and it would happily
+# match a directory called `templates` sitting OUTSIDE the repo, beside it. An
+# extra tree is the only one of the three whose grandparent is `games`.
+#
+# (It can be fooled by a checkout whose own root directory is named `games`,
+# which would make a template look like an extra tree. Mentioned rather than
+# guarded: that misreads as a missing file at the first compile, loudly, rather
+# than as a wrong build.)
+RF_IN_GAME  := $(filter games,$(notdir $(abspath ../..)))
+ifeq ($(strip $(RF_IN_GAME)),)
+RF_REPO     := $(firstword $(wildcard ../../templates ../templates))
+else
+RF_REPO     := ../../../templates
+endif
+
+SHARED      := $(RF_REPO)
+COMMON      := $(RF_REPO)/common
 
 ifeq ($(strip $(SHARED)),)
 $(error Cannot find the shared template tree from $(CURDIR) -- looked for \
@@ -114,6 +145,24 @@ STAGE_COMMON := collide sprite game_state font8x8 hiscore
 # own directory.
 STAGE_HDR   := theme
 
+# WHERE THE GAMEPLAY COMES FROM, which is the one thing Prompt 46 really moved.
+#
+# The gameplay sources -- the stage curve, the five behaviours, the spawn
+# placer, the scoring, and theme.h, which is the title and the palette -- are
+# what the agent edits to make a game be a game. They exist ONCE per game, in
+# the game root's source/, and every extra tree stages them from `../source`.
+#
+# Before this they were staged out of PRISTINE templates/ while a Wii game had
+# its own editable copies, because templates/ is simultaneously the canonical
+# gameplay copy and the devkitPPC console layer. So the agent had strictly more
+# editing power on a Wii game than on any other console, and a wii+gba game
+# would have shipped the real game for the Wii and the untouched template for
+# the GBA -- which forge/run.js refuses by name as "the dangerous success".
+#
+# The probe is the FIRST STAGED BASENAME rather than a file named here, so this
+# cannot drift from the list it is about.
+GAMEPLAY    := $(if $(wildcard ../source/$(firstword $(STAGE_TD) $(STAGE_BASE)).c),../source,$(SHARED)/top-down/source)
+
 STAGED_SRC  := $(addprefix $(STAGE)/,$(addsuffix .c,$(STAGE_TD))) \
                $(addprefix $(STAGE)/,$(addsuffix .c,$(STAGE_COMMON)))
 OWN_SRC     := $(wildcard source/*.c)
@@ -159,18 +208,18 @@ stage:
 	mkdir -p $(STAGE); \
 	for b in $(STAGE_TD); do \
 	    for ext in c h; do \
-	        cmp -s $(SHARED)/top-down/source/$$b.$$ext $(STAGE)/$$b.$$ext \
-	          || cp $(SHARED)/top-down/source/$$b.$$ext $(STAGE)/$$b.$$ext; \
+	        cmp -s $(GAMEPLAY)/$$b.$$ext $(STAGE)/$$b.$$ext \
+	          || cp $(GAMEPLAY)/$$b.$$ext $(STAGE)/$$b.$$ext; \
 	    done; \
 	done; \
 	for b in $(STAGE_COMMON); do \
 	    cmp -s $(COMMON)/$$b.c $(STAGE)/$$b.c || cp $(COMMON)/$$b.c $(STAGE)/$$b.c; \
 	done; \
 	for b in $(STAGE_HDR); do \
-	    test -f $(SHARED)/top-down/source/$$b.h \
-	      || { echo "FATAL: $(SHARED)/top-down/source/$$b.h is missing." >&2; exit 1; }; \
-	    cmp -s $(SHARED)/top-down/source/$$b.h $(STAGE)/$$b.h \
-	      || cp $(SHARED)/top-down/source/$$b.h $(STAGE)/$$b.h; \
+	    test -f $(GAMEPLAY)/$$b.h \
+	      || { echo "FATAL: $(GAMEPLAY)/$$b.h is missing." >&2; exit 1; }; \
+	    cmp -s $(GAMEPLAY)/$$b.h $(STAGE)/$$b.h \
+	      || cp $(GAMEPLAY)/$$b.h $(STAGE)/$$b.h; \
 	done; \
 	test ! -e $(STAGE)/config.h \
 	  || { echo "FATAL: a config.h reached $(STAGE); the shared logic would" >&2; \

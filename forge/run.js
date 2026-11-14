@@ -125,7 +125,7 @@ function recordGameJson({ say, deps, dir, record }) {
  */
 function runPrepared({ prepared, prompt, repoRoot, options, deps, say, startedAt }) {
     /* Only what the record needs; the other six were never read here. */
-    const { slug, title, gameDir, template, target, parent } = prepared;
+    const { slug, title, gameDir, template, targets, parent } = prepared;
 
     /*
      * WHAT THIS RUN SPENT, AND WHY IT IS DECLARED HERE RATHER THAN IN runLoop.
@@ -189,11 +189,17 @@ function runPrepared({ prepared, prompt, repoRoot, options, deps, say, startedAt
                     prompt,
                     template,
                     /* From `prepared`, not from options: a remix inherits
-                     * its parent's console, and prepare.js is where that is
+                     * its parent's consoles, and prepare.js is where that is
                      * decided. The opposite of `visibility` below, and for
                      * the opposite reason -- a console is a fact about the
-                     * game, an owner is a fact about the request. */
-                    target,
+                     * game, an owner is a fact about the request.
+                     *
+                     * The LIST, not the primary. One multi-target forge is one
+                     * run against the daily cap and one game.json, and this is
+                     * the field that makes the record say which consoles it
+                     * was for -- writeGameJson refuses an empty or unknown
+                     * one by name. */
+                    targets,
                     parent,
                     /* The run's start, not the moment of writing: this is when
                      * the game was created, and the write happens whenever the

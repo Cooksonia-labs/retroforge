@@ -374,3 +374,71 @@ footer.foot{margin-top:clamp(40px,6vw,72px);background:var(--band);border-top:1p
 .kvtable td+td,.kvtable th+th{text-align:right;font-variant-numeric:tabular-nums}
 .kvtable tr:last-child td{border-bottom:0}
 .kvtable tr.is-now td{font-weight:700}
+
+/* ---------------------------------------------------------------- /docs
+ *
+ * The API reference. Every rule here is for content public/docs.js builds
+ * from the spec, so the shapes are fixed even though the text is not: a
+ * method badge, a path, an optional scope badge, a curl line, a response
+ * list. Using the existing tokens throughout rather than new colours --
+ * a reference page that did not look like the rest of the site would read
+ * as somebody else's documentation.
+ */
+.docsec{margin:0 0 34px}
+.docsec h2{font-family:var(--disp);font-size:1.15rem;letter-spacing:.03em;
+  text-transform:uppercase;margin:0 0 6px;padding-bottom:6px;
+  border-bottom:1px solid var(--line)}
+.docsec>.lede{margin:0 0 16px}
+
+.docop{border:1px solid var(--line);background:var(--cloud);border-radius:8px;
+  padding:14px 16px;margin:0 0 12px}
+.docop-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+
+/*
+ * The verb, colour-coded -- and the LABEL carries the method, so the colour
+ * is reinforcement and never the only signal. A reader who cannot tell mint
+ * from coral still reads "DELETE".
+ *
+ * Three EXISTING tokens, not new ones: --blue (the amber accent) for reads,
+ * --mint (success) for the ones that make or change something, --coral
+ * (failure) for the one that destroys. The first draft invented --green,
+ * --amber and --red with `var(--green, var(--blue))` fallbacks, which meant
+ * all four badges rendered identically while the stylesheet claimed to
+ * distinguish them -- dead CSS that reads as a working feature. The header
+ * of this file is explicit that "every color below resolves through a token
+ * defined in all three theme blocks", and these three do.
+ */
+.docverb{font-family:var(--disp);font-size:.72rem;font-weight:700;letter-spacing:.06em;
+  padding:3px 7px;border-radius:4px;border:1px solid var(--line);
+  background:var(--raised);color:var(--ink);white-space:nowrap}
+.docverb.v-get{border-color:var(--blue)}
+.docverb.v-post,.docverb.v-put,.docverb.v-patch{border-color:var(--mint)}
+.docverb.v-delete{border-color:var(--coral)}
+
+.docpath{font-size:.95rem;background:transparent;border:0;padding:0;
+  word-break:break-all}
+.docscope{font-family:var(--disp);font-size:.68rem;letter-spacing:.04em;
+  text-transform:uppercase;padding:2px 7px;border-radius:999px;
+  border:1px solid var(--line);color:var(--ink-soft);background:var(--raised)}
+
+.docsum{margin:0 0 8px;font-weight:600}
+.docdesc{margin:0 0 8px;color:var(--ink-soft)}
+
+/* A curl line is long and must not reflow into nonsense -- it is meant to be
+ * copied, so it scrolls sideways inside its own box rather than wrapping. */
+.doccurl{margin:10px 0;padding:10px 12px;background:var(--field);
+  border:1px solid var(--line);border-radius:6px;overflow-x:auto}
+.doccurl code{background:transparent;border:0;padding:0;font-size:.85rem;
+  white-space:pre}
+
+.docresp{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:10px 0 0}
+.docresp dt{font-family:var(--disp);font-size:.85rem;font-variant-numeric:tabular-nums;
+  color:var(--ink)}
+.docresp dd{margin:0;color:var(--ink-soft);font-size:.95rem}
+
+@media (max-width:560px){
+  /* Two columns of status-and-sentence do not fit a phone; stacking keeps
+     the pairing readable rather than squeezing the sentence to nothing. */
+  .docresp{grid-template-columns:1fr;gap:0 0}
+  .docresp dd{margin:0 0 8px}
+}

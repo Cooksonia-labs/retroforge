@@ -77,54 +77,67 @@ export const NOT_MIRRORED = Object.freeze(['/admin', '/github']);
  *
  * `scope` is the PAT scope server/auth.js:requireUser demands, or null for a
  * route any valid credential (or none) may reach.
+ *
+ * `auth` IS A DIFFERENT QUESTION FROM `scope`, and conflating them produced a
+ * real bug the rendered page showed: /docs built its curl examples from "is
+ * this a GET?", so the line for POST /api/v1/device/code told a reader to
+ * send `Authorization: Bearer $FORGE_TOKEN` -- on the one route whose whole
+ * purpose is getting a token when you do not have one. An example nobody can
+ * follow is worse than no example, and nothing but a person trying it would
+ * ever have caught it.
+ *
+ *   none      no credential is needed or used
+ *   optional  public without one; shows more of your own with one
+ *   token     a personal access token (or a session) is required
+ *   session   a BROWSER session only; a token is refused
  */
 export const V1_ROUTES = Object.freeze([
     /* Making games. These spend money; see server/queue.js's quotas. */
-    { method: 'POST', path: '/api/v1/forge', scope: 'forge' },
-    { method: 'POST', path: '/api/v1/games/:slug/remix', scope: 'forge' },
-    { method: 'POST', path: '/api/v1/surprise', scope: 'forge' },
+    { method: 'POST', path: '/api/v1/forge', scope: 'forge', auth: 'token' },
+    { method: 'POST', path: '/api/v1/games/:slug/remix', scope: 'forge', auth: 'token' },
+    { method: 'POST', path: '/api/v1/surprise', scope: 'forge', auth: 'token' },
 
     /* Reading them. Viewer-filtered rather than scoped: a public game is
      * public, and a private one is a 404 to everybody else. */
-    { method: 'GET', path: '/api/v1/games', scope: null },
-    { method: 'GET', path: '/api/v1/games/:slug', scope: null },
-    { method: 'GET', path: '/api/v1/games/:slug/log', scope: null },
-    { method: 'GET', path: '/api/v1/games/:slug/preview/:file', scope: null },
-    { method: 'GET', path: '/api/v1/forge/:slug/stream', scope: null },
-    { method: 'GET', path: '/api/v1/downloads/:file', scope: null },
-    { method: 'GET', path: '/api/v1/mutations', scope: null },
+    { method: 'GET', path: '/api/v1/games', scope: null, auth: 'optional' },
+    { method: 'GET', path: '/api/v1/games/:slug', scope: null, auth: 'optional' },
+    { method: 'GET', path: '/api/v1/games/:slug/log', scope: null, auth: 'optional' },
+    { method: 'GET', path: '/api/v1/games/:slug/preview/:file', scope: null, auth: 'optional' },
+    { method: 'GET', path: '/api/v1/forge/:slug/stream', scope: null, auth: 'optional' },
+    { method: 'GET', path: '/api/v1/downloads/:file', scope: null, auth: 'optional' },
+    { method: 'GET', path: '/api/v1/mutations', scope: null, auth: 'none' },
 
     /* The spec itself, served from the version it describes. */
-    { method: 'GET', path: '/api/v1/openapi.yaml', scope: null },
-    { method: 'GET', path: '/api/v1/openapi.json', scope: null },
+    { method: 'GET', path: '/api/v1/openapi.yaml', scope: null, auth: 'none' },
+    { method: 'GET', path: '/api/v1/openapi.json', scope: null, auth: 'none' },
 
     /* Publishing. */
-    { method: 'PATCH', path: '/api/v1/games/:slug/visibility', scope: 'publish' },
+    { method: 'PATCH', path: '/api/v1/games/:slug/visibility', scope: 'publish', auth: 'token' },
 
     /* Compiling code you already have. */
-    { method: 'POST', path: '/api/v1/build', scope: 'build' },
-    { method: 'POST', path: '/api/v1/build/repo', scope: 'build' },
-    { method: 'GET', path: '/api/v1/build/:id', scope: 'build' },
-    { method: 'GET', path: '/api/v1/build/:id/artifact/*splat', scope: 'build' },
-    { method: 'GET', path: '/api/v1/build/:id/stream', scope: 'build' },
+    { method: 'POST', path: '/api/v1/build', scope: 'build', auth: 'token' },
+    { method: 'POST', path: '/api/v1/build/repo', scope: 'build', auth: 'token' },
+    { method: 'GET', path: '/api/v1/build/:id', scope: 'build', auth: 'token' },
+    { method: 'GET', path: '/api/v1/build/:id/artifact/*splat', scope: 'build', auth: 'token' },
+    { method: 'GET', path: '/api/v1/build/:id/stream', scope: 'build', auth: 'token' },
 
     /* Who you are, and what this terminal may do. */
-    { method: 'GET', path: '/api/v1/me', scope: null },
-    { method: 'GET', path: '/api/v1/tokens', scope: null },
-    { method: 'GET', path: '/api/v1/me/usage', scope: null },
-    { method: 'GET', path: '/api/v1/me/key', scope: null },
-    { method: 'PUT', path: '/api/v1/me/key', scope: null },
-    { method: 'DELETE', path: '/api/v1/me/key', scope: null },
-    { method: 'DELETE', path: '/api/v1/tokens/current', scope: null },
-    { method: 'DELETE', path: '/api/v1/tokens/:id', scope: null },
+    { method: 'GET', path: '/api/v1/me', scope: null, auth: 'optional' },
+    { method: 'GET', path: '/api/v1/tokens', scope: null, auth: 'token' },
+    { method: 'GET', path: '/api/v1/me/usage', scope: null, auth: 'token' },
+    { method: 'GET', path: '/api/v1/me/key', scope: null, auth: 'session' },
+    { method: 'PUT', path: '/api/v1/me/key', scope: null, auth: 'session' },
+    { method: 'DELETE', path: '/api/v1/me/key', scope: null, auth: 'session' },
+    { method: 'DELETE', path: '/api/v1/tokens/current', scope: null, auth: 'token' },
+    { method: 'DELETE', path: '/api/v1/tokens/:id', scope: null, auth: 'token' },
 
     /* Getting a token in the first place -- RFC 8628, and unauthenticated by
      * definition. Without these the API is unusable by a stranger, which is
      * the only test of whether something belongs in a public surface. */
-    { method: 'POST', path: '/api/v1/device/code', scope: null },
-    { method: 'GET', path: '/api/v1/device/pending', scope: null },
-    { method: 'POST', path: '/api/v1/device/approve', scope: null },
-    { method: 'POST', path: '/api/v1/device/token', scope: null },
+    { method: 'POST', path: '/api/v1/device/code', scope: null, auth: 'none' },
+    { method: 'GET', path: '/api/v1/device/pending', scope: null, auth: 'session' },
+    { method: 'POST', path: '/api/v1/device/approve', scope: null, auth: 'session' },
+    { method: 'POST', path: '/api/v1/device/token', scope: null, auth: 'none' },
 ]);
 
 /**

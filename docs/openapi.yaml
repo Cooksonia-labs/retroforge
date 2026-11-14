@@ -68,6 +68,7 @@ paths:
 
   /forge:
     post:
+      x-forge-auth: "token"
       tags: ["forge"]
       operationId: "forgeGame"
       summary: "Forge a new game from a sentence."
@@ -95,6 +96,7 @@ paths:
 
   /games/{slug}/remix:
     post:
+      x-forge-auth: "token"
       tags: ["forge"]
       operationId: "remixGame"
       summary: "Forge a variation of a game you can see."
@@ -121,6 +123,7 @@ paths:
 
   /surprise:
     post:
+      x-forge-auth: "token"
       tags: ["forge"]
       operationId: "surpriseMe"
       summary: "Remix a game the server picks, with a twist it picks."
@@ -141,6 +144,7 @@ paths:
 
   /games:
     get:
+      x-forge-auth: "optional"
       tags: ["games"]
       operationId: "listGames"
       summary: "Every game you may see, newest first."
@@ -156,6 +160,7 @@ paths:
 
   /games/{slug}:
     get:
+      x-forge-auth: "optional"
       tags: ["games"]
       operationId: "getGame"
       summary: "One game in full, with its lineage and download links."
@@ -169,6 +174,7 @@ paths:
 
   /games/{slug}/log:
     get:
+      x-forge-auth: "optional"
       tags: ["games"]
       operationId: "getGameLog"
       summary: "The tail of a game's forge log."
@@ -185,6 +191,7 @@ paths:
 
   /games/{slug}/preview/{file}:
     get:
+      x-forge-auth: "optional"
       tags: ["games"]
       operationId: "getPreview"
       summary: "A screenshot, as PNG bytes."
@@ -198,6 +205,7 @@ paths:
 
   /forge/{slug}/stream:
     get:
+      x-forge-auth: "optional"
       tags: ["forge"]
       operationId: "streamForgeLog"
       summary: "The forge log, live, as Server-Sent Events."
@@ -225,6 +233,7 @@ paths:
 
   /downloads/{file}:
     get:
+      x-forge-auth: "optional"
       tags: ["games"]
       operationId: "download"
       summary: "A finished package: the SD zip, a disc image, or a ROM."
@@ -243,6 +252,7 @@ paths:
 
   /mutations:
     get:
+      x-forge-auth: "none"
       tags: ["forge"]
       operationId: "listMutations"
       summary: "The twists /surprise can roll."
@@ -252,6 +262,7 @@ paths:
 
   /openapi.yaml:
     get:
+      x-forge-auth: "none"
       tags: ["games"]
       operationId: "getSpecYaml"
       summary: "This document, verbatim."
@@ -266,6 +277,7 @@ paths:
 
   /openapi.json:
     get:
+      x-forge-auth: "none"
       tags: ["games"]
       operationId: "getSpecJson"
       summary: "This document, parsed."
@@ -281,6 +293,7 @@ paths:
 
   /games/{slug}/visibility:
     patch:
+      x-forge-auth: "token"
       tags: ["games"]
       operationId: "setVisibility"
       summary: "Publish a game, unlist it, or make it private again."
@@ -305,6 +318,7 @@ paths:
 
   /build:
     post:
+      x-forge-auth: "token"
       tags: ["build"]
       operationId: "buildUpload"
       summary: "Compile a source tree you upload."
@@ -333,6 +347,7 @@ paths:
 
   /build/repo:
     post:
+      x-forge-auth: "token"
       tags: ["build"]
       operationId: "buildRepo"
       summary: "Compile a branch of a GitHub repository you have connected."
@@ -353,6 +368,7 @@ paths:
 
   /build/{id}:
     get:
+      x-forge-auth: "token"
       tags: ["build"]
       operationId: "getBuild"
       summary: "A build's state and its artefacts."
@@ -369,6 +385,7 @@ paths:
 
   /build/{id}/artifact/{path}:
     get:
+      x-forge-auth: "token"
       tags: ["build"]
       operationId: "getBuildArtifact"
       summary: "One file a build produced."
@@ -385,6 +402,7 @@ paths:
 
   /build/{id}/stream:
     get:
+      x-forge-auth: "token"
       tags: ["build"]
       operationId: "streamBuildLog"
       summary: "A build's log, live, as Server-Sent Events."
@@ -403,6 +421,7 @@ paths:
 
   /me:
     get:
+      x-forge-auth: "optional"
       tags: ["account"]
       operationId: "whoAmI"
       summary: "Who this credential is, and what it may do."
@@ -418,6 +437,7 @@ paths:
 
   /me/usage:
     get:
+      x-forge-auth: "token"
       tags: ["account"]
       operationId: "getUsage"
       summary: "How this account is being metered today."
@@ -435,6 +455,7 @@ paths:
 
   /me/key:
     get:
+      x-forge-auth: "session"
       tags: ["account"]
       operationId: "getApiKey"
       summary: "Whether an Anthropic key is stored, and its last four characters."
@@ -451,6 +472,7 @@ paths:
         "501":
           description: "byok_unavailable -- this server stores no keys."
     put:
+      x-forge-auth: "session"
       tags: ["account"]
       operationId: "putApiKey"
       summary: "Store your own Anthropic key; runs then bill to you."
@@ -479,6 +501,7 @@ paths:
         "501":
           description: "byok_unavailable."
     delete:
+      x-forge-auth: "session"
       tags: ["account"]
       operationId: "deleteApiKey"
       summary: "Remove your key; forging falls back to the free tier."
@@ -496,6 +519,7 @@ paths:
 
   /tokens:
     get:
+      x-forge-auth: "token"
       tags: ["account"]
       operationId: "listTokens"
       summary: "The access tokens on this account."
@@ -512,6 +536,7 @@ paths:
 
   /tokens/current:
     delete:
+      x-forge-auth: "token"
       tags: ["account"]
       operationId: "revokeCurrentToken"
       summary: "Revoke the token making this request. What `forge logout` calls."
@@ -529,6 +554,7 @@ paths:
 
   /tokens/{id}:
     delete:
+      x-forge-auth: "token"
       tags: ["account"]
       operationId: "revokeToken"
       summary: "Revoke one of your tokens by id."
@@ -544,6 +570,7 @@ paths:
 
   /device/code:
     post:
+      x-forge-auth: "none"
       tags: ["device"]
       operationId: "startDeviceFlow"
       summary: "Begin a device-code login. Needs no credential."
@@ -562,6 +589,7 @@ paths:
 
   /device/pending:
     get:
+      x-forge-auth: "session"
       tags: ["device"]
       operationId: "describePendingDevice"
       summary: "What a user_code is asking for, so the browser can show it."
@@ -584,6 +612,7 @@ paths:
 
   /device/approve:
     post:
+      x-forge-auth: "session"
       tags: ["device"]
       operationId: "approveDevice"
       summary: "Approve a waiting terminal. A browser session only."
@@ -603,6 +632,7 @@ paths:
 
   /device/token:
     post:
+      x-forge-auth: "none"
       tags: ["device"]
       operationId: "pollDeviceToken"
       summary: "Exchange an approved device_code for a token."

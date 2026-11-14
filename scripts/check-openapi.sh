@@ -68,12 +68,16 @@ for (const route of V1_ROUTES) {
 
 const documented = new Set();
 const scopeInSpec = new Map();
+const authInSpec = new Map();
 for (const [path, operations] of Object.entries(doc.paths ?? {})) {
     for (const [method, operation] of Object.entries(operations ?? {})) {
         const key = `${method.toUpperCase()} ${path}`;
         documented.add(key);
         if (operation && operation['x-forge-scope']) {
             scopeInSpec.set(key, operation['x-forge-scope']);
+        }
+        if (operation && operation['x-forge-auth']) {
+            authInSpec.set(key, operation['x-forge-auth']);
         }
     }
 }
@@ -89,14 +93,35 @@ for (const key of [...documented].sort()) {
     }
 }
 
-/* ------------------------------------------------------------------ scopes */
+/* ------------------------------------------------------- scopes, then auth */
+
+const AUTH_KINDS = ['none', 'optional', 'token', 'session'];
 
 for (const route of V1_ROUTES) {
     const key = `${route.method} ${toSpecPath(route.path)}`;
+
     const written = scopeInSpec.get(key) ?? null;
     if (written !== route.scope) {
         fail(`  ${key} needs scope ${JSON.stringify(route.scope)}, `
             + `${SPEC} says ${JSON.stringify(written)}`);
+    }
+
+    /*
+     * The auth kind is checked because /docs BUILDS ITS CURL EXAMPLES FROM
+     * IT. Before it existed the page guessed from the method, and told a
+     * reader to send a Bearer token to POST /device/code -- the one route
+     * whose purpose is getting a token when you have none. An example
+     * nobody can follow is worse than no example, and only a person trying
+     * it would ever have noticed.
+     */
+    if (!AUTH_KINDS.includes(route.auth)) {
+        fail(`  ${key} has auth ${JSON.stringify(route.auth)}, `
+            + `which is not one of ${AUTH_KINDS.join(', ')}`);
+    }
+    const writtenAuth = authInSpec.get(key) ?? null;
+    if (writtenAuth !== route.auth) {
+        fail(`  ${key} is auth ${JSON.stringify(route.auth)}, `
+            + `${SPEC} says ${JSON.stringify(writtenAuth)}`);
     }
 }
 

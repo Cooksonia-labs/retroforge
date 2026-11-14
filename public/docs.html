@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>API reference — Retro Forge</title>
+<meta name="description" content="The Retro Forge public API: forge a game, watch the build, download the package and publish it, over HTTP with a personal access token.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,600;0,700;1,400&family=Press+Start+2P&display=swap">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<!-- Two, because the band colour differs by theme and a browser picks the
+     matching one; app.css's --band in each case. -->
+<meta name="theme-color" content="#eae7df" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f0d12" media="(prefers-color-scheme: dark)">
+<!-- Unfurl tags, and unlike game.html's these are the FINAL answer rather
+     than a fallback: server/app.js rewrites a game page's per game, and
+     nothing rewrites this one, because every reader of /docs arrives at the
+     same page. The route list is fetched, so a scraper sees this card and
+     not the routes -- which is the right summary of the page anyway. -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Retro Forge">
+<meta property="og:title" content="API reference — Retro Forge">
+<meta property="og:description" content="The Retro Forge public API: forge a game, watch the build, download the package and publish it, over HTTP with a personal access token.">
+<meta property="og:image" content="favicon.svg">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="API reference — Retro Forge">
+<meta name="twitter:description" content="The Retro Forge public API: forge a game, watch the build, download the package and publish it, over HTTP with a personal access token.">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+  <div class="shell">
+    <a class="logo" href="index.html" aria-label="Retro Forge home"><svg class="mark" viewBox="0 0 14 16" aria-hidden="true"><rect x="2" y="0" width="10" height="4"/><rect x="0" y="4" width="14" height="11"/><rect class="o" x="4" y="1" width="6" height="1"/><rect class="o" x="4" y="3" width="6" height="1"/><rect class="o" x="2" y="6" width="10" height="7"/><rect x="3" y="7" width="8" height="3"/><rect x="3" y="11" width="6" height="1"/><rect x="2" y="15" width="2" height="1"/><rect x="6" y="15" width="2" height="1"/><rect x="10" y="15" width="2" height="1"/></svg><b>RETRO&nbsp;<span>FORGE</span></b></a>
+    <nav id="nav" aria-label="Site">
+      <a href="index.html">Make a game</a>
+      <a href="gallery.html">Gallery</a>
+      <a href="studio.html">Studio</a>
+      <a href="docs.html" aria-current="page">API</a>
+      <a href="about.html">About</a>
+    </nav>
+    <div class="headctl">
+      <button class="chip" id="themeBtn" type="button" aria-label="Switch between light and dark">Light mode</button>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <div class="shell">
+
+    <div class="block">
+      <h1>API reference <span class="chip" id="docver">v?</span></h1>
+      <p class="lede">Everything the website and the <code>forge</code> command do, as HTTP.
+        Every path below sits under <code>/api/v1</code>.</p>
+
+      <p>Authenticate with a personal access token &mdash; the same one
+        <code>forge login</code> stores &mdash; sent as
+        <code>Authorization: Bearer rf_pat_&hellip;</code>. Get one through the
+        device flow under <code>/api/v1/device</code>, or run
+        <code>forge login</code> and copy it out of <code>~/.forge/config.json</code>.</p>
+
+      <p>This page is rendered from
+        <a href="/api/v1/openapi.yaml">openapi.yaml</a>, which is committed in the
+        repository and checked against the server&rsquo;s own route table on every
+        push &mdash; so it cannot drift from what is actually running.</p>
+    </div>
+
+    <div id="docroot">
+      <section class="docsec">
+        <h2>Loading the reference&hellip;</h2>
+      </section>
+    </div>
+
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="shell">
+    <div class="cols">
+      <div class="brandcol">
+        <div class="flogo"><svg viewBox="0 0 14 16" aria-hidden="true"><rect x="2" y="0" width="10" height="4"/><rect x="0" y="4" width="14" height="11"/><rect class="o" x="4" y="1" width="6" height="1"/><rect class="o" x="4" y="3" width="6" height="1"/><rect class="o" x="2" y="6" width="10" height="7"/><rect x="3" y="7" width="8" height="3"/><rect x="3" y="11" width="6" height="1"/><rect x="2" y="15" width="2" height="1"/><rect x="6" y="15" width="2" height="1"/><rect x="10" y="15" width="2" height="1"/></svg><b>RETRO&nbsp;FORGE</b></div>
+        <p>New games for classic consoles — written and compiled by AI, played on real hardware.</p>
+      </div>
+      <div><h4>Make</h4>
+        <a href="index.html">Make a game</a><a href="gallery.html">Gallery</a><a href="studio.html">Studio</a><a href="docs.html">API</a></div>
+      <div><h4>Playing</h4>
+        <a href="about.html#main">Putting a game on an SD card</a><a href="about.html#main">What you need</a></div>
+      <div><h4>About</h4>
+        <a href="about.html#main">How it works</a><a href="about.html#main">Original content only</a></div>
+    </div>
+    <div class="base">© <span id="year">2026</span> Retro Forge. A fan-made homebrew project built with open-source tools. Not affiliated with Nintendo, Sony, Sega or any console manufacturer.</div>
+  </div>
+</footer>
+
+<div id="toast" role="status"></div>
+
+<script type="module" src="docs.js"></script>
+</body>
+</html>

@@ -79,6 +79,19 @@ export async function initAccount() {
     }
 
     if (answer.user) {
+        /*
+         * AI & USAGE, FOR SIGNED-IN PEOPLE ONLY, and here rather than in the
+         * markup for this file's own stated reason: the header is copied
+         * verbatim into nine pages and "a sign-in control pasted four times is
+         * three places to forget".
+         *
+         * And it must not be in the static nav even once: the page is
+         * session-gated, so a stranger clicking it gets a 401 -- a link that
+         * only ever refuses is worse than no link, which is the same judgement
+         * the sign-in control above makes about a server with no provider.
+         */
+        host.insertBefore(chip('AI & usage', { href: '/account' }), host.firstChild);
+
         const out = chip('Sign out');
         out.addEventListener('click', async () => {
             out.disabled = true;

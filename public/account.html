@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>AI &amp; usage — Retro Forge</title>
+<meta name="description" content="Who pays for the AI that writes your games, and where the model runs.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,600;0,700;1,400&family=Press+Start+2P&display=swap">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#eae7df" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f0d12" media="(prefers-color-scheme: dark)">
+<!-- Never indexed. This page shows one account's usage and the last four
+     characters of its API keys; the reasoning admin.html and device.html both
+     give for the same tag. -->
+<meta name="robots" content="noindex, nofollow">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+  <div class="shell">
+    <a class="logo" href="index.html" aria-label="Retro Forge home"><svg class="mark" viewBox="0 0 14 16" aria-hidden="true"><rect x="2" y="0" width="10" height="4"/><rect x="0" y="4" width="14" height="11"/><rect class="o" x="4" y="1" width="6" height="1"/><rect class="o" x="4" y="3" width="6" height="1"/><rect class="o" x="2" y="6" width="10" height="7"/><rect x="3" y="7" width="8" height="3"/><rect x="3" y="11" width="6" height="1"/><rect x="2" y="15" width="2" height="1"/><rect x="6" y="15" width="2" height="1"/><rect x="10" y="15" width="2" height="1"/></svg><b>RETRO&nbsp;<span>FORGE</span></b></a>
+    <nav id="nav" aria-label="Site">
+      <a href="index.html">Make a game</a>
+      <a href="gallery.html">Gallery</a>
+      <a href="docs.html">API</a>
+      <a href="about.html">About</a>
+    </nav>
+    <div class="headctl">
+      <button class="chip" id="themeBtn" type="button" aria-label="Switch between light and dark">Light mode</button>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <div class="shell">
+
+    <h1>AI &amp; usage</h1>
+    <p class="lede">Three ways to pay for the AI that writes your games. Each one
+      says plainly who pays and where the model runs — pick whichever suits you,
+      and change your mind whenever you like.</p>
+
+    <!-- THE METER. Filled by account.js; the markup carries no numbers,
+         because a number in the HTML is a number that is wrong before the
+         first request answers. -->
+    <section class="panel block" aria-labelledby="a-meter-h">
+      <h2 id="a-meter-h">Where you stand today</h2>
+      <p id="a-meter-line" role="status" aria-live="polite">Loading…</p>
+      <!-- The bar is REMOVED, not emptied, when there is nothing to measure:
+           an instance with no daily limit has no fraction, and an empty bar is
+           a reading. See account-view.js:meter. -->
+      <div id="a-meter-bar" class="meter" hidden>
+        <div id="a-meter-fill" class="meter-fill"></div>
+      </div>
+      <p class="note" id="a-meter-detail"></p>
+      <p class="note" id="a-meter-active"></p>
+    </section>
+
+    <!-- THE THREE MODES. Titles and sentences come from account-view.js so the
+         copy has one home and a test can read it. -->
+    <section class="block" aria-labelledby="a-modes-h">
+      <h2 id="a-modes-h">The three ways</h2>
+      <div id="a-modes" class="modes"></div>
+    </section>
+
+    <!-- MODE 2. One form per provider, built from what the server says it
+         stores -- never from a list written here, or a vendor the server
+         supports would silently have no form. -->
+    <section class="panel block" aria-labelledby="a-keys-h">
+      <h2 id="a-keys-h">Your own API keys</h2>
+      <p>Your key, our server, your bill. It is checked against the provider
+        before it is stored, encrypted at rest, never shown again, and you can
+        remove it at any time — forges then go back to the free tier.</p>
+      <p class="note" id="a-keys-msg" role="status" aria-live="polite"></p>
+      <div id="a-keys"></div>
+    </section>
+
+    <!-- MODE 3. Copy-paste, because the whole mode is a terminal. -->
+    <section class="panel block" aria-labelledby="a-local-h">
+      <h2 id="a-local-h">Your subscription, through your terminal</h2>
+      <p>A Claude or ChatGPT subscription <b>cannot</b> be used from a server —
+        it is a login that belongs to a person, not an API key. So this mode runs
+        the agent on your own machine, through a CLI you are already signed into,
+        and sends only the finished source here to be compiled. You pay your AI
+        provider nothing extra; we pay for the build.</p>
+      <p>Install one of these and sign in. Either works.</p>
+      <div id="a-local"></div>
+      <p class="note">It produces a package, not a gallery page: no forge ran on
+        this server, so there is nothing here to open. The artefacts land in
+        <code>./dist</code> like any other build.</p>
+    </section>
+
+  </div>
+</main>
+
+<script type="module" src="account.js"></script>
+</body>
+</html>

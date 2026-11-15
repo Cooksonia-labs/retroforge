@@ -155,6 +155,35 @@ async function serve({ record, scopes = ['forge', 'build'] } = {}) {
     return { send, asToken };
 }
 
+/** The same server, reached with a browser SESSION instead of a token. */
+async function serveWithSession() {
+    const stateRoot = scratch();
+    const tokens = createPatStore({ dir: join(stateRoot, 'tokens') });
+    const sessions = createSessions({ secret: SECRET });
+    const app = await createApp({
+        repoRoot: REPO_ROOT,
+        queue: { job: () => null, jobs: () => [], activeJobs: () => [], buildJob: () => null },
+        auth: { tokens, sessions, provider: stubProvider },
+        localRecord: () => {},
+    });
+    const server = app.listen(0);
+    await new Promise((resolve) => server.once('listening', resolve));
+    test.after(() => new Promise((resolve) => server.close(resolve)));
+    const { port } = server.address();
+    const asSession = {
+        cookie: `rf_session=${encodeURIComponent(sessions.issue(ALICE))}`,
+    };
+    const send = (method, path, headers = {}, body) => fetch(
+        `http://127.0.0.1:${port}${path}`,
+        {
+            method,
+            headers: body === undefined ? headers : { ...headers, 'content-type': 'application/json' },
+            body: body === undefined ? undefined : JSON.stringify(body),
+        },
+    );
+    return { send, asSession };
+}
+
 /* ------------------------------------------------- where the engine goes */
 
 test('THE SHARED-ENGINE LAYOUT MATCHES THE MAKEFILES, read off the Makefiles', () => {
@@ -610,4 +639,48 @@ test('THIS SUITE WRITES NOTHING INTO THE CHECKOUT', { skip: !expressAvailable },
         `${ledger} was created by a test; the recorder is not isolated`);
     /* And no game directory either -- the scaffold is a temp tree. */
     assert.equal(existsSync(join(REPO_ROOT, 'games', 'a-diver')), false);
+});
+
+/* --------------------------------------------- the AI & usage page's gate */
+
+test('BOTH SPELLINGS OF THE ACCOUNT PAGE ARE GATED',
+    { skip: !expressAvailable }, async () => {
+        /*
+         * `express.static`'s `extensions: ['html']` serves public/account.html
+         * at /account AND at /account.html, so gating only the pretty one
+         * leaves the other wide open -- and this page shows one account's
+         * usage and the last four characters of its API keys. server/admin.js
+         * states the same trap in the same words for /admin.
+         *
+         * Asserted on BOTH paths because the failure is invisible from the
+         * one that works: /account would 401 correctly while /account.html
+         * served the page to anybody who guessed it.
+         */
+        const http = await serve();
+
+        for (const path of ['/account', '/account.html']) {
+            const anonymous = await http.send('GET', path, {});
+            assert.equal(anonymous.status, 401, `${path} was served to a stranger`);
+            const body = await anonymous.text();
+            assert.equal(body.includes('<h1>AI'), false, `${path} leaked the page body`);
+        }
+    });
+
+test('a signed-in session gets the page', { skip: !expressAvailable }, async () => {
+    /*
+     * The positive control, without which the test above passes against a
+     * route that refuses everybody -- which would be a page nobody can reach
+     * and a feature that silently does not exist.
+     *
+     * A SESSION, not the token: the page manages the credential that bills
+     * you, and server/byok-routes.js refuses a token for that.
+     */
+    const http = await serveWithSession();
+    for (const path of ['/account', '/account.html']) {
+        const res = await http.send('GET', path, http.asSession);
+        assert.equal(res.status, 200, path);
+        const body = await res.text();
+        assert.match(body, /AI &amp; usage/);
+        assert.match(body, /account\.js/);
+    }
 });

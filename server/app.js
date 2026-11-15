@@ -296,6 +296,32 @@ export async function createApp({
     registerByokRoutes({ app, auth: authn, fail, byok, queue, isOwnerId: authn.isOwnerId });
 
     /*
+     * Prompt 44: the AI & usage page, mounted HERE and under BOTH SPELLINGS,
+     * for the reason the admin page is and in the same words.
+     * `express.static`'s `extensions: ['html']` would serve public/account.html
+     * at /account AND at /account.html to anybody at all -- so gating only the
+     * pretty one leaves the other wide open, and this page shows one account's
+     * usage and the last four characters of its API keys.
+     *
+     * A SESSION, NOT ADMIN: it is the user's own page. Signed out, it is a 401
+     * rather than a page that renders empty and looks broken.
+     */
+    for (const path of ['/account', '/account.html']) {
+        app.get(path, (req, res) => {
+            if (!authn.requireUser(req, res)) {
+                return;
+            }
+            const page = join(repoRoot, 'public', 'account.html');
+            if (!existsSync(page)) {
+                fail(res, 404, 'no such endpoint: GET /account',
+                    { code: API_CODES.NOT_FOUND });
+                return;
+            }
+            res.type('html').send(readFileSync(page, 'utf8'));
+        });
+    }
+
+    /*
      * Prompt 44: the scaffold a `forge new --local` run is handed, so the
      * agent on somebody's own machine gets the same prompt and the same files
      * a server-side forge would. Registered BEFORE the stream handler below,

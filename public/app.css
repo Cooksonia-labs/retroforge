@@ -15,7 +15,9 @@
  * light-mode site that is unreadable.
  *
  * Rules that existed only for the demo's Account view (.mode/.keys/.meter)
- * are not here -- there are no accounts, and Prompt 22 has three pages.
+ * were not here for twenty-two prompts -- "there are no accounts, and Prompt
+ * 22 has three pages". Prompt 44 built the account page that needed them, so
+ * they are back, at the bottom, under their own heading.
  */
 
 /* Retro Forge — dark arcade cabinet. Near-black field under CRT scanlines,
@@ -442,3 +444,40 @@ footer.foot{margin-top:clamp(40px,6vw,72px);background:var(--band);border-top:1p
   .docresp{grid-template-columns:1fr;gap:0 0}
   .docresp dd{margin:0 0 8px}
 }
+
+/* ---- AI & usage (Prompt 44) ----------------------------------------------
+ *
+ * The three rules the header note says were removed when there were no
+ * accounts, restored for the page that has them: a MODE card, the KEY forms,
+ * and the usage METER.
+ *
+ * `.mode` rather than reusing `.card`: that one is a gallery tile -- a link
+ * wrapping a canvas, with `.meta` and `.sub` children -- and borrowing it
+ * would inherit a hover border and a layout meant for a picture.
+ */
+.modes{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.mode{background:var(--cloud);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.mode h3{margin:0 0 8px;font-size:1rem}
+.mode p{margin:0 0 8px}
+.mode p:last-child{margin-bottom:0}
+/* The one in use, marked with the accent AND said in words by account.js --
+   a border is not a sentence. */
+.mode.on{border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
+
+/* A form label. Used by device.html since Prompt 36 and styled by nothing
+   until now, which is why it looked like body text on both pages. */
+.lab{display:block;margin:12px 0 6px;font:600 .82rem var(--disp);color:var(--ink-soft)}
+
+/* The meter. HIDDEN by account.js when there is no limit to measure against,
+   never drawn empty -- see public/account-view.js:meter. */
+.meter{height:10px;border-radius:999px;background:var(--raised);
+  border:1px solid var(--line);overflow:hidden;margin:10px 0}
+.meter-fill{height:100%;background:var(--blue);transition:width .2s ease}
+.meter[hidden]{display:none}
+
+/* Copy-paste commands. `white-space:pre` so a multi-line block copies as the
+   sequence it is, and `overflow-x:auto` so a long command scrolls rather than
+   widening the page. */
+.code{background:var(--con-bg);color:var(--con-ink);border:1px solid var(--bezel-line);
+  border-radius:8px;padding:12px 14px;margin:8px 0 0;overflow-x:auto;white-space:pre;
+  font:.85rem/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}

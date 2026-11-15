@@ -2,6 +2,42 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 44 — bring your own compute
+
+- **A page that offers a way to pay is a promise, so the bar is a game that
+  came out.** Three modes now, each saying who pays and where the model runs:
+  the free tier on the operator's key, a user's own Anthropic *or* OpenAI key
+  on this server, and `forge new --local`, which runs the agent on the user's
+  own machine through their signed-in Claude Code or Codex CLI and only the
+  build here. The third exists because a consumer subscription **cannot** be
+  used from a server -- it is a browser login belonging to a person -- and
+  that single fact shapes the whole mode. `CLAUDE.md` gained a launch rule:
+  all three work before the site goes public, and `docs/COMPUTE.md` is the
+  user-facing half.
+- **Four quiet money bugs, each of which would have billed the wrong person
+  with nothing logged.** The key store defaulted to the Anthropic verifier, so
+  an OpenAI key would have been offered to `api.anthropic.com` and reported as
+  "Anthropic rejected that key" -- about a key the user never gave Anthropic.
+  `forgeEnv` cleared one vendor's variables, leaving a child with two
+  credentials and `FORGE_PROVIDER` to choose between them. `paymentFor` asked
+  only about Anthropic, so an OpenAI-only account was put on the house key and
+  counted against the free tier. And the usage route did the same, so the
+  meter would have reported a free tier untouched by runs that happened. The
+  AAD now binds the provider as well as the owner, which forced the migration
+  to RE-SEAL a v1 key rather than carry it across: an AAD lives in the GCM tag,
+  so a verbatim carry would leave exactly the accounts that predate this prompt
+  permanently unable to tell one vendor's key from another's.
+- **`--bare` looks like the right flag for a headless agent and silently turns
+  this feature off.** Its own help text: *"Anthropic auth is strictly
+  ANTHROPIC_API_KEY or apiKeyHelper via --settings (OAuth and keychain are
+  never read)"* -- and a subscription login is OAuth.
+  `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1` does the useful half and keeps the login,
+  proven by differential against the real binary rather than by reading a flag
+  list. A real build also showed what no unit test could: `build.sh` mounts an
+  out-of-repo game as a single `/game`, so a self-contained upload failed as
+  the Makefile's own "Cannot find templates/common" -- which reads as a broken
+  GAME rather than as a mount one directory too deep.
+
 ## Prompt 37 — the public API, and a record that did not say who paid
 
 - **`/api/v1` is a URL REWRITE, not a second registration, and that is the

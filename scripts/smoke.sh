@@ -190,7 +190,7 @@ PY
     say "TypeScript ban: $scanned files scanned, no violations"
 }
 
-head1 "1/9  TypeScript ban"
+head1 "1/10  TypeScript ban"
 ts_ban
 
 # ---------------------------------------------------------------------------
@@ -200,7 +200,7 @@ ts_ban
 # so an empty glob fails rather than passing over nothing.
 # ---------------------------------------------------------------------------
 
-head1 "2/9  make test"
+head1 "2/10  make test"
 make test
 
 # ---------------------------------------------------------------------------
@@ -269,7 +269,7 @@ syntax_checks() {
     find . -name '__pycache__' -type d -prune -exec rm -rf {} + 2>/dev/null || true
 }
 
-head1 "3/9  Syntax: JavaScript, shell, Python"
+head1 "3/10  Syntax: JavaScript, shell, Python"
 syntax_checks
 
 # ---------------------------------------------------------------------------
@@ -293,7 +293,7 @@ syntax_checks
 #    the Makefile's own "Cannot find templates/common".
 # ---------------------------------------------------------------------------
 
-head1 "4/9  Config constants, doc references, the API spec and build mounts"
+head1 "4/10  Config constants, doc references, the API spec and build mounts"
 ./scripts/check-config-constants.sh
 ./scripts/check-doc-references.sh
 ./scripts/check-openapi.sh
@@ -1320,7 +1320,7 @@ toolchain_build() {
     boot_checks
 }
 
-head1 "5/9  Sandbox, then build, package and boot: wii-starter, four templates (wii + gc), the mesh chain, top-down (ps1, gba, psp, genesis, n64, nds, dreamcast)"
+head1 "5/10  Sandbox, then build, package and boot: wii-starter, four templates (wii + gc), the mesh chain, top-down (ps1, gba, psp, genesis, n64, nds, dreamcast)"
 if ! command -v docker >/dev/null 2>&1; then
     skip "the sandbox check and toolchain build (stage 5)" "docker is not on PATH"
 else
@@ -1446,7 +1446,7 @@ STUB
     say "forged $SMOKE_SLUG for $target and verified $(wc -c <"$zip" | tr -d ' ') bytes"
 }
 
-head1 "6/9  Forge a game for each console and assert its package"
+head1 "6/10  Forge a game for each console and assert its package"
 if [ "${SMOKE_FORGE:-stub}" = "skip" ]; then
     skip "the forge stage (stage 6)" "SMOKE_FORGE=skip was set"
 elif ! command -v docker >/dev/null 2>&1; then
@@ -1460,14 +1460,86 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# 7. THE DEEP SEAM TEST, opt-in and macOS-only. See the note on stage 6.
+# 7. THE LOCAL SCAFFOLD -- the half of `forge new --local` that needs no agent.
+#
+#    Prompt 44's third compute mode runs the AI on the USER'S machine, so the
+#    end-to-end path cannot be a gate: it needs a signed-in Claude Code or
+#    Codex CLI, and it spends somebody's subscription. What CAN be gated is
+#    everything on this side of that: the server assembles a scaffold, the
+#    client writes it out, and the result compiles.
+#
+#    THAT IS THE PART THAT BREAKS QUIETLY. The game only compiles beside the
+#    shared engine, and the engine is a SIBLING of the game -- so a scaffold
+#    missing it, or a layout one directory out, fails as the Makefile's own
+#    "Cannot find templates/common", which reads as a broken GAME. This stage
+#    builds the untouched scaffold and asserts an artefact came out.
+#
+#    No agent, no key, no network: scaffoldForLocal is called directly and
+#    `forge import` compiles the result.
 # ---------------------------------------------------------------------------
 
-head1 "7/9  Deep seam test (opt-in)"
+head1 "7/10  The --local scaffold compiles untouched"
+if [ "${SMOKE_LOCAL:-1}" = "0" ]; then
+    skip "the local-scaffold stage (stage 7)" "SMOKE_LOCAL=0 was set"
+elif ! command -v docker >/dev/null 2>&1; then
+    skip "the local-scaffold stage (stage 7)" "docker is not on PATH"
+else
+    local_dir="$(mktemp -d)"
+    node --input-type=module <<NODE
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { scaffoldForLocal } from './server/local.js';
+import { prepareFromTemplate } from './forge/prepare.js';
+
+const out = scaffoldForLocal({
+    prompt: 'a smoke test diver',
+    repoRoot: process.cwd(),
+    target: 'wii',
+    prepare: prepareFromTemplate,
+    deps: {
+        readFile: (at) => readFileSync(at, 'utf8'),
+        gitStatusPaths: () => [],
+        now: () => new Date(),
+    },
+});
+
+/* Exactly what cli/local.js does with the payload. */
+for (const file of out.files) {
+    const at = join('$local_dir', ...file.path.split('/'));
+    mkdirSync(dirname(at), { recursive: true });
+    writeFileSync(at, Buffer.from(file.base64, 'base64'));
+}
+writeFileSync(join('$local_dir', 'PROJECT'), out.project);
+console.log(\`scaffold: \${out.files.length} files, project \${out.project}\`);
+NODE
+    local_project="$(cat "$local_dir/PROJECT")"
+    rm -f "$local_dir/PROJECT"
+    ok "the server produced a scaffold for $local_project"
+
+    # The engine must be a SIBLING of the game, which is what makes the upload
+    # buildable at all. Asserted before the build, so a missing one is named
+    # rather than arriving as a compiler error.
+    [ -d "$local_dir/common" ] \
+        || die "the scaffold has no common/ beside the game -- it cannot compile"
+    [ -f "$local_dir/$local_project/Makefile" ] \
+        || die "the scaffold has no Makefile"
+    ok "the shared engine is beside the game, where the Makefile looks"
+
+    node forge/cli.js import "$local_dir/$local_project" --target wii \
+        || die "the untouched --local scaffold did not compile"
+    ok "the untouched scaffold compiles through forge import"
+    rm -rf "$local_dir"
+fi
+
+# ---------------------------------------------------------------------------
+# 8. THE DEEP SEAM TEST, opt-in and macOS-only. See the note on stage 6.
+# ---------------------------------------------------------------------------
+
+head1 "8/10  Deep seam test (opt-in)"
 if [ "${SMOKE_DEEP:-0}" = "1" ]; then
     ./scripts/forge-smoke.sh
 else
-    skip "scripts/forge-smoke.sh (stage 7)" \
+    skip "scripts/forge-smoke.sh (stage 8)" \
          "set SMOKE_DEEP=1 to run it -- macOS only, it asserts the Dolphin preview contract"
 fi
 
@@ -1536,7 +1608,7 @@ deploy_config() {
     say "PASS -- the deployment config parses. The done-when needs a real VM."
 }
 
-head1 "8/9  Deployment config (opt-in)"
+head1 "9/10  Deployment config (opt-in)"
 if [ "${SMOKE_DEPLOY:-0}" != "1" ]; then
     skip "the deployment config check (stage 8)" \
          "set SMOKE_DEPLOY=1 to run it -- it needs docker and pulls caddy:2-alpine"
@@ -1587,7 +1659,7 @@ PY
     esac
 }
 
-head1 "9/9  Collector disc (opt-in)"
+head1 "10/10  Collector disc (opt-in)"
 if [ "${SMOKE_DISC:-0}" != "1" ]; then
     skip "the disc build (stage 9)" \
          "set SMOKE_DISC=1 to run it -- it downloads a disc template on first run"

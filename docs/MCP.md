@@ -81,7 +81,7 @@ making and compiling games but not showing them to anybody.
 | Tool | What it does |
 |---|---|
 | `list_templates` | the three templates and nine consoles, offline — no token, no request |
-| `forge_game` | start a forge from a prompt; returns a slug immediately |
+| `forge_game` | start a forge from a prompt, for one or more consoles; returns a slug immediately |
 | `get_build_log` | status and log tail for a forge (`slug`) or a build (`build_id`) |
 | `build_repo` | compile a connected GitHub repository |
 | `download_package` | write a finished game's package to a file here |
@@ -90,6 +90,13 @@ making and compiling games but not showing them to anybody.
 The normal sequence is `forge_game` → `get_build_log` until `done` → `download_package`.
 Each result carries a `next` field naming the tool to call and the arguments to call it
 with, so the chain does not depend on the model remembering this page.
+
+**`forge_game` takes `targets`, an array.** A game is for the consoles its creator picks,
+and several is ONE forge: one run against the daily cap, one slug, one log to poll — and
+one package per console afterwards. It is all or nothing, so a game is `ok` only when
+every console asked for built and verified; pick the ones that are wanted rather than all
+nine. `list_templates` says which template exists on which console, offline and without a
+token, which is the cheap way to find out before spending a run.
 
 **A forge takes 5–25 minutes and is capped at five a day.** A call that succeeded must
 not be repeated to "retry" — poll the log instead. The three ways forging can be refused

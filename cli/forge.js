@@ -162,6 +162,11 @@ export async function run(argv, {
                  * round trip behind it.
                  */
                 prompt: positional.join(' '),
+                /* The LIST, and the primary beside it -- see the --target
+                 * case in args.js for why both go on the wire. `build` below
+                 * keeps a single target on purpose: it compiles code that
+                 * already exists, and a repository is one toolchain. */
+                targets: options.targets,
                 target: options.target,
                 visibility: options.visibility,
                 out,

@@ -142,8 +142,20 @@ test('a valued flag refuses a missing value rather than eating the next flag', (
 });
 
 test('--target and --visibility are closed sets, refused by name', () => {
+    /*
+     * THE SUBSTANCE, NOT ONE PHRASING. Prompt 46 made --target a list and
+     * routed it through parseList, the same parser --scope uses, so the
+     * wording is the shared one -- "unknown console "snes". Expected any of
+     * ...". What must hold is what a refusal has to DO: name the thing that
+     * was typed, so a typo is visible, and name every console that would have
+     * worked, so there is something to do about it.
+     */
     assert.throws(() => parseArgs(['new', 'a game', '--target', 'snes']),
-        /--target must be one of .*got "snes"/);
+        /"snes"[\s\S]*wii, gc, ps1, gba, psp, genesis, n64, nds, dreamcast/);
+    /* A LIST is refused if ANY member is -- accepting the good ones and
+     * dropping the rest would forge for fewer consoles than were asked for. */
+    assert.throws(() => parseArgs(['new', 'a game', '--target', 'wii,snes']),
+        /"snes"/);
     assert.throws(() => parseArgs(['new', 'a game', '--visibility', 'secret']),
         /--visibility must be one of .*got "secret"/);
     /*

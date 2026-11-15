@@ -2,6 +2,49 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 46 — pick your consoles: multi-target forging
+
+- **A game is for the consoles its creator picks, and several is ONE forge.**
+  `game.json` carries `targets: [...]`; the picker takes one or more and the
+  CLI takes `--target wii,gba,psp`. One multi-console run counts ONCE against
+  the daily cap, and that needed no code at all -- `server/queue.js` DERIVES
+  the count from on-disk records plus in-flight forge jobs, so it holds as
+  long as a run stays one `enqueue()` writing one `game.json`. A loop there
+  would have multiplied it silently, which is why the comment at that call
+  says so. Builds fan out INSIDE the repair loop, so a game that compiles for
+  the Wii and fails for the GBA gets repaired rather than reported, and a game
+  is `ok` only when EVERY console asked for built and verified. **Done when:
+  one prompt forged for `wii,gba,psp` -- three packages with three distinct
+  names, `verify.sh` passing per target (`bytes` for the Wii, `boot` for the
+  other two), and the negative half: a stub that breaks only the GBA's draw.c
+  leaves `status: failed` and NO zip at all.**
+
+- **The prerequisite was `theme.h`, and without it the done-when could not
+  have been claimed honestly.** Every non-Wii tree STAGED its gameplay out of
+  pristine `templates/` while a Wii game had its own editable copies, because
+  `templates/` is simultaneously the canonical gameplay copy and the devkitPPC
+  console layer. So a `wii+gba` game would have shipped the real game for the
+  Wii and the untouched template for the GBA -- which `forge/run.js` already
+  refuses by name as "the dangerous success". The 56 constants that do not
+  change when the screen does -- the title, the run length, frame counts,
+  ratios, scores and every colour -- now live once, and every console's tree
+  stages the GAME's copy. Proven by reading the compiler's own `-MMD` output
+  rather than trusting a green build: the staged file is byte-identical to the
+  Wii's, so success alone cannot tell them apart.
+
+- **Three bugs found on the way out, each bigger than the change that
+  surfaced it.** `applyRename`'s `else` branch assumed the PlayStation and
+  opened an `iso.xml` six trees do not have, so `forge --target gba` -- and
+  psp, genesis, n64, nds, dreamcast -- could not scaffold a game AT ALL; their
+  TEMPLATES build, because `smoke.sh` builds templates, and nothing had ever
+  forged one. `verifyRename`'s devkitPPC predicate had drifted from
+  `applyRename`'s, rejecting N64 and Dreamcast games for lacking a Homebrew
+  Channel manifest neither console can use. And the PS1's new gameplay probe
+  used `EXISTS` on an unnormalised path, which CMake documents as undefined --
+  it returned false for a file the container could plainly see, so a forged
+  PlayStation game silently staged the pristine template and only the title
+  inside the `.bin` said otherwise.
+
 ## Prompt 38 — the MCP server, and two endpoints that disagree
 
 - **`mcp/`, Retro Forge as six tools an agent calls.** `list_templates`,

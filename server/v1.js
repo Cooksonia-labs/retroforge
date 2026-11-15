@@ -114,6 +114,9 @@ export const V1_ROUTES = Object.freeze([
     /* Publishing. */
     { method: 'PATCH', path: '/api/v1/games/:slug/visibility', scope: 'publish', auth: 'token' },
 
+    /* Forging with your own AI, on your own machine -- the scaffold only. */
+    { method: 'POST', path: '/api/v1/forge/local', scope: 'forge', auth: 'token' },
+
     /* Compiling code you already have. */
     { method: 'POST', path: '/api/v1/build', scope: 'build', auth: 'token' },
     { method: 'POST', path: '/api/v1/build/repo', scope: 'build', auth: 'token' },

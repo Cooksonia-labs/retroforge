@@ -316,6 +316,56 @@ paths:
         "409":
           description: "slug_taken -- the record cannot be read or written."
 
+  /forge/local:
+    post:
+      x-forge-scope: "forge"
+      x-forge-auth: "token"
+      tags: ["forging"]
+      operationId: "forgeLocal"
+      summary: "The scaffold for a forge you run on your own machine."
+      description: |
+        `{"prompt": "a lone diver ...", "target": "wii", "template": "top-down"}`
+
+        FOR `forge new --local`, WHERE THE AI RUNS ON YOUR COMPUTER. A
+        consumer Claude or ChatGPT subscription cannot be used from a
+        server -- the credential is a browser login tied to a person -- so
+        that mode runs the agent where your login already works and sends
+        only the finished source here to be compiled.
+
+        This route hands over the two things the client cannot work out for
+        itself: the `instructions` a server-side forge would have given the
+        agent, and the `files` it would have put in front of it. Both come
+        from the same places a run on the house key reads them, so a local
+        run and a hosted run start from identical bytes.
+
+        NOTHING IS QUEUED AND NOTHING RUNS. There is no job and no stream:
+        the response is the whole answer. Write `files` out at their own
+        paths, run your agent in `project`, then POST the tree to `/build`
+        with `"project"` set to the same name.
+
+        `files` carries the game AND the shared engine it compiles against,
+        because the instructions tell the agent to read those headers for
+        every signature it uses -- and because the game does not compile
+        without them. The engine is a SIBLING of the game, which is why the
+        upload names a project directory instead of being flat.
+
+        It does not count against the free tier: that counts runs on this
+        server's key, and this spends none of it. The build it leads to is
+        limited on its own terms.
+      responses:
+        "201":
+          description: |
+            slug, title, target, template, project, instructions,
+            systemPrompt, systemPromptSha256, files and the build URL.
+        "400":
+          description: "bad_request -- no prompt, or a console this does not build for."
+        "401":
+          description: "sign_in_required, or a token code."
+        "403":
+          description: "insufficient_scope -- this needs `forge`."
+        "500":
+          description: "server_error -- this server could not prepare a scaffold."
+
   /build:
     post:
       x-forge-auth: "token"

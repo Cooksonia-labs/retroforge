@@ -115,6 +115,44 @@ The CLI knows nothing about consoles or package names — the server tells it wh
 stream is and where the artefact is, so a tenth console needs no new version of this
 command.
 
+### Using the AI subscription you already pay for
+
+```
+forge new "<prompt>" --local [--local-agent claude|codex] [--target <console>]
+                             [--out <dir>] [--no-download] [--json]
+```
+
+**The AI runs on your machine; only the build runs on the server.** A consumer Claude or
+ChatGPT plan cannot be used from a server — the credential is a browser login tied to a
+person — so this mode drives the CLI you are already signed into and sends only the
+finished source up to be compiled.
+
+You need **Claude Code** (`npm i -g @anthropic-ai/claude-code`, then `claude login`) or
+the **Codex CLI** (`npm i -g @openai/codex`, then `codex login`). Either one works. With
+both installed, the first signed-in one is used, or name one with `--local-agent`.
+
+What happens, in order:
+
+1. the agent on your machine is found and its login is reported, so you know **who is
+   paying** before anything starts;
+2. the server hands down the **same prompt and the same files** a hosted forge would use —
+   the game scaffold plus the shared engine it compiles against;
+3. your agent writes the game in a scratch directory outside any checkout;
+4. the source is uploaded and compiled on the server, with the log streamed as usual;
+5. the artefacts land in `./dist/` like any other build.
+
+Two things worth knowing before you use it:
+
+- **It produces a package, not a page.** There is no gallery entry and no slug for
+  `forge open`, because no forge ran on the server. That is the whole point of the mode.
+- **An API-key login is allowed and is reported as what it is.** If your `claude` is
+  authenticated with `ANTHROPIC_API_KEY` rather than a subscription, this still works and
+  you are billed per token — so it says so, in those words, before it starts.
+
+Your own `CLAUDE.md` files are **not** read during the run. The agent is given forge's
+instructions and nothing else, so a local game is written to the same brief as a hosted
+one rather than to whatever your current project happens to say.
+
 ## Building your own code
 
 ```

@@ -199,7 +199,7 @@ export function collect(root) {
  * person can act on: knowing an upload is too big BEFORE waiting for it to
  * transfer is the difference between a sentence and a timeout.
  */
-export function packManifest({ files, target = null, bytes = null }) {
+export function packManifest({ files, target = null, bytes = null, project = null }) {
     if (files.length === 0) {
         throw new CliError(
             'there is nothing to build here. `forge build` uploads the source '
@@ -221,6 +221,14 @@ export function packManifest({ files, target = null, bytes = null }) {
 
     return gzipSync(Buffer.from(JSON.stringify({
         ...(target ? { target } : {}),
+        /*
+         * WHICH SUBDIRECTORY HOLDS THE PROJECT, for a tree that ships its own
+         * shared engine beside the game -- which is what `forge new --local`
+         * produces, because every template's Makefile finds that engine as a
+         * SIBLING. Omitted otherwise, which is every `forge build` of a
+         * repository. server/manifest.js explains the shape.
+         */
+        ...(project ? { project } : {}),
         files: files.map((file) => ({
             path: file.path,
             /* Only the executable bit is worth sending, and it is all the
@@ -284,6 +292,12 @@ export async function buildHere({
     client,
     dir = '.',
     target = null,
+    /*
+     * The subdirectory of `dir` that is the project, or null for `dir` itself.
+     * Only `forge new --local` passes it: that flow writes the shared engine
+     * beside the game and the game is what gets built.
+     */
+    project = null,
     out = (line) => process.stdout.write(`${line}\n`),
     outDir = DEFAULT_OUT,
     download = true,
@@ -296,7 +310,7 @@ export async function buildHere({
     }
 
     const { files, skipped, bytes } = collect(root);
-    const body = packManifest({ files, target, bytes });
+    const body = packManifest({ files, target, bytes, project });
 
     if (!json) {
         out(`uploading ${files.length} file${files.length === 1 ? '' : 's'} `

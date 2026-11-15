@@ -371,6 +371,39 @@ test('an agent event becomes one readable line, or silence', () => {
         }),
         '  Write source/main.c',
     );
+
+    /*
+     * AND AN ABSOLUTE PATH IS TRIMMED TO THE GAME, which the first real run
+     * made unmissable: Claude Code reports absolute paths, the scratch tree is
+     * a mkdtemp under the system temp directory, and every `Read` line came
+     * out as 150 characters of /private/var/folders/… before reaching the
+     * filename -- forty times over, burying everything the agent was saying.
+     */
+    const dir = '/private/var/folders/3z/x/T/forge-local-diver-ab12/upload/a-lone-diver';
+    assert.equal(
+        eventLine({
+            type: 'assistant',
+            message: {
+                content: [{
+                    type: 'tool_use', name: 'Read',
+                    input: { file_path: `${dir}/source/config.h` },
+                }],
+            },
+        }, { dir }),
+        '  Read source/config.h',
+    );
+
+    /* A path OUTSIDE the game is left whole: that is the agent reaching
+     * beyond its own tree, and the full path is what a reader wants. */
+    assert.equal(
+        eventLine({
+            type: 'assistant',
+            message: {
+                content: [{ type: 'tool_use', name: 'Read', input: { file_path: '/etc/hosts' } }],
+            },
+        }, { dir }),
+        '  Read /etc/hosts',
+    );
     assert.equal(
         eventLine({ message: { content: [{ type: 'text', text: 'Reshaping the arena.\nThen the enemies.' }] } }),
         '  Reshaping the arena.',

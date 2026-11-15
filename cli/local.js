@@ -110,6 +110,28 @@ export function promptFor(scaffold, { wantsSystemPromptFile }) {
 }
 
 /**
+ * A path as the person reading the terminal thinks of it.
+ *
+ * Claude Code reports ABSOLUTE paths, and the scratch tree is a mkdtemp under
+ * the system temp directory -- so an unmodified `Read` line in a real run came
+ * out as 150 characters of `/private/var/folders/3z/cwdv3dm14yqg1z0yt0dqw98m…`
+ * before reaching the filename, forty times over. Measured on the first real
+ * run, where it buried everything the agent was actually saying.
+ *
+ * Trimmed to the game directory, which is the root the agent was told about
+ * and the only part of that path that means anything. A path OUTSIDE it is
+ * left alone rather than mangled: that is a file the agent reached for beyond
+ * its own tree, and the full path is exactly what a reader wants to see.
+ */
+export function shorten(path, dir) {
+    if (typeof path !== 'string' || !dir) {
+        return path;
+    }
+    const prefix = dir.endsWith('/') ? dir : `${dir}/`;
+    return path.startsWith(prefix) ? path.slice(prefix.length) : path;
+}
+
+/**
  * A line a person can read, from one of the agent's stream events.
  *
  * Returns null for everything it does not recognise, so a new event type is
@@ -117,7 +139,7 @@ export function promptFor(scaffold, { wantsSystemPromptFile }) {
  * stream-json and Codex's `--json`; neither is a documented contract, which is
  * exactly why an unknown event prints nothing instead of being guessed at.
  */
-export function eventLine(event) {
+export function eventLine(event, { dir = null } = {}) {
     if (!event || typeof event !== 'object') {
         return null;
     }
@@ -133,7 +155,7 @@ export function eventLine(event) {
             .filter((block) => block?.type === 'tool_use' && block.name)
             .map((block) => {
                 const path = block.input?.file_path ?? block.input?.path ?? null;
-                return path ? `${block.name} ${path}` : block.name;
+                return path ? `${block.name} ${shorten(path, dir)}` : block.name;
             });
         if (tools.length > 0) {
             return `  ${tools.join(', ')}`;
@@ -265,7 +287,7 @@ export async function newGameLocal({
             if (json) {
                 return;
             }
-            const line = eventLine(event);
+            const line = eventLine(event, { dir: projectDir });
             if (line !== null) {
                 out(line);
             }

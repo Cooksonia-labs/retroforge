@@ -14,6 +14,7 @@ becomes unblocked afterwards. The index below is the whole list.
 | [002](002-hardware-frame-capture.md) | Run `stealth-3d` on a console, bring back the CSV | Prompt 34's 60fps acceptance bar; `PLAN.md` M3 | 2026-11-07 |
 | [003](003-playtest-the-starter.md) | Play the starter and say how it feels | every constant in `stealth-3d/source/config.h`; the README's missing range table | 2026-11-07 |
 | [004](004-gamecube-sd-gecko.md) | An SD Gecko, for the GameCube paths | GameCube save/capture, and the `carda:` root generally | 2026-11-07 |
+| [005](005-api-keys-for-the-two-byok-modes.md) | An Anthropic key and an OpenAI key | Prompt 44's launch rule: two of the three compute modes have never run against a real vendor | 2026-11-15 |
 
 ## What goes in here, and what does not
 

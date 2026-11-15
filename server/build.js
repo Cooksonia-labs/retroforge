@@ -41,6 +41,7 @@ import {
 import {
     buildVerdict,
     defaultSpawnBuild,
+    stageProjectAs,
     defaultSpawnRepoBuild,
     isBuildId,
     isFullName,
@@ -148,8 +149,15 @@ export function registerBuildRoutes({
         const out = outputDir(repoRoot, id);
 
         let written;
+        let project = null;
         try {
             written = writeManifest({ files: manifest.files, dir });
+            if (manifest.project) {
+                /* See stageProjectAs: the compiled directory's basename has to
+                 * be the build id, or the artefacts land somewhere this
+                 * server's own routes do not look. */
+                project = stageProjectAs({ dir, project: manifest.project, id });
+            }
         } catch (cause) {
             fail(res, 500, `the source tree could not be written: ${cause.message}`,
                 { code: API_CODES.SERVER_ERROR });
@@ -163,7 +171,7 @@ export function registerBuildRoutes({
                 target: manifest.target,
                 artifactsAt: out,
                 spawn: () => spawnBuild({
-                    repoRoot, dir, target: manifest.target, log, project: manifest.project,
+                    repoRoot, dir, target: manifest.target, log, project,
                 }),
                 decide: buildVerdict,
             });

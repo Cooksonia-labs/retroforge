@@ -165,11 +165,12 @@ test('the scaffold is written at the paths the server gave', async () => {
     const h = harness();
     await run(h);
 
-    assert.ok(existsSync(join(h.root, 'sunken-city', 'Makefile')));
-    assert.ok(existsSync(join(h.root, 'sunken-city', 'source', 'main.c')));
-    assert.ok(existsSync(join(h.root, 'common', 'sprite.h')));
+    const upload = join(h.root, 'upload');
+    assert.ok(existsSync(join(upload, 'sunken-city', 'Makefile')));
+    assert.ok(existsSync(join(upload, 'sunken-city', 'source', 'main.c')));
+    assert.ok(existsSync(join(upload, 'common', 'sprite.h')));
     assert.equal(
-        readFileSync(join(h.root, 'sunken-city', 'Makefile'), 'utf8'),
+        readFileSync(join(upload, 'sunken-city', 'Makefile'), 'utf8'),
         'all:\n\t@true\n',
     );
 });
@@ -182,7 +183,7 @@ test('THE AGENT RUNS IN THE GAME, NOT IN THE TREE ABOVE IT', async () => {
      */
     const h = harness();
     await run(h);
-    assert.equal(h.calls.agents[0].dir, join(h.root, 'sunken-city'));
+    assert.equal(h.calls.agents[0].dir, join(h.root, 'upload', 'sunken-city'));
 });
 
 test('THE UPLOAD IS ROOTED ABOVE THE GAME, with the project named', async () => {
@@ -198,27 +199,56 @@ test('THE UPLOAD IS ROOTED ABOVE THE GAME, with the project named', async () => 
     await run(h);
 
     assert.equal(h.calls.builds.length, 1);
-    assert.equal(h.calls.builds[0].dir, h.root, 'the upload root is the game, not its parent');
+    assert.equal(h.calls.builds[0].dir, join(h.root, 'upload'),
+        'the upload root is the game, not the tree holding it');
     assert.equal(h.calls.builds[0].project, 'sunken-city');
     /* The console comes from the SCAFFOLD, not from the flag -- the server
      * already decided it, and a second decision here could disagree. */
     assert.equal(h.calls.builds[0].target, 'wii');
 });
 
-test('the system prompt goes BESIDE the game, never inside it', async () => {
+test('THE SYSTEM PROMPT IS OUTSIDE THE UPLOADED TREE', async () => {
     /*
-     * A `forge-system-prompt.md` in the game directory would be uploaded back
-     * as part of the source. Outside it, the agent reads it through
-     * `--append-system-prompt-file` and the upload never sees it.
+     * The first version of this asserted only that the file was not in the
+     * GAME directory -- which it was not, and it was uploaded anyway, because
+     * the upload is rooted at the tree HOLDING the game. A real run sent 45
+     * files where the scaffold had 44, and nothing here noticed.
+     *
+     * So the assertion is now about the UPLOAD ROOT, which is the thing that
+     * actually decides what travels.
      */
     const h = harness();
     await run(h);
 
     const path = h.calls.agents[0].systemPromptPath;
     assert.ok(path, 'Claude Code was given no system prompt file');
-    assert.equal(path, join(h.root, 'forge-system-prompt.md'));
     assert.equal(readFileSync(path, 'utf8'), SCAFFOLD.systemPrompt);
-    assert.equal(existsSync(join(h.root, 'sunken-city', 'forge-system-prompt.md')), false);
+
+    const uploadRoot = h.calls.builds[0].dir;
+    assert.equal(path.startsWith(`${uploadRoot}/`), false,
+        `the system prompt is inside the uploaded tree (${path})`);
+    assert.equal(existsSync(join(uploadRoot, 'forge-system-prompt.md')), false);
+    assert.equal(existsSync(join(uploadRoot, 'sunken-city', 'forge-system-prompt.md')), false);
+
+    /*
+     * AND NOTHING ELSE SNEAKED IN EITHER. Counted against the scaffold, so
+     * any future file written beside the game has to be deliberate -- which
+     * is the general form of the bug rather than this one instance of it.
+     */
+    const uploaded = [];
+    const walk = (at, rel) => {
+        for (const entry of readdirSync(at, { withFileTypes: true })) {
+            const next = rel === '' ? entry.name : `${rel}/${entry.name}`;
+            if (entry.isDirectory()) {
+                walk(join(at, entry.name), next);
+            } else {
+                uploaded.push(next);
+            }
+        }
+    };
+    walk(uploadRoot, '');
+    assert.deepEqual(uploaded.sort(), SCAFFOLD.files.map((file) => file.path).sort(),
+        'the uploaded tree is not exactly the scaffold');
 });
 
 test('A HOSTILE PATH FROM THE SERVER IS REFUSED', () => {

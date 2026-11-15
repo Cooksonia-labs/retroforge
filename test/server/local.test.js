@@ -24,7 +24,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync,
+    existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync,
+    writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -629,14 +630,30 @@ test('THIS SUITE WRITES NOTHING INTO THE CHECKOUT', { skip: !expressAvailable },
      * Asserted on the FILESYSTEM rather than on the injection, because the
      * injection is the current fix and this is the rule.
      */
-    await serve();
-    await (await serve()).send('POST', '/api/v1/forge/local', (await serve()).asToken, {
-        prompt: 'a diver',
-    });
+    /*
+     * MEASURED BEFORE AND AFTER, not asserted absent. The first version of
+     * this checked that state/sessions did not EXIST -- which is a different
+     * claim, and a wrong one: running the real server against this checkout
+     * creates that ledger legitimately, so the test failed on a machine where
+     * somebody had done exactly what this prompt asks them to do.
+     *
+     * What is actually being guarded is that THIS SUITE adds nothing, so the
+     * before/after size is the measurement. Zero for absent, so the ordinary
+     * case is covered too.
+     */
+    const ledgerDir = join(REPO_ROOT, 'state', 'sessions');
+    const weigh = () => (existsSync(ledgerDir)
+        ? readdirSync(ledgerDir)
+            .map((name) => statSync(join(ledgerDir, name)).size)
+            .reduce((total, size) => total + size, 0)
+        : 0);
 
-    const ledger = join(REPO_ROOT, 'state', 'sessions');
-    assert.equal(existsSync(ledger), false,
-        `${ledger} was created by a test; the recorder is not isolated`);
+    const before = weigh();
+    const http = await serve();
+    await http.send('POST', '/api/v1/forge/local', http.asToken, { prompt: 'a diver' });
+    assert.equal(weigh(), before,
+        `${ledgerDir} grew during this suite; the recorder is not isolated`);
+
     /* And no game directory either -- the scaffold is a temp tree. */
     assert.equal(existsSync(join(REPO_ROOT, 'games', 'a-diver')), false);
 });

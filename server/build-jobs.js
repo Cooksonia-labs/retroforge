@@ -45,6 +45,7 @@ import {
     existsSync,
     mkdirSync,
     readdirSync,
+    renameSync,
     rmSync,
     statSync,
     writeFileSync,
@@ -182,6 +183,53 @@ export function readCappedBody(req, { limit = MAX_BODY_BYTES } = {}) {
         });
         req.on('error', (cause) => stop(cause));
     });
+}
+
+/**
+ * Renames the staged project directory to the build id, and says why.
+ *
+ * THE INVARIANT: the directory `build.sh` compiles has a basename equal to the
+ * BUILD ID. Everything downstream rests on it -- build.sh writes artefacts to
+ * `dist/<basename of the game dir>` and `outputDir` looks in `dist/<id>` --
+ * and until a manifest could name a project, it held by construction, because
+ * the directory being compiled WAS `<builds>/<hash>/<id>`.
+ *
+ * A named project broke it silently and in the worst way. The game moved to
+ * `<builds>/<hash>/<id>/<slug>`, so artefacts landed in `dist/<slug>` while
+ * the route enumerated `dist/<id>` -- and the build reported BUILT with zero
+ * artefacts. Found by a real `forge new --local` run, because every test stubs
+ * the spawn and no stub writes to dist/ at all.
+ *
+ * RENAMED RATHER THAN LOOKED FOR. `outputDir(repoRoot, id, project)` would
+ * have been a smaller diff and a cross-user leak: two accounts building the
+ * same slug would share `dist/<slug>`, so the second build's artefacts would
+ * be served to the first one's owner through a route that checks the id and
+ * not the path.
+ *
+ * @returns {string} the project's new directory name
+ */
+export function stageProjectAs({ dir, project, id }) {
+    const from = join(dir, project);
+    if (!existsSync(from)) {
+        throw new ManifestError(
+            `"${project}" is named as the project directory and was not written.`,
+        );
+    }
+    if (project === id) {
+        return id;
+    }
+    const to = join(dir, id);
+    if (existsSync(to)) {
+        /* Only reachable by an upload that names a path shaped like a build
+         * id, which is attacker-adjacent rather than impossible -- and
+         * clobbering it would compile a directory the uploader chose the
+         * contents of under a name the server chose. */
+        throw new ManifestError(
+            `the upload contains a path called "${id}", which this server needs.`,
+        );
+    }
+    renameSync(from, to);
+    return id;
 }
 
 /**

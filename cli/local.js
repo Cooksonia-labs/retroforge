@@ -212,19 +212,35 @@ export async function newGameLocal({
         );
     }
 
+    /*
+     * TWO DIRECTORIES, AND THE BOUNDARY IS THE UPLOAD.
+     *
+     *     <scratch>/upload/<project>/   the game
+     *     <scratch>/upload/common/      the engine it compiles against
+     *     <scratch>/forge-system-prompt.md
+     *
+     * The first version put the scaffold at the scratch root and the system
+     * prompt beside the GAME -- outside the game directory, which satisfied
+     * the letter of "never inside it" and not the point: the upload is rooted
+     * at the tree HOLDING the game, so the prompt travelled anyway. A real run
+     * uploaded 45 files where the scaffold had 44.
+     *
+     * Harmless to the build, which compiles `<project>` and ignores the rest,
+     * and still wrong: 21 KB of forge's own system prompt sent back to the
+     * server that had just sent it, in an upload the user is told is their
+     * source. The fix is a directory, so the rule is structural rather than
+     * remembered.
+     */
     const root = scratchFor(scaffold.slug);
+    const uploadRoot = join(root, 'upload');
+    mkdirSync(uploadRoot, { recursive: true });
     for (const file of scaffold.files) {
-        writeScaffoldFile(root, file);
+        writeScaffoldFile(uploadRoot, file);
     }
 
-    const projectDir = join(root, scaffold.project);
+    const projectDir = join(uploadRoot, scaffold.project);
     const systemPromptPath = probe.agent.name === 'claude'
         ? writeScaffoldFile(root, {
-            /*
-             * BESIDE the game rather than inside it, so it is not uploaded
-             * back as part of the source. `forge-system-prompt.md` in the game
-             * directory would be compiled over at best and committed at worst.
-             */
             path: 'forge-system-prompt.md',
             base64: Buffer.from(scaffold.systemPrompt ?? '', 'utf8').toString('base64'),
         })
@@ -263,14 +279,14 @@ export async function newGameLocal({
     }
 
     /*
-     * THE UPLOAD ROOT IS THE SCRATCH TREE, NOT THE GAME. Every template's
+     * THE UPLOAD ROOT IS THE TREE HOLDING THE GAME, NOT THE GAME. Every template's
      * Makefile finds the shared engine as a SIBLING of the game, so the tree
      * that compiles has two directories in it and `project` names the inner
      * one. server/manifest.js explains why that cannot be flattened.
      */
     return build({
         client,
-        dir: root,
+        dir: uploadRoot,
         project: scaffold.project,
         target: scaffold.target,
         out,

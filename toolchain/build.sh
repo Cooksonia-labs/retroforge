@@ -283,8 +283,29 @@ trap 'rm -f "$log"' EXIT
 # within it: then "../templates/common" resolves in the container exactly as
 # it does for someone building with a local devkitPro install.
 #
-# A game outside the repo keeps the old single-directory mount -- it cannot
-# be sharing repo templates anyway.
+# A game outside the repo keeps the old single-directory mount UNLESS it ships
+# the shared layer as a sibling of itself.
+#
+# That exception is Prompt 44's, and the sentence it replaced -- "it cannot be
+# sharing repo templates anyway" -- was true until `forge new --local` existed.
+# A local run writes the game on the user's own machine and uploads it, so the
+# tree the server builds is self-contained and has this shape:
+#
+#     <upload>/common/            the shared engine, read by the game
+#     <upload>/<slug>/            the game, which is what gets built
+#
+# Mounting only <slug> puts `../common` at the container's root, where it is
+# not mounted at all -- and the failure is the Makefile's own guard, "Cannot
+# find templates/common from /game", which reads as a broken game rather than
+# as a mount that is one level too deep. Measured, not predicted: that is
+# exactly what a real build of a staged upload said.
+#
+# The sibling must EXIST for this to happen, so an ordinary `forge import` of
+# somebody's project keeps the single mount it has always had. And the shape
+# is the in-repo one rather than a wider single mount: the parent read-only,
+# the game directory writable on top. Siblings become readable, which is the
+# same exposure the in-repo case already accepts for the whole repository, and
+# nothing outside the game can be written.
 #
 # The two cases need DIFFERENT mount shapes, which is why the flags are built
 # here rather than inlined below. In-repo: the repo read-only plus the game
@@ -299,8 +320,19 @@ case "$game_dir" in
         mount_args=(-v "$REPO_ROOT":/work:ro -v "$game_dir":"$workdir")
         ;;
     *)
-        workdir=/game
-        mount_args=(-v "$game_dir":/game)
+        # `../common` is the devkitPPC trees' shared layer; `../templates` is
+        # every other console's. Both spellings come from the Makefiles
+        # themselves -- $(wildcard ../common ../../templates/common) and
+        # $(wildcard ../../templates ../templates) -- so this tests for what
+        # the build will actually look for rather than for a convention.
+        game_parent="$(dirname "$game_dir")"
+        if [[ -d "$game_parent/common" || -d "$game_parent/templates" ]]; then
+            workdir="/game/$game_name"
+            mount_args=(-v "$game_parent":/game:ro -v "$game_dir":"$workdir")
+        else
+            workdir=/game
+            mount_args=(-v "$game_dir":/game)
+        fi
         ;;
 esac
 

@@ -162,7 +162,9 @@ export function registerBuildRoutes({
                 owner: who,
                 target: manifest.target,
                 artifactsAt: out,
-                spawn: () => spawnBuild({ repoRoot, dir, target: manifest.target, log }),
+                spawn: () => spawnBuild({
+                    repoRoot, dir, target: manifest.target, log, project: manifest.project,
+                }),
                 decide: buildVerdict,
             });
 

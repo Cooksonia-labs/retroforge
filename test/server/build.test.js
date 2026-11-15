@@ -104,8 +104,12 @@ function scratch() {
  */
 function stubSpawn({ exitCode = 0, artifacts = {}, lines = ['cc main.c'] } = {}) {
     const spawned = [];
-    const impl = ({ repoRoot, dir, target, log }) => {
-        spawned.push({ dir, target, log });
+    const impl = ({ repoRoot, dir, target, log, project = null }) => {
+        /* `project` is recorded because the ROUTE forwarding it is a separate
+         * fact from the manifest parsing it: a route that dropped the field
+         * would stage the right tree and build the wrong directory, and the
+         * error would be "no Makefile" about a Makefile that is right there. */
+        spawned.push({ dir, target, log, project });
         mkdirSync(dirname(log), { recursive: true, mode: 0o700 });
         writeFileSync(log, '# Build log\n\n', { mode: 0o600 });
 
@@ -801,3 +805,54 @@ test('repo: it needs the build scope, like an upload does',
         assert.equal(res.status, 403);
         assert.equal((await res.json()).code, 'scope_required');
     });
+
+test('THE ROUTE FORWARDS THE PROJECT DIRECTORY TO THE BUILD',
+    { skip: !expressAvailable }, async () => {
+        /*
+         * A forged game only compiles beside the shared engine -- every
+         * template's Makefile finds it as a SIBLING -- so a self-contained
+         * upload has two directories in it and the project is the inner one.
+         * server/manifest.js explains why that cannot be expressed any other
+         * way; this asserts the route actually passes it on.
+         *
+         * A mutation dropping `project` from this call survived the manifest
+         * tests entirely, which is why this test exists: parsing the field and
+         * acting on it are two facts, and only one of them was covered.
+         */
+        const forge = stubSpawn();
+        const http = await serve({ spawn: forge.impl });
+
+        const created = await http.upload({
+            project: 'sunken-city',
+            target: 'wii',
+            files: [
+                file('common/sprite.h', '#pragma once\n'),
+                file('sunken-city/Makefile', 'all:\n\t@true\n'),
+                file('sunken-city/source/main.c', 'int main(void) { return 0; }\n'),
+            ],
+        });
+        assert.equal(created.status, 201);
+        const body = await created.json();
+        assert.equal(body.files, 3, 'the engine was not staged with the game');
+
+        /* The build was told which subdirectory to compile. */
+        assert.equal(forge.spawned.length, 1);
+        assert.equal(forge.spawned[0].project, 'sunken-city');
+        assert.equal(forge.spawned[0].target, 'wii');
+
+        /* And both directories really exist on disk, so `../common` resolves
+         * from the project -- asserted on the filesystem, because that is
+         * what the Makefile reads rather than what the route returned. */
+        const staged = forge.spawned[0].dir;
+        assert.ok(existsSync(join(staged, 'sunken-city', 'Makefile')));
+        assert.ok(existsSync(join(staged, 'common', 'sprite.h')));
+    });
+
+test('an ordinary flat upload forwards NO project', { skip: !expressAvailable }, async () => {
+    /* The control. `project: undefined` rather than a stray '' or '.', either
+     * of which buildArgv would join onto the directory. */
+    const forge = stubSpawn();
+    const http = await serve({ spawn: forge.impl });
+    assert.equal((await http.upload(ORDINARY)).status, 201);
+    assert.equal(forge.spawned[0].project, null);
+});

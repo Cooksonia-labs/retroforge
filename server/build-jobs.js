@@ -189,8 +189,15 @@ export function readCappedBody(req, { limit = MAX_BODY_BYTES } = {}) {
  * without starting a process -- queue.js exports forgeArgv for the same
  * reason, and the argv is the part that is easy to get silently wrong.
  */
-export function buildArgv({ dir, target = null }) {
-    const args = ['forge/cli.js', 'import', dir];
+export function buildArgv({ dir, target = null, project = null }) {
+    /*
+     * The project is a subdirectory of the upload when the manifest named one
+     * -- see server/manifest.js, which explains why that exists: a forged game
+     * only compiles beside the shared engine, and the engine is its sibling.
+     * Joined here rather than at the call site so there is one place that
+     * decides what "the directory to build" means.
+     */
+    const args = ['forge/cli.js', 'import', project ? join(dir, project) : dir];
     /*
      * --target only when the caller chose one. Omitted otherwise so
      * forge/toolchain-detect.js does its job, which is the whole reason
@@ -367,10 +374,10 @@ export function defaultSpawnRepoBuild({ repoRoot, repo, owner, target, log }) {
 /**
  * Spawns `node forge/cli.js import <dir>` with its output going to the log.
  */
-export function defaultSpawnBuild({ repoRoot, dir, target, log }) {
+export function defaultSpawnBuild({ repoRoot, dir, target, log, project = null }) {
     return spawnWithLog({
         repoRoot,
-        argv: buildArgv({ dir, target }),
+        argv: buildArgv({ dir, target, project }),
         log,
         /*
          * The log is TRUNCATED at the start rather than appended to. A build

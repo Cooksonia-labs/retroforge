@@ -273,7 +273,7 @@ head1 "3/9  Syntax: JavaScript, shell, Python"
 syntax_checks
 
 # ---------------------------------------------------------------------------
-# 4. THE DOCUMENTED-INVARIANT CHECKS, all three already proven and all three
+# 4. THE DOCUMENTED-INVARIANT CHECKS, all four already proven and all four
 #    with their own silent-zero guards.
 #
 #    check-openapi.sh joined in Prompt 37 and belongs HERE rather than in the
@@ -283,12 +283,21 @@ syntax_checks
 #    documentation matched its routes would have skipped on every push. It
 #    reads server/v1.js's route table and docs/openapi.yaml -- both plain
 #    data, neither needing a dependency.
+#
+#    check-build-mounts.sh joined in Prompt 44 and is here for the same
+#    reason plus one of its own: it needs no image and no compile. It puts a
+#    fake `docker` on PATH that prints its own argv, so build.sh's mount
+#    decision is asserted in a second rather than in the minutes a real build
+#    costs -- and that decision is the one thing in build.sh whose failure
+#    LOOKS like a broken game, because a mount one level too deep surfaces as
+#    the Makefile's own "Cannot find templates/common".
 # ---------------------------------------------------------------------------
 
-head1 "4/9  Config constants, doc references and the API spec"
+head1 "4/9  Config constants, doc references, the API spec and build mounts"
 ./scripts/check-config-constants.sh
 ./scripts/check-doc-references.sh
 ./scripts/check-openapi.sh
+./scripts/check-build-mounts.sh
 
 # ---------------------------------------------------------------------------
 # 5. THE SANDBOX, THEN THE TOOLCHAIN BUILD -- wii-starter and all three

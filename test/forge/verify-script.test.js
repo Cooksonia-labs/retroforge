@@ -1,0 +1,159 @@
+/*
+ * scripts/verify.sh -- that its nine arms are the nine consoles.
+ *
+ * A SOURCE SCAN, because that is the only thing that can see the rule, and
+ * the rule is the one this repo keeps paying for: a console added to one
+ * list and not another. `TARGETS` lives in forge/game-json.js and is
+ * deliberately copied into three published places that cannot import it
+ * (cli/args.js, mcp/catalog.js, public/install.js), each pinned by a test.
+ * verify.sh's `case` is a FOURTH copy, in bash, and bash has no import.
+ *
+ * WHAT GOES WRONG WITHOUT THIS. verify.sh's default arm refuses an unknown
+ * target by name, so a tenth console would be refused rather than silently
+ * mis-verified -- loud, which is the right direction. The dangerous half is
+ * the other one: an arm for a target that no longer exists, or a target
+ * whose arm names the wrong oracle, which would verify one console's
+ * artifact with another console's parser. check-dol.py on a .gba does not
+ * crash, it reports a bad header, and the forge would mark a perfectly good
+ * game failed.
+ *
+ * It reads the script rather than running it: running all nine arms needs
+ * nine built artifacts, five emulator images and about ninety seconds, which
+ * is smoke.sh's job and not a unit test's.
+ */
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+import { TARGETS } from '../../forge/game-json.js';
+
+const SCRIPT = fileURLToPath(new URL('../../scripts/verify.sh', import.meta.url));
+const source = readFileSync(SCRIPT, 'utf8');
+
+/*
+ * The arms of the oracle `case`, which is the one that decides which parser
+ * reads which file. Matched as `target|target)` through to the `artifact=`
+ * assignment, so a comment mentioning a console cannot register as an arm --
+ * this file's own header names several.
+ */
+function oracleArms(text) {
+    const block = text.slice(
+        text.indexOf('case "$target" in'),
+        text.indexOf('[[ -f "$artifact" ]]'),
+    );
+    const arms = new Map();
+    for (const line of block.split('\n')) {
+        const match = /^\s{4}([a-z0-9|]+)\)\s+oracle="([^"]+)";\s+artifact="([^"]+)"/.exec(line);
+        if (!match) {
+            continue;
+        }
+        for (const target of match[1].split('|')) {
+            arms.set(target, { oracle: match[2], artifact: match[3] });
+        }
+    }
+    return arms;
+}
+
+test('verify.sh has an oracle arm for every console, and no others', () => {
+    const arms = oracleArms(source);
+
+    assert.ok(arms.size >= 5,
+        `only parsed ${arms.size} arms out of verify.sh -- the scan is broken, `
+        + 'which looks exactly like a script with no arms');
+    assert.deepEqual([...arms.keys()].sort(), [...TARGETS].sort());
+});
+
+test('every arm names a checker that exists', () => {
+    /*
+     * The failure this catches is a renamed script: scripts/check-psx.py was
+     * nearly called check-ps1.py, and forge/import.js's ORACLES map carries
+     * the same pairing under the same risk. A missing checker fails at the
+     * moment a forge tries to verify, twenty minutes in.
+     */
+    const arms = oracleArms(source);
+    let checked = 0;
+
+    for (const [target, { oracle }] of arms) {
+        const path = fileURLToPath(new URL(`../../${oracle}`, import.meta.url));
+        assert.doesNotThrow(() => readFileSync(path),
+            `${target}: verify.sh names ${oracle}, which does not exist`);
+        checked += 1;
+    }
+
+    assert.equal(checked, TARGETS.length);
+});
+
+test('the two devkitPPC consoles share a parser and nothing else does', () => {
+    /*
+     * wii and gc are one toolchain, one libogc and one .dol container, so
+     * check-dol.py genuinely serves both -- CLAUDE.md's first table says so.
+     * Every other console has its own container format, so a shared oracle
+     * anywhere else would mean one of them is being parsed by the wrong
+     * thing. Asserted as a COUNT per oracle rather than by naming the pair,
+     * so a tenth console sharing a parser has to be a deliberate edit here.
+     */
+    const arms = oracleArms(source);
+    const perOracle = new Map();
+    for (const [target, { oracle }] of arms) {
+        perOracle.set(oracle, [...(perOracle.get(oracle) ?? []), target]);
+    }
+
+    const shared = [...perOracle].filter(([, targets]) => targets.length > 1);
+    assert.deepEqual(shared.map(([oracle, targets]) => [oracle, targets.sort()]),
+        [['scripts/check-dol.py', ['gc', 'wii']]]);
+});
+
+test('only the Wii keeps the bare dist path, and it is spelled build.sh\'s way', () => {
+    /*
+     * toolchain/build.sh: "The Wii keeps dist/<game>/boot.dol -- the default
+     * target's path is the one that does not move." verify.sh mirrors that
+     * rather than re-deriving it, and a mirror that drifts reports a missing
+     * artifact for a build that succeeded -- the most confusing failure
+     * available, because the build said it wrote the file.
+     */
+    assert.match(source, /if \[\[ "\$target" == wii \]\]; then\s*\n\s*out_rel="dist\/\$game_name"/,
+        'verify.sh no longer special-cases the Wii path the way build.sh does');
+    assert.match(source, /out_rel="dist\/\$game_name\/\$target"/,
+        'verify.sh no longer puts the other consoles in a subdirectory');
+});
+
+test('every console that can be run has a boot arm, and the rest say so', () => {
+    /*
+     * The tiers are the point of this script, so they are pinned. Four
+     * consoles can be RUN, the N64 can only be LOADED, and four have no
+     * emulator at all -- not a gap in the list but a measured finding, which
+     * is why verify.sh prints a sentence for them rather than nothing.
+     *
+     * Pinned here because the tier is what stops a `wii` pass being read as
+     * "it booted", and a mis-tiered arm is a silent overclaim.
+     */
+    const RUNNABLE = ['gba', 'psp', 'genesis', 'nds'];
+    const LOAD_ONLY = ['n64'];
+    const NO_EMULATOR = ['wii', 'gc', 'ps1', 'dreamcast'];
+
+    assert.deepEqual(
+        [...RUNNABLE, ...LOAD_ONLY, ...NO_EMULATOR].sort(),
+        [...TARGETS].sort(),
+        'the three tiers must together be exactly the nine consoles',
+    );
+
+    for (const target of RUNNABLE) {
+        assert.match(source, new RegExp(`scripts/check-${target === 'psp' ? 'psp' : target}-boot\\.sh`),
+            `${target} is runnable but verify.sh names no boot check for it`);
+    }
+    assert.match(source, /scripts\/check-n64-boot\.sh/);
+    /* The N64 arm must be tiered `load`, not `boot`: its own checker says
+     * "THIS IS A LOAD GATE, NOT A BOOT GATE, AND THE FILENAME OVERSTATES
+     * IT", and copying the filename's optimism into the tier would undo the
+     * only thing that keeps it honest. */
+    assert.match(source, /tier="load"/,
+        'no arm claims the load tier, so the N64 is being reported as booted');
+
+    const armed = source.slice(source.indexOf('wii|gc|ps1|dreamcast)'));
+    for (const target of NO_EMULATOR) {
+        assert.ok(armed.includes(target) || source.includes(`${target}|`),
+            `${target} has no emulator and verify.sh does not say so`);
+    }
+});

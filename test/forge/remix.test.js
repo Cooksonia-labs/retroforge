@@ -232,10 +232,12 @@ test('a remix is renamed to itself, not left as the parent', () => {
     const childDir = join(repoRoot, 'games', CHILD_SLUG);
     assert.match(readFileSync(join(childDir, 'Makefile'), 'utf8'),
         new RegExp(`^TARGET\\s*:=\\s*${CHILD_SLUG}$`, 'm'));
-    assert.match(readFileSync(join(childDir, 'source', 'config.h'), 'utf8'),
+    /* theme.h since Prompt 46 -- the title and the save name are the
+     * console-independent half of what used to be one config.h. */
+    assert.match(readFileSync(join(childDir, 'source', 'theme.h'), 'utf8'),
         /#define GAME_TITLE "MAKE SHARKS ELECTRIC"/);
     /* And its own save file, or it would load the parent's high score. */
-    assert.match(readFileSync(join(childDir, 'source', 'config.h'), 'utf8'),
+    assert.match(readFileSync(join(childDir, 'source', 'theme.h'), 'utf8'),
         new RegExp(`#define SAVE_NAME "${CHILD_SLUG}"`));
 });
 

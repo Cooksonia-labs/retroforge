@@ -3,10 +3,17 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Retro Forge. Declares that every .js in the repo is an ES module, names the host-side JavaScript test command, and -- since Prompt 19 -- carries the two dependencies the Agent SDK path needs. There is still no build step, and `make test` still runs with nothing installed: forge/agent-sdk.js and server/app.js import their packages lazily and the tests inject a fake or skip, so a missing package breaks only that path and --headless keeps working. See CLAUDE.md.",
+  "description": "Retro Forge. Declares that every .js in the repo is an ES module, names the host-side JavaScript test command, and -- since Prompt 19 -- carries the two dependencies the Agent SDK path needs. There is still no build step, and `make test` still runs with nothing installed: forge/agent-sdk.js and server/app.js import their packages lazily and the tests inject a fake or skip, so a missing package breaks only that path and --headless keeps working. Prompt 36 added the one `bin`: cli/forge.js, the installable client, which imports Node builtins and its own siblings ONLY -- so an `npm i -g` of this package ships a working `forge` with no dependency tree, and `files` is what keeps the nine template trees and the toolchain out of the tarball. forge/cli.js deliberately has no bin: it needs the checkout and Docker, and two programs called `forge` on one PATH is an ambiguity nobody can see. `private` stays true -- publishing is a later prompt's decision, and `npm install -g .` and `npm link` both work with it set. See CLAUDE.md.",
   "engines": {
     "node": ">=20"
   },
+  "bin": {
+    "forge": "cli/forge.js"
+  },
+  "files": [
+    "cli/",
+    "README.md"
+  ],
   "scripts": {
     "test": "make test-js",
     "start": "node server/index.js"

@@ -145,10 +145,27 @@ test('the copied Makefile can still find templates/common', () => {
     }
 });
 
+/*
+ * WHERE A TEMPLATE KEEPS ITS TITLE, resolved rather than assumed.
+ *
+ * Prompt 46 split top-down's config.h, moving the console-independent half
+ * -- the title, the save name, the counts, the scores and every colour --
+ * into a theme.h the console trees share. platformer and pointer-shooter
+ * are not split and still keep both in config.h. A test that named one file
+ * would be blind to a split template or wrong about an unsplit one, which is
+ * the same mistake forge/scaffold.js resolves per game.
+ */
+const reskinHeader = (dir) => (existsSync(join(dir, 'source', 'theme.h'))
+    ? 'source/theme.h'
+    : 'source/config.h');
+
 test('the title screen and the Homebrew Channel name agree with the title', () => {
     for (const name of TEMPLATES) {
         const { dir, title } = forge(name);
-        assert.equal(read(dir, 'source/config.h').match(/^#define\s+GAME_TITLE\s+"([^"]*)"/m)[1], title);
+        const header = read(dir, reskinHeader(dir));
+        const found = header.match(/^#define\s+GAME_TITLE\s+"([^"]*)"/m);
+        assert.ok(found, `${name}: no GAME_TITLE in ${reskinHeader(dir)}`);
+        assert.equal(found[1], title, `${name}: GAME_TITLE`);
         assert.equal(read(dir, 'meta.xml').match(/<name>([^<]*)<\/name>/)[1], title);
     }
 });
@@ -156,16 +173,17 @@ test('the title screen and the Homebrew Channel name agree with the title', () =
 test('the save file is this game\'s, wherever the template keeps its name', () => {
     /*
      * The per-template split that makes a hand-written rename unreliable:
-     * platformer and top-down have SAVE_NAME in config.h, pointer-shooter
-     * passes a literal to hiscore_mount() in main.c. Miss it and the new game
-     * loads and overwrites the high score of the template it came from.
+     * platformer has SAVE_NAME in config.h and top-down has it in theme.h
+     * since Prompt 46, while pointer-shooter passes a literal to
+     * hiscore_mount() in main.c. Miss any of the three and the new game loads
+     * and overwrites the high score of the template it came from.
      */
     const viaConfig = [];
     const viaMain = [];
 
     for (const name of TEMPLATES) {
         const { dir, slug } = forge(name);
-        const saveName = read(dir, 'source/config.h').match(/^#define\s+SAVE_NAME\s+"([^"]*)"/m);
+        const saveName = read(dir, reskinHeader(dir)).match(/^#define\s+SAVE_NAME\s+"([^"]*)"/m);
         const mounted = read(dir, 'source/main.c').match(/hiscore_mount\("([^"]*)"/);
 
         if (saveName) {

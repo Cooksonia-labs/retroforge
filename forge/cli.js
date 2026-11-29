@@ -82,8 +82,8 @@ import {
 } from './exec.js';
 import { reviewAndMaybeRevise } from './finish.js';
 import {
-    TARGET_DEFAULT, TARGETS, VISIBILITY_LEVELS, readGameJson, targetOf,
-    templateRootFor,
+    TARGET_DEFAULT, TARGETS, VISIBILITY_LEVELS, normaliseTargets, readGameJson,
+    targetOf, templateRootFor,
 } from './game-json.js';
 import { runClaudeViaSdk } from './agent-sdk.js';
 import { listGames } from './game-json.js';
@@ -246,8 +246,12 @@ const USAGE = `usage:
  * cost is that a game cannot be forged from the single-word prompt "list" --
  * stated in --help rather than left as a surprise.
  *
- * These are `node forge/cli.js <sub>` and not a real `forge` command because
- * there is no bin yet; Prompt 36 is the installable CLI.
+ * These are `node forge/cli.js <sub>` and not a real `forge` command, and
+ * since Prompt 36 that is a CHOICE rather than a gap: `cli/forge.js` is the
+ * installed one, and it talks to a SERVER over HTTP. This file runs the
+ * pipeline locally and needs the checkout, Docker and a Claude login, so two
+ * programs called `forge` on one PATH would be an ambiguity nobody can see.
+ * package.json gives this one no `bin` on purpose. See docs/CLI.md.
  */
 const SUBCOMMANDS = ['remix', 'list', 'recount', 'review', 'task', 'import', 'studio', 'perf'];
 
@@ -329,19 +333,42 @@ function parseArgs(argv) {
                 }
                 i += 1;
                 break;
-            case '--target':
-                options.target = argv[i + 1] ?? null;
-                if (!options.target || options.target.startsWith('-')) {
+            case '--target': {
+                /*
+                 * ONE OR MORE CONSOLES, comma-separated -- Prompt 46's
+                 * `--target a,b,c`. A game is for the consoles its creator
+                 * picked, and that is now allowed to be several.
+                 *
+                 * normaliseTargets does the validating, so the CLI, the server
+                 * and the MCP server all refuse the same strings with the same
+                 * words. Writing the check out here again is how `nintendo-64`
+                 * ends up accepted on one surface and refused on another.
+                 */
+                const raw = argv[i + 1] ?? null;
+                if (!raw || raw.startsWith('-')) {
                     throw new ForgeError('--target needs a console');
                 }
-                if (!TARGETS.includes(options.target)) {
-                    throw new ForgeError(
-                        `--target must be one of ${TARGETS.join(', ')}, `
-                        + `got "${options.target}"`,
-                    );
+                /*
+                 * SPLIT, NOT TRIMMED. A `.trim()` here looked like a courtesy
+                 * and was a regression: `--target "wii "` was refused before
+                 * Prompt 46 and started succeeding, which
+                 * test/forge/cli-args.test.js documents as wrong on purpose --
+                 * the template Makefile $(strip)s its copy, so that value
+                 * WOULD build, and the CLI being stricter than the thing it
+                 * drives is the right way round. A comma list does not change
+                 * that: `wii, gba` is refused, `wii,gba` is not.
+                 */
+                const picked = normaliseTargets(raw.split(','));
+                if (picked.error) {
+                    throw new ForgeError(`--target: ${picked.error}`);
                 }
+                options.targets = picked.targets;
+                /* The primary, kept for every caller written when a game had
+                 * exactly one console. */
+                [options.target] = picked.targets;
                 i += 1;
                 break;
+            }
             /*
              * THREE STUDIO FLAGS, each following --target's shape: take the
              * next argv entry, refuse an empty one and refuse one that starts

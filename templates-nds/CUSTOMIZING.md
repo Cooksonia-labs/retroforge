@@ -42,8 +42,14 @@ the staging step checks for the file and refuses.
 
 ## 2. Reskinning without touching code
 
-Everything in this section is a number or a string in `source/config.h`,
-except the last item.
+Everything in this section is in `../../templates/top-down/source/theme.h` --
+the shared file holding the constants that do not change when the screen does.
+**Not this tree's `config.h`, which is where they used to be.** It is staged
+into the build and `source/config.h` includes it, so editing it reskins every
+console the game was forged for rather than this one alone. That is the point:
+a game is for the consoles its creator picked.
+
+The last item is the exception: it is in `top-down/Makefile`.
 
 - **`GAME_TITLE`** — the title screen, the HUD, and the text panel on the top
   screen.
@@ -68,7 +74,13 @@ except the last item.
 
 ## 3. Changing how it plays
 
-Also all in `source/config.h`, and this is where the feel lives.
+Split between the two files, by whether the number is a distance.
+
+`source/config.h` holds the ones measured in pixels -- `RUN_SPEED`,
+`ENEMY_SPEED_BASE`, `ENEMY_SPEED_PER_STAGE`, `SPAWN_CLEARANCE`. The shared
+`theme.h` holds the ones that are not -- the clocks, the counts, the ratios and
+`STICK_DEADZONE`, which is a 0..1 fraction. Change a distance here and only
+this console moves; change a clock in `theme.h` and every console does.
 
 - **`RUN_SPEED`** is pixels per frame, so 1.0 is 60 pixels a second.
 - **`ENEMY_SPEED_BASE`** and **`ENEMY_SPEED_PER_STAGE`** set the curve. Raise

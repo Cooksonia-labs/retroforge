@@ -308,6 +308,28 @@ A failure at step 1 after a clean Dolphin run usually means an SD card the
 console will not read (it must be FAT32) or a `.dol` that was copied but not
 renamed to `boot.dol`.
 
+## Driving Retro Forge from somewhere else
+
+This README is about building by hand, in a checkout. Two clients drive a Retro
+Forge **server** instead, and neither needs Docker or a toolchain:
+
+```bash
+npm install -g .                     # from this checkout; not published yet
+forge login
+forge new "a game about a lighthouse keeper"
+```
+
+```bash
+# the same API, as tools an AI coding agent calls
+claude mcp add --scope user --transport stdio retro-forge -- npx -y retroforge-mcp
+```
+
+The first is the `forge` command — see **[docs/CLI.md](docs/CLI.md)**. The second
+is an MCP server, so Claude Code can forge a game, poll its build log and
+download the package without leaving your editor — see
+**[docs/MCP.md](docs/MCP.md)**. Both authenticate with the same personal access
+token and honour the same scopes.
+
 ## 4. Where to go next
 
 - Real graphics: add **GRRLIB** (`dkp-pacman` has it, or build from GitHub) —

@@ -51,16 +51,47 @@
 #ifndef TOP_DOWN_CONFIG_H
 #define TOP_DOWN_CONFIG_H
 
-/* --------------------------------------------------------------- identity */
+#include "theme.h"
 
-#define GAME_TITLE "SCRAP RUNNER"
+/* ------------------------------------- what theme.h means on THIS console */
 
-/* Names the save slot. Nothing on this target reads it yet: this template
- * ships no save code, because a DS writes to the cartridge's own save chip
- * and a flashcard presents that differently per card. The game says scores
- * are not kept rather than pretending. The shared hiscore.c formatting half
- * is still compiled, so the record format stays one format across consoles. */
-#define SAVE_NAME "top-down"
+/*
+ * NO DEFINES IN THIS SECTION, deliberately. These are facts about how a
+ * Nintendo DS treats constants that theme.h defines, and they have nowhere
+ * else to live: theme.h is the portable file and must not acquire a paragraph
+ * about 15-bit colour.
+ *
+ * SAVE_NAME names a save slot nothing on this target reads. This template
+ * ships no save code, because a DS writes to the cartridge's own save chip and
+ * a flashcard presents that differently per card. The game says scores are not
+ * kept rather than pretending. The shared hiscore.c formatting half is still
+ * compiled, so the record format stays one format across consoles.
+ *
+ * FRAMES_PER_SECOND is 60 even though the DS's real refresh is 59.8261 Hz, the
+ * same 60 every other port uses: every stage clock and spawn interval is an
+ * integer frame count, so a fractional rate would turn all of them into
+ * rounding decisions.
+ *
+ * STICK_DEADZONE IS NEVER REACHED ON THIS CONSOLE, and is left in because the
+ * shared logic reads it unconditionally. A DS has no analogue stick: pad.c
+ * reports stick_present = false and the shared input_from_stick() is compiled
+ * and dead, exactly as on the PS1, GBA, PSP and Mega Drive. Only three targets
+ * reach it -- the Wii through its nunchuk, the Nintendo 64 and the Dreamcast.
+ * What this console HAS instead is a pointer; see the header note.
+ *
+ * THE COL_* LITERALS LOSE THREE BITS A CHANNEL. The DS shows 15-bit colour, so
+ * draw.c drops the low three bits of each on the way to a pixel. That is a
+ * real loss and a harmless one here: every colour is a flat UI tone with no
+ * gradient to band. There is no palette in this mode, so unlike the Mega Drive
+ * there is no bank assignment and unlike the GBA no index table -- a
+ * nineteenth colour would simply work.
+ *
+ * COL_VEIL's ALPHA BYTE MEANS SOMETHING HERE. The Wii blends it; the GBA
+ * stipples because it cannot blend; the Mega Drive uses a hardware shadow bit;
+ * the N64 has a blending primitive. This console owns its framebuffer
+ * outright, so draw_veil() reads each pixel back and mixes it in software --
+ * which honours the 0x96 exactly, at the cost of one read per pixel.
+ */
 
 /* ----------------------------------------------------------- the screen */
 
@@ -105,21 +136,6 @@
 #define SCREEN_WIDTH 256
 #define SCREEN_HEIGHT 192
 
-/* ------------------------------------------------------------- run length */
-
-#define STAGE_COUNT 12
-#define BOSS_EVERY 3
-#define LIVES_START 3
-
-/*
- * The frame is the clock, and seconds are converted with this rather than
- * with a timer. 60 even though the DS's real refresh is 59.8261 Hz, the same
- * 60 every other port uses: every stage clock and spawn interval in this file
- * is an integer frame count, so a fractional rate here would turn all of them
- * into rounding decisions.
- */
-#define FRAMES_PER_SECOND 60
-
 /* ----------------------------------------------------------- the geometry */
 
 /* The arena is the screen inset by this much on every side, below the HUD.
@@ -143,30 +159,11 @@
 #define PLAYER_SIZE 10.4f
 #define RUN_SPEED 1.36f
 
-/* Frames of invulnerability after a contact. A frame count: unchanged. */
-#define HURT_FRAMES 90
-
-/* ---------------------------------------------------------- the stage curve */
-
-#define PICKUPS_BASE 6
-#define PICKUPS_PER_STAGE 2
-
-#define STAGE_SECONDS_BASE 70
-#define STAGE_SECONDS_PER_STAGE 4
-#define BOSS_SECONDS_BONUS 25
-
-#define ENEMY_SPAWN_FRAMES_BASE 150
-#define ENEMY_SPAWN_FRAMES_QUICKEN 10
-#define ENEMY_SPAWN_FRAMES_MIN 45
-
-#define MAX_ENEMIES_BASE 2
-#define MAX_ENEMIES_EVERY 2
-#define MAX_ENEMIES_CAP 6
+/* ------------------------------------------------- speeds and enemy boxes */
 
 /* Size of the enemy array. Must leave room for a full arena of enemies plus
  * the boss. Not a sprite budget: every shape on this console is drawn by a
  * CPU loop into a framebuffer, so the only ceiling is time. */
-#define MAX_ENEMY_SLOTS 16
 
 #define ENEMY_SPEED_BASE 0.46f
 #define ENEMY_SPEED_PER_STAGE 0.044f
@@ -174,106 +171,20 @@
 #define ENEMY_SIZE 9.6f
 #define BOSS_SIZE 20.8f
 
-#define BOSS_SPEED_FACTOR 0.72f
-
 /* ------------------------------------------------------- enemy behaviours */
 
 #define DRIFTER_ACCEL 0.036f
-#define DRIFTER_MAX_FACTOR 1.9f
-
-#define WEAVER_SWING_TURNS 0.16f
-#define WEAVER_PERIOD_FRAMES 46.0f
-
-#define SPRINTER_WAIT_FRAMES 48
-#define SPRINTER_DASH_FRAMES 26
-#define SPRINTER_DASH_FACTOR 2.6f
 
 #define ORBITER_RADIUS 48.0f
-#define ORBITER_ANGULAR_SPEED 0.022f
 #define ORBITER_CLOSE_RATE 0.068f
 
 /* ------------------------------------------------------------- the pickups */
 
-#define PICKUPS_ON_SCREEN 3
-#define PICKUP_SPAWN_FRAMES 70
 #define PICKUP_SIZE 7.2f
 
 /* How far from the player, and from anything already in the arena, a new
  * thing must appear. Still the most load-bearing number in the file. */
 #define SPAWN_CLEARANCE 38.4f
-
-#define SPAWN_ATTEMPTS 48
-
-/* ------------------------------------------------------------------ input */
-
-/*
- * Stick magnitude below which a stick reads as untouched.
- *
- * NEVER REACHED ON THIS CONSOLE, and left in because the shared logic reads
- * it unconditionally. A DS has no analogue stick: pad.c reports
- * stick_present = false and the shared input_from_stick() is compiled and
- * dead, exactly as on the PS1, GBA, PSP and Mega Drive. The N64 is the only
- * target where this number does anything.
- *
- * What this console HAS instead is a pointer -- see the header note.
- */
-#define STICK_DEADZONE 0.25f
-
-/* ------------------------------------------------------------------ score */
-
-#define PICKUP_SCORE 150
-#define STAGE_CLEAR_SCORE 600
-#define SCORE_PER_SECOND_LEFT 15
-#define BOSS_SCORE 2500
-
-#define STREAK_STEP 4
-#define STREAK_MAX 4
-
-/* ---------------------------------------------------------------- colours */
-
-/*
- * The same twelve UI colours and six enemy colours as the Wii, as plain
- * 0xRRGGBBAA literals -- which is what keeps this file free of any SDK
- * dependency, exactly as every other tree's is.
- *
- * THE DS SHOWS 15-BIT COLOUR, so draw.c drops the low three bits of each
- * channel on the way to a pixel. That is a real loss and a harmless one here:
- * every colour below is a flat UI tone with no gradient to band. There is no
- * palette in this mode, so unlike the Mega Drive there is no bank assignment
- * and unlike the GBA no index table -- a nineteenth colour would simply work.
- */
-#define COL_BACKGROUND 0x121A24FFu
-#define COL_ARENA_FLOOR 0x1C2836FFu
-#define COL_ARENA_EDGE 0x3A4F6AFFu
-#define COL_PLAYER 0x70E0C0FFu
-#define COL_PLAYER_HURT 0xF06868FFu
-#define COL_PICKUP 0xF0C850FFu
-#define COL_HUD_PANEL 0x0A1018FFu
-#define COL_TEXT 0xEBF0FFFFu
-#define COL_DIM 0x8CA0C8FFu
-#define COL_ACCENT 0x8CDCA0FFu
-#define COL_WARN 0xF0B040FFu
-#define COL_DANGER 0xE8604CFFu
-
-/*
- * The pause veil, and its alpha byte MEANS something here.
- *
- * The Wii blends it; the GBA stipples because it cannot blend; the Mega Drive
- * uses a hardware shadow bit; the N64 has a blending primitive. This console
- * owns its framebuffer outright, so draw_veil() reads each pixel back and
- * mixes it in software -- which honours the 0x96 exactly, at the cost of one
- * read per pixel.
- */
-#define COL_VEIL 0x00000096u
-
-/* One colour per enemy type, so a player learns what a shape does by its
- * colour. Indexed by EnemyType; see enemy.h. */
-#define COL_ENEMY_CHASER 0xE8707CFFu
-#define COL_ENEMY_DRIFTER 0xC890F0FFu
-#define COL_ENEMY_WEAVER 0x70B0F0FFu
-#define COL_ENEMY_SPRINTER 0xF0A050FFu
-#define COL_ENEMY_ORBITER 0x70F088FFu
-#define COL_ENEMY_BOSS 0xE04890FFu
 
 /* --------------------------------------------------------------- CONTROLS */
 

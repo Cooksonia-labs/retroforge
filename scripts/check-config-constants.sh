@@ -30,7 +30,16 @@ checked=0
 # not checked at all. A per-console config.h is exactly where a dead constant
 # accumulates: it starts as a copy of the Wii's and the numbers that do not
 # apply are the ones nobody notices.
-for config in templates*/*/source/config.h; do
+#
+# AND theme.h SINCE PROMPT 46, which is the same mistake one file over. That
+# prompt moved the 56 console-independent constants -- the title, the counts,
+# the ratios, the scores and every colour -- out of config.h and into a
+# theme.h the trees share. The glob above did not follow them, so this script
+# went from reporting 824 constants to 768 and still said "all referenced".
+# A gate that silently checks less is the failure this file's own history
+# already records; the only reason it was caught is that somebody knew the
+# old number.
+for config in templates*/*/source/config.h templates*/*/source/theme.h; do
     [ -f "$config" ] || continue
     tree="${config%%/*}"
     template="$(basename "$(dirname "$(dirname "$config")")")"

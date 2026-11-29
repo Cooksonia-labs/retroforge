@@ -474,6 +474,52 @@
     </section>
 
     <section class="panel faq block">
+      <h2>Driving it from Claude Code</h2>
+      <div>
+        <p>Retro Forge can be used as a set of <b>tools an AI coding agent calls</b>,
+          rather than a website you click. It speaks the Model Context Protocol, so
+          Claude Code — or any MCP client — can forge a game, watch it compile and
+          download the package without you leaving your editor.</p>
+        <p>The point is the division of labour: <b>Claude Code is good at writing and
+          iterating a game and has no cross-compiler</b>, and this has nine of them.</p>
+        <ol class="steps">
+          <li><b>Get a token.</b> Install the <code>forge</code> command and run
+            <code>forge login</code>. The MCP server cannot do this itself — approving a
+            token needs a browser and a person.</li>
+          <li><b>Add the server, in one line.</b>
+            <code class="cmd">claude mcp add --scope user --transport stdio retro-forge -- npx -y retroforge-mcp</code>
+            It finds the token <code>forge login</code> stored. To point it somewhere
+            other than a Retro Forge on your own machine, add
+            <code>-e FORGE_SERVER=https://…</code> <b>after</b> the name <code>retro-forge</code> — <code>-e</code> takes everything that follows it, so it has to come after.</li>
+          <li><b>Ask for a game.</b> “Make my roguelike idea run on a real Wii.” The
+            agent plans it, calls <code>forge_game</code>, polls the log, and pulls the
+            zip down beside your project.</li>
+        </ol>
+        <dl class="kv">
+          <dt>What it can do</dt><dd>List the templates and consoles, forge a game, read
+            a build log, build a connected GitHub repository, download a package, and
+            change who can see a game.</dd>
+          <dt>What it asks first</dt><dd><b>Publishing.</b> Making a game more visible
+            takes two calls: the first one changes nothing and reports what it would do,
+            so the decision stays yours rather than the model's. Making a game
+            <i>more</i> private needs no confirmation — that is the remedy, not the
+            risk.</dd>
+          <dt>Scopes still apply</dt><dd>The same three a terminal gets. A token minted
+            with <code>forge login --scope forge,build</code> lets an agent make and
+            compile games all day and show one to nobody.</dd>
+          <dt>Where it writes</dt><dd>Downloads land in the directory you are working
+            in, and cannot be directed outside it. An existing file is never replaced
+            unless you say so.</dd>
+        </dl>
+        <p class="note"><b>Not published to npm yet.</b> The command above is what the
+          install will be; until the package is released, point the client at a checkout
+          with <code>-- node /path/to/retroforge/mcp/forge-mcp.js</code> instead. And the
+          limits below apply exactly as they do in a browser — an agent is not a second
+          path with its own rules.</p>
+      </div>
+    </section>
+
+    <section class="panel faq block">
       <h2>Who can see what you make</h2>
       <div>
         <p>Every game you forge starts <b>private</b>. You choose when you make it and you

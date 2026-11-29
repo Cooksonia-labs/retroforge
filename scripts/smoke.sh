@@ -24,6 +24,20 @@
 #     SMOKE_FORGE=real   forge with the REAL agent instead of a stub. Needs
 #                        `claude` on PATH. This is the prompt's done-when.
 #     SMOKE_FORGE=skip   skip the forge stage entirely (it needs Docker)
+#     SMOKE_DOCKER=skip  skip EVERY Docker-dependent stage -- 5, 6, 8 and 9 --
+#                        leaving stages 1-4, which touch Docker nowhere. Not a
+#                        convenience: it exists so CI can run those four as
+#                        their own job and report in SECONDS. Measured on run
+#                        46278988319, stages 1-4 took 42s and waited 113m28
+#                        behind the Dreamcast cross-compiler before starting,
+#                        so a TypeScript violation cost an hour and a half to
+#                        learn about. Distinct from `! command -v docker`
+#                        deliberately: the skip reason names the knob, because
+#                        "docker is not on PATH" on a runner that has Docker
+#                        is the kind of lie that makes a skip unreadable. The
+#                        knob cannot make a stage PASS -- it skips through the
+#                        same `skip` helper, so the tail still reports
+#                        "PASSED, with N stage(s) skipped" and names each one.
 #     SMOKE_DEEP=1       also run scripts/forge-smoke.sh, which is macOS-only
 #                        (it asserts the Dolphin preview contract)
 #     SMOKE_DEPLOY=1     also check the deployment config (stage 8): both
@@ -288,13 +302,28 @@ head1 "3/9  Syntax: JavaScript, shell, Python"
 syntax_checks
 
 # ---------------------------------------------------------------------------
-# 4. THE DOCUMENTED-INVARIANT CHECKS, both already proven and both with their
-#    own silent-zero guards.
+# 4. THE DOCUMENTED-INVARIANT CHECKS, all three already proven and all three
+#    with their own silent-zero guards.
+#
+# THE SUPPORT MATRIX BELONGS HERE RATHER THAN IN STAGE 5, and the placement
+# is the whole point of it. Stages 1-4 never skip; stage 5 is Docker-gated,
+# so a drift check living there would quietly not run on any machine without
+# Docker -- which is where a stale matrix would be written in the first
+# place. templates/SUPPORT.md is derived from the template TREES, needs no
+# build, and the picker reads it to grey a combination before somebody waits
+# twenty minutes. Stage 5 still compiles the same matrix for real; this is
+# the cheap half that cannot be skipped.
+#
+# Note what check-doc-references.sh does NOT cover, which is why this is a
+# separate line: it verifies CITATIONS -- that a path or a function a doc
+# names exists -- and never CLAIMS. A SUPPORT.md asserting that `platformer`
+# builds for the Dreamcast passes it with a clean bill.
 # ---------------------------------------------------------------------------
 
-head1 "4/9  Config constants and doc references"
+head1 "4/9  Config constants, doc references and the support matrix"
 ./scripts/check-config-constants.sh
 ./scripts/check-doc-references.sh
+python3 scripts/gen-support.py --check
 
 # ---------------------------------------------------------------------------
 # 5. THE SANDBOX, THEN THE TOOLCHAIN BUILD -- wii-starter and all three
@@ -1429,7 +1458,9 @@ toolchain_build() {
 }
 
 head1 "5/9  Sandbox, then build, package and boot: wii-starter, four templates (wii + gc), the mesh chain, top-down (ps1, gba, psp, genesis, n64, nds, dreamcast)"
-if ! command -v docker >/dev/null 2>&1; then
+if [ "${SMOKE_DOCKER:-}" = skip ]; then
+    skip "the sandbox check and toolchain build (stage 5)" "SMOKE_DOCKER=skip was set"
+elif ! command -v docker >/dev/null 2>&1; then
     skip "the sandbox check and toolchain build (stage 5)" "docker is not on PATH"
 else
     ./scripts/check-sandbox.sh
@@ -1557,6 +1588,8 @@ STUB
 head1 "6/9  Forge a game for each console and assert its package"
 if [ "${SMOKE_FORGE:-stub}" = "skip" ]; then
     skip "the forge stage (stage 6)" "SMOKE_FORGE=skip was set"
+elif [ "${SMOKE_DOCKER:-}" = skip ]; then
+    skip "the forge stage (stage 6)" "SMOKE_DOCKER=skip was set"
 elif ! command -v docker >/dev/null 2>&1; then
     skip "the forge stage (stage 6)" "docker is not on PATH"
 else
@@ -1648,6 +1681,8 @@ head1 "8/9  Deployment config (opt-in)"
 if [ "${SMOKE_DEPLOY:-0}" != "1" ]; then
     skip "the deployment config check (stage 8)" \
          "set SMOKE_DEPLOY=1 to run it -- it needs docker and pulls caddy:2-alpine"
+elif [ "${SMOKE_DOCKER:-}" = skip ]; then
+    skip "the deployment config check (stage 8)" "SMOKE_DOCKER=skip was set"
 elif ! command -v docker >/dev/null 2>&1; then
     skip "the deployment config check (stage 8)" "docker is not on PATH"
 else
@@ -1699,6 +1734,8 @@ head1 "9/9  Collector disc (opt-in)"
 if [ "${SMOKE_DISC:-0}" != "1" ]; then
     skip "the disc build (stage 9)" \
          "set SMOKE_DISC=1 to run it -- it downloads a disc template on first run"
+elif [ "${SMOKE_DOCKER:-}" = skip ]; then
+    skip "the disc build (stage 9)" "SMOKE_DOCKER=skip was set"
 elif ! command -v docker >/dev/null 2>&1; then
     skip "the disc build (stage 9)" "docker is not on PATH"
 else

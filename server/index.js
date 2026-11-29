@@ -59,6 +59,7 @@ import { createSessions, githubProvider } from './auth.js';
 import { KEY_ENV, createTokenStore, parseTokenKey } from './github-tokens.js';
 import { repoTask } from '../forge/repo-task.js';
 import { loadLimits } from './limits.js';
+import { PAT_DIR, createPatStore } from './pat.js';
 
 const REPO_ROOT = fileURLToPath(new URL('../', import.meta.url));
 const DEFAULT_PORT = 3000;
@@ -223,7 +224,20 @@ export async function start({
     env = process.env,
 } = {}) {
     const limits = loadLimits({ repoRoot });
-    const auth = readAuth({ env, host });
+    const auth = {
+        ...readAuth({ env, host }),
+        /*
+         * Prompt 36. ALWAYS built, unlike the GitHub connection store beside
+         * it: this one needs no key and no configuration, because a personal
+         * access token is stored as a hash and there is nothing to decrypt.
+         *
+         * That is the whole reason it is not a readSomething() that can
+         * return {} -- a `forge login` that worked only on a configured
+         * server would not work on a clean checkout, which is exactly the
+         * machine Prompt 36's done-when describes.
+         */
+        tokens: createPatStore({ dir: join(repoRoot, PAT_DIR) }),
+    };
     const github = readGitHub({ env, repoRoot, auth });
 
     const queue = createQueue({

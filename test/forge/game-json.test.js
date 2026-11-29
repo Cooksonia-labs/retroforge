@@ -58,8 +58,14 @@ test('the record has exactly the thirteen specified keys, in order', () => {
      * reserving them for since Prompt 18 -- and `target` in Prompt 29, beside
      * `template`, because the two answer the same kind of question about a
      * game. Prompts 28 and 29 ran in parallel and added to opposite ends of
-     * the list, which is why the merged order is template/target first and
+     * the list, which is why the merged order is template/targets first and
      * costUsd/tokens last.
+     *
+     * STILL THIRTEEN AFTER PROMPT 46: `targets` replaced `target` in place
+     * rather than joining it. A game is for the consoles its creator picked,
+     * and keeping the scalar alongside the list would be two copies of one
+     * fact -- which is the thing forge/lineage.js makes unrepresentable
+     * rather than merely discouraged.
      *
      * The literal list is spelled out a second time on purpose: comparing
      * GAME_JSON_KEYS against itself would pass whatever anyone changed it to,
@@ -71,7 +77,7 @@ test('the record has exactly the thirteen specified keys, in order', () => {
 
     assert.deepEqual(Object.keys(JSON.parse(raw)), GAME_JSON_KEYS);
     assert.deepEqual(GAME_JSON_KEYS,
-        ['slug', 'title', 'prompt', 'template', 'target', 'parent', 'createdAt',
+        ['slug', 'title', 'prompt', 'template', 'targets', 'parent', 'createdAt',
             'status', 'remixCount', 'owner', 'visibility', 'costUsd', 'tokens']);
     assert.ok(raw.endsWith('\n'), 'it is a file people cat; it needs a trailing newline');
 });

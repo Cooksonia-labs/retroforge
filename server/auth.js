@@ -34,9 +34,35 @@
  * index.js's own comment already asked for this -- "binding 0.0.0.0 should be
  * a decision somebody makes out loud rather than a default they inherit" --
  * and this is the decision it was waiting for.
+ *
+ * ------------------------------------------------------------------------
+ * PROMPT 36: A THIRD WAY IN.
+ *
+ * The CLI has no browser, so it sends `Authorization: Bearer rf_pat_...` --
+ * a personal access token from server/pat.js. Identity now resolves in
+ * `principal()` and `viewer()` is a thin reading of it, so the twenty-odd
+ * call sites that existed before this prompt are untouched.
+ *
+ * **A present Authorization header is AUTHORITATIVE**, and the whole
+ * argument for that -- including why the test must run in mode 2 -- is in
+ * server/bearer.js's header, next to the code it governs.
+ *
+ * A SESSION HOLDS EVERY SCOPE; A TOKEN HOLDS WHAT IT WAS GRANTED. Scopes
+ * exist to NARROW a credential living in a file on somebody's laptop, not to
+ * describe a person. So a cookie -- and the single operator in mode 2 --
+ * carries PAT_SCOPES in full, and `requireUser(req, res, {scope})` is a
+ * no-op for them and a real check for a token.
+ *
+ * AND /admin IS SESSION-ONLY. No scope grants it: the three in PAT_SCOPES
+ * are forge, build and publish, and an instance's spend page is none of
+ * them. A token that could reach it would be a privilege nobody asked for
+ * and nobody could see they had granted.
  */
 
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+
+import { PAT_SCOPES, hasScope } from './pat.js';
+import { SCOPE_REQUIRED, tokenPrincipal } from './bearer.js';
 
 export class AuthError extends Error {
     constructor(message, { status = 401 } = {}) {
@@ -289,6 +315,14 @@ export function githubProvider({
  */
 export function createAuth({
     sessions = null, provider = null, secure = false, admins = [LOCAL_OWNER],
+    /*
+     * The personal-token store, or null for a server that issues none.
+     *
+     * INJECTED, never selected by an environment variable, for the reason
+     * the provider is: a credential path switchable by configuration is how
+     * an auth hole ships to production. index.js builds the real one.
+     */
+    tokens = null,
 } = {}) {
     const configured = Boolean(sessions && provider);
     /*
@@ -311,17 +345,60 @@ export function createAuth({
     const adminIds = new Set(admins.filter((id) => typeof id === 'string' && id !== ''));
 
     /**
-     * Attaches `req.viewer`: the owner id for this request, or null.
+     * Who is making this request, by what means, and what they may do.
      *
-     * With no provider configured this is always LOCAL_OWNER -- see mode 2 in
-     * the header. index.js guarantees that only happens on loopback.
+     * Always returns an object, never null -- `owner: null` is "nobody", and
+     * `refusal` is set when there was an authentication ATTEMPT that failed,
+     * which is a different thing from not having tried. A route needs both:
+     * "sign in" is the right answer to the second and a misleading one to
+     * the first.
+     *
+     * @param {object} req
+     * @returns {{owner: string|null, via: 'token'|'session'|'local',
+     *            scopes: string[], tokenId: string|null,
+     *            refusal: {code: string, message: string}|null}}
+     */
+    function principal(req) {
+        /* A present Authorization header decides this request. No
+         * fall-through to the cookie and none to LOCAL_OWNER -- the argument
+         * is in bearer.js's header. */
+        const byToken = tokenPrincipal({
+            header: req.headers?.authorization, tokens,
+        });
+        if (byToken !== null) {
+            return byToken;
+        }
+
+        /* Mode 2: one user, the operator at the keyboard, on loopback only. */
+        if (!configured) {
+            return {
+                owner: LOCAL_OWNER, via: 'local', scopes: [...PAT_SCOPES],
+                tokenId: null, refusal: null,
+            };
+        }
+
+        const cookies = parseCookies(req.headers?.cookie);
+        const who = sessions.read(cookies.get(SESSION_COOKIE)) ?? null;
+        return {
+            owner: who,
+            via: 'session',
+            /* A browser session is the full-authority identity; scopes exist
+             * to narrow a token, not to describe a person. */
+            scopes: who ? [...PAT_SCOPES] : [],
+            tokenId: null,
+            refusal: null,
+        };
+    }
+
+    /**
+     * The owner id for this request, or null.
+     *
+     * Unchanged in shape and in every existing caller's reading of it: a
+     * string or null. A failed bearer attempt is null here, and the route
+     * that needs to SAY why calls requireUser instead.
      */
     function viewer(req) {
-        if (!configured) {
-            return LOCAL_OWNER;
-        }
-        const cookies = parseCookies(req.headers?.cookie);
-        return sessions.read(cookies.get(SESSION_COOKIE)) ?? null;
+        return principal(req).owner;
     }
 
     /**
@@ -330,29 +407,79 @@ export function createAuth({
      * Returns null having already answered, so a route reads:
      *     const who = requireUser(req, res);
      *     if (!who) { return; }
+     *
+     * `scope` is checked only for a token -- see the header. Pass the one
+     * this route needs and a session is unaffected.
      */
-    function requireUser(req, res) {
-        const who = viewer(req);
-        if (who) {
-            return who;
+    function requireUser(req, res, { scope = null } = {}) {
+        const who = principal(req);
+
+        /*
+         * A FAILED TOKEN IS NOT "SIGN IN", and the distinction is the whole
+         * point of carrying a code. Somebody whose token was revoked needs
+         * to run `forge login` again; telling them to open a browser and
+         * sign in describes a different problem.
+         */
+        if (who.refusal) {
+            res.status(401).json({
+                error: who.refusal.message,
+                code: who.refusal.code,
+            });
+            return null;
         }
-        res.status(401).json({
-            error: 'Sign in to forge a game. Everything you make starts private.',
-            signIn: '/auth/signin',
-        });
-        return null;
+        if (!who.owner) {
+            res.status(401).json({
+                error: 'Sign in to forge a game. Everything you make starts private.',
+                signIn: '/auth/signin',
+            });
+            return null;
+        }
+        if (scope !== null && !hasScope(who.scopes, scope)) {
+            res.status(403).json({
+                error: `that token does not carry the "${scope}" scope, so it cannot `
+                    + 'do this. Run `forge login` again and grant it.',
+                code: SCOPE_REQUIRED,
+                scope,
+            });
+            return null;
+        }
+        return who.owner;
     }
 
     function register(app) {
         /* Always present, so a page can ask who it is talking to without
          * having to know whether a provider was configured. */
         app.get('/api/me', (req, res) => {
+            const who = principal(req);
+            /*
+             * A FAILED BEARER ATTEMPT IS ANSWERED HERE TOO, and that is what
+             * makes this route the one `forge login` checks a fresh token
+             * against. A credential is verified by USING it: login mints a
+             * token, calls this, and only writes ~/.forge/config.json if the
+             * server agrees about who it belongs to. Reporting `user: null`
+             * for a revoked token would make this route the one place the
+             * refusal went quiet.
+             */
+            if (who.refusal) {
+                res.status(401).json({
+                    error: who.refusal.message,
+                    code: who.refusal.code,
+                });
+                return;
+            }
             res.json({
-                user: viewer(req),
+                user: who.owner,
                 /* The page needs to know whether to offer a sign-in button at
                  * all; on a single-operator server there is nothing to sign
                  * in to and the button would be a dead end. */
                 signInAvailable: configured,
+                /* Prompt 36: the CLI prints these back, so somebody can see
+                 * what their terminal is actually allowed to do. `via` says
+                 * which credential answered -- a cookie in a browser, a token
+                 * from the CLI, or the single operator of an unconfigured
+                 * server. */
+                via: who.via,
+                scopes: who.scopes,
             });
         });
 
@@ -448,8 +575,18 @@ export function createAuth({
      * not what anybody forging a private game would expect.
      */
     function isAdmin(req) {
-        const who = viewer(req);
-        return who !== null && adminIds.has(who);
+        const who = principal(req);
+        /*
+         * SESSION-ONLY, never a token. No scope in PAT_SCOPES grants this --
+         * they are forge, build and publish -- so a token reaching the
+         * instance's spend page would be an authority the person who ran
+         * `forge login` never saw themselves grant. If a later prompt wants
+         * `forge admin`, it adds a scope and this line reads it.
+         */
+        if (who.via === 'token') {
+            return false;
+        }
+        return who.owner !== null && adminIds.has(who.owner);
     }
 
     /**
@@ -468,5 +605,21 @@ export function createAuth({
         return null;
     }
 
-    return { configured, viewer, requireUser, isAdmin, requireAdmin, register };
+    return {
+        configured,
+        /* Prompt 36. `viewer` stays the one-line reading of it that every
+         * route before this prompt already used; `principal` is for the
+         * places that need to know HOW somebody got here. */
+        principal,
+        viewer,
+        requireUser,
+        isAdmin,
+        requireAdmin,
+        register,
+        /* Whether this server can check a bearer token at all, so a route
+         * can refuse by name rather than 404 -- the shape github.js uses for
+         * an unconfigured connection. */
+        issuesTokens: Boolean(tokens),
+        tokens,
+    };
 }

@@ -44,6 +44,165 @@ Three lines per prompt, newest first.
   **Done when: a console nobody has built reads "Never built here" and not
   "failed", and the refusal carries its reason and the markers it looked for.**
 
+## Prompt 46 — pick your consoles: multi-target forging
+
+- **A game is for the consoles its creator picks, and several is ONE forge.**
+  `game.json` carries `targets: [...]`; the picker takes one or more and the
+  CLI takes `--target wii,gba,psp`. One multi-console run counts ONCE against
+  the daily cap, and that needed no code at all -- `server/queue.js` DERIVES
+  the count from on-disk records plus in-flight forge jobs, so it holds as
+  long as a run stays one `enqueue()` writing one `game.json`. A loop there
+  would have multiplied it silently, which is why the comment at that call
+  says so. Builds fan out INSIDE the repair loop, so a game that compiles for
+  the Wii and fails for the GBA gets repaired rather than reported, and a game
+  is `ok` only when EVERY console asked for built and verified. **Done when:
+  one prompt forged for `wii,gba,psp` -- three packages with three distinct
+  names, `verify.sh` passing per target (`bytes` for the Wii, `boot` for the
+  other two), and the negative half: a stub that breaks only the GBA's draw.c
+  leaves `status: failed` and NO zip at all.**
+
+- **The prerequisite was `theme.h`, and without it the done-when could not
+  have been claimed honestly.** Every non-Wii tree STAGED its gameplay out of
+  pristine `templates/` while a Wii game had its own editable copies, because
+  `templates/` is simultaneously the canonical gameplay copy and the devkitPPC
+  console layer. So a `wii+gba` game would have shipped the real game for the
+  Wii and the untouched template for the GBA -- which `forge/run.js` already
+  refuses by name as "the dangerous success". The 56 constants that do not
+  change when the screen does -- the title, the run length, frame counts,
+  ratios, scores and every colour -- now live once, and every console's tree
+  stages the GAME's copy. Proven by reading the compiler's own `-MMD` output
+  rather than trusting a green build: the staged file is byte-identical to the
+  Wii's, so success alone cannot tell them apart.
+
+- **Three bugs found on the way out, each bigger than the change that
+  surfaced it.** `applyRename`'s `else` branch assumed the PlayStation and
+  opened an `iso.xml` six trees do not have, so `forge --target gba` -- and
+  psp, genesis, n64, nds, dreamcast -- could not scaffold a game AT ALL; their
+  TEMPLATES build, because `smoke.sh` builds templates, and nothing had ever
+  forged one. `verifyRename`'s devkitPPC predicate had drifted from
+  `applyRename`'s, rejecting N64 and Dreamcast games for lacking a Homebrew
+  Channel manifest neither console can use. And the PS1's new gameplay probe
+  used `EXISTS` on an unnormalised path, which CMake documents as undefined --
+  it returned false for a file the container could plainly see, so a forged
+  PlayStation game silently staged the pristine template and only the title
+  inside the `.bin` said otherwise.
+
+## Prompt 38 — the MCP server, and two endpoints that disagree
+
+- **`mcp/`, Retro Forge as six tools an agent calls.** `list_templates`,
+  `forge_game`, `get_build_log`, `build_repo`, `download_package` and
+  `publish_to_gallery`, over stdio, authenticating with Prompt 36's personal
+  access tokens and honouring its three scopes. **Its own npm package**,
+  `retroforge-mcp`, rather than a second `bin` on the root: the root's
+  stated design is that `npm i -g` ships a `forge` whose modules pull in
+  nothing, and an MCP server must import the SDK -- a separate manifest is
+  also what lets this directory honestly DECLARE a dependency where `cli/`
+  may not. The rule it gets instead is builtins, siblings, and declared
+  dependencies **imported lazily, in `mcp/server.js` alone**, enforced by a
+  source scan that checks the KIND of import as well as the name. That is
+  not a tidiness preference: CI runs `make test` with no `npm install`, and
+  a static import does not make one test skip, it stops the module graph
+  resolving. Tool schemas are therefore declared as plain objects and
+  translated to zod at startup, so 128 of the 143 tests run on a bare
+  machine and only the SDK wiring and the done-when are gated -- both
+  naming their reason, because a dependency-gated skip is how a suite
+  reports green while covering nothing. **Done when: `node --test
+  test/mcp/e2e.test.js` -- a real server on an ephemeral port, the real
+  `mcp/forge-mcp.js` as a child process, the SDK's own `Client` over
+  stdio, and `a-game-about-sharks-sd.zip` on disk with its bytes checked.**
+
+- **The first `publish_to_gallery` call never writes, and that is the
+  whole mechanism.** It reads the game's current visibility and returns
+  what it WOULD do -- the levels, who could then see it, and the exact
+  arguments to replay -- so the decision stays the person's rather than
+  the model's. CLAUDE.md asks for outward-facing actions to be confirmed,
+  and an agent calling a tool is precisely the case that rule was written
+  for. **Widening is gated; narrowing is not**: `public -> private` is the
+  REMEDY for having published, and a round trip in front of somebody
+  undoing a mistake gets the incentives backwards. Elicitation is used
+  where the client advertises it and never attempted blind, since the SDK
+  throws rather than degrading. Only a literal `true` confirms -- the
+  string `"false"` is truthy, and a model that sent it must not publish.
+  The gate is pure so the negative is provable, and it is proven twice:
+  against a recording fetch that sees no PATCH, and end to end by reading
+  the server's own record back.
+
+- **Two endpoints disagree about a game that has been accepted and not yet
+  scaffolded, and `get_build_log` believed the wrong one.**
+  `GET /api/games/:slug` synthesises a record from the live JOB when there
+  is no directory -- "a queued job has no directory yet, but it is still a
+  real thing somebody can ask about" -- while the log route consults only
+  the filesystem and answers 404 `no such game` for the same few seconds.
+  So the FIRST poll after every `forge_game` refused, telling a model the
+  game it had just made did not exist. The detail call decides existence;
+  a 404 from the log after it has succeeded can only mean "no directory
+  yet", and only that status is swallowed. **It was found by the
+  end-to-end test and only with the whole suite running at once** -- the
+  stub forge scaffolds in ten milliseconds, so a lightly loaded machine
+  never opens the window and the file passed alone. A second find came
+  from reading rather than running: `list_templates` was offering
+  `stealth-3d`, which `forge/catalog.js` deliberately keeps out of the
+  catalog, and the test missed it because it compared against the template
+  DIRECTORIES -- the obvious source of truth and the wrong one.
+
+## Prompt 36 — the forge CLI, and three scopes that were not scopes
+
+- **`cli/`, an installable `forge` that needs Node and nothing else.** The
+  directory `forge/cli.js:249` has been pointing at since Prompt 32 -- "there
+  is no bin yet; Prompt 36 is the installable CLI". `login` is a device-code
+  flow: print a short code and a URL, the user approves in a browser where
+  they are already signed in, the terminal polls and stores a personal token
+  in `~/.forge/config.json` at 0600. `new` runs a forge on the server and
+  streams the same SSE the website reads; `build` uploads the folder you are
+  standing in and compiles it in the server's container; `list`, `open`,
+  `publish` and `tokens` are the rest. **Every module under `cli/` imports
+  Node builtins and its own siblings only**, enforced by a source scan, for
+  three reasons that agree: the directory is published, so reaching into
+  `server/` would ship a client depending on files `files: ["cli/"]` does not
+  include; CI never runs `npm install`, so a dependency would make this CLI's
+  own tests the ones that skip, on precisely the bare-Node machine the
+  done-when describes; and builtins cover all of it. The cost is three
+  hand-copied rules -- the 0600 atomic write, the target/visibility/scope
+  lists, and the upload path rule -- each of which a test imports BOTH sides
+  of and compares, which turns a copy from a risk into a pinned duplicate.
+  **Done when: `node --test test/cli/e2e.test.js` -- a real server, the real
+  binary as a child process, a real `~/.forge/config.json` at mode 600 and
+  `a-game-about-sharks-sd.zip` on disk in `./dist/`.**
+
+- **A present `Authorization` header is AUTHORITATIVE, and that is the
+  load-bearing line.** A bearer token that is malformed, unknown, revoked or
+  expired is a refusal -- never a fall-through to the cookie, and never to
+  `LOCAL_OWNER`. Mode 2 is why: with no identity provider `auth.js` answered
+  `LOCAL_OWNER` for every request, so a fall-through would have accepted a
+  REVOKED token as the operator and this prompt's done-when would have gone
+  green for the wrong reason on exactly the single-operator machine it
+  describes. The tests therefore run in UNCONFIGURED mode, which is the case
+  that was blind; configured mode passes either way. Tokens are stored as
+  `sha256(token)` rather than encrypted -- `github-tokens.js` must RECOVER
+  GitHub's token and we only ever verify ours -- which also means there is no
+  key to configure and `forge login` works on a clean checkout. Revocation
+  leaves a tombstone, so "revoked" and "unknown" stay different answers.
+  **Done when: a revoked token answers `{"code":"token_revoked"}` with exit 2
+  and a no-header control on the same server still returns
+  `local:operator`.**
+
+- **An end-to-end test found two of the three scopes enforced NOWHERE.**
+  `forge publish` succeeded with a forge-only token, and `forge` was unchecked
+  on all three create routes -- the ones that spend money. They were granted
+  at login, displayed on the approval page and listed by `forge tokens`; only
+  `build` was actually wired. A scope promised everywhere and checked in one
+  place is worse than no scope at all. The fix is three lines; the guard
+  against it recurring is `test/server/scopes.test.js`, an INVENTORY rather
+  than a sample -- a table of every route that spends money, consumes the
+  compiler or is seen by strangers, each checked three ways (refused without
+  the scope, **not** refused with it, **not** refused for a browser session),
+  plus an assertion that the table covers every scope `PAT_SCOPES` declares.
+  Two further bugs came from the same habit of letting a test disagree: a
+  build counted against the owner's `maxStoredGamesPerUser`, so a refusal
+  said "You have 3 games" to somebody who had none, and a build id with a
+  hyphen could collide with a slugified prompt in a queue keyed by slug.
+  **Done when: `make test-js` 1395 pass, 0 fail, 0 skipped over 82 files, and
+  each of the three scope checks fails its inventory test when mutated away.**
 ## Prompts 32 & 33 — the audit pass: a marker that matched nothing
 
 - **A detector that supported eight consoles and claimed nine.** The `genesis`

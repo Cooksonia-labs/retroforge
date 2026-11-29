@@ -123,6 +123,154 @@ RUN set -eux; \
     fi
 
 # ---------------------------------------------------------------------------
+# SEED config.guess AND config.sub, BECAUSE A 429 FROM gcc.gnu.org SILENTLY
+# CORRUPTS EVERY TARBALL.
+#
+# This is the whole failure, and it is worth writing down because nothing in
+# the error names the cause. dc-chain fetches both files from gcc.gnu.org's
+# gitweb CGI, and gitweb rate-limits:
+#
+#     Downloading config.guess
+#     --  https://gcc.gnu.org/git/gitweb.cgi?p=gcc.git;a=blob_plain;f=config.guess;hb=HEAD
+#     ERROR 429: Too Many Requests.
+#
+# Nothing checks that. `scripts/host-detect.mk:16-24` downloads when the file
+# is absent and tests only `test -f` afterwards -- a 429 still leaves a file --
+# and then `scripts/patch.mk:89-102` does this to every extracted source tree:
+#
+#     files=$(find $(src_dir) -name config.guess); \
+#     echo "$files" | while read line; do cp config.guess $line > /dev/null; done
+#
+# an unconditional `cp` of the broken download over binutils', GCC's, newlib's
+# and isl's own perfectly good copies. The build then dies forty seconds later,
+# an hour before anything it says would be useful:
+#
+#     checking build system type... configure: error: cannot guess build type
+#     make: *** [scripts/binutils.mk:13: build-sh4-binutils] Error 1
+#
+# which reads as a broken toolchain and is really a rate limiter. It is also
+# NON-DETERMINISTIC -- `main` was green on 2026-11-02 and has failed every run
+# since 2026-11-07 without a single commit to this file.
+#
+# THE FIX USES dc-chain's OWN SEAM rather than patching it. host-detect.mk
+# downloads only `ifeq ($(config_guess_check),0)`, which is "the file is not
+# there" -- so a file that IS there is left alone and no request is made.
+#
+# AND IT TAKES THEM FROM A PACKAGE RATHER THAN THE NETWORK, which is the
+# second half and the more important one. Two download sources were tried
+# first and both are worse:
+#
+#   gcc.gnu.org's gitweb   the thing that is already failing
+#   git.savannah.gnu.org   301s to cgit.git.savannah.gnu.org/cgit/... which
+#                          404s -- measured, not assumed; `wget` exits 8
+#
+# Alpine's `automake` ships /usr/share/automake-*/config.{guess,sub}, which
+# are the same upstream files, versioned by the distribution, cached by apk
+# and reachable with NO network request at all. A build box that cannot be
+# broken by somebody else's rate limiter is worth more than a current copy:
+# these two files only have to recognise the HOST, and that host is the
+# Alpine the line above installed.
+#
+# apk is called again here rather than on the apk line above on purpose. That
+# line sits BEFORE an hour of cached compiler builds, and editing it pays for
+# them again on every image -- the comment there says so. This layer is after
+# the clone and before the compilers, so a retry costs seconds.
+#
+# THE SEED IS VERIFIED BY RUNNING IT, which is the part that matters. A file
+# that is present but not a script is exactly the failure being fixed, so the
+# check is that `./config.guess` prints a host triplet -- turning a silent
+# corruption into a loud failure in the first seconds of the build, which is
+# the behaviour upstream is missing.
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    apk add --no-cache automake; \
+    src="$(find /usr/share -name config.guess -path '*automake*' | head -1)"; \
+    test -n "${src}"; \
+    cd "${KOS_BASE}/utils/dc-chain"; \
+    cp "${src}" config.guess; \
+    cp "$(dirname "${src}")/config.sub" config.sub; \
+    chmod +x config.guess config.sub; \
+    triplet="$(./config.guess)"; \
+    case "${triplet}" in \
+        *-*-*) echo "config.guess reports ${triplet}" ;; \
+        *) echo "FATAL: config.guess printed '${triplet}', not a host triplet." >&2; \
+           exit 1 ;; \
+    esac; \
+    ./config.sub "${triplet}" > /dev/null
+
+# ---------------------------------------------------------------------------
+# coreutils, AND IT HAS TO BE BEFORE THE COMPILERS, NOT AFTER THEM.
+#
+# This layer used to sit *after* the expensive one below, to avoid invalidating
+# an hour of cached compiler builds. That was a sound optimisation for the
+# reason it was written for and wrong for a second reason nobody had hit yet:
+# **the compiler layer cannot succeed without it.** It was the GitHub layer
+# cache, not the build, that had been holding the arrangement up -- and the
+# moment the cache was invalidated (by the config.guess seed above, which is
+# upstream of it) the ARM compiler failed for the first time in weeks.
+#
+# arm-eabi GCC 8.5.0 runs `contrib/download_prerequisites`, whose verify step
+# is, verbatim:
+#
+#     chksum='sha512sum --check'
+#     grep "${ar}" "${chksumfile}" | ( cd "${directory}" && ${chksum} ) \
+#         || die "Cannot verify integrity of possibly corrupted file ${ar}"
+#
+# Busybox applets do not take GNU long options, so on an Alpine without
+# coreutils that is not a checksum failure but an ARGUMENT failure:
+#
+#     $ echo "$EXPECTED" | sha512sum --check      # busybox
+#     sha512sum: unrecognized option: check
+#     Usage: sha512sum [-c[sw]] [FILE]...         exit 1
+#     $ echo "$EXPECTED" | sha512sum -c           # busybox
+#     f.txt: OK                                   exit 0
+#     $ echo "$EXPECTED" | sha512sum --check      # coreutils
+#     f.txt: OK                                   exit 0
+#
+# and GCC's `die` reports it as
+#
+#     error: Cannot verify integrity of possibly corrupted file gmp-6.1.0.tar.bz2
+#
+# forty-three minutes in, naming a file that was downloaded perfectly -- the
+# log above it shows all four tarballs arriving, gmp at its true 2,383,840
+# bytes. A message about the CONSUMER, never the cause, which is exactly what
+# the config.guess 429 above did too.
+#
+# So BOTH consumers are served here, and both are verified rather than
+# assumed, because each failure costs most of an hour to see:
+#
+#   - `sha512sum --check` must be GNU's, for the layer below;
+#   - `fmt` must exist, for the KallistiOS layer further down. Busybox has no
+#     `fmt` applet and utils/pvrtex/Makefile:41 runs
+#     `fmt -s readme_unformatted.txt > README` -> `Error 127` -> the whole KOS
+#     build fails. `utils` cannot be skipped either: `scramble` lives there and
+#     templates-dreamcast's Makefile needs it to produce 1ST_READ.BIN. Losing a
+#     CI run to a README for a texture tool this repo never calls is a
+#     memorable way to spend an hour.
+#
+# Still its own layer rather than the apk line at the top, so that a change
+# here does not also re-clone KallistiOS -- but it is now upstream of the
+# compilers, where correctness requires it to be.
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    apk add --no-cache coreutils; \
+    command -v fmt >/dev/null \
+      || { echo "FATAL: coreutils did not provide fmt; KallistiOS's utils" >&2; \
+           echo "       build needs it -- see the note above." >&2; exit 1; }; \
+    cd /tmp; \
+    printf 'checksum-tool-probe\n' > ck.probe; \
+    sha512sum ck.probe > ck.sha512; \
+    if ! sha512sum --check ck.sha512; then \
+        echo "FATAL: sha512sum does not accept --check, so this is busybox's" >&2; \
+        echo "       applet and not GNU coreutils. arm-eabi GCC's" >&2; \
+        echo "       contrib/download_prerequisites hard-codes that flag and" >&2; \
+        echo "       would report every prerequisite as corrupt, an hour into" >&2; \
+        echo "       the layer below. See the note above." >&2; \
+        exit 1; \
+    fi; \
+    rm -f /tmp/ck.probe /tmp/ck.sha512
+
+# ---------------------------------------------------------------------------
 # THE EXPENSIVE LAYER: both cross compilers, from source.
 #
 # `toolchain_profile=stable` is dc-chain's own name for the combination its
@@ -208,33 +356,6 @@ RUN set -eux; \
 ENV PATH="${DC_TOOLS}/sh-elf/bin:${DC_TOOLS}/arm-eabi/bin:${PATH}"
 
 # ---------------------------------------------------------------------------
-# coreutils, FOR ONE MISSING COMMAND, AND INSTALLED HERE RATHER THAN ABOVE.
-#
-# KallistiOS's top-level make builds `utils` before the library, and
-# utils/pvrtex/Makefile:41 does this:
-#
-#     fmt -s readme_unformatted.txt > README
-#
-# Alpine's busybox has no `fmt` applet, so that line is
-# `/bin/sh: fmt: not found` -> `Error 127` -> the whole KOS build fails, two
-# thirds of the way through a step that follows an hour of compiler builds.
-# It is also a README for a texture tool this repo never calls, which is a
-# memorable way to lose a CI run.
-#
-# `utils` cannot simply be skipped: `scramble` lives there, and
-# templates-dreamcast's Makefile needs it to produce 1ST_READ.BIN.
-#
-# WHY NOT ON THE apk LINE AT THE TOP, which would be tidier: that layer sits
-# BEFORE the two cross compilers, so editing it invalidates them. They take
-# about an hour in CI and the GitHub cache had just finished paying for them.
-# A separate RUN after the toolchain and before the library rebuilds only the
-# cheap half.
-# ---------------------------------------------------------------------------
-RUN apk add --no-cache coreutils; command -v fmt >/dev/null \
-      || { echo "FATAL: coreutils did not provide fmt; KallistiOS's utils" >&2; \
-           echo "       build needs it -- see the note above." >&2; exit 1; }
-
-# ---------------------------------------------------------------------------
 # KallistiOS itself, which upstream's image deliberately does NOT build.
 #
 # That is right for a toolchain image and wrong for a build box: a Dreamcast
@@ -247,6 +368,36 @@ RUN apk add --no-cache coreutils; command -v fmt >/dev/null \
 # sample rather than hand-written, so a KOS bump picks up new variables. The
 # two paths it needs are the ones this file already knows.
 # ---------------------------------------------------------------------------
+#
+# AND THE HOST UTILITIES ARE INSTALLED, NOT JUST BUILT. `SUBDIRS = utils
+# kernel addons` in KOS's root Makefile does compile them -- `utils/Makefile`
+# lists `scramble` and `Makefile.rules:71` runs a bare `$(MAKE) -C`, so a
+# failure there would stop this layer -- but every one of them is left sitting
+# in its own source directory as `utils/<tool>/<tool>`. KOS has no install
+# step for them and nothing puts them on PATH.
+#
+# templates-dreamcast/*/Makefile calls a bare `scramble` to turn the flattened
+# ELF into 1ST_READ.BIN, so the build dies with
+#
+#     make: scramble: No such file or directory
+#     make: *** [Makefile:244: 1ST_READ.BIN] Error 127
+#
+# -- after compiling and linking the entire game, which is what made it look
+# like a toolchain problem rather than a missing file. Exit 127 from a make
+# recipe is a MISSING TOOL, the same reading as the nasm failure in
+# Dockerfile.mupen64plus.
+#
+# This never showed up locally because the Dreamcast image is about an hour to
+# build and has never been built on the dev machine: the template was proven
+# against the community image `einsteinx2/dcdev-kos-toolchain`, which ships
+# scramble on PATH. So the artefact that was tested is not the artefact CI
+# builds -- and CI is the only place this one ever runs.
+#
+# Only `scramble` is installed, because it is the only one anything here
+# calls. `makeip` is named in templates-dreamcast/README.md as prose about the
+# IP.BIN this repo deliberately does not generate; no Makefile or script
+# invokes it, and installing tools on the strength of a mention is how a box
+# grows a surface nobody checks.
 RUN set -eux; \
     cd "${KOS_BASE}"; \
     sed -e "s|^export KOS_BASE=.*|export KOS_BASE=\"${KOS_BASE}\"|" \
@@ -257,7 +408,12 @@ RUN set -eux; \
       || { echo "FATAL: environ.sh did not pick up KOS_BASE; the sample's" >&2; \
            echo "       variable names changed and the sed above is stale." >&2; \
            exit 1; }; \
-    bash -lc '. ./environ.sh && make -j"$(nproc)"'
+    bash -lc '. ./environ.sh && make -j"$(nproc)"'; \
+    test -x "${KOS_BASE}/utils/scramble/scramble" \
+      || { echo "FATAL: utils/scramble/scramble was not built. KOS's root" >&2; \
+           echo "       SUBDIRS no longer reaches it, or the tool moved." >&2; \
+           exit 1; }; \
+    install -m 0755 "${KOS_BASE}/utils/scramble/scramble" /usr/local/bin/scramble
 
 # NO ENV MIRROR OF environ.sh's VARIABLES, deliberately. KOS_CFLAGS,
 # KOS_LDFLAGS, KOS_LIBS, KOS_START and KOS_INC_PATHS are all COMPUTED by
@@ -274,6 +430,15 @@ RUN set -eux; \
 # program includes, and it is what supplies the link line and the
 # `kos-cc`/`kos-ld` wrappers. Its absence would surface as "no rule to make
 # target" rather than as a missing SDK.
+#
+# THE TOOL LIST IS DERIVED FROM WHAT THE TEMPLATES INVOKE, NOT FROM WHAT A
+# TOOLCHAIN USUALLY HAS, and `scramble` is why the distinction is written down.
+# This loop checked four cross-compiler binaries and passed, which read as "the
+# box is complete" -- while the only non-compiler command in
+# templates-dreamcast/*/Makefile was absent. A guard that enumerates the
+# obvious members of a category certifies the whole category; see the install
+# step above for what it cost. Anything a template calls by bare name belongs
+# in this loop, compiler or not.
 # ---------------------------------------------------------------------------
 RUN set -eux; \
     for f in "${KOS_BASE}/Makefile.rules" \
@@ -284,7 +449,7 @@ RUN set -eux; \
         test -e "$f" \
           || { echo "FATAL: '$f' is missing after the KallistiOS build." >&2; exit 1; }; \
     done; \
-    for tool in sh-elf-gcc sh-elf-nm sh-elf-objcopy arm-eabi-gcc; do \
+    for tool in sh-elf-gcc sh-elf-nm sh-elf-objcopy arm-eabi-gcc scramble; do \
         command -v "$tool" >/dev/null \
           || { echo "FATAL: '$tool' is not on PATH." >&2; exit 1; }; \
     done; \
@@ -310,6 +475,43 @@ RUN set -eux; \
 # from the ELF header: the machine type must be EM_SH (42) and the entry must
 # sit in that window. A binary linked anywhere else builds perfectly and does
 # not run.
+#
+# READ AS NUMBERS, FROM THE HEADER BYTES -- AND THE FIRST VERSION DID NOT.
+# It matched readelf's human description against `hitachi sh`, and current
+# binutils prints
+#
+#     Machine:  Renesas / SuperH SH
+#
+# because Hitachi's semiconductor business became Renesas and binutils
+# renamed EM_SH's description to follow. So the probe compiled and LINKED
+# against KallistiOS -- the hard part, and the only part that was ever in
+# doubt -- and then the guard rejected its own success, with
+#
+#     FATAL: the probe is for 'Renesas / SuperH SH', not an SH core.
+#
+# an hour and a half into the build. `e_machine` is 42 whatever anyone calls
+# it; a description is prose and prose gets reworded. The description is
+# still PRINTED, because it is useful to a person reading the log, but
+# nothing branches on it.
+#
+# EI_CLASS and EI_DATA are asserted too, rather than assumed: the entry point
+# is read as four little-endian bytes at 0x18, which is only right for a
+# 32-bit little-endian ELF -- and a Dreamcast binary always is one. An
+# assumption that holds is still better written down.
+#
+# AND THE ENTRY POINT IS ASSEMBLED FROM HEX BYTES, NOT SUMMED, because the
+# arithmetic version was wrong in a way that only a CORRECT binary reveals.
+# `awk '{v += $1 * 256^(NR-1)} END {printf "0x%08x", v}'` converts through a
+# signed 32-bit int, and busybox awk clamps there -- so 0x8c010000, which is
+# 2,348,810,240 and above 2^31, came back as
+#
+#     FATAL: the entry point is 0x80000000, outside the 0x8c0xxxxx window
+#
+# Every valid Dreamcast entry point is above 2^31, so that guard would have
+# rejected every correct binary and passed nothing. Reversing four hex bytes
+# into a string does no integer conversion at all. Proven in both directions
+# against synthetic ELF headers: a correct one accepted, and a wrong machine,
+# a wrong entry and a 64-bit class each refused by name.
 # ---------------------------------------------------------------------------
 RUN set -eux; \
     mkdir -p /tmp/probe; \
@@ -333,29 +535,37 @@ RUN set -eux; \
     bash -lc '. ${KOS_BASE}/environ.sh && make'; \
     test -s probe.elf \
       || { echo "FATAL: no probe.elf was produced." >&2; exit 1; }; \
-# THE MACHINE NAME IS 'Renesas / SuperH SH', NOT 'Hitachi SH'.
+# WHY THIS READS THE HEADER AS NUMBERS AND NOT AS READELF'S PROSE.
 #
-# This assertion was the LAST thing standing between an hour and a half of
-# compiling and a usable image, and it was the assertion that was wrong -- the
-# probe compiled, linked and produced a real SH ELF, and the gate misread it:
+# The first version of this gate matched readelf's human description against
+# `hitachi sh`, and it rejected a perfectly good binary after an hour and a
+# half of compiling:
 #
 #     FATAL: the probe is for 'Renesas / SuperH SH', not an SH core.
 #
-# Renesas took over Hitachi's SH line and binutils renamed the string; 2.43
-# reports `Renesas / SuperH SH`, older ones said `Hitachi SH`. So an oracle
-# grepping for the vendor who no longer owns the architecture rejects a
-# perfectly good binary.
+# Renesas took over Hitachi's SH line and binutils renamed the string -- 2.43
+# says `Renesas / SuperH SH`, older ones said `Hitachi SH`. Widening the match
+# to `superh|hitachi sh` was the first fix and is not the one kept: the
+# description is a VENDOR NAME in a translation table that has already changed
+# once, so any spelling list is a guess about the next rename. `e_machine` is
+# 42 whatever anyone calls it.
 #
-# Matching `superh|hitachi sh` accepts both spellings and stays tight enough to
-# reject a genuinely wrong target -- an ARM or MIPS ELF matches neither. The
-# ISA VARIANT is not in this field at all (every SH reports the same Machine);
-# sh-elf-ness is already proven by the -dumpmachine check in the verification
-# layer above, and the entry-point window below is what proves it is a
-# Dreamcast binary rather than merely an SH one.
-    machine="$(sh-elf-readelf -h probe.elf | sed -n 's/^ *Machine: *//p')"; \
-    echo "$machine" | grep -qiE 'superh|hitachi sh' \
-      || { echo "FATAL: the probe is for '$machine', not an SH core." >&2; exit 1; }; \
-    entry="$(sh-elf-readelf -h probe.elf | sed -n 's/^ *Entry point address: *//p')"; \
+# readelf is still RUN, for the log -- its output is evidence a human reads
+# when this fails -- but nothing is asserted against its wording.
+    sh-elf-readelf -h probe.elf | grep -E 'Class|Data|Machine|Entry point'; \
+    eiclass="$(od -An -tu1 -j4 -N1 probe.elf | tr -d ' ')"; \
+    eidata="$(od -An -tu1 -j5 -N1 probe.elf | tr -d ' ')"; \
+    [ "$eiclass" = 1 ] && [ "$eidata" = 1 ] \
+      || { echo "FATAL: the probe is EI_CLASS=$eiclass EI_DATA=$eidata; a Dreamcast" >&2; \
+           echo "       binary is always 32-bit little-endian (1 and 1)." >&2; exit 1; }; \
+    emachine="$(od -An -tu1 -j18 -N2 probe.elf \
+      | tr -s ' ' '\n' | grep -v '^$' \
+      | awk '{ v += $1 * (256 ^ (NR - 1)) } END { printf "%d\n", v }')"; \
+    [ "$emachine" = 42 ] \
+      || { echo "FATAL: e_machine is $emachine, not EM_SH (42) -- the probe did not" >&2; \
+           echo "       come out as an SH binary." >&2; exit 1; }; \
+    entry="0x$(od -An -tx1 -j24 -N4 probe.elf | tr -d ' \n' \
+      | sed 's/\(..\)\(..\)\(..\)\(..\)/\4\3\2\1/')"; \
     case "$entry" in \
         0x8c0*) ;; \
         *) echo "FATAL: the entry point is $entry, outside the 0x8c0xxxxx window" >&2; \
@@ -363,7 +573,7 @@ RUN set -eux; \
            exit 1 ;; \
     esac; \
     size="$(wc -c < probe.elf)"; \
-    echo "KallistiOS probe OK: ${size}-byte SH-4 ELF, entry ${entry}"; \
+    echo "KallistiOS probe OK: ${size}-byte SH-4 ELF (e_machine=42), entry ${entry}"; \
     cd /; rm -rf /tmp/probe
 
 LABEL org.opencontainers.image.title="retroforge-toolchain-dreamcast"

@@ -952,12 +952,15 @@ test('a successful run records every field accurately', () => {
         title: 'PONG PADDLES SHARKS',
         prompt: DONE_WHEN,
         template: 'top-down',
-        /* 'wii' with nothing asked for, and that default lives in exactly one
-         * place -- writeGameJson's parameter list. The CLI's own --target
+        /* ['wii'] with nothing asked for, and that default lives in exactly
+         * one place -- writeGameJson's parameter list. The CLI's own --target
          * default is null rather than 'wii' so that a REMIX can tell "nobody
          * asked" from "somebody chose", which is what lets it inherit its
-         * parent's console. */
-        target: 'wii',
+         * parent's consoles. A LIST since Prompt 46, written by the same
+         * seam: run.js still hands writeGameJson one `target` and the writer
+         * normalises it, which is what lets the call sites migrate one
+         * commit at a time. */
+        targets: ['wii'],
         parent: null,
         /* The harness clock starts at 12:00:00 and ticks a second per call, so
          * createdAt is the RUN'S START rather than the moment of writing. */

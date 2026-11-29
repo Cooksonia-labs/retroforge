@@ -302,13 +302,28 @@ head1 "3/9  Syntax: JavaScript, shell, Python"
 syntax_checks
 
 # ---------------------------------------------------------------------------
-# 4. THE DOCUMENTED-INVARIANT CHECKS, both already proven and both with their
-#    own silent-zero guards.
+# 4. THE DOCUMENTED-INVARIANT CHECKS, all three already proven and all three
+#    with their own silent-zero guards.
+#
+# THE SUPPORT MATRIX BELONGS HERE RATHER THAN IN STAGE 5, and the placement
+# is the whole point of it. Stages 1-4 never skip; stage 5 is Docker-gated,
+# so a drift check living there would quietly not run on any machine without
+# Docker -- which is where a stale matrix would be written in the first
+# place. templates/SUPPORT.md is derived from the template TREES, needs no
+# build, and the picker reads it to grey a combination before somebody waits
+# twenty minutes. Stage 5 still compiles the same matrix for real; this is
+# the cheap half that cannot be skipped.
+#
+# Note what check-doc-references.sh does NOT cover, which is why this is a
+# separate line: it verifies CITATIONS -- that a path or a function a doc
+# names exists -- and never CLAIMS. A SUPPORT.md asserting that `platformer`
+# builds for the Dreamcast passes it with a clean bill.
 # ---------------------------------------------------------------------------
 
-head1 "4/9  Config constants and doc references"
+head1 "4/9  Config constants, doc references and the support matrix"
 ./scripts/check-config-constants.sh
 ./scripts/check-doc-references.sh
+python3 scripts/gen-support.py --check
 
 # ---------------------------------------------------------------------------
 # 5. THE SANDBOX, THEN THE TOOLCHAIN BUILD -- wii-starter and all three

@@ -45,9 +45,9 @@ import {
     STATUS_FAILED,
     STATUS_OK,
     TARGET_DEFAULT,
-    TARGETS,
     VISIBILITY_LEVELS,
     listGames as listGamesOnDisk,
+    normaliseTargets,
     readGameJson,
 } from '../forge/game-json.js';
 import { KEY_BYOK, KEY_HOUSE } from '../forge/key-source.js';
@@ -171,7 +171,7 @@ const TEMPLATE_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
  * }} input
  */
 export function forgeArgv({
-    prompt, template = null, parent = null, target = null,
+    prompt, template = null, parent = null, target = null, targets = null,
     owner = null, visibility = null, keySource = KEY_HOUSE, env = process.env,
 }) {
     /*
@@ -198,8 +198,19 @@ export function forgeArgv({
      * `--target gc`. The argv is what the log shows, and a flag that appears
      * only when somebody chose it carries information a constant one does not.
      */
-    if (target && target !== TARGET_DEFAULT && !parent) {
-        args.push('--target', target);
+    /*
+     * ONE FLAG FOR THE WHOLE LIST -- `--target wii,gba,psp` -- rather than one
+     * flag per console, because that is the CLI's own spelling and the argv is
+     * what a person reads in the log. A repeated flag would also have hit the
+     * CLI's last-wins parsing and silently dropped every console but the last.
+     *
+     * The DEFAULT is still skipped, so a plain Wii forge has no --target at
+     * all; a list is never the default, so `wii,gba` always appears.
+     */
+    const picked = targets ?? (target ? [target] : []);
+    const asked = picked.length > 1 || (picked.length === 1 && picked[0] !== TARGET_DEFAULT);
+    if (asked && !parent) {
+        args.push('--target', picked.join(','));
     }
     /*
      * FLAGS, NOT ENVIRONMENT, and unlike --headless below these two are
@@ -251,11 +262,11 @@ export function forgeArgv({
 }
 
 export function defaultSpawnForge({
-    repoRoot, prompt, template, parent = null, target = null,
+    repoRoot, prompt, template, parent = null, target = null, targets = null,
     owner = null, visibility = null, apiKey = null, keySource = KEY_HOUSE,
 }) {
     const argv = forgeArgv({
-        prompt, template, parent, target, owner, visibility, keySource,
+        prompt, template, parent, target, targets, owner, visibility, keySource,
     });
 
     return spawn(process.execPath, argv, {
@@ -668,6 +679,12 @@ export function createQueue({
                     prompt: job.prompt,
                     template: job.template,
                     target: job.target,
+                    /* The LIST, which is what forgeArgv turns into one
+                     * `--target wii,gba,psp`. Without this line the job knew
+                     * every console and the CHILD was told only the primary,
+                     * so a three-console forge would have built one -- and
+                     * reported success, because the one it built passed. */
+                    targets: job.targets,
                     parent: job.parent,
                     owner: job.owner,
                     visibility: job.visibility,
@@ -713,7 +730,7 @@ export function createQueue({
         usageFor,
 
         enqueue({
-            prompt, template = null, parent = null, target = null,
+            prompt, template = null, parent = null, target = null, targets = null,
             owner = null, visibility = null,
             /*
              * Prompt 37. Which key pays for this run, and whether the caller
@@ -760,12 +777,32 @@ export function createQueue({
              * second, worse copy of forge/catalog.js. A console is a fixed list
              * of two, and this file can hold the whole truth about it.
              */
-            if (target !== null && target !== undefined
-                && !TARGETS.includes(target)) {
-                throw new QueueError(
-                    `target must be one of ${TARGETS.join(', ')}`,
-                    { status: 400, code: API_CODES.BAD_REQUEST },
-                );
+            /*
+             * ONE VALIDATOR FOR THE LIST, rather than this closed-set check
+             * plus a second one for `targets`. normaliseTargets refuses an
+             * unknown or empty list by name, which is what the route, the CLI
+             * and the MCP server all use -- so a value refused at one entrance
+             * is refused at every entrance, in the same words.
+             *
+             * `target` alone is still accepted and normalised the same way: a
+             * client written before Prompt 46 sends it, including the
+             * published cli/ package, and the queue is below the HTTP layer
+             * where that compatibility has to hold.
+             *
+             * THE API CODE RIDES ALONG, because /api/v1 promises a
+             * machine-readable `code` on every 4xx and a bare `{status: 400}`
+             * would answer this one refusal with prose alone.
+             */
+            const asked = targets ?? target;
+            let picked = null;
+            if (asked !== null && asked !== undefined) {
+                const resolved = normaliseTargets(asked);
+                if (resolved.error) {
+                    throw new QueueError(resolved.error, {
+                        status: 400, code: API_CODES.BAD_REQUEST,
+                    });
+                }
+                picked = resolved.targets;
             }
 
             let slug;
@@ -877,7 +914,12 @@ export function createQueue({
                 slug,
                 prompt,
                 template: template ?? null,
-                target: target ?? null,
+                /* The PRIMARY, for publicJob's shape and every consumer
+                 * written when a game had exactly one console. */
+                target: picked?.[0] ?? null,
+                /* And the list, which is what the forge child is told and
+                 * what the game page draws a row from. */
+                targets: picked,
                 parent,
                 owner: owner ?? null,
                 visibility: visibility ?? null,

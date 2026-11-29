@@ -87,10 +87,33 @@ export const GAME_JSON = 'game.json';
  * the first step of adding one at all, not a tidy-up afterwards.
  */
 export const GAME_JSON_KEYS = [
-    'slug', 'title', 'prompt', 'template', 'target', 'parent', 'createdAt',
+    'slug', 'title', 'prompt', 'template', 'targets', 'parent', 'createdAt',
     'status', 'remixCount', 'owner', 'visibility', 'costUsd', 'tokens',
     'keySource',
 ];
+
+/*
+ * `targets` REPLACED `target` IN PROMPT 46, in place rather than beside it.
+ *
+ * A game is for the consoles its creator picked -- some, not all -- so the
+ * field is a list. Keeping the old scalar as well would be two copies of one
+ * fact, which forge/lineage.js already explains is unrepresentable-by-design
+ * here rather than a bug to be found later. So this list has thirteen keys
+ * still and `target` is not one of them.
+ *
+ * WHAT A RECORD WRITTEN BEFORE THIS PROMPT MEANS is `targetsOf`'s job, not
+ * this list's: see it for the four ways a record can fail to name a console
+ * and why they all have one answer. Nothing migrates -- there are no
+ * committed records, and a deployed server's are read tolerantly.
+ *
+ * AND NOTE WHAT THE REPLACER DOES TO AN ARRAY, which is measured rather than
+ * assumed. `JSON.stringify(record, GAME_JSON_KEYS, 2)` filters by key name
+ * RECURSIVELY: an array of strings survives intact once its key is listed
+ * here, but an array of OBJECTS has every nested key filtered too, so
+ * `[{target, status}]` would serialise as `[{}, {}]` -- present, empty, and
+ * silent. That is why per-target build state is DERIVED at read time by
+ * server/games.js and never stored.
+ */
 
 
 /*
@@ -188,6 +211,87 @@ export function templateRootFor(target) {
  */
 export const TEMPLATE_ROOTS_ALL = [...new Set(Object.values(TEMPLATE_ROOTS))];
 
+/*
+ * WHICH SUBDIRECTORY OF A GAME A CONSOLE BUILDS IN, and it is keyed by TREE
+ * rather than by target -- which is the whole point of this function existing
+ * instead of just using the target name.
+ *
+ * Prompt 46 gives a multi-target game one buildable directory per tree, since
+ * each tree's build file hard-errors on a foreign console and one directory
+ * cannot hold two of those Makefiles. But WII AND GAMECUBE ARE ONE TREE: they
+ * share templates/top-down entirely -- one Makefile, one config.h with an
+ * `#ifdef GEKKO`, one main.c -- and differ only in RETROFORGE_TARGET at build
+ * time and in how the result is packaged.
+ *
+ * So a directory per TARGET would have given those two identical copies of
+ * every file the agent edits -- main.c, hud.c, draw.c -- and an agent that
+ * reskinned the HUD in one of them would have shipped a GameCube build that
+ * looked different from the Wii build of the same game. A directory per tree
+ * cannot have that bug, because there is only one copy to edit.
+ *
+ * `ppc` for the devkitPPC tree, named for the TOOLCHAIN rather than for either
+ * console. `wii` would have been a lie in a GameCube-only game and `wii-gc`
+ * would have been a lie in both single-console cases; the toolchain is the
+ * thing the directory actually is. CLAUDE.md already calls them "the devkitPPC
+ * consoles". Every other tree serves exactly one console, so its own name is
+ * correct and is used.
+ */
+const TREE_DIRS = { templates: 'ppc' };
+
+export function gameTreeDir(target) {
+    const root = templateRootFor(target);
+    return TREE_DIRS[root] ?? root.replace(/^templates-/, '');
+}
+
+/**
+ * Where a console builds, inside a game directory.
+ *
+ * The PRIMARY tree is the game directory itself and every other tree is a
+ * subdirectory of it, so this is the one function that knows the difference --
+ * callers pass a target and get a path, and cannot accidentally build the
+ * primary console in `games/<slug>/ppc` (which does not exist) or an extra one
+ * in the root (which is another console's tree).
+ *
+ * @param {string} gameDir
+ * @param {string} target
+ * @param {string[]} targets every console the game is for
+ * @returns {string}
+ */
+export function gameTreePathFor(gameDir, target, targets) {
+    const trees = gameTrees(targets);
+    const dir = gameTreeDir(target);
+    if (trees.length === 0 || trees[0].dir === dir) {
+        return gameDir;
+    }
+    return join(gameDir, dir);
+}
+
+/**
+ * The distinct tree directories a set of targets needs, in TARGETS order.
+ *
+ * De-duplicated, so forging for wii+gc lays out ONE directory and builds it
+ * twice -- which is also what `scripts/smoke.sh` does to the template, and the
+ * reason it carries a guard that one console's objects are not relinked for the
+ * other.
+ *
+ * @param {string[]} targets
+ * @returns {Array<{dir: string, targets: string[]}>}
+ */
+export function gameTrees(targets) {
+    const byDir = new Map();
+    for (const target of TARGETS) {
+        if (!targets.includes(target)) {
+            continue;
+        }
+        const dir = gameTreeDir(target);
+        if (!byDir.has(dir)) {
+            byDir.set(dir, []);
+        }
+        byDir.get(dir).push(target);
+    }
+    return [...byDir].map(([dir, members]) => ({ dir, targets: members }));
+}
+
 export class GameJsonError extends Error {}
 
 /*
@@ -253,9 +357,9 @@ function writeAtomically(dir, name, body) {
  * @returns {object} the record as written
  */
 export function writeGameJson({
-    dir, slug, title, prompt, template, target = TARGET_DEFAULT, parent = null,
-    createdAt, status, remixCount = 0, owner = null, visibility = null,
-    costUsd = null, tokens = null, keySource = KEY_HOUSE,
+    dir, slug, title, prompt, template, targets = null, target = TARGET_DEFAULT,
+    parent = null, createdAt, status, remixCount = 0, owner = null,
+    visibility = null, costUsd = null, tokens = null, keySource = KEY_HOUSE,
 }) {
     if (status !== STATUS_OK && status !== STATUS_FAILED) {
         throw new GameJsonError(
@@ -315,16 +419,22 @@ export function writeGameJson({
      * turning a typo into 'wii' would build the wrong console's game and
      * report success.
      *
-     * UNLIKE visibility, there is no `!== null` escape. A null target is not
+     * UNLIKE visibility, there is no `!== null` escape. An absent list is not
      * a statement about an unowned game, it is an absent answer to a question
      * the pipeline has to have answered -- so the DEFAULT is applied in the
      * parameter list, where every caller gets it, and by the time the check
-     * runs a target is always a real one.
+     * runs the list is always a real one.
+     *
+     * BOTH SPELLINGS ARE ACCEPTED HERE AND ONLY ONE IS WRITTEN. `targets`
+     * is the field; `target` is the scalar every caller passed before Prompt
+     * 46 and is taken as a one-console list. That is not two copies of a
+     * fact -- the RECORD has exactly one -- it is one migration seam, in the
+     * single function that writes the file, so twenty call sites can move
+     * one commit at a time instead of in a feature dump.
      */
-    if (!TARGETS.includes(target)) {
-        throw new GameJsonError(
-            `target must be one of ${TARGETS.join(', ')}, got ${JSON.stringify(target)}`,
-        );
+    const chosen = normaliseTargets(targets ?? target);
+    if (chosen.error) {
+        throw new GameJsonError(chosen.error);
     }
 
     /*
@@ -366,7 +476,7 @@ export function writeGameJson({
         title,
         prompt,
         template,
-        target,
+        targets: chosen.targets,
         parent: parent ?? null,
         createdAt: createdAt instanceof Date ? createdAt.toISOString() : String(createdAt),
         status,
@@ -444,8 +554,86 @@ export function readGameJson(dir) {
  * @returns {string} one of TARGETS
  */
 export function targetOf(record) {
-    const target = record?.target;
-    return TARGETS.includes(target) ? target : TARGET_DEFAULT;
+    return targetsOf(record)[0];
+}
+
+/**
+ * Which consoles a record is for, including records that never said.
+ *
+ * The read-side half of `targets`, and the one place every consumer agrees.
+ * `targetOf` above is now a thin view on this -- the FIRST of the list, in
+ * canonical order -- kept because a listing column, a log line and a template
+ * lookup each genuinely want one console and the first is the one a creator
+ * named first.
+ *
+ * FOUR ways a record can fail to name a list, and all four mean the same
+ * thing. The first three are the ones `targetOf` already had:
+ *
+ *   - forged before Prompt 29, when there was only one console
+ *   - no record at all, which is every game forged before Prompt 18
+ *   - a `target` that is not a target, from a hand-edited file
+ *   - forged between Prompt 29 and Prompt 46, when the field was a SCALAR
+ *
+ * The fourth is the new one and it is not a guess: `target: "gba"` means a
+ * game for the Game Boy Advance and nothing else, so it reads as `['gba']`.
+ * The others read as `['wii']`, which is what every record written before
+ * there was a choice actually is.
+ *
+ * TOLERANT HERE, STRICT IN writeGameJson -- the asymmetry `targetOf`'s own
+ * comment already argues for: these callers are READERS, and refusing to
+ * describe a game because one field is malformed would take a whole listing
+ * down with it. An unrecognised entry inside an otherwise good list is
+ * dropped rather than poisoning the rest, and a list that empties out that
+ * way falls back with the others.
+ *
+ * @param {object|null} record a game.json record, or null
+ * @returns {string[]} a non-empty list, in TARGETS order, no duplicates
+ */
+export function targetsOf(record) {
+    const asked = Array.isArray(record?.targets)
+        ? record.targets
+        /* The scalar era. A string is one console; anything else is nothing. */
+        : [record?.target];
+
+    /* Filtering TARGETS rather than the input gives canonical order and drops
+     * duplicates in one pass -- cli/args.js's parseScopeList does the same,
+     * so two games asking for the same consoles look the same on disk. */
+    const known = TARGETS.filter((target) => asked.includes(target));
+    return known.length > 0 ? known : [TARGET_DEFAULT];
+}
+
+/**
+ * A list of consoles as writeGameJson will accept it, or a reason it will not.
+ *
+ * Separate from the write so the forge, the server and the CLI can all refuse
+ * early with the same sentence -- the server validates a request before
+ * spending twenty minutes on it, and `writeGameJson`'s own throw lands in a
+ * `finally` where run.js downgrades it to a warning and the run reports
+ * `interrupted` with no record at all.
+ *
+ * @param {unknown} value
+ * @returns {{targets: string[]}|{error: string}}
+ */
+export function normaliseTargets(value) {
+    const asked = Array.isArray(value) ? value : [value];
+
+    if (asked.length === 0) {
+        return { error: `at least one console is required, from ${TARGETS.join(', ')}` };
+    }
+
+    /* Named, not quietly narrowed: a misspelled console is a build that never
+     * happens, and the same rule server/pat.js states for scopes. */
+    const unknown = asked.filter((target) => !TARGETS.includes(target));
+    if (unknown.length > 0) {
+        return {
+            error: `${unknown.length === 1 ? 'console' : 'consoles'} `
+                + `${unknown.map((t) => JSON.stringify(t)).join(', ')} `
+                + `${unknown.length === 1 ? 'is not one of' : 'are not among'} `
+                + `${TARGETS.join(', ')}`,
+        };
+    }
+
+    return { targets: TARGETS.filter((target) => asked.includes(target)) };
 }
 
 /**

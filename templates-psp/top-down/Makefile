@@ -57,15 +57,45 @@ endif
 # reason: a template has to keep building after forge/cli.js copies it into
 # games/<slug>/.
 #---------------------------------------------------------------------------------
-SHARED := $(firstword $(wildcard ../../templates ../templates))
+# WHERE THE SHARED TREE AND THE SHARED ENGINE ARE, which since Prompt 46
+# depends on whether this directory is a template in the repo or one tree of a
+# forged game.
+#
+#     templates-<console>/top-down/   a template            -> ../../templates
+#     games/<slug>/                   a game's PRIMARY tree -> ../../templates
+#     games/<slug>/<tree>/            a game's EXTRA tree   -> ../../../templates
+#
+# A multi-target game keeps its primary console's tree AT THE GAME ROOT, exactly
+# where a single-target game has always been, and adds one subdirectory per
+# further tree. So the first two rows are the old layout unchanged and only the
+# third is new -- which is why nothing the agent is told, and no doc that says
+# `source/config.h`, had to change.
+#
+# DETECTED FROM THIS DIRECTORY'S POSITION rather than by trying both depths in a
+# wildcard. A wildcard list cannot tell the contexts apart -- `../../templates`
+# and `../../../templates` are simply different places -- and it would happily
+# match a directory called `templates` sitting OUTSIDE the repo, beside it. An
+# extra tree is the only one of the three whose grandparent is `games`.
+#
+# (It can be fooled by a checkout whose own root directory is named `games`,
+# which would make a template look like an extra tree. Mentioned rather than
+# guarded: that misreads as a missing file at the first compile, loudly, rather
+# than as a wrong build.)
+RF_IN_GAME  := $(filter games,$(notdir $(abspath ../..)))
+ifeq ($(strip $(RF_IN_GAME)),)
+RF_REPO     := $(firstword $(wildcard ../../templates ../templates))
+else
+RF_REPO     := ../../../templates
+endif
+
+SHARED      := $(RF_REPO)
+COMMON      := $(RF_REPO)/common
 
 ifeq ($(strip $(SHARED)),)
 $(error Cannot find the shared template tree from $(CURDIR) -- looked for \
 ../../templates and ../templates. A game has to sit in templates-psp/<name>/ \
 or games/<name>/ for the shared layer to resolve.)
 endif
-
-COMMON := $(SHARED)/common
 
 #---------------------------------------------------------------------------------
 # THE STAGING BLOCK, AND WHY AN -I PATH CANNOT DO ITS JOB
@@ -96,12 +126,48 @@ COMMON := $(SHARED)/common
 #
 # config.h is deliberately NOT in the list. Adding it would reintroduce the
 # whole bug.
+#
+# theme.h IS staged, and that is the same rule rather than an exception to it.
+# Prompt 46 moved the 56 constants that do not change when the screen does --
+# the title, the run length, frame counts, ratios, scores and every colour --
+# out of all eight config.h files and into templates/top-down/source/theme.h,
+# so a reskin written once reaches every console the creator picked. A staged
+# directory holds exactly the files that are identical everywhere; config.h
+# exists to DIFFER per console, theme.h exists NOT to.
+#
+# Staging is also how it resolves. source/config.h does `#include "theme.h"`,
+# which is searched in source/ first -- not there -- and then the -I list,
+# where $(STAGE) is. Keeping a copy in source/ would work here and defeat the
+# point: a forged game's own source/theme.h has to be the one that wins, and
+# it wins by sitting in the including file's own directory.
+#
+# It needs its own list because STAGE_BASE names a .c AND a .h for every entry
+# and theme.h has no .c.
 #---------------------------------------------------------------------------------
 STAGE := build/shared
 STAGE_BASE := arena stages enemy input run spawn
+STAGE_HDR_ONLY := theme
+
+# WHERE THE GAMEPLAY COMES FROM, which is the one thing Prompt 46 really moved.
+#
+# The gameplay sources -- the stage curve, the five behaviours, the spawn
+# placer, the scoring, and theme.h, which is the title and the palette -- are
+# what the agent edits to make a game be a game. They exist ONCE per game, in
+# the game root's source/, and every extra tree stages them from `../source`.
+#
+# Before this they were staged out of PRISTINE templates/ while a Wii game had
+# its own editable copies, because templates/ is simultaneously the canonical
+# gameplay copy and the devkitPPC console layer. So the agent had strictly more
+# editing power on a Wii game than on any other console, and a wii+gba game
+# would have shipped the real game for the Wii and the untouched template for
+# the GBA -- which forge/run.js refuses by name as "the dangerous success".
+#
+# The probe is the FIRST STAGED BASENAME rather than a file named here, so this
+# cannot drift from the list it is about.
+GAMEPLAY    := $(if $(wildcard ../source/$(firstword $(STAGE_TD) $(STAGE_BASE)).c),../source,$(SHARED)/top-down/source)
 
 STAGE_C := $(addprefix $(STAGE)/,$(addsuffix .c,$(STAGE_BASE)))
-STAGE_H := $(addprefix $(STAGE)/,$(addsuffix .h,$(STAGE_BASE)))
+STAGE_H := $(addprefix $(STAGE)/,$(addsuffix .h,$(STAGE_BASE) $(STAGE_HDR_ONLY)))
 
 # templates/common is staged too, into a SEPARATE directory, and for a
 # different reason: it holds no config.h at all, so there is nothing to isolate
@@ -199,10 +265,10 @@ include $(PSPSDK)/lib/build.mak
 $(STAGE) $(COMMON_STAGE):
 	@mkdir -p $@
 
-$(STAGE)/%.c: $(SHARED)/top-down/source/%.c | $(STAGE)
+$(STAGE)/%.c: $(GAMEPLAY)/%.c | $(STAGE)
 	@cmp -s $< $@ 2>/dev/null || cp $< $@
 
-$(STAGE)/%.h: $(SHARED)/top-down/source/%.h | $(STAGE)
+$(STAGE)/%.h: $(GAMEPLAY)/%.h | $(STAGE)
 	@cmp -s $< $@ 2>/dev/null || cp $< $@
 
 $(COMMON_STAGE)/%.c: $(COMMON)/%.c | $(COMMON_STAGE)

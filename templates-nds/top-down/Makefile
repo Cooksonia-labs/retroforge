@@ -103,8 +103,39 @@ BUILD       := build
 # $(firstword $(wildcard ...)) the Wii Makefile uses and for the same reason:
 # a template has to keep building after forge/cli.js copies it into
 # games/<slug>/.
-SHARED      := $(firstword $(wildcard ../../templates ../templates))
-COMMON      := $(SHARED)/common
+# WHERE THE SHARED TREE AND THE SHARED ENGINE ARE, which since Prompt 46
+# depends on whether this directory is a template in the repo or one tree of a
+# forged game.
+#
+#     templates-<console>/top-down/   a template            -> ../../templates
+#     games/<slug>/                   a game's PRIMARY tree -> ../../templates
+#     games/<slug>/<tree>/            a game's EXTRA tree   -> ../../../templates
+#
+# A multi-target game keeps its primary console's tree AT THE GAME ROOT, exactly
+# where a single-target game has always been, and adds one subdirectory per
+# further tree. So the first two rows are the old layout unchanged and only the
+# third is new -- which is why nothing the agent is told, and no doc that says
+# `source/config.h`, had to change.
+#
+# DETECTED FROM THIS DIRECTORY'S POSITION rather than by trying both depths in a
+# wildcard. A wildcard list cannot tell the contexts apart -- `../../templates`
+# and `../../../templates` are simply different places -- and it would happily
+# match a directory called `templates` sitting OUTSIDE the repo, beside it. An
+# extra tree is the only one of the three whose grandparent is `games`.
+#
+# (It can be fooled by a checkout whose own root directory is named `games`,
+# which would make a template look like an extra tree. Mentioned rather than
+# guarded: that misreads as a missing file at the first compile, loudly, rather
+# than as a wrong build.)
+RF_IN_GAME  := $(filter games,$(notdir $(abspath ../..)))
+ifeq ($(strip $(RF_IN_GAME)),)
+RF_REPO     := $(firstword $(wildcard ../../templates ../templates))
+else
+RF_REPO     := ../../../templates
+endif
+
+SHARED      := $(RF_REPO)
+COMMON      := $(RF_REPO)/common
 
 #---------------------------------------------------------------------------------
 # THE STAGING BLOCK, AND WHY A -I PATH CANNOT DO ITS JOB
@@ -155,6 +186,42 @@ STAGE_TD    := arena stages enemy input run spawn
 # The five console-free sources from templates/common. Headers are not staged:
 # they are reached with -I$(COMMON) and none of them includes config.h.
 STAGE_COMMON := collide sprite game_state font8x8 hiscore
+
+# HEADER-ONLY, AND IT NEEDS ITS OWN LIST because STAGE_TD names a .c AND a .h
+# for every entry -- theme.h has no .c.
+#
+# Prompt 46 moved the 56 constants that do not change when the screen does --
+# the title, the run length, frame counts, ratios, scores and every colour --
+# out of all eight config.h files into templates/top-down/source/theme.h, so a
+# reskin written once reaches every console the creator picked.
+#
+# Staging it is NOT an exception to the config.h rule above, it is the same
+# rule: a staged directory holds exactly the files that are identical on every
+# console. config.h exists to differ; theme.h exists not to. And staging is how
+# it resolves -- source/config.h does `#include "theme.h"`, which is searched in
+# source/ first (not there) and then the -I list, where $(STAGE) is. A copy left
+# in source/ would work here and defeat the point: a forged game's own
+# source/theme.h must be the one that wins, by sitting in the including file's
+# own directory.
+STAGE_HDR   := theme
+
+# WHERE THE GAMEPLAY COMES FROM, which is the one thing Prompt 46 really moved.
+#
+# The gameplay sources -- the stage curve, the five behaviours, the spawn
+# placer, the scoring, and theme.h, which is the title and the palette -- are
+# what the agent edits to make a game be a game. They exist ONCE per game, in
+# the game root's source/, and every extra tree stages them from `../source`.
+#
+# Before this they were staged out of PRISTINE templates/ while a Wii game had
+# its own editable copies, because templates/ is simultaneously the canonical
+# gameplay copy and the devkitPPC console layer. So the agent had strictly more
+# editing power on a Wii game than on any other console, and a wii+gba game
+# would have shipped the real game for the Wii and the untouched template for
+# the GBA -- which forge/run.js refuses by name as "the dangerous success".
+#
+# The probe is the FIRST STAGED BASENAME rather than a file named here, so this
+# cannot drift from the list it is about.
+GAMEPLAY    := $(if $(wildcard ../source/$(firstword $(STAGE_TD) $(STAGE_BASE)).c),../source,$(SHARED)/top-down/source)
 
 #---------------------------------------------------------------------------------
 # options for code generation
@@ -231,7 +298,6 @@ $(error Cannot find the shared template tree from $(CURDIR) -- looked for \
 or games/<name>/ for the shared layer to resolve.)
 endif
 
-
 #---------------------------------------------------------------------------------
 # STAGED AT PARSE TIME, NOT IN A RECIPE, and that is load-bearing.
 #
@@ -255,7 +321,7 @@ STAGE_RESULT := $(shell \
     mkdir -p $(STAGE); \
     for b in $(STAGE_TD); do \
         for ext in c h; do \
-            s=$(SHARED)/top-down/source/$$b.$$ext; \
+            s=$(GAMEPLAY)/$$b.$$ext; \
             d=$(STAGE)/$$b.$$ext; \
             cmp -s $$s $$d 2>/dev/null || cp $$s $$d; \
         done; \
@@ -265,13 +331,21 @@ STAGE_RESULT := $(shell \
         d=$(STAGE)/$$b.c; \
         cmp -s $$s $$d 2>/dev/null || cp $$s $$d; \
     done; \
+    for b in $(STAGE_HDR); do \
+        s=$(GAMEPLAY)/$$b.h; \
+        d=$(STAGE)/$$b.h; \
+        test -f $$s; \
+        cmp -s $$s $$d 2>/dev/null || cp $$s $$d; \
+    done; \
     test ! -e $(STAGE)/config.h; \
     echo staged)
 
 ifneq ($(STAGE_RESULT),staged)
 $(error staging the shared sources into $(STAGE) failed: "$(STAGE_RESULT)" -- \
 if this mentions config.h, a config.h reached the staging directory and the \
-shared logic would compile against the wrong screen size)
+shared logic would compile against the wrong screen size; if it is EMPTY, a \
+file in STAGE_TD, STAGE_COMMON or STAGE_HDR is missing from $(SHARED) -- \
+check templates/top-down/source/theme.h exists)
 endif
 
 # source first so this template's own headers win, then the staged tree, then

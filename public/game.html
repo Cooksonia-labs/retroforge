@@ -77,6 +77,14 @@
             <span class="note" id="g-visstatus" role="status"></span>
           </p>
           <p><a class="btn" id="g-dl" href="#" hidden>Download SD package</a></p>
+          <!-- ONE ROW PER CONSOLE, for a game forged for more than one.
+               Filled by game.js from the summary's `builds` array and left
+               empty -- and hidden -- for a single-console game, which keeps
+               the button and sentence above it exactly as they were. Each row
+               carries that console's own name, its download and its install
+               sentence, because four consoles share the button text "Download
+               ROM" and the label beside it is what tells them apart. -->
+          <div id="g-builds" hidden></div>
           <!-- Filled by game.js from the game's own console, not written here:
                a GameCube has no Homebrew Channel and no SD slot, so one static
                sentence cannot serve both. public/install.js holds the copy and

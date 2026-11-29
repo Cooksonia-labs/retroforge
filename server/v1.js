@@ -57,10 +57,26 @@ export const LEGACY_BASE = '/api';
  * it is a browser round trip with state cookies, half of it redirects, and
  * none of it is a resource a script drives.
  *
+ * `/api/studio` JOINED THE LIST WHEN PROMPT 35 MET THIS PROMPT, and the way
+ * it joined is the argument for the denylist being a denylist. Prompt 35's
+ * eight `/api/studio/*` routes were written against a server with no
+ * versioned API; this file's rewrite then published every one of them,
+ * undeclared, and test/server/v1.test.js failed with the list. That is the
+ * mechanism working: a new route IS public until somebody says otherwise,
+ * and the gate makes them say it.
+ *
+ * The answer here is no, for the reason `/api/github` is no -- it is Studio's
+ * own surface. Owner-only, two SSE streams, a project file listing, and a
+ * POST that starts a session costing real money on a single slot. Publishing
+ * it would mean choosing a scope for each route and documenting eight paths
+ * in docs/openapi.yaml, which is a product decision about what the public API
+ * promises and not a merge conflict to be resolved. Left as a decision to
+ * take deliberately rather than one taken by a rewrite nobody consulted.
+ *
  * Prefixes, matched against the path AFTER `/api/v1`, so `/api/v1/admin/spend`
  * is covered by `/admin`.
  */
-export const NOT_MIRRORED = Object.freeze(['/admin', '/github']);
+export const NOT_MIRRORED = Object.freeze(['/admin', '/github', '/studio']);
 
 /*
  * Every route /api/v1 answers on, as data.

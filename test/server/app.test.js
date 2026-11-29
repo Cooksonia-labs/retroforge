@@ -127,6 +127,15 @@ test('POST /api/forge accepts a prompt and hands back the slug', { skip: !expres
         /* Echoed for the same reason, and the page uses it: the install note
          * on the success card is chosen from this, and a GameCube game told to
          * open the Homebrew Channel would be instructions to nowhere. */
+        targets: ['wii'],
+        /*
+         * AND THE PRIMARY, STILL, which is not redundancy. Prompt 46 made a
+         * game multi-console and `targets` the answer -- but the published
+         * cli/ package reads `target`, and a stranger who npm-installed it
+         * will not upgrade because the server did. Dropping this key would
+         * break those clients for no gain; asserting BOTH here is what stops
+         * somebody tidying it away later.
+         */
         target: 'wii',
         stream: '/api/forge/a-forged-game/stream',
         game: '/api/games/a-forged-game',
@@ -146,7 +155,14 @@ test('POST /api/forge accepts a prompt and hands back the slug', { skip: !expres
         template: null,
         /* Resolved at the request, not left for the queue or forge to default.
          * 'wii' here is not a policy the way 'private' above is -- it is what
-         * every game forged before there was a second console actually is. */
+         * every game forged before there was a second console actually is.
+         *
+         * BOTH KEYS, and the LIST is the one the forge child acts on. The
+         * primary is passed as well because server/queue.js's publicJob shape
+         * and every consumer written before Prompt 46 read `target` -- so this
+         * pins that the route resolves the list AND keeps the single-console
+         * answer consistent with it, rather than one or the other. */
+        targets: ['wii'],
         target: 'wii',
         owner: 'local:operator',
         visibility: 'private',

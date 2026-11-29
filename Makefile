@@ -77,6 +77,22 @@ TD_DIR    := templates/top-down/source
 TD_SRC    := $(TD_DIR)/arena.c $(TD_DIR)/stages.c $(TD_DIR)/enemy.c \
              $(TD_DIR)/input.c $(TD_DIR)/run.c $(TD_DIR)/spawn.c
 
+# HEADER-ONLY SHARED FILES, which need their own list because every staged
+# group's $(*_BASE) is used to name a `.c` AND a `.h`. theme.h has no `.c`.
+#
+# AND IT IS STAGED WHILE config.h IS NOT, which looks like a contradiction of
+# the long staging comments below and is the opposite of one. Those say staging
+# a config.h would reintroduce the whole bug -- correctly: config.h is the file
+# whose entire purpose is to DIFFER per console, so a copy from templates/ would
+# shadow the one the group exists to test. theme.h is the file whose entire
+# purpose is NOT to differ, so a copy is how the staged sources reach it at all.
+# The two rules are the same rule: a staged directory holds exactly the files
+# that are the same everywhere, and nothing that is supposed to vary.
+#
+# The $(*_STAGE)/%.h pattern rules and the .PRECIOUS lines below already cover
+# any header, so adding a name here is the whole change.
+TD_HDR_ONLY := theme
+
 # A NEW GROUP, NOT A WIDENED ONE -- the rule this file states at the top, and
 # the reason is the same here as everywhere: stealth-3d has its own config.h,
 # and putting -I on both its source directory and another template's would let
@@ -137,7 +153,7 @@ TDPS1_STAGE := $(BUILD_DIR)/tdps1-shared
 TDPS1_BASE  := arena stages enemy input run spawn
 
 TDPS1_SRC        := $(addprefix $(TDPS1_STAGE)/,$(addsuffix .c,$(TDPS1_BASE)))
-TDPS1_STAGED_HDR := $(addprefix $(TDPS1_STAGE)/,$(addsuffix .h,$(TDPS1_BASE)))
+TDPS1_STAGED_HDR := $(addprefix $(TDPS1_STAGE)/,$(addsuffix .h,$(TDPS1_BASE) $(TD_HDR_ONLY)))
 
 # ---------------------------------------------------------------------------
 # THE GBA AND PSP GROUPS (Prompt 39) -- the same thing again, twice.
@@ -161,14 +177,14 @@ TDGBA_STAGE := $(BUILD_DIR)/tdgba-shared
 TDGBA_BASE  := arena stages enemy input run spawn
 
 TDGBA_SRC        := $(addprefix $(TDGBA_STAGE)/,$(addsuffix .c,$(TDGBA_BASE)))
-TDGBA_STAGED_HDR := $(addprefix $(TDGBA_STAGE)/,$(addsuffix .h,$(TDGBA_BASE)))
+TDGBA_STAGED_HDR := $(addprefix $(TDGBA_STAGE)/,$(addsuffix .h,$(TDGBA_BASE) $(TD_HDR_ONLY)))
 
 TDPSP_DIR   := templates-psp/top-down/source
 TDPSP_STAGE := $(BUILD_DIR)/tdpsp-shared
 TDPSP_BASE  := arena stages enemy input run spawn
 
 TDPSP_SRC        := $(addprefix $(TDPSP_STAGE)/,$(addsuffix .c,$(TDPSP_BASE)))
-TDPSP_STAGED_HDR := $(addprefix $(TDPSP_STAGE)/,$(addsuffix .h,$(TDPSP_BASE)))
+TDPSP_STAGED_HDR := $(addprefix $(TDPSP_STAGE)/,$(addsuffix .h,$(TDPSP_BASE) $(TD_HDR_ONLY)))
 
 # ---------------------------------------------------------------------------
 # AND THE MEGA DRIVE (Prompt 40), which is a fifth screen for one suite.
@@ -190,7 +206,7 @@ TDGEN_STAGE := $(BUILD_DIR)/tdgen-shared
 TDGEN_BASE  := arena stages enemy input run spawn
 
 TDGEN_SRC        := $(addprefix $(TDGEN_STAGE)/,$(addsuffix .c,$(TDGEN_BASE)))
-TDGEN_STAGED_HDR := $(addprefix $(TDGEN_STAGE)/,$(addsuffix .h,$(TDGEN_BASE)))
+TDGEN_STAGED_HDR := $(addprefix $(TDGEN_STAGE)/,$(addsuffix .h,$(TDGEN_BASE) $(TD_HDR_ONLY)))
 
 # ---------------------------------------------------------------------------
 # And the Nintendo 64 group, Prompt 40's second.
@@ -208,7 +224,7 @@ TDN64_STAGE := $(BUILD_DIR)/tdn64-shared
 TDN64_BASE  := arena stages enemy input run spawn
 
 TDN64_SRC        := $(addprefix $(TDN64_STAGE)/,$(addsuffix .c,$(TDN64_BASE)))
-TDN64_STAGED_HDR := $(addprefix $(TDN64_STAGE)/,$(addsuffix .h,$(TDN64_BASE)))
+TDN64_STAGED_HDR := $(addprefix $(TDN64_STAGE)/,$(addsuffix .h,$(TDN64_BASE) $(TD_HDR_ONLY)))
 
 # ---------------------------------------------------------------------------
 # And the Nintendo DS group, Prompt 40's third and the SMALLEST SCREEN of the
@@ -227,7 +243,7 @@ TDNDS_STAGE := $(BUILD_DIR)/tdnds-shared
 TDNDS_BASE  := arena stages enemy input run spawn
 
 TDNDS_SRC        := $(addprefix $(TDNDS_STAGE)/,$(addsuffix .c,$(TDNDS_BASE)))
-TDNDS_STAGED_HDR := $(addprefix $(TDNDS_STAGE)/,$(addsuffix .h,$(TDNDS_BASE)))
+TDNDS_STAGED_HDR := $(addprefix $(TDNDS_STAGE)/,$(addsuffix .h,$(TDNDS_BASE) $(TD_HDR_ONLY)))
 
 # ---------------------------------------------------------------------------
 # And the Dreamcast group, Prompt 40's fourth -- AND THE ONLY ONE WHOSE
@@ -258,7 +274,7 @@ TDDC_STAGE := $(BUILD_DIR)/tddc-shared
 TDDC_BASE  := arena stages enemy input run spawn
 
 TDDC_SRC        := $(addprefix $(TDDC_STAGE)/,$(addsuffix .c,$(TDDC_BASE)))
-TDDC_STAGED_HDR := $(addprefix $(TDDC_STAGE)/,$(addsuffix .h,$(TDDC_BASE)))
+TDDC_STAGED_HDR := $(addprefix $(TDDC_STAGE)/,$(addsuffix .h,$(TDDC_BASE) $(TD_HDR_ONLY)))
 
 COMMON_OBJ := $(patsubst $(COMMON)/%.c,$(OBJ_DIR)/common_%.o,$(COMMON_SRC))
 S3D_OBJ    := $(patsubst $(S3D_DIR)/%.c,$(OBJ_DIR)/s3d_%.o,$(S3D_SRC))
@@ -372,7 +388,14 @@ PUBLIC_TESTS := $(wildcard $(TEST_DIR)/public/*.test.js)
 # runs. That is the point of them: the done-when is about a machine with only
 # Node on it.
 CLI_TESTS    := $(wildcard $(TEST_DIR)/cli/*.test.js)
-JS_TESTS     := $(FORGE_TESTS) $(SERVER_TESTS) $(PUBLIC_TESTS) $(CLI_TESTS)
+# mcp/ arrived with Prompt 38 -- the MCP server, a separate npm package. It is
+# the one directory here that HAS a dependency, so unlike cli/ a couple of
+# these do skip without node_modules: the SDK wiring and the end-to-end test.
+# The other seven do not, because tools.js and everything under it is plain
+# Node on purpose -- the alternative was declaring tool schemas in zod and
+# having this package's whole suite skip on exactly the machine CI uses.
+MCP_TESTS    := $(wildcard $(TEST_DIR)/mcp/*.test.js)
+JS_TESTS     := $(FORGE_TESTS) $(SERVER_TESTS) $(PUBLIC_TESTS) $(CLI_TESTS) $(MCP_TESTS)
 
 # "test" is also a directory name, so without .PHONY make would decide the
 # target is already up to date and do nothing.
@@ -658,6 +681,9 @@ test-js:
 	fi
 	@if [ -z "$(CLI_TESTS)" ]; then \
 	    echo "no cli tests were found -- is $(TEST_DIR)/cli/ empty?"; exit 1; \
+	fi
+	@if [ -z "$(MCP_TESTS)" ]; then \
+	    echo "no mcp tests were found -- is $(TEST_DIR)/mcp/ empty?"; exit 1; \
 	fi
 	@echo "JavaScript test files: $(words $(JS_TESTS))"
 	node --test $(JS_TESTS)

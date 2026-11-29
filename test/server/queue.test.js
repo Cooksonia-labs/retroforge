@@ -500,15 +500,57 @@ test('a target is passed through to forge, and a nonsense one is refused', () =>
     dcQueue.enqueue({ prompt: 'a game for the swirl box', target: 'dreamcast' });
     assert.equal(dcForge.spawned[0].target, 'dreamcast');
 
-    /* A closed set, so case and near-misses are all refusals. */
+    /*
+     * A closed set, so case and near-misses are all refusals -- on BOTH keys.
+     *
+     * Prompt 46 made `targets` the real field and moved the deciding into
+     * normaliseTargets, which the route, the CLI and the MCP server share. So
+     * the message is no longer this file's to pin; what is pinned is that a
+     * 400 names every console that WOULD have worked, and that the old key is
+     * refused exactly as strictly as the new one -- a surface that validates
+     * `targets` and waves `target` through is how a stale client gets to
+     * enqueue nonsense.
+     */
     for (const bad of ['gamecube', 'GC', 'Wii', 'wii ', 'PS1', 'psx', '', 7, {}]) {
-        assert.throws(
-            () => queue.enqueue({ prompt: `a game ${JSON.stringify(bad)}`, target: bad }),
-            (error) => error.status === 400
-                && /target must be one of wii, gc, ps1/.test(error.message),
-            JSON.stringify(bad),
-        );
+        for (const key of ['target', 'targets']) {
+            assert.throws(
+                () => queue.enqueue({
+                    prompt: `a game ${key} ${JSON.stringify(bad)}`,
+                    [key]: bad,
+                }),
+                (error) => error.status === 400
+                    && /wii, gc, ps1, gba, psp, genesis, n64, nds, dreamcast/
+                        .test(error.message),
+                `${key}=${JSON.stringify(bad)}`,
+            );
+        }
     }
+
+    /* A LIST is refused if ANY member is, which is the case a per-element
+     * check would get wrong by accepting the good ones and dropping the rest
+     * -- a game built for fewer consoles than were asked for. */
+    assert.throws(
+        () => queue.enqueue({ prompt: 'a mixed list', targets: ['wii', 'gamecube'] }),
+        (error) => error.status === 400 && /gamecube/.test(error.message),
+    );
+    /* And an EMPTY list is not "no preference" -- it is a game for no
+     * consoles, which cannot be built. */
+    assert.throws(
+        () => queue.enqueue({ prompt: 'a game for nothing', targets: [] }),
+        (error) => error.status === 400,
+    );
+
+    /* A good list reaches the forge child as ONE --target flag, because that
+     * is the CLI's spelling and a repeated flag would hit its last-wins
+     * parsing and silently drop every console but the final one. */
+    const multiForge = fakeForge();
+    const multiQueue = createQueue({
+        repoRoot: scratch(),
+        spawnForge: multiForge.spawnForge,
+    });
+    multiQueue.enqueue({ prompt: 'a game for three boxes', targets: ['wii', 'gba', 'psp'] });
+    assert.deepEqual(multiForge.spawned[0].targets, ['wii', 'gba', 'psp']);
+    assert.equal(multiForge.spawned[0].target, 'wii', 'the primary is targets[0]');
 
     /* And absent is not a refusal -- it is the default. */
     assert.doesNotThrow(() => queue.enqueue({ prompt: 'another game' }));

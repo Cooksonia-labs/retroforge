@@ -68,8 +68,29 @@ SWEEPS = [
 ]
 
 
-def config_path(template):
-    return REPO / "templates" / template / "source" / "config.h"
+def config_path(template, name):
+    """Whichever header actually defines `name` for this template.
+
+    Prompt 46 split templates/<t>/source/config.h in two: the constants that
+    change when the screen does stayed, and the 56 that do not -- the title,
+    the counts, the ratios, the scores and every colour -- moved to a
+    theme.h the console trees share. Two of the five top-down sweeps went
+    with them, PICKUP_SPAWN_FRAMES and STICK_DEADZONE.
+
+    Resolved per CONSTANT rather than per template, so adding a sweep does
+    not require knowing which half its constant lives in. A name in neither
+    file is a hard stop: set_constant would otherwise raise "matched 0
+    definitions", which is the same outcome with a worse explanation.
+    """
+    source = REPO / "templates" / template / "source"
+    for header in ("config.h", "theme.h"):
+        path = source / header
+        if path.exists() and re.search(
+                r"^#define[ \t]+" + re.escape(name) + r"[ \t]", path.read_text(), re.M):
+            return path
+    raise SystemExit(
+        f"{name}: not defined in {source}/config.h or {source}/theme.h -- "
+        "nothing to sweep")
 
 
 def set_constant(text, name, value):
@@ -122,7 +143,7 @@ def main():
 
     broke = 0
     for template, name, values in sweeps:
-        path = config_path(template)
+        path = config_path(template, name)
         original = path.read_text()
         default = re.search(r"^#define[ \t]+" + re.escape(name) + r"[ \t]+(.*)$",
                             original, re.M)

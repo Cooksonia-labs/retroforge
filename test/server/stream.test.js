@@ -76,12 +76,19 @@ async function serve(repoRoot, queue, streamOptions = FAST) {
  * server closes the connection, which is itself the thing most of these
  * tests are asserting.
  */
-async function readStream(url, { timeoutMs = 5000 } = {}) {
+async function readStream(url, { timeoutMs = 5000, onOpen = null } = {}) {
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), timeoutMs);
     let body = '';
     try {
         const response = await fetch(url, { signal: abort.signal });
+        /* The response headers are in, so the server has accepted the stream
+         * and its poller is now running. A caller that has to act WHILE the
+         * stream is open needs to time from here, not from the call -- see the
+         * restart test. */
+        if (onOpen) {
+            onOpen();
+        }
         if (response.status !== 200) {
             return { status: response.status, json: await response.json(), events: [] };
         }

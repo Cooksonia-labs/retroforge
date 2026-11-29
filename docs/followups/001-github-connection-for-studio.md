@@ -1,7 +1,7 @@
 # 001 — A GitHub connection for `forge studio`
 
-**Blocks:** a studio session against a real repository, which is the second
-half of Prompt 34's done-when.
+**Blocks:** a studio session against a real repository -- the second half of
+Prompt 34's done-when, and now the last unproven step of Prompt 35's too.
 
 **Opened:** 2026-11-07, during Prompt 34.
 
@@ -67,6 +67,23 @@ node -e '
 `state/` is gitignored and written mode 0600. **Do not commit it** — ciphertext
 plus a leaked `RETROFORGE_TOKEN_KEY` is a token.
 
+## What Prompt 35 added to this
+
+The Studio page now runs a session from the browser and streams it, so the
+refusal is visible without a terminal: clicking **Run the next milestone** on
+`studio.html?repo=<owner>/<repo>` spawns a real `forge studio`, and the page
+reports its exact words --
+
+```
+forge: RETROFORGE_TOKEN_KEY is not set, so there is no connection to read.
+```
+
+Everything either side of that is proven here against a real local clone: the
+plan, the file tree, the console detection, the build matrix, the session
+ledger, the live log and the stream that carries it. **Only the credential is
+missing**, and when it is stored the same button ends at a real pull request
+link with no further work.
+
 ## What becomes unblocked
 
 ```bash
@@ -74,7 +91,10 @@ node forge/cli.js studio Clarke-inc/retroforge \
   --plan templates/stealth-3d/PLAN.md --milestone M3
 ```
 
-a real `agent/m3-*` pull request on GitHub, with CI running on it.
+a real `agent/m3-*` pull request on GitHub, with CI running on it -- from the
+command line, and from the **Run the next milestone** button on
+`studio.html?repo=Clarke-inc/retroforge`, which is Prompt 35's done-when in
+full.
 
 ## What is NOT blocked by this
 

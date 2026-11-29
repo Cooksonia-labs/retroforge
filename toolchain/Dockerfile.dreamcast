@@ -347,6 +347,36 @@ ENV PATH="${DC_TOOLS}/sh-elf/bin:${DC_TOOLS}/arm-eabi/bin:${PATH}"
 # sample rather than hand-written, so a KOS bump picks up new variables. The
 # two paths it needs are the ones this file already knows.
 # ---------------------------------------------------------------------------
+#
+# AND THE HOST UTILITIES ARE INSTALLED, NOT JUST BUILT. `SUBDIRS = utils
+# kernel addons` in KOS's root Makefile does compile them -- `utils/Makefile`
+# lists `scramble` and `Makefile.rules:71` runs a bare `$(MAKE) -C`, so a
+# failure there would stop this layer -- but every one of them is left sitting
+# in its own source directory as `utils/<tool>/<tool>`. KOS has no install
+# step for them and nothing puts them on PATH.
+#
+# templates-dreamcast/*/Makefile calls a bare `scramble` to turn the flattened
+# ELF into 1ST_READ.BIN, so the build dies with
+#
+#     make: scramble: No such file or directory
+#     make: *** [Makefile:244: 1ST_READ.BIN] Error 127
+#
+# -- after compiling and linking the entire game, which is what made it look
+# like a toolchain problem rather than a missing file. Exit 127 from a make
+# recipe is a MISSING TOOL, the same reading as the nasm failure in
+# Dockerfile.mupen64plus.
+#
+# This never showed up locally because the Dreamcast image is about an hour to
+# build and has never been built on the dev machine: the template was proven
+# against the community image `einsteinx2/dcdev-kos-toolchain`, which ships
+# scramble on PATH. So the artefact that was tested is not the artefact CI
+# builds -- and CI is the only place this one ever runs.
+#
+# Only `scramble` is installed, because it is the only one anything here
+# calls. `makeip` is named in templates-dreamcast/README.md as prose about the
+# IP.BIN this repo deliberately does not generate; no Makefile or script
+# invokes it, and installing tools on the strength of a mention is how a box
+# grows a surface nobody checks.
 RUN set -eux; \
     cd "${KOS_BASE}"; \
     sed -e "s|^export KOS_BASE=.*|export KOS_BASE=\"${KOS_BASE}\"|" \
@@ -357,7 +387,12 @@ RUN set -eux; \
       || { echo "FATAL: environ.sh did not pick up KOS_BASE; the sample's" >&2; \
            echo "       variable names changed and the sed above is stale." >&2; \
            exit 1; }; \
-    bash -lc '. ./environ.sh && make -j"$(nproc)"'
+    bash -lc '. ./environ.sh && make -j"$(nproc)"'; \
+    test -x "${KOS_BASE}/utils/scramble/scramble" \
+      || { echo "FATAL: utils/scramble/scramble was not built. KOS's root" >&2; \
+           echo "       SUBDIRS no longer reaches it, or the tool moved." >&2; \
+           exit 1; }; \
+    install -m 0755 "${KOS_BASE}/utils/scramble/scramble" /usr/local/bin/scramble
 
 # NO ENV MIRROR OF environ.sh's VARIABLES, deliberately. KOS_CFLAGS,
 # KOS_LDFLAGS, KOS_LIBS, KOS_START and KOS_INC_PATHS are all COMPUTED by
@@ -374,6 +409,15 @@ RUN set -eux; \
 # program includes, and it is what supplies the link line and the
 # `kos-cc`/`kos-ld` wrappers. Its absence would surface as "no rule to make
 # target" rather than as a missing SDK.
+#
+# THE TOOL LIST IS DERIVED FROM WHAT THE TEMPLATES INVOKE, NOT FROM WHAT A
+# TOOLCHAIN USUALLY HAS, and `scramble` is why the distinction is written down.
+# This loop checked four cross-compiler binaries and passed, which read as "the
+# box is complete" -- while the only non-compiler command in
+# templates-dreamcast/*/Makefile was absent. A guard that enumerates the
+# obvious members of a category certifies the whole category; see the install
+# step above for what it cost. Anything a template calls by bare name belongs
+# in this loop, compiler or not.
 # ---------------------------------------------------------------------------
 RUN set -eux; \
     for f in "${KOS_BASE}/Makefile.rules" \
@@ -384,7 +428,7 @@ RUN set -eux; \
         test -e "$f" \
           || { echo "FATAL: '$f' is missing after the KallistiOS build." >&2; exit 1; }; \
     done; \
-    for tool in sh-elf-gcc sh-elf-nm sh-elf-objcopy arm-eabi-gcc; do \
+    for tool in sh-elf-gcc sh-elf-nm sh-elf-objcopy arm-eabi-gcc scramble; do \
         command -v "$tool" >/dev/null \
           || { echo "FATAL: '$tool' is not on PATH." >&2; exit 1; }; \
     done; \

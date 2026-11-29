@@ -49,6 +49,7 @@ import {
     uploadablePath,
 } from '../../cli/build.js';
 import { REFUSED_DIRS, parseManifest, safePath } from '../../server/manifest.js';
+import { API } from '../../cli/args.js';
 
 const SERVER = 'http://127.0.0.1:3000';
 
@@ -94,7 +95,7 @@ function buildServer({
         const path = new URL(String(url)).pathname;
         calls.push({ path, method: options.method ?? 'GET', type: options.headers?.['content-type'] });
 
-        if (path === '/api/build') {
+        if (path === `${API}/build`) {
             uploaded = options.body;
             return {
                 ok: true,
@@ -104,7 +105,7 @@ function buildServer({
                     position: 0,
                     files: 2,
                     target: null,
-                    stream: '/api/build/build_0123456789abcdef/stream',
+                    stream: `${API}/build/build_0123456789abcdef/stream`,
                     ...created,
                 }),
             };
@@ -579,7 +580,7 @@ test('--from-repo posts the name and uploads NOTHING', async () => {
     const sent = [];
     const impl = async (url, options = {}) => {
         const path = new URL(String(url)).pathname;
-        if (path === '/api/build/repo') {
+        if (path === `${API}/build/repo`) {
             sent.push(JSON.parse(options.body));
             return {
                 ok: true,
@@ -588,7 +589,7 @@ test('--from-repo posts the name and uploads NOTHING', async () => {
                     id: 'build_0123456789abcdef',
                     repo: 'octocat/hello-world',
                     target: null,
-                    stream: '/api/build/build_0123456789abcdef/stream',
+                    stream: `${API}/build/build_0123456789abcdef/stream`,
                 }),
             };
         }
@@ -659,7 +660,7 @@ test('--from-repo sends a target only when one was asked for', async () => {
         token: 'rf_pat_x',
         fetchImpl: async (url, options = {}) => {
             const path = new URL(String(url)).pathname;
-            if (path === '/api/build/repo') {
+            if (path === `${API}/build/repo`) {
                 sent.push(JSON.parse(options.body));
                 return {
                     ok: true,

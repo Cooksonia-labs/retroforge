@@ -15,7 +15,7 @@
 import { join } from 'node:path';
 
 import {
-    GAME_JSON, STATUS_FAILED, STATUS_OK, gameTreePathFor, writeGameJson,
+    GAME_JSON, KEY_HOUSE, STATUS_FAILED, STATUS_OK, gameTreePathFor, writeGameJson,
 } from './game-json.js';
 import { buildRepairInstructions } from './instructions.js';
 import { finishGame } from './finish.js';
@@ -230,6 +230,20 @@ function runPrepared({ prepared, prompt, repoRoot, options, deps, say, startedAt
                      */
                     costUsd: spend.costUsd,
                     tokens: spend.tokens,
+                    /*
+                     * WHICH KEY PAID, from options like `owner` and for the
+                     * same reason: it is a fact about the request, not about
+                     * the game. The server resolves it from the caller's
+                     * stored key and passes --key-source; a run from a
+                     * terminal has no stored key and defaults to the house.
+                     *
+                     * It is in the record because two counters read it --
+                     * forgeRunsPerUserPerDay and monthlySpendCapUsdCents --
+                     * and `costUsd` one line up is meaningless without it: a
+                     * dollar the user paid Anthropic and a dollar the
+                     * operator paid are the same number and different facts.
+                     */
+                    keySource: options.keySource ?? KEY_HOUSE,
                 },
             });
             /*

@@ -10,7 +10,7 @@
  * specification exactly rather than helpfully adding things:
  *
  *     {slug, title, prompt, template, target, parent, createdAt, status,
- *      remixCount, owner, visibility, costUsd, tokens}
+ *      remixCount, owner, visibility, costUsd, tokens, keySource}
  *
  * It was seven until Prompt 23, which asks for the remix count to be
  * maintained on the parent. `remixCount` is last-but-two because it is the
@@ -73,6 +73,7 @@ import {
     renameSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
+import { KEY_BYOK, KEY_HOUSE, KEY_SOURCES, isHouseRun } from './key-source.js';
 
 export const GAME_JSON = 'game.json';
 
@@ -88,6 +89,7 @@ export const GAME_JSON = 'game.json';
 export const GAME_JSON_KEYS = [
     'slug', 'title', 'prompt', 'template', 'targets', 'parent', 'createdAt',
     'status', 'remixCount', 'owner', 'visibility', 'costUsd', 'tokens',
+    'keySource',
 ];
 
 /*
@@ -112,6 +114,15 @@ export const GAME_JSON_KEYS = [
  * silent. That is why per-target build state is DERIVED at read time by
  * server/games.js and never stored.
  */
+
+
+/*
+ * Re-exported, NOT redefined. forge/key-source.js owns these -- see its
+ * header for why they left this file -- and game-json.js re-exports them
+ * because it is the record's schema and a reader looking for a field's legal
+ * values looks here first. One definition, two doors.
+ */
+export { KEY_BYOK, KEY_HOUSE, KEY_SOURCES, isHouseRun };
 
 export const STATUS_OK = 'ok';
 export const STATUS_FAILED = 'failed';
@@ -348,7 +359,7 @@ function writeAtomically(dir, name, body) {
 export function writeGameJson({
     dir, slug, title, prompt, template, targets = null, target = TARGET_DEFAULT,
     parent = null, createdAt, status, remixCount = 0, owner = null,
-    visibility = null, costUsd = null, tokens = null,
+    visibility = null, costUsd = null, tokens = null, keySource = KEY_HOUSE,
 }) {
     if (status !== STATUS_OK && status !== STATUS_FAILED) {
         throw new GameJsonError(
@@ -447,6 +458,18 @@ export function writeGameJson({
             `tokens must be a non-negative integer or absent, got ${JSON.stringify(tokens)}`,
         );
     }
+    /*
+     * REFUSED rather than coerced to "house", unlike the absent case above.
+     * Absent is a record from before the field existed and means something;
+     * `keySource: "hosue"` is a typo that would silently move a user's run
+     * onto the operator's bill, and a cap that can be escaped by misspelling
+     * a field is not a cap.
+     */
+    if (!KEY_SOURCES.includes(keySource)) {
+        throw new GameJsonError(
+            `keySource must be ${KEY_SOURCES.join(' or ')}, got ${JSON.stringify(keySource)}`,
+        );
+    }
 
     const record = {
         slug,
@@ -468,6 +491,7 @@ export function writeGameJson({
         owner: owner ?? null,
         visibility: visibility ?? null,
         costUsd: costUsd ?? null,
+        keySource,
         tokens: tokens ?? null,
     };
 

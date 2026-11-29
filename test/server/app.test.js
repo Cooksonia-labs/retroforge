@@ -37,6 +37,7 @@ import {
     PS1_SUFFIX,
     PSP_SUFFIX,
 } from '../../server/games.js';
+import { API_CODES } from '../../server/codes.js';
 
 const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -165,6 +166,15 @@ test('POST /api/forge accepts a prompt and hands back the slug', { skip: !expres
         target: 'wii',
         owner: 'local:operator',
         visibility: 'private',
+        /*
+         * Prompt 37: who pays. Resolved by the route from the stored BYOK
+         * record and the admin allowlist, NEVER from the body -- a request
+         * that could name its own keySource could opt out of the free tier's
+         * counter by typing one word. `isOwner` is true here because an
+         * unconfigured server's single operator IS the default allowlist.
+         */
+        keySource: 'house',
+        isOwner: true,
     }]);
 });
 
@@ -172,15 +182,23 @@ test('a refusal keeps the status the queue chose', { skip: !expressAvailable }, 
     /* 400, 409 and 503 mean different things to a client, and the queue is
      * the only thing that knows which one this is. */
     const repoRoot = scratch();
-    for (const [status, message] of [[400, 'no letters'], [409, 'already here'], [503, 'full up']]) {
+    /* Prompt 37: the CODE rides along with the status, and a client branches
+     * on it rather than on the sentence. Asserted here as a whole body, so a
+     * key appearing or vanishing fails rather than passing unnoticed. */
+    const refusals = [
+        [400, 'no letters', API_CODES.BAD_REQUEST],
+        [409, 'already here', API_CODES.SLUG_TAKEN],
+        [503, 'full up', API_CODES.QUEUE_FULL],
+    ];
+    for (const [status, message, code] of refusals) {
         const http = await serve(repoRoot, fakeQueue({
             enqueue() {
-                throw new QueueError(message, { status, slug: 'some-slug' });
+                throw new QueueError(message, { status, slug: 'some-slug', code });
             },
         }));
         const response = await http.post('/api/forge', { prompt: 'whatever' });
         assert.equal(response.status, status);
-        assert.deepEqual(await response.json(), { error: message, slug: 'some-slug' });
+        assert.deepEqual(await response.json(), { error: message, slug: 'some-slug', code });
     }
 });
 
@@ -416,6 +434,8 @@ test('POST /api/games/:slug/remix enqueues against the parent', { skip: !express
         parent: 'shark-pong',
         owner: 'local:operator',
         visibility: 'private',
+        keySource: 'house',
+        isOwner: true,
     }]);
 });
 

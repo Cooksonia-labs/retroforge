@@ -23,6 +23,7 @@
  */
 
 import { listGames } from '../forge/game-json.js';
+import { isHouseRun } from '../forge/game-json.js';
 
 /** "2026-10" from an ISO string, the same prefix compare queue.js uses. */
 const monthOf = (iso8601) => (typeof iso8601 === 'string' ? iso8601.slice(0, 7) : '');
@@ -50,8 +51,35 @@ export function spendByMonth(games) {
             continue;
         }
         const row = months.get(month)
-            ?? { month, dollars: 0, runs: 0, tokens: null, unmeasured: 0 };
+            ?? {
+                month, dollars: 0, runs: 0, tokens: null, unmeasured: 0,
+                byokDollars: 0, byokRuns: 0,
+            };
         row.runs += 1;
+        /*
+         * PROMPT 37 SPLITS THE TOTAL, because only one half is the
+         * operator's bill. A run on a user's own Anthropic key costs this
+         * instance nothing and must not count toward
+         * monthlySpendCapUsdCents -- server/queue.js:spentThisMonthCents
+         * filters the same way, through the same isHouseRun, because
+         * this file's own header says the page and the pause must not be
+         * able to disagree about the cap.
+         *
+         * It is still SHOWN. An operator wants to know how much forging
+         * their instance is doing, and a column that silently vanished
+         * when somebody added a key would make the place look quiet.
+         */
+        if (!isHouseRun(record)) {
+            row.byokRuns += 1;
+            if (typeof record.costUsd === 'number' && Number.isFinite(record.costUsd)) {
+                row.byokDollars += record.costUsd;
+            }
+            if (typeof record.tokens === 'number' && Number.isFinite(record.tokens)) {
+                row.tokens = (row.tokens ?? 0) + record.tokens;
+            }
+            months.set(month, row);
+            continue;
+        }
         if (typeof record.costUsd === 'number' && Number.isFinite(record.costUsd)) {
             row.dollars += record.costUsd;
         } else {
@@ -71,7 +99,11 @@ export function spendByMonth(games) {
     }
 
     return [...months.values()]
-        .map(({ dollars, ...rest }) => ({ ...rest, cents: Math.round(dollars * 100) }))
+        .map(({ dollars, byokDollars, ...rest }) => ({
+            ...rest,
+            cents: Math.round(dollars * 100),
+            byokCents: Math.round(byokDollars * 100),
+        }))
         .sort((a, b) => b.month.localeCompare(a.month));
 }
 

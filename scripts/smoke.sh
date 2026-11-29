@@ -305,6 +305,14 @@ syntax_checks
 # 4. THE DOCUMENTED-INVARIANT CHECKS, all three already proven and all three
 #    with their own silent-zero guards.
 #
+#    check-openapi.sh joined in Prompt 37 and belongs HERE rather than in the
+#    JavaScript suite, which is the whole reason it exists as a script: the
+#    route tests in test/server/ carry `{skip: !expressAvailable}` and there
+#    is no npm install on this gate, so a check that proved the public API's
+#    documentation matched its routes would have skipped on every push. It
+#    reads server/v1.js's route table and docs/openapi.yaml -- both plain
+#    data, neither needing a dependency.
+#
 # THE SUPPORT MATRIX BELONGS HERE RATHER THAN IN STAGE 5, and the placement
 # is the whole point of it. Stages 1-4 never skip; stage 5 is Docker-gated,
 # so a drift check living there would quietly not run on any machine without
@@ -318,11 +326,16 @@ syntax_checks
 # separate line: it verifies CITATIONS -- that a path or a function a doc
 # names exists -- and never CLAIMS. A SUPPORT.md asserting that `platformer`
 # builds for the Dreamcast passes it with a clean bill.
+#
+# BOTH of the above arrived in this stage from different branches, and both
+# are kept: each proves a different thing, neither needs Docker, and this is
+# the stage that never skips.
 # ---------------------------------------------------------------------------
 
-head1 "4/9  Config constants, doc references and the support matrix"
+head1 "4/9  Config constants, doc references, the API spec and the support matrix"
 ./scripts/check-config-constants.sh
 ./scripts/check-doc-references.sh
+./scripts/check-openapi.sh
 python3 scripts/gen-support.py --check
 
 # ---------------------------------------------------------------------------

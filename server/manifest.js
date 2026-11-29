@@ -37,10 +37,27 @@ import { gunzipSync } from 'node:zlib';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
 
+import { API_CODES } from './codes.js';
+
 export class ManifestError extends Error {
-    constructor(message, { status = 400 } = {}) {
+    constructor(message, { status = 400, code = null } = {}) {
         super(message);
         this.status = status;
+        /*
+         * Prompt 37's code, DERIVED from the status rather than named at each
+         * of the twenty-four throw sites -- and that is safe here precisely
+         * because it would not be safe anywhere else in this repo.
+         *
+         * This class carries exactly two statuses and they mean exactly two
+         * things: 400 is "the upload is not the shape we accept" and 413 is
+         * "it is too big". Compare QueueError, where a 409 is a name
+         * collision OR an unreadable record OR a run already in flight --
+         * three different remedies behind one number, which is why that one
+         * names its code per throw. A derivation is honest when the status
+         * really does determine the kind, and a lie the moment it does not.
+         */
+        this.code = code
+            ?? (status === 413 ? API_CODES.BODY_TOO_LARGE : API_CODES.BAD_REQUEST);
     }
 }
 

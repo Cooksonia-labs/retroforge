@@ -45,6 +45,7 @@ import { createPatStore } from '../../server/pat.js';
 import { createQueue } from '../../server/queue.js';
 import { outputDir, repoBuildArgv, sourceDir } from '../../server/build-jobs.js';
 import { MANIFEST_CONTENT_TYPE } from '../../server/manifest.js';
+import { API_CODES } from '../../server/codes.js';
 
 let expressAvailable = true;
 try {
@@ -383,7 +384,8 @@ test('surface 1/3: a stranger cannot read somebody else\'s build',
             const res = await http.get(`/api/build/${start.id}`, who);
             assert.ok([401, 404].includes(res.status), `${label}: ${res.status}`);
             if (res.status === 404) {
-                assert.deepEqual(await res.json(), { error: 'no such build' },
+                assert.deepEqual(await res.json(),
+                    { error: 'no such build', code: API_CODES.NOT_FOUND },
                     `${label}: the same answer a nonexistent id gets`);
             }
         }

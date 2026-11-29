@@ -41,6 +41,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { CliError, buildFailed } from './errors.js';
 import { DEFAULT_OUT } from './new.js';
 import { events } from './sse.js';
+import { API } from './args.js';
 
 /** Never uploaded. Mirrors server/manifest.js's REFUSED_DIRS. */
 export const SKIP_DIRS = Object.freeze(['.git', 'node_modules', 'dist', 'build']);
@@ -259,7 +260,7 @@ export async function buildRepo({
         );
     }
 
-    const started = await client.post('/api/build/repo', {
+    const started = await client.post(`${API}/build/repo`, {
         repo,
         ...(target ? { target } : {}),
     }, { what: `starting a build of ${repo}` });
@@ -317,7 +318,7 @@ export async function buildHere({
         }
     }
 
-    const started = await client.postBytes('/api/build', body, {
+    const started = await client.postBytes(`${API}/build`, body, {
         contentType: CONTENT_TYPE,
         what: 'uploading the source tree',
     });
@@ -349,7 +350,7 @@ async function finishBuild({
 }) {
     const done = await follow({
         client,
-        streamPath: started.stream ?? `/api/build/${encodeURIComponent(started.id)}/stream`,
+        streamPath: started.stream ?? `${API}/build/${encodeURIComponent(started.id)}/stream`,
         out,
         quiet: json,
     });
@@ -472,7 +473,7 @@ export async function fetchArtifact({ client, id, artifact, outDir, cwd = proces
     mkdirSync(join(target, '..'), { recursive: true });
 
     const response = await client.raw(
-        `/api/build/${encodeURIComponent(id)}/artifact/${artifact.path}`,
+        `${API}/build/${encodeURIComponent(id)}/artifact/${artifact.path}`,
         { accept: 'application/octet-stream', what: `downloading ${artifact.path}` },
     );
 

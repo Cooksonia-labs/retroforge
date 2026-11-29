@@ -342,7 +342,33 @@ test('reconcile preserves every other field of the record', () => {
          * the field a pre-Prompt-29 record never had. ['wii'] is not a
          * default being guessed -- it is what that record is. */
         targets: ['wii'],
+        /* Gained the same way, and meaning the same thing: a record written
+         * before Prompt 37 is a run on the house key, because there was no
+         * other kind. */
+        keySource: 'house',
     });
+});
+
+test('a BYOK record SURVIVES a bookkeeping rewrite', () => {
+    /*
+     * The sharpest version of the test above, and the reason it is worth its
+     * own case rather than a field in that object: writeGameJson's default
+     * for keySource is 'house', so a rewrite that failed to carry the field
+     * over would not break -- it would quietly move somebody's self-funded
+     * run onto the OPERATOR's monthly cap, where it counts toward pausing
+     * the free tier for strangers. Losing money rather than metadata, which
+     * is the same argument the costUsd case above makes one field over.
+     *
+     * Triggered by somebody ELSE remixing the game, so the rewrite is not
+     * something its owner did or could have noticed.
+     */
+    const root = scratch();
+    game(root, 'parent', record('parent', { costUsd: 4.5, keySource: 'byok' }));
+    game(root, 'one', record('one', { parent: 'parent' }));
+
+    reconcileRemixCounts({ repoRoot: root });
+
+    assert.equal(readGameJson(join(root, 'games', 'parent')).record.keySource, 'byok');
 });
 
 test('reconcile normalises a pre-Prompt-29 record to the console it actually is', () => {

@@ -29,6 +29,25 @@ export const VISIBILITY = ['private', 'unlisted', 'public'];
 export const SCOPES = ['forge', 'build', 'publish'];
 
 /*
+ * The versioned API this client speaks, as ONE constant.
+ *
+ * Prompt 36 wrote `/api/...` at seventeen call sites across five files.
+ * Prompt 37 versions them, and interpolating a constant rather than editing
+ * seventeen literals is the difference between a v2 being one line and a v2
+ * being an exercise in grep -- the mistake that matters there is the site
+ * somebody misses, which keeps working against the old prefix and goes
+ * unnoticed until it is removed.
+ *
+ * THE LINKS IN A RESPONSE STILL WIN over anything built from this.
+ * cli/new.js and cli/build.js follow `started.stream` and the download field
+ * out of the 201 and only fall back to a constructed path, which
+ * test/cli/new.test.js pins with a fixture pointing somewhere else entirely.
+ * This is for the FIRST request of a conversation, where there is no link to
+ * follow yet.
+ */
+export const API = '/api/v1';
+
+/*
  * THREE LISTS COPIED FROM THE SERVER, AND THE COPY IS DELIBERATE.
  *
  * `cli/` is published as an npm package and may import nothing outside

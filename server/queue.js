@@ -45,14 +45,16 @@ import {
     STATUS_FAILED,
     STATUS_OK,
     TARGET_DEFAULT,
-    TARGETS,
     VISIBILITY_LEVELS,
     listGames as listGamesOnDisk,
     normaliseTargets,
     readGameJson,
 } from '../forge/game-json.js';
+import { KEY_BYOK, KEY_HOUSE } from '../forge/key-source.js';
 import { slugify } from '../forge/slug.js';
 import { gameDir } from './games.js';
+import { API_CODES } from './codes.js';
+import { createMetering, forgeEnv } from './metering.js';
 
 /** Jobs waiting. Past this, a POST is refused rather than silently buffered. */
 export const DEFAULT_MAX_QUEUED = 20;
@@ -109,10 +111,38 @@ export const JOB_FAILED = 'failed';
  * (503), and re-deriving that from a message in app.js would be guesswork.
  */
 export class QueueError extends Error {
-    constructor(message, { status = 409, slug = null } = {}) {
+    constructor(message, { status = 409, slug = null, code = null } = {}) {
         super(message);
         this.status = status;
         this.slug = slug;
+        /*
+         * Prompt 37. The code travels with the status for the same reason the
+         * status does: this file is where a refusal's KIND is known, and
+         * re-deriving "was that 409 a collision or an unreadable record?" from
+         * a sentence in create.js would be guesswork over prose any later
+         * prompt is free to rewrite.
+         *
+         * A 409 MAY DEFAULT; NOTHING ELSE MAY. Every 409 this class throws is
+         * a name collision, so the eight sites that say `{ status: 409, slug }`
+         * are already saying `slug_taken` and restating it would be noise.
+         * Every other status is a different KIND of refusal each time -- a 503
+         * is the queue being full or the free tier being paused, a 400 is six
+         * different shape complaints -- so a default there would be a code
+         * that is merely plausible, which is worse than none at all because a
+         * client would branch on it.
+         *
+         * Hence the throw rather than a fallback. It fires at construction, in
+         * the test that exercises the new refusal, which is the cheapest
+         * possible place to find out. ManifestError derives its code from its
+         * status instead, and its comment says why that is honest there and
+         * would be a lie here.
+         */
+        if (code === null && status !== 409) {
+            throw new Error(
+                `QueueError(${status}) must name a code from server/codes.js: ${message}`,
+            );
+        }
+        this.code = code ?? API_CODES.SLUG_TAKEN;
     }
 }
 
@@ -142,7 +172,7 @@ const TEMPLATE_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
  */
 export function forgeArgv({
     prompt, template = null, parent = null, target = null, targets = null,
-    owner = null, visibility = null, env = process.env,
+    owner = null, visibility = null, keySource = KEY_HOUSE, env = process.env,
 }) {
     /*
      * A remix is the same pipeline over a copy of an existing game:
@@ -205,6 +235,20 @@ export function forgeArgv({
         args.push('--visibility', visibility);
     }
     /*
+     * Prompt 37. WHICH KEY PAYS, in argv beside --owner and --visibility
+     * because it is the same kind of value: a fact about the request that the
+     * child cannot work out for itself. An API key in the environment looks
+     * identical whoever it belongs to, so without this the record would say
+     * `house` for every run -- and two counters read that field.
+     *
+     * The KEY ITSELF goes the other way, in the environment, because argv is
+     * world-readable through `ps`. The word "byok" is not a secret; the key
+     * is. See forgeEnv.
+     */
+    if (keySource && keySource !== KEY_HOUSE) {
+        args.push('--key-source', keySource);
+    }
+    /*
      * The escape hatch the smoke test needs: with FORGE_CLAUDE_CMD pointing
      * at a stub, --headless drives the whole pipeline for nothing. Named like
      * forge's other FORGE_* knobs and read from the SERVER's environment, not
@@ -219,15 +263,15 @@ export function forgeArgv({
 
 export function defaultSpawnForge({
     repoRoot, prompt, template, parent = null, target = null, targets = null,
-    owner = null, visibility = null,
+    owner = null, visibility = null, apiKey = null, keySource = KEY_HOUSE,
 }) {
     const argv = forgeArgv({
-        prompt, template, parent, target, targets, owner, visibility,
+        prompt, template, parent, target, targets, owner, visibility, keySource,
     });
 
     return spawn(process.execPath, argv, {
         cwd: repoRoot,
-        env: process.env,
+        env: forgeEnv({ apiKey }),
         /*
          * Not detached. The child dies with the server on purpose: the
          * requirement is that killing the server must not CORRUPT a game
@@ -265,6 +309,12 @@ export function createQueue({
      */
     runsPerDay = null,
     storedPerUser = null,
+    /*
+     * Prompt 37's key store, or null. Injected whole like every other
+     * dependency here; null means every run is a house run, which is exactly
+     * what an instance with no RETROFORGE_TOKEN_KEY is.
+     */
+    byok = null,
     maxBuildMs = null,
     monthlyCapCents = null,
     /* Injected for the same reason lineage.js injects it: a quota test should
@@ -365,114 +415,73 @@ export function createQueue({
     }
 
     /*
-     * Today, as a date prefix compare rather than a parsed Date.
-     *
-     * createdAt is stored as an ISO string and nothing in this repo has ever
-     * parsed it -- listGames only ever localeCompares it. Comparing the first
-     * ten characters keeps that property: a hand-edited or malformed
-     * createdAt cannot throw here, it simply does not match today, and a
-     * value that cannot be understood counting toward nobody's quota is the
-     * failure direction that does not lock a user out.
+     * The limits, and the two functions that apply them. See
+     * server/metering.js -- everything about whether a run is allowed and
+     * who is billed for it lives there, over the four readers below, because
+     * none of it needs a child process or the `active` slot and all of it is
+     * worth testing without one.
      */
-    const dayOf = (iso8601) => (typeof iso8601 === 'string' ? iso8601.slice(0, 10) : '');
-    /* The same trick one field shorter: "2026-10". A malformed createdAt
-     * cannot throw here either, it simply matches no month -- and a value
-     * nobody can read counting toward nothing is the failure direction that
-     * does not pause the instance by accident. */
-    const monthOf = (iso8601) => (typeof iso8601 === 'string' ? iso8601.slice(0, 7) : '');
+    const { quotaRefusals, usageFor } = createMetering({
+        limits: { monthlyCapCents, storedPerUser, runsPerDay },
+        readers: {
+            ownedBy,
+            liveFor,
+            listGames: () => listGames(repoRoot),
+            now,
+        },
+        QueueError,
+    });
 
-    /*
-     * What every game recorded this month, in cents.
+    /**
+     * The API key one job should run on, or null for the house key.
      *
-     * DERIVED from the records, like every other count here, and for the
-     * sharpest version of the reason: an in-memory total would reset on
-     * restart, so bouncing the server would un-pause a capped instance. A cap
-     * you can clear by restarting is not a cap.
+     * READ AT SPAWN TIME from the store, never carried on the job. A job can
+     * wait behind another run for twenty minutes, and in that window the user
+     * can remove their key or add one; the record is the source of truth and
+     * this is the last moment it can be consulted.
      *
-     * Rounded to cents at the END rather than per game. game.json holds
-     * fractional dollars as the API reports them, and rounding each of two
-     * hundred records before summing would drift by up to a dollar.
-     *
-     * A record with no costUsd contributes nothing, which is the one blind
-     * spot worth naming: runs that predate Prompt 28, and runs whose reply
-     * could not be parsed, are invisible to the cap. Null is the absence of a
-     * measurement, and inventing a number for it would be worse than
-     * admitting the gap.
+     * A key that will not decrypt is treated as no key -- the same fallback
+     * server/create.js:paymentFor already made when it decided this run's
+     * keySource, so the two agree and the record cannot say `byok` about a
+     * run that went out on the house key.
      */
-    function spentThisMonthCents(games, nowIso) {
-        const month = monthOf(nowIso);
-        let dollars = 0;
-        for (const game of games) {
-            const record = game.record;
-            if (!record || monthOf(record.createdAt) !== month) {
-                continue;
-            }
-            if (typeof record.costUsd === 'number' && Number.isFinite(record.costUsd)) {
-                dollars += record.costUsd;
-            }
+    function keyFor(job) {
+        if (!byok || job.keySource !== KEY_BYOK || !job.owner) {
+            return null;
         }
-        return Math.round(dollars * 100);
+        try {
+            return byok.load(job.owner);
+        } catch {
+            /* Reported to the user by GET /api/me/key, which says `broken`.
+             * Here it is simply not a key. */
+            return null;
+        }
     }
 
-    function quotaRefusals({ games, who, slug }) {
-        /*
-         * THE SPEND CAP COMES FIRST, and ahead of the `if (!who)` bail below,
-         * because it is the only limit here that is not about the caller.
-         * It pauses the INSTANCE -- for everybody, including an admin, which
-         * is the point of a cap rather than a quota.
-         *
-         * 503 rather than 429. The 429 beside it says "the count resets at
-         * midnight UTC", which is true of a daily allowance and false of a
-         * monthly cap; and 503 is already this file's and stream.js's code
-         * for "the server is not taking work right now". The sentence has to
-         * say the instance is paused rather than that the caller is over a
-         * limit -- these strings ARE the UI, shown verbatim by
-         * public/forge.js, and "You have forged..." would be a lie here.
-         */
-        if (Number.isFinite(monthlyCapCents)) {
-            const spent = spentThisMonthCents(games, now().toISOString());
-            if (spent >= monthlyCapCents) {
-                const money = (cents) => `$${(cents / 100).toFixed(2)}`;
-                throw new QueueError(
-                    `Forging is paused: this instance has spent ${money(spent)} this month, `
-                    + `which is its cap of ${money(monthlyCapCents)}. `
-                    + 'It resumes at the start of next month, or when whoever runs this '
-                    + 'raises the cap in server/limits.json.',
-                    { status: 503, slug },
-                );
-            }
-        }
-
-        if (!who) {
-            return;
-        }
-        const mine = ownedBy(games, who);
-
-        if (Number.isFinite(storedPerUser)) {
-            const stored = mine.length + liveFor(games, who).length;
-            if (stored >= storedPerUser) {
-                throw new QueueError(
-                    `You have ${stored} ${stored === 1 ? 'game' : 'games'}, `
-                    + `which is the limit of ${storedPerUser}. `
-                    + 'Delete one you no longer want and then forge this.',
-                    { status: 403, slug },
-                );
-            }
-        }
-
-        if (Number.isFinite(runsPerDay)) {
-            const today = dayOf(now().toISOString());
-            const runs = mine.filter((game) => dayOf(game.record?.createdAt) === today).length
-                + liveFor(games, who).length;
-            if (runs >= runsPerDay) {
-                throw new QueueError(
-                    `You have forged ${runs} ${runs === 1 ? 'game' : 'games'} today, `
-                    + `which is the limit of ${runsPerDay}. `
-                    + 'The count resets at midnight UTC.',
-                    { status: 429, slug },
-                );
-            }
-        }
+    /**
+     * Why a run never started, said in a way that names the right suspect.
+     *
+     * THIS CATCH ONCE HID A ReferenceError FOR AN HOUR. Extracting the
+     * metering out of this file left `keyFor` referring to a KEY_BYOK the
+     * imports no longer had -- which `node --check` cannot see, because a
+     * missing import is only an error when the line runs. The line ran
+     * inside the try above, the catch turned it into "forge could not be
+     * started: KEY_BYOK is not defined", and the job settled as failed. A
+     * bug in this repo wearing the costume of a machine that could not spawn
+     * a process.
+     *
+     * So a ReferenceError or a TypeError is labelled as what it is. It still
+     * settles the job rather than rethrowing -- `pump` runs outside any
+     * request and an unhandled throw there would take the server down, which
+     * is a worse answer to a bug than a failed run -- but the sentence now
+     * sends the reader to the right place.
+     */
+    function spawnFailure(cause) {
+        const ourFault = cause instanceof ReferenceError || cause instanceof TypeError;
+        return ourFault
+            ? `forge could not be started -- this is a bug in the server, not in your `
+              + `request or your machine: ${cause.name}: ${cause.message}`
+            : `forge could not be started: ${cause.message}`;
     }
 
     /* What a caller is allowed to see. The child handle and the output
@@ -679,9 +688,22 @@ export function createQueue({
                     parent: job.parent,
                     owner: job.owner,
                     visibility: job.visibility,
+                    /*
+                     * Resolved HERE, at the moment the child starts, rather
+                     * than held on the job from enqueue time. A job can wait
+                     * in the queue for twenty minutes behind another run, and
+                     * a key the user removed in that window must not still be
+                     * spent -- nor a key they added be ignored. The record is
+                     * the source of truth and this is the last moment it can
+                     * be read.
+                     */
+                    apiKey: keyFor(job),
+                    /* And the WORD, in argv, so the record can say who paid.
+                     * The key and the label travel separately on purpose. */
+                    keySource: job.keySource,
                 });
         } catch (cause) {
-            settle(job, { spawnError: `forge could not be started: ${cause.message}` });
+            settle(job, { spawnError: spawnFailure(cause) });
             return;
         }
 
@@ -689,9 +711,7 @@ export function createQueue({
         startBuildTimer(job, child);
         collect(job, child.stdout);
         collect(job, child.stderr);
-        child.on('error', (cause) => settle(job, {
-            spawnError: `forge could not be started: ${cause.message}`,
-        }));
+        child.on('error', (cause) => settle(job, { spawnError: spawnFailure(cause) }));
         child.on('exit', (code, signal) => settle(job, { exitCode: code, signal }));
     }
 
@@ -707,18 +727,30 @@ export function createQueue({
          *
          * @returns {{slug: string, position: number}}
          */
+        usageFor,
+
         enqueue({
             prompt, template = null, parent = null, target = null, targets = null,
             owner = null, visibility = null,
+            /*
+             * Prompt 37. Which key pays for this run, and whether the caller
+             * is the operator -- both resolved by server/create.js from the
+             * stored BYOK record and RETROFORGE_ADMINS, never sent by a
+             * client. A request that could name its own keySource would be a
+             * request that could opt out of the free tier's counter.
+             */
+            keySource = KEY_HOUSE,
+            isOwner = false,
         } = {}) {
             if (typeof prompt !== 'string' || prompt.trim() === '') {
-                throw new QueueError('a prompt is required: say what game you want', { status: 400 });
+                throw new QueueError('a prompt is required: say what game you want',
+                    { status: 400, code: API_CODES.BAD_REQUEST });
             }
             if (template !== null && template !== undefined
                 && !(typeof template === 'string' && TEMPLATE_PATTERN.test(template))) {
                 throw new QueueError(
                     'template must be a name like "top-down"',
-                    { status: 400 },
+                    { status: 400, code: API_CODES.BAD_REQUEST },
                 );
             }
             /*
@@ -733,7 +765,7 @@ export function createQueue({
                 && !VISIBILITY_LEVELS.includes(visibility)) {
                 throw new QueueError(
                     `visibility must be one of ${VISIBILITY_LEVELS.join(', ')}`,
-                    { status: 400 },
+                    { status: 400, code: API_CODES.BAD_REQUEST },
                 );
             }
             /*
@@ -756,13 +788,19 @@ export function createQueue({
              * client written before Prompt 46 sends it, including the
              * published cli/ package, and the queue is below the HTTP layer
              * where that compatibility has to hold.
+             *
+             * THE API CODE RIDES ALONG, because /api/v1 promises a
+             * machine-readable `code` on every 4xx and a bare `{status: 400}`
+             * would answer this one refusal with prose alone.
              */
             const asked = targets ?? target;
             let picked = null;
             if (asked !== null && asked !== undefined) {
                 const resolved = normaliseTargets(asked);
                 if (resolved.error) {
-                    throw new QueueError(resolved.error, { status: 400 });
+                    throw new QueueError(resolved.error, {
+                        status: 400, code: API_CODES.BAD_REQUEST,
+                    });
                 }
                 picked = resolved.targets;
             }
@@ -773,7 +811,7 @@ export function createQueue({
             } catch (cause) {
                 /* SlugError extends Error, not ForgeError -- catching the
                  * class would miss it, so the message is passed through. */
-                throw new QueueError(cause.message, { status: 400 });
+                throw new QueueError(cause.message, { status: 400, code: API_CODES.BAD_REQUEST });
             }
 
             /*
@@ -787,7 +825,7 @@ export function createQueue({
                     `"${prompt}" names the same game again. `
                     + 'Describe the change you want -- "twice as fast", "at night" -- '
                     + 'so the remix gets a name of its own.',
-                    { status: 400, slug },
+                    { status: 400, slug, code: API_CODES.BAD_REQUEST },
                 );
             }
 
@@ -806,7 +844,7 @@ export function createQueue({
              * already taken.
              */
             const games = listGames(repoRoot);
-            quotaRefusals({ games, who: owner, slug });
+            quotaRefusals({ games, who: owner, slug, keySource, isOwner });
 
             const live = active?.slug === slug
                 ? active
@@ -829,7 +867,7 @@ export function createQueue({
                 }
                 throw new QueueError(
                     `"${slug}" is already ${live.state === JOB_RUNNING ? 'being forged' : 'queued'}`,
-                    { status: 409, slug },
+                    { status: 409, slug, code: API_CODES.ALREADY_FORGING },
                 );
             }
 
@@ -866,7 +904,7 @@ export function createQueue({
             if (waiting.length >= maxQueued) {
                 throw new QueueError(
                     `the queue is full (${maxQueued} waiting); try again shortly`,
-                    { status: 503, slug },
+                    { status: 503, slug, code: API_CODES.QUEUE_FULL },
                 );
             }
 
@@ -885,6 +923,10 @@ export function createQueue({
                 parent,
                 owner: owner ?? null,
                 visibility: visibility ?? null,
+                /* Read by quotaRefusals through liveFor, so a BYOK run in
+                 * flight does not spend a free-tier slot for the twenty
+                 * minutes before it writes a record. */
+                keySource,
                 state: JOB_QUEUED,
                 enqueuedAt: iso(),
                 startedAt: null,
@@ -935,7 +977,8 @@ export function createQueue({
             id, owner, target = null, spawn, decide, artifactsAt = null,
         } = {}) {
             if (typeof id !== 'string' || id === '') {
-                throw new QueueError('a build id is required', { status: 500 });
+                throw new QueueError('a build id is required',
+                    { status: 500, code: API_CODES.SERVER_ERROR });
             }
             if (typeof owner !== 'string' || owner === '') {
                 /*
@@ -946,18 +989,21 @@ export function createQueue({
                  * unowned BUILD would be an artifact nobody could be refused
                  * access to.
                  */
-                throw new QueueError('a build needs an owner', { status: 500 });
+                throw new QueueError('a build needs an owner',
+                     { status: 500, code: API_CODES.SERVER_ERROR });
             }
             if (typeof spawn !== 'function' || typeof decide !== 'function') {
-                throw new QueueError('a build needs a spawn and a verdict', { status: 500 });
+                throw new QueueError('a build needs a spawn and a verdict',
+                    { status: 500, code: API_CODES.SERVER_ERROR });
             }
             if (findBySlug(id) && !finished.has(id)) {
-                throw new QueueError(`build ${id} is already queued`, { status: 409 });
+                throw new QueueError(`build ${id} is already queued`,
+                    { status: 409, code: API_CODES.ALREADY_FORGING });
             }
             if (waiting.length >= maxQueued) {
                 throw new QueueError(
                     `the queue is full (${maxQueued} waiting); try again shortly`,
-                    { status: 503 },
+                    { status: 503, code: API_CODES.QUEUE_FULL },
                 );
             }
 

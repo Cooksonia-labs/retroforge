@@ -82,7 +82,7 @@ import {
 } from './exec.js';
 import { reviewAndMaybeRevise } from './finish.js';
 import {
-    TARGET_DEFAULT, TARGETS, VISIBILITY_LEVELS, normaliseTargets, readGameJson,
+    KEY_SOURCES, TARGETS, TARGET_DEFAULT, VISIBILITY_LEVELS, normaliseTargets, readGameJson,
     targetOf, templateRootFor,
 } from './game-json.js';
 import { runClaudeViaSdk } from './agent-sdk.js';
@@ -284,6 +284,7 @@ function parseArgs(argv) {
          * requests over HTTP, which is where the default lives.
          */
         owner: null,
+        keySource: null,
         visibility: null,
         /*
          * Null, not 'wii', and the difference matters one layer down.
@@ -317,6 +318,26 @@ function parseArgs(argv) {
                 options.owner = argv[i + 1] ?? null;
                 if (!options.owner || options.owner.startsWith('-')) {
                     throw new ForgeError('--owner needs a name');
+                }
+                i += 1;
+                break;
+            /*
+             * Prompt 37. Which key is paying for this run, so the record can
+             * say -- the server resolves it from the caller's stored key and
+             * the child has no way to tell on its own: an API key in the
+             * environment looks identical whoever it belongs to.
+             *
+             * REFUSED rather than defaulted when the value is unknown. A
+             * typo here would silently move somebody's self-funded run onto
+             * the operator's monthly cap, and game-json.js refuses the same
+             * value for the same reason.
+             */
+            case '--key-source':
+                options.keySource = argv[i + 1] ?? null;
+                if (!KEY_SOURCES.includes(options.keySource)) {
+                    throw new ForgeError(
+                        `--key-source must be ${KEY_SOURCES.join(' or ')}`,
+                    );
                 }
                 i += 1;
                 break;

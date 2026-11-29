@@ -33,6 +33,7 @@
 import { spawn } from 'node:child_process';
 
 import { CliError } from './errors.js';
+import { API } from './args.js';
 
 /*
  * The slug pattern, copied from server/games.js's SLUG_PATTERN.
@@ -119,7 +120,7 @@ export async function listGames({
     json = false,
     mine = false,
 }) {
-    const body = await client.get('/api/games', { what: 'listing games' });
+    const body = await client.get(`${API}/games`, { what: 'listing games' });
     const games = (body?.games ?? []).filter((game) => (mine ? game.mine : true));
 
     if (json) {
@@ -169,7 +170,7 @@ export async function openGame({
     /* The server answers 404 for a game that does not exist AND for one this
      * caller may not see -- deliberately the same answer, per
      * server/visibility.js -- so its sentence is the one to print. */
-    await client.get(`/api/games/${encodeURIComponent(slug)}`,
+    await client.get(`${API}/games/${encodeURIComponent(slug)}`,
         { what: `looking up ${slug}` });
 
     const url = `${client.base}/game.html?slug=${encodeURIComponent(slug)}`;
@@ -219,7 +220,7 @@ export async function publishGame({
 }) {
     const slug = requireSlug(raw, 'publish');
     const answer = await client.patch(
-        `/api/games/${encodeURIComponent(slug)}/visibility`,
+        `${API}/games/${encodeURIComponent(slug)}/visibility`,
         { visibility: 'public' },
         { what: `publishing ${slug}` },
     );
@@ -243,7 +244,7 @@ export async function manageTokens({
     json = false,
 }) {
     if (revoke !== null) {
-        const answer = await client.del(`/api/tokens/${encodeURIComponent(revoke)}`,
+        const answer = await client.del(`${API}/tokens/${encodeURIComponent(revoke)}`,
             { what: `revoking ${revoke}` });
         if (json) {
             out(JSON.stringify(answer, null, 2));
@@ -254,7 +255,7 @@ export async function manageTokens({
         return answer;
     }
 
-    const body = await client.get('/api/tokens', { what: 'listing tokens' });
+    const body = await client.get(`${API}/tokens`, { what: 'listing tokens' });
     if (json) {
         out(JSON.stringify(body, null, 2));
         return body;

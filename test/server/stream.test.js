@@ -37,6 +37,7 @@ try {
 
 const FAST = { pollMs: 10, heartbeatMs: 20, idleEndMs: 150 };
 
+
 function scratch() {
     const dir = mkdtempSync(join(tmpdir(), 'retroforge-stream-'));
     test.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -62,8 +63,8 @@ function stubQueue(job = null) {
     };
 }
 
-async function serve(repoRoot, queue) {
-    const app = await createApp({ repoRoot, queue, streamOptions: FAST });
+async function serve(repoRoot, queue, streamOptions = FAST) {
+    const app = await createApp({ repoRoot, queue, streamOptions });
     const server = app.listen(0);
     await new Promise((resolve) => server.once('listening', resolve));
     test.after(() => new Promise((resolve) => server.close(resolve)));
@@ -101,7 +102,13 @@ async function readStream(url, { timeoutMs = 5000, onOpen = null } = {}) {
         clearTimeout(timer);
     }
 
-    const events = body.split('\n\n')
+    return { status: 200, events: parseEvents(body), headers: null };
+}
+
+/* One parser, two readers. Extracted when openStream below needed it, rather
+ * than copied -- two SSE parsers is two chances for one to drift. */
+function parseEvents(body) {
+    return body.split('\n\n')
         .map((block) => block.trim())
         .filter((block) => block.length > 0 && !block.startsWith(':'))
         .map((block) => {
@@ -112,8 +119,69 @@ async function readStream(url, { timeoutMs = 5000, onOpen = null } = {}) {
                 .join('\n');
             return { event, data };
         });
+}
 
-    return { status: 200, events, headers: null };
+/*
+ * The same, but readable WHILE it is open -- for the tests that have to act
+ * at a point in the middle of a stream.
+ *
+ * `readStream` above awaits `response.text()`, which buffers to close, so a
+ * test that needs to write something only after the stream has read the
+ * ORIGINAL log had nothing to wait on and slept for a guess instead. That is
+ * what made the restart test flaky: under the full suite's parallel load the
+ * guess was sometimes wrong, the rewrite landed before the first read, no
+ * signature was ever established, and the failure read as broken restart
+ * detection rather than as a clock.
+ *
+ * So this one drains `response.body` chunk by chunk into `seen`, which the
+ * caller can poll. Same parsing, same return shape, available as a promise.
+ */
+function openStream(url, { timeoutMs = 10_000 } = {}) {
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), timeoutMs);
+    const live = { seen: '' };
+
+    live.finished = (async () => {
+        try {
+            const response = await fetch(url, { signal: abort.signal });
+            if (response.status !== 200) {
+                return { status: response.status, json: await response.json(), events: [] };
+            }
+            const decoder = new TextDecoder();
+            for await (const chunk of response.body) {
+                live.seen += decoder.decode(chunk, { stream: true });
+            }
+            return { status: 200, events: parseEvents(live.seen) };
+        } catch (cause) {
+            if (cause.name !== 'AbortError') {
+                throw cause;
+            }
+            return { status: 200, timedOut: true, events: parseEvents(live.seen) };
+        } finally {
+            clearTimeout(timer);
+        }
+    })();
+
+    return live;
+}
+
+/**
+ * Waits for something to become true, rather than for a length of time.
+ *
+ * The whole point of the two functions above it. A sleep encodes a guess
+ * about how fast the machine is; this encodes the condition the next line
+ * actually depends on, and says which condition failed when it gives up.
+ */
+async function until(what, condition, { timeoutMs = 5000 } = {}) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        if (condition()) {
+            return;
+        }
+        /* eslint-disable-next-line no-await-in-loop -- polling is the point */
+        await new Promise((resolve) => { setTimeout(resolve, 5); });
+    }
+    throw new Error(`timed out waiting for ${what}`);
 }
 
 const logLines = (events) => events.filter((e) => e.event === 'log').map((e) => e.data);
@@ -250,42 +318,24 @@ test('a re-forge over the same slug is announced as a restart', { skip: !express
     const base = await serve(repoRoot, queue);
 
     /*
-     * TWO WAITS, AND THE FIRST ONE IS A CONDITION RATHER THAN A SLEEP.
-     *
-     * The restart is only detectable if the poller read the OLD header before
-     * the rewrite: it reports `restarted` from the `**Started:**` stamp
-     * CHANGING, so a stream that only ever sees the new file reports nothing
-     * and this test fails with "the restart went unannounced".
-     *
-     * The old version slept 60ms from the moment `readStream` was CALLED, and
-     * that budget included connecting -- so under load the connect alone could
-     * eat it, the poller had never run, and the test failed. Seen for real in a
-     * full `make test` with CI and a docker build competing; it passed 3/3 when
-     * run alone seconds later, and reproduces on demand by setting the first
-     * wait to 0.
-     *
-     * Waiting for `onOpen` removes connect latency from the budget entirely,
-     * and the remaining sleep is then a generous multiple of FAST.pollMs rather
-     * than a number that happened to work.
+     * NO SLEEPS. Each step waits for the condition the NEXT step depends on,
+     * which is what makes this deterministic -- the two 60ms guesses it used
+     * to make were the whole flake: under load the rewrite could land before
+     * the stream had read the original log, so there was no signature to
+     * compare against and no restart to announce.
      */
-    const opened = (() => {
-        let signal;
-        const promise = new Promise((resolve) => { signal = resolve; });
-        return { promise, signal: () => signal() };
-    })();
-
-    const pending = readStream(`${base}/api/forge/redone-game/stream`, {
-        onOpen: opened.signal,
-    });
-    await opened.promise;
-    await new Promise((resolve) => setTimeout(resolve, FAST.pollMs * 12));
+    const pending = openStream(`${base}/api/forge/redone-game/stream`);
+    await until('the original log to reach the client',
+        () => pending.seen.includes('old line'));
 
     writeFileSync(path, `${header('2026-10-18T09:00:00Z')}brand new line\n`);
-    await new Promise((resolve) => setTimeout(resolve, FAST.pollMs * 12));
+    await until('the rewritten log to reach the client',
+        () => pending.seen.includes('brand new line'));
+
     writeRecord(repoRoot, 'redone-game', 'ok');
     queue.current = { slug: 'redone-game', state: 'done', position: null };
 
-    const { events } = await pending;
+    const { events } = await pending.finished;
     assert.ok(events.some((e) => e.event === 'restart'), 'the restart went unannounced');
     const lines = logLines(events);
     assert.ok(lines.includes('old line'));

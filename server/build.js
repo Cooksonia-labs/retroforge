@@ -52,6 +52,8 @@ import {
     sourceDir,
 } from './build-jobs.js';
 import { TARGETS } from '../forge/game-json.js';
+import { API_CODES } from './codes.js';
+import { apiBase, linkFor } from './v1.js';
 
 /* The same SSE knobs the forge stream uses, named here rather than imported
  * because stream.js does not export them individually. */
@@ -121,7 +123,8 @@ export function registerBuildRoutes({
             fail(res, 415,
                 `a source tree is uploaded as ${MANIFEST_CONTENT_TYPE}: gzipped `
                 + 'JSON of the form {"files": [{"path": "...", "base64": "..."}]}. '
-                + `This request said ${type || 'nothing'}.`);
+                + `This request said ${type || 'nothing'}.`,
+                { code: API_CODES.UNSUPPORTED_MEDIA });
             return;
         }
 
@@ -133,7 +136,7 @@ export function registerBuildRoutes({
             );
         } catch (cause) {
             if (cause instanceof ManifestError) {
-                fail(res, cause.status, cause.message);
+                fail(res, cause.status, cause.message, { code: cause.code });
                 return;
             }
             throw cause;
@@ -148,7 +151,8 @@ export function registerBuildRoutes({
         try {
             written = writeManifest({ files: manifest.files, dir });
         } catch (cause) {
-            fail(res, 500, `the source tree could not be written: ${cause.message}`);
+            fail(res, 500, `the source tree could not be written: ${cause.message}`,
+                { code: API_CODES.SERVER_ERROR });
             return;
         }
 
@@ -169,14 +173,15 @@ export function registerBuildRoutes({
                 position,
                 files: written,
                 target: manifest.target,
-                stream: `/api/build/${id}/stream`,
-                build: `/api/build/${id}`,
+                stream: linkFor(apiBase(req), `/api/build/${id}/stream`),
+                build: linkFor(apiBase(req), `/api/build/${id}`),
             });
         } catch (cause) {
             /* The queue refused -- full, most likely. The source tree it will
              * never compile goes with it rather than sitting in workspace/. */
             rmSync(dir, { recursive: true, force: true });
-            fail(res, cause.status ?? 500, cause.message);
+            fail(res, cause.status ?? 500, cause.message,
+                { code: cause.code ?? API_CODES.SERVER_ERROR });
         }
     });
 
@@ -210,17 +215,20 @@ export function registerBuildRoutes({
                 'This server has no GitHub connection configured, so there is no '
                 + 'repository to build. Upload the folder instead -- `forge build` '
                 + 'with no --from-repo -- or ask its operator to set '
-                + 'RETROFORGE_TOKEN_KEY and a GitHub app.');
+                + 'RETROFORGE_TOKEN_KEY and a GitHub app.',
+                { code: API_CODES.NOT_CONFIGURED });
             return;
         }
 
         const { repo, target = null } = req.body ?? {};
         if (!isFullName(repo)) {
-            fail(res, 400, 'which repository? Send {repo: "owner/name"}.');
+            fail(res, 400, 'which repository? Send {repo: "owner/name"}.',
+                { code: API_CODES.BAD_REQUEST });
             return;
         }
         if (target !== null && target !== undefined && !TARGETS.includes(target)) {
-            fail(res, 400, `target must be one of ${TARGETS.join(', ')}`);
+            fail(res, 400, `target must be one of ${TARGETS.join(', ')}`,
+                { code: API_CODES.BAD_REQUEST });
             return;
         }
         /*
@@ -232,13 +240,15 @@ export function registerBuildRoutes({
         try {
             connection = github.tokens.connection(who);
         } catch (cause) {
-            fail(res, 500, `the stored connection could not be read: ${cause.message}`);
+            fail(res, 500, `the stored connection could not be read: ${cause.message}`,
+                { code: API_CODES.SERVER_ERROR });
             return;
         }
         if (!connection?.connected) {
             fail(res, 400,
                 'this account has no GitHub connection. Connect one at '
-                + '/github/connect, then try again.');
+                + '/github/connect, then try again.',
+                { code: API_CODES.BAD_REQUEST });
             return;
         }
 
@@ -265,11 +275,12 @@ export function registerBuildRoutes({
                 position,
                 repo,
                 target: target ?? null,
-                stream: `/api/build/${id}/stream`,
-                build: `/api/build/${id}`,
+                stream: linkFor(apiBase(req), `/api/build/${id}/stream`),
+                build: linkFor(apiBase(req), `/api/build/${id}`),
             });
         } catch (cause) {
-            fail(res, cause.status ?? 500, cause.message);
+            fail(res, cause.status ?? 500, cause.message,
+                { code: cause.code ?? API_CODES.SERVER_ERROR });
         }
     });
 
@@ -313,12 +324,12 @@ export function registerBuildRoutes({
         const relative = safePath(asked);
         const root = build.artifactsAt ?? '';
         if (relative === null || root === '' || !existsSync(join(root, relative))) {
-            fail(res, 404, 'no such artefact');
+            fail(res, 404, 'no such artefact', { code: API_CODES.NOT_FOUND });
             return;
         }
         res.sendFile(relative, { root, dotfiles: 'deny' }, (cause) => {
             if (cause && !res.headersSent) {
-                fail(res, 404, 'no such artefact');
+                fail(res, 404, 'no such artefact', { code: API_CODES.NOT_FOUND });
             }
         });
     });
@@ -344,7 +355,8 @@ export function registerBuildRoutes({
             return;
         }
         if (clients >= MAX_CLIENTS) {
-            fail(res, 503, 'too many open log streams; try again shortly');
+            fail(res, 503, 'too many open log streams; try again shortly',
+                { code: API_CODES.STREAM_BUSY });
             return;
         }
         clients += 1;
@@ -455,12 +467,12 @@ export function registerBuildRoutes({
         }
         const { id } = req.params;
         if (!isBuildId(id)) {
-            fail(res, 404, 'no such build');
+            fail(res, 404, 'no such build', { code: API_CODES.NOT_FOUND });
             return null;
         }
         const build = queue.buildJob(id);
         if (!build || build.owner !== who) {
-            fail(res, 404, 'no such build');
+            fail(res, 404, 'no such build', { code: API_CODES.NOT_FOUND });
             return null;
         }
         return build;

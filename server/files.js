@@ -30,6 +30,8 @@ import {
     previewFileName,
     readGameDetail,
 } from './games.js';
+import { API_CODES } from './codes.js';
+import { apiBase } from './v1.js';
 
 /**
  * @param {{
@@ -53,19 +55,19 @@ export function registerFileRoutes({ app, repoRoot, queue, viewer, mayReach, fai
         const { slug } = req.params;
         const name = previewFileName(req.params.file);
         if (!isValidSlug(slug) || !name) {
-            fail(res, 404, 'no such screenshot');
+            fail(res, 404, 'no such screenshot', { code: API_CODES.NOT_FOUND });
             return;
         }
         /* Checked BEFORE sendFile, because this route never consulted a
          * record at all -- its only authority was whether the PNG happened to
          * exist on disk. A screenshot is a picture of the game. */
         if (!mayReach(slug, req)) {
-            fail(res, 404, 'no such screenshot');
+            fail(res, 404, 'no such screenshot', { code: API_CODES.NOT_FOUND });
             return;
         }
         res.sendFile(name, { root: previewDir(repoRoot, slug), dotfiles: 'deny' }, (cause) => {
             if (cause && !res.headersSent) {
-                fail(res, 404, 'no such screenshot', { slug });
+                fail(res, 404, 'no such screenshot', { slug, code: API_CODES.NOT_FOUND });
             }
         });
     });
@@ -96,7 +98,8 @@ export function registerFileRoutes({ app, repoRoot, queue, viewer, mayReach, fai
                 'not a package name: expected <game> followed by '
                 + `${DOWNLOAD_SUFFIX}, ${DISC_SUFFIX}, ${PS1_SUFFIX}, `
                 + `${GBA_SUFFIX}, ${PSP_SUFFIX}, ${GENESIS_SUFFIX}, `
-                + `${N64_SUFFIX}, ${NDS_SUFFIX} or ${DREAMCAST_SUFFIX}`);
+                + `${N64_SUFFIX}, ${NDS_SUFFIX} or ${DREAMCAST_SUFFIX}`,
+                { code: API_CODES.NOT_FOUND });
             return;
         }
 
@@ -129,7 +132,7 @@ export function registerFileRoutes({ app, repoRoot, queue, viewer, mayReach, fai
          * asked once, instead of a second copy to forget.
          */
         if (!mayReach(slug, req)) {
-            fail(res, 404, 'no such game', { slug });
+            fail(res, 404, 'no such game', { slug, code: API_CODES.NOT_FOUND });
             return;
         }
 
@@ -147,15 +150,16 @@ export function registerFileRoutes({ app, repoRoot, queue, viewer, mayReach, fai
              * would make one instead of implying something broke.
              */
             const detail = readGameDetail({
-                repoRoot, slug, job: queue.job(slug), viewer: viewer(req),
+                repoRoot, slug, job: queue.job(slug), viewer: viewer(req), base: apiBase(req),
             });
             if (!detail) {
-                fail(res, 404, 'no such game', { slug });
+                fail(res, 404, 'no such game', { slug, code: API_CODES.NOT_FOUND });
                 return;
             }
             fail(res, 404, kind === 'disc image'
                 ? `"${slug}" has no disc image -- run: ./scripts/make-disc.sh games/${slug}`
-                : `"${slug}" has no ${kind} -- its status is "${detail.status}"`, { slug });
+                : `"${slug}" has no ${kind} -- its status is "${detail.status}"`,
+            { slug, code: API_CODES.NOT_FOUND });
         });
     });
 }

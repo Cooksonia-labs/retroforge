@@ -45,7 +45,7 @@ const SAMPLE = {
     status: STATUS_OK,
 };
 
-test('the record has exactly the thirteen specified keys, in order', () => {
+test('the record has exactly the fourteen specified keys, in order', () => {
     /*
      * The shape is specified, so it matches the specification rather than
      * helpfully adding things. A failure reason stays in forge-log.md. Two
@@ -59,7 +59,10 @@ test('the record has exactly the thirteen specified keys, in order', () => {
      * `template`, because the two answer the same kind of question about a
      * game. Prompts 28 and 29 ran in parallel and added to opposite ends of
      * the list, which is why the merged order is template/targets first and
-     * costUsd/tokens last.
+     * costUsd/tokens last. `keySource` joined in Prompt 37 and goes last of
+     * all, beside the two it governs: it is the field that says whether
+     * `costUsd` is the operator's bill or the user's, and so whether this run
+     * counts against the free tier's day or the instance's month.
      *
      * STILL THIRTEEN AFTER PROMPT 46: `targets` replaced `target` in place
      * rather than joining it. A game is for the consoles its creator picked,
@@ -78,7 +81,8 @@ test('the record has exactly the thirteen specified keys, in order', () => {
     assert.deepEqual(Object.keys(JSON.parse(raw)), GAME_JSON_KEYS);
     assert.deepEqual(GAME_JSON_KEYS,
         ['slug', 'title', 'prompt', 'template', 'targets', 'parent', 'createdAt',
-            'status', 'remixCount', 'owner', 'visibility', 'costUsd', 'tokens']);
+            'status', 'remixCount', 'owner', 'visibility', 'costUsd', 'tokens',
+            'keySource']);
     assert.ok(raw.endsWith('\n'), 'it is a file people cat; it needs a trailing newline');
 });
 

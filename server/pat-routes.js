@@ -40,6 +40,7 @@ import { join } from 'node:path';
 
 import { DEVICE_CODES, DeviceError, createDeviceFlow } from './device.js';
 import { PAT_SCOPES, PatError, parseScopes } from './pat.js';
+import { API_CODES } from './codes.js';
 
 /** Where the approval page lives, and the path the CLI prints. */
 export const DEVICE_PAGE = '/device';
@@ -93,7 +94,8 @@ export function registerPatRoutes({
     const unavailable = (req, res) => {
         fail(res, 501,
             'This server issues no access tokens, so `forge login` cannot work '
-            + 'against it. The operator builds the store in server/index.js.');
+            + 'against it. The operator builds the store in server/index.js.',
+            { code: API_CODES.NOT_CONFIGURED });
     };
 
     if (!tokens) {
@@ -129,7 +131,7 @@ export function registerPatRoutes({
         } catch (cause) {
             fail(res, 400, cause instanceof PatError
                 ? cause.message
-                : 'scopes could not be read');
+                : 'scopes could not be read', { code: API_CODES.BAD_REQUEST });
             return;
         }
 
@@ -166,7 +168,8 @@ export function registerPatRoutes({
             return;
         }
         if (auth.principal(req).via === 'token') {
-            fail(res, 403, 'a browser session approves a sign-in, not a token.');
+            fail(res, 403, 'a browser session approves a sign-in, not a token.',
+                { code: API_CODES.NOT_YOURS });
             return;
         }
 
@@ -197,7 +200,8 @@ export function registerPatRoutes({
         if (auth.principal(req).via === 'token') {
             fail(res, 403,
                 'a browser session approves a sign-in, not a token: otherwise one '
-                + 'credential could mint another with nobody in the loop.');
+                + 'credential could mint another with nobody in the loop.',
+                { code: API_CODES.NOT_YOURS });
             return;
         }
 
@@ -290,14 +294,16 @@ export function registerPatRoutes({
         if (me.via !== 'token') {
             fail(res, 400,
                 'there is no access token on this request to revoke. '
-                + 'A browser session signs out at /auth/signout.');
+                + 'A browser session signs out at /auth/signout.',
+                { code: API_CODES.BAD_REQUEST });
             return;
         }
         const gone = tokens.revokeById(who, me.tokenId);
         if (!gone) {
             /* Reachable only if the record vanished between the verify and
              * here -- a concurrent revoke, or somebody in state/tokens/. */
-            fail(res, 404, 'that access token no longer exists.');
+            fail(res, 404, 'that access token no longer exists.',
+                { code: API_CODES.NOT_FOUND });
             return;
         }
         res.json({ ok: true, id: gone.id, revokedAt: gone.revokedAt });
@@ -318,7 +324,7 @@ export function registerPatRoutes({
         }
         const gone = tokens.revokeById(who, req.params.id);
         if (!gone) {
-            fail(res, 404, 'no such access token.');
+            fail(res, 404, 'no such access token.', { code: API_CODES.NOT_FOUND });
             return;
         }
         res.json({ ok: true, id: gone.id, revokedAt: gone.revokedAt });
@@ -339,7 +345,8 @@ export function registerPatRoutes({
     const sendPage = (req, res) => {
         const page = join(repoRoot, 'public', 'device.html');
         if (!existsSync(page)) {
-            fail(res, 404, `no such endpoint: ${req.method} ${req.path}`);
+            fail(res, 404, `no such endpoint: ${req.method} ${req.path}`,
+                { code: API_CODES.NOT_FOUND });
             return;
         }
         res.type('html').send(readFileSync(page, 'utf8'));

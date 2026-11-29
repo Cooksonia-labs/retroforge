@@ -26,6 +26,7 @@ import { emptyConfig, entryFor, readConfig, saveEntry } from '../../cli/config.j
 import { login, logout, whoami } from '../../cli/login.js';
 import { createClient } from '../../cli/api.js';
 import { EXIT_NOT_CONNECTED } from '../../cli/errors.js';
+import { API } from '../../cli/args.js';
 
 const SERVER = 'http://127.0.0.1:3000';
 const TOKEN = `rf_pat_${'A'.repeat(43)}`;
@@ -91,10 +92,10 @@ test('login prints the code, polls, verifies the token, then stores it 0600', as
     const path = scratch();
     const screen = recorder();
     const { impl, calls } = fakeFetch((route, call, nth) => {
-        if (route === '/api/device/code') {
+        if (route === `${API}/device/code`) {
             return { status: 201, body: STARTED };
         }
-        if (route === '/api/device/token') {
+        if (route === `${API}/device/token`) {
             /* Pending twice, then approved -- so the loop is exercised rather
              * than short-circuited on the first try. */
             return nth < 4
@@ -104,7 +105,7 @@ test('login prints the code, polls, verifies the token, then stores it 0600', as
                     body: { status: 'ok', token: TOKEN, owner: 'github:1', scopes: ['forge'] },
                 };
         }
-        if (route === '/api/me') {
+        if (route === `${API}/me`) {
             assert.equal(call.authorization, `Bearer ${TOKEN}`,
                 'the new token must be the one /api/me is called with');
             return {
@@ -127,11 +128,11 @@ test('login prints the code, polls, verifies the token, then stores it 0600', as
 
     assert.equal(result.owner, 'github:1');
     assert.deepEqual(calls.map((c) => c.path), [
-        '/api/device/code',
-        '/api/device/token',
-        '/api/device/token',
-        '/api/device/token',
-        '/api/me',
+        `${API}/device/code`,
+        `${API}/device/token`,
+        `${API}/device/token`,
+        `${API}/device/token`,
+        `${API}/me`,
     ]);
     assert.deepEqual(calls[0].body, { scopes: ['forge'] });
 
@@ -157,13 +158,13 @@ test('the printed URL is OURS, not the one the server reported', async () => {
      */
     const screen = recorder();
     const { impl } = fakeFetch((route) => {
-        if (route === '/api/device/code') {
+        if (route === `${API}/device/code`) {
             return {
                 status: 201,
                 body: { ...STARTED, verification_uri: 'http://internal-hostname:3000/device' },
             };
         }
-        if (route === '/api/device/token') {
+        if (route === `${API}/device/token`) {
             return { status: 201, body: { status: 'ok', token: TOKEN, scopes: [] } };
         }
         return { status: 200, body: { user: 'github:1', via: 'token', scopes: [] } };
@@ -193,10 +194,10 @@ test('NOTHING is written when the new token does not verify', async () => {
      */
     const path = scratch();
     const { impl } = fakeFetch((route) => {
-        if (route === '/api/device/code') {
+        if (route === `${API}/device/code`) {
             return { status: 201, body: STARTED };
         }
-        if (route === '/api/device/token') {
+        if (route === `${API}/device/token`) {
             return { status: 201, body: { status: 'ok', token: TOKEN, scopes: [] } };
         }
         return { status: 200, body: { user: null, via: 'session', scopes: [] } };
@@ -217,10 +218,10 @@ test('NOTHING is written when the new token does not verify', async () => {
 test('slow_down backs the loop off instead of hammering', async () => {
     const waits = [];
     const { impl } = fakeFetch((route, call, nth) => {
-        if (route === '/api/device/code') {
+        if (route === `${API}/device/code`) {
             return { status: 201, body: STARTED };
         }
-        if (route === '/api/device/token') {
+        if (route === `${API}/device/token`) {
             if (nth === 2) {
                 return { status: 200, body: { status: 'pending', code: 'slow_down', interval: 5 } };
             }
@@ -245,7 +246,7 @@ test('slow_down backs the loop off instead of hammering', async () => {
 test('a request that is never approved expires with a named error, exit 2', async () => {
     let when = new Date('2026-11-08T09:00:00.000Z');
     const { impl } = fakeFetch((route) => {
-        if (route === '/api/device/code') {
+        if (route === `${API}/device/code`) {
             return { status: 201, body: { ...STARTED, expires_in: 10 } };
         }
         return { status: 200, body: { status: 'pending', code: 'authorization_pending', interval: 5 } };
@@ -284,10 +285,10 @@ test('a server that is not there is named, with the URL that was tried', async (
 
 test('the CLI identifies itself, so a token gets a readable label', async () => {
     const { impl, calls } = fakeFetch((route) => {
-        if (route === '/api/device/code') {
+        if (route === `${API}/device/code`) {
             return { status: 201, body: STARTED };
         }
-        if (route === '/api/device/token') {
+        if (route === `${API}/device/token`) {
             return { status: 201, body: { status: 'ok', token: TOKEN, scopes: [] } };
         }
         return { status: 200, body: { user: 'github:1', via: 'token', scopes: [] } };
@@ -313,7 +314,7 @@ test('logout revokes, then forgets', async () => {
     await logout({ server: SERVER, config, configPath: path, out: screen.out, fetchImpl: impl });
 
     assert.deepEqual(calls.map((c) => `${c.method} ${c.path}`),
-        ['DELETE /api/tokens/current']);
+        [`DELETE ${API}/tokens/current`]);
     assert.equal(calls[0].authorization, `Bearer ${TOKEN}`);
     assert.equal(entryFor(readConfig({ path }), SERVER), null);
     assert.match(screen.text(), /no longer connected/);

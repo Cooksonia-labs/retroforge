@@ -28,6 +28,7 @@ import {
     renderTable,
     requireSlug,
 } from '../../cli/games.js';
+import { API } from '../../cli/args.js';
 
 const SERVER = 'http://127.0.0.1:3000';
 
@@ -127,7 +128,7 @@ test('no rows renders nothing, so a caller prints its own sentence', () => {
 test('list shows the games, with the ones you own marked', async () => {
     const screen = recorder();
     const { client } = serverOf({
-        '/api/games': {
+        [`${API}/games`]: {
             status: 200,
             body: {
                 games: [
@@ -154,7 +155,7 @@ test('list shows the games, with the ones you own marked', async () => {
 test('--mine filters to your own', async () => {
     const screen = recorder();
     const { client } = serverOf({
-        '/api/games': {
+        [`${API}/games`]: {
             status: 200,
             body: {
                 games: [
@@ -173,7 +174,7 @@ test('--mine filters to your own', async () => {
 
 test('an empty list says what to do next rather than printing a bare header', async () => {
     const screen = recorder();
-    const { client } = serverOf({ '/api/games': { status: 200, body: { games: [] } } });
+    const { client } = serverOf({ [`${API}/games`]: { status: 200, body: { games: [] } } });
     await listGames({ client, out: screen.out });
     assert.match(screen.text(), /forge new "a game about/);
 });
@@ -184,7 +185,7 @@ test('a game with no title or target falls back without printing undefined', asy
      * -- see forge/game-json.js's note about it. */
     const screen = recorder();
     const { client } = serverOf({
-        '/api/games': { status: 200, body: { games: [{ slug: 'bare' }] } },
+        [`${API}/games`]: { status: 200, body: { games: [{ slug: 'bare' }] } },
     });
     await listGames({ client, out: screen.out });
     assert.match(screen.text(), /bare +bare +wii/);
@@ -194,7 +195,7 @@ test('a game with no title or target falls back without printing undefined', asy
 test('--json prints the rows and no table', async () => {
     const screen = recorder();
     const { client } = serverOf({
-        '/api/games': { status: 200, body: { games: [{ slug: 'x', mine: true }] } },
+        [`${API}/games`]: { status: 200, body: { games: [{ slug: 'x', mine: true }] } },
     });
     await listGames({ client, out: screen.out, json: true });
     assert.deepEqual(JSON.parse(screen.text()).games, [{ slug: 'x', mine: true }]);
@@ -206,14 +207,14 @@ test('open checks the game exists, THEN launches, and prints the URL', async () 
     const screen = recorder();
     const { impl, spawned } = fakeSpawn();
     const { client, calls } = serverOf({
-        '/api/games/x': { status: 200, body: { slug: 'x' } },
+        [`${API}/games/x`]: { status: 200, body: { slug: 'x' } },
     });
 
     const url = await openGame({
         client, slug: 'x', out: screen.out, platform: 'darwin', spawnImpl: impl,
     });
 
-    assert.deepEqual(calls.map((c) => c.path), ['/api/games/x']);
+    assert.deepEqual(calls.map((c) => c.path), [`${API}/games/x`]);
     assert.equal(url, `${SERVER}/game.html?slug=x`);
     assert.deepEqual(spawned, [{
         command: 'open',
@@ -263,7 +264,7 @@ test('the opener is right per platform, and start gets its empty title', () => {
 
 test('a URL is never handed to a shell -- always an argv array', async () => {
     const { impl, spawned } = fakeSpawn();
-    const { client } = serverOf({ '/api/games/x': { status: 200, body: { slug: 'x' } } });
+    const { client } = serverOf({ [`${API}/games/x`]: { status: 200, body: { slug: 'x' } } });
 
     await openGame({
         client, slug: 'x', out: () => {}, platform: 'win32', spawnImpl: impl,
@@ -278,7 +279,7 @@ test('a URL is never handed to a shell -- always an argv array', async () => {
 test('--json on open prints the URL and launches nothing', async () => {
     const screen = recorder();
     const { impl, spawned } = fakeSpawn();
-    const { client } = serverOf({ '/api/games/x': { status: 200, body: { slug: 'x' } } });
+    const { client } = serverOf({ [`${API}/games/x`]: { status: 200, body: { slug: 'x' } } });
 
     await openGame({
         client, slug: 'x', out: screen.out, json: true, spawnImpl: impl,
@@ -292,7 +293,7 @@ test('a box with no opener still gets the URL', async () => {
     /* A container, or a bare ssh session -- which is exactly where `forge
      * open` gets run. The URL is the useful thing, not a fallback. */
     const screen = recorder();
-    const { client } = serverOf({ '/api/games/x': { status: 200, body: { slug: 'x' } } });
+    const { client } = serverOf({ [`${API}/games/x`]: { status: 200, body: { slug: 'x' } } });
     const exploding = () => { throw new Error('spawn ENOENT'); };
 
     const url = await openGame({
@@ -308,7 +309,7 @@ test('a box with no opener still gets the URL', async () => {
 test('publish IS the visibility route, set to public', async () => {
     const screen = recorder();
     const { client, calls } = serverOf({
-        '/api/games/x/visibility': {
+        [`${API}/games/x/visibility`]: {
             status: 200,
             body: { slug: 'x', visibility: 'public', mine: true },
         },
@@ -317,7 +318,7 @@ test('publish IS the visibility route, set to public', async () => {
     await publishGame({ client, slug: 'x', out: screen.out });
 
     assert.deepEqual(calls, [{
-        path: '/api/games/x/visibility',
+        path: `${API}/games/x/visibility`,
         method: 'PATCH',
         body: { visibility: 'public' },
     }]);
@@ -332,7 +333,7 @@ test('a token without the publish scope is told so, and that is exit 2', async (
      * readable.
      */
     const { client } = serverOf({
-        '/api/games/x/visibility': {
+        [`${API}/games/x/visibility`]: {
             status: 403,
             body: {
                 error: 'that token does not carry the "publish" scope, so it cannot '
@@ -354,7 +355,7 @@ test('a token without the publish scope is told so, and that is exit 2', async (
 
 test('publishing somebody else\'s game is the server\'s refusal, verbatim', async () => {
     const { client } = serverOf({
-        '/api/games/x/visibility': {
+        [`${API}/games/x/visibility`]: {
             status: 403,
             body: { error: 'That is not your game.' },
         },
@@ -368,7 +369,7 @@ test('publishing somebody else\'s game is the server\'s refusal, verbatim', asyn
 test('tokens lists them and marks the one asking', async () => {
     const screen = recorder();
     const { client } = serverOf({
-        '/api/tokens': {
+        [`${API}/tokens`]: {
             status: 200,
             body: {
                 current: 'aaaaaaaaaaaa',
@@ -407,7 +408,7 @@ test('tokens lists them and marks the one asking', async () => {
 test('an account with no tokens says so', async () => {
     const screen = recorder();
     const { client } = serverOf({
-        '/api/tokens': { status: 200, body: { tokens: [], current: null } },
+        [`${API}/tokens`]: { status: 200, body: { tokens: [], current: null } },
     });
     await manageTokens({ client, out: screen.out });
     assert.match(screen.text(), /No access tokens/);
@@ -416,7 +417,7 @@ test('an account with no tokens says so', async () => {
 test('--revoke calls DELETE by id and says what it did', async () => {
     const screen = recorder();
     const { client, calls } = serverOf({
-        '/api/tokens/bbbbbbbbbbbb': {
+        [`${API}/tokens/bbbbbbbbbbbb`]: {
             status: 200,
             body: { ok: true, id: 'bbbbbbbbbbbb', revokedAt: '2026-11-08T09:00:00.000Z' },
         },
@@ -425,7 +426,7 @@ test('--revoke calls DELETE by id and says what it did', async () => {
     await manageTokens({ client, revoke: 'bbbbbbbbbbbb', out: screen.out });
 
     assert.deepEqual(calls, [{
-        path: '/api/tokens/bbbbbbbbbbbb', method: 'DELETE', body: null,
+        path: `${API}/tokens/bbbbbbbbbbbb`, method: 'DELETE', body: null,
     }]);
     assert.match(screen.text(), /Revoked bbbbbbbbbbbb/);
     assert.match(screen.text(), /forge login/);

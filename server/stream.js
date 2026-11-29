@@ -44,6 +44,8 @@ import {
 } from './sse.js';
 import { createTail } from './tail.js';
 import { canReach, ownership } from './visibility.js';
+import { API_CODES, fail } from './codes.js';
+import { apiBase } from './v1.js';
 
 /**
  * @param {{
@@ -74,7 +76,7 @@ export function createStreamHandler({
         const { slug } = req.params;
 
         if (!isValidSlug(slug)) {
-            res.status(404).json({ error: 'no such game' });
+            fail(res, 404, 'no such game', { code: API_CODES.NOT_FOUND });
             return;
         }
 
@@ -87,7 +89,7 @@ export function createStreamHandler({
              * there is no way to send a status code, so every refusal has to
              * happen here.
              */
-            res.status(404).json({ error: 'no such game' });
+            fail(res, 404, 'no such game', { code: API_CODES.NOT_FOUND });
             return;
         }
 
@@ -107,12 +109,13 @@ export function createStreamHandler({
          */
         const who = viewer(req);
         if (!canReach(ownership({ record: readGameJson(dir).record, job }), who)) {
-            res.status(404).json({ error: 'no such game' });
+            fail(res, 404, 'no such game', { code: API_CODES.NOT_FOUND });
             return;
         }
 
         if (clients >= maxClients) {
-            res.status(503).json({ error: 'too many open log streams; try again shortly' });
+            fail(res, 503, 'too many open log streams; try again shortly',
+                { code: API_CODES.STREAM_BUSY });
             return;
         }
         clients += 1;
@@ -177,7 +180,9 @@ export function createStreamHandler({
              * rather than the real one -- readGameDetail answers null for a
              * game the caller may not see, and "may not see" must not change
              * mid-stream for somebody who was already let in. */
-            const detail = readGameDetail({ repoRoot, slug, job: queue.job(slug), viewer: who });
+            const detail = readGameDetail({
+                repoRoot, slug, job: queue.job(slug), viewer: who, base: apiBase(req),
+            });
             sendJson(res, 'done', {
                 slug,
                 status: detail?.status ?? deriveStatus({

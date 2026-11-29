@@ -2,6 +2,86 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 37 — the public API, and a record that did not say who paid
+
+- **`/api/v1` is a URL REWRITE, not a second registration, and that is the
+  decision the rest of the prompt rests on.** "Turn the internal routes into
+  a documented public API" -- and the word is *turn*: there is one
+  implementation of forging a game and `/api/v1/forge` has to be it, because
+  two handlers drift and the drift is invisible until somebody's script
+  breaks. The obvious alternative, handing every `register*Routes` an array
+  of mount points, costs a loop in each registrar and a bug in the ones
+  holding per-mount state -- `registerBuildRoutes` keeps `let clients = 0`
+  for the 50-stream ceiling, and registered twice that is a cap of a hundred,
+  which a reviewer cannot see from the call site. One middleware rewriting
+  `req.url` before dispatch has none of that. What it does cost is the twelve
+  sites that built `stream`, `game`, `build` and `download` as hard-coded
+  `/api/` strings: a v1 response handing back a legacy link walks a client
+  off the version on its second call, so they interpolate `apiBase(req)` now.
+  Not `${base}${rest}` -- `/downloads` does not live under `/api` at all, and
+  an interpolation would have produced `/api/downloads/x` for every existing
+  client. Every refusal gained a `code` from one frozen registry that
+  re-exports the thirteen that already existed rather than respelling them,
+  because `cli/api.js` imports six by value and a second copy of
+  `token_revoked` is a second thing to keep in step with nothing to catch the
+  drift. `fail()` now throws on a missing or unrecognised code, which is what
+  made sixty-odd call sites a mechanical change rather than a hopeful one.
+  **Done when: `./scripts/check-openapi.sh` -- 30 routes, 30 documented, 31
+  codes -- all agree; and `node --test test/server/done-when.test.js` drives
+  the whole loop with real curl, 5 pass.**
+
+- **The cap now pauses the free tier and nothing else, and the test that
+  asserted otherwise was rewritten rather than deleted.** Prompt 28 made the
+  monthly cap pause the whole instance "for everybody, including an admin,
+  which is the point of a cap rather than a quota" -- right about the bill,
+  wrong about the blast radius. It does not pause the operator's own account,
+  the one account whose spending it exists to protect, and it does not pause
+  somebody forging on their own key, which is a bill this instance is not on.
+  `game.json` gained `keySource`, which was three edits with one that fails
+  silently: `GAME_JSON_KEYS` doubles as `JSON.stringify`'s replacer, so a
+  field not listed there is dropped with no error. Absent means `house`,
+  which is a reading of history rather than a convenient default; a value
+  that is PRESENT and unrecognised is refused, because a cap you can escape
+  by misspelling a field is not a cap. A user's own Anthropic key is stored
+  under the same AES-256-GCM machinery as the GitHub tokens, verified by one
+  `max_tokens: 1` call before it is written -- a shape check would accept a
+  revoked or wrong-vendor key and surface it as a forge that died twenty
+  minutes in, recorded as `byok` while the agent had no credential at all --
+  and managed by a browser session only, never a token, because a leaked
+  `forge` token should be able to spend your free tier and not to delete the
+  key that stops it being free. semgrep caught the GCM tag length while that
+  file was being written: Node verifies whatever length it is handed, so a
+  truncated tag passes a check exponentially weaker than it looks.
+  `github-tokens.js` had the identical gap and is fixed in the same commit.
+  **Done when: `node --test test/server/quotas.test.js` 42 pass -- a
+  free-tier stranger is still paused at the cap, the operator is not, a BYOK
+  account is not, and a BYOK run's $90 does not enter the monthly total.**
+
+- **The record did not say who paid, and only a test driven by curl found
+  it.** The server resolved the key, decrypted it, put it in the child's
+  environment and recorded `keySource: "house"` anyway -- because nothing
+  ever told the child. An API key in the environment looks identical whoever
+  it belongs to, so every BYOK run would have been counted against the free
+  tier and added to the operator's cap: billed twice, silently, with every
+  test green. The key travels in the environment and the word in argv, since
+  argv is world-readable through `ps` and "byok" is not a secret. Mutating
+  `isHouseRun` to `return true` then found a second gap of the same kind --
+  no test asserted that a stored BYOK record's COST stays out of the monthly
+  sum, because every cap fixture had no `keySource` at all. `docs/openapi.yaml`
+  is hand-written and read by `server/yaml.js`, a deliberately strict parser:
+  flow mappings, anchors, tabs and DUPLICATE KEYS are errors naming the line,
+  because a lenient parser mis-reading a hand-edit would leave the spec
+  parsing, `/docs` rendering, and the document describing something that is
+  not the API. Rendering that page in a browser found the last bug: the curl
+  examples were built from "is this a GET?", so the one for
+  `POST /api/v1/device/code` told a reader to send a token they do not have
+  yet. Auth is machine-readable now and the gate checks it. **NOT claimed:
+  that the document validates against a third-party OpenAPI tool -- this repo
+  has three production dependencies and CI installs none of them, so nothing
+  here can run one. `npx @redocly/cli lint docs/openapi.yaml` on a machine
+  with network npm.** **Done when: `make test-js` 1549 pass, 0 fail, 0
+  skipped over 90 files, and `./scripts/smoke.sh` stages 1-4 green with stage
+  4 reporting 824 constants, 90 paths and 30 routes.**
 ## Prompt 35 — the Studio UI, and a live log the parent could not have written
 
 - **The workspace is gated on `requireUser`, NOT on the connect panel, and

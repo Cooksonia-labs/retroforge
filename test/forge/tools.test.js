@@ -31,6 +31,7 @@ import {
     TOOL_DESCRIPTIONS,
     TOOL_NAMES,
     createTools,
+    listProjectFiles,
 } from '../../forge/tools.js';
 import { NOTE_KIND_IDS } from '../../forge/memory.js';
 
@@ -54,9 +55,21 @@ function fixture({
     writeFileSync(join(gameDir, 'Makefile'), 'TARGET := a-game\n');
     writeFileSync(join(common, 'sprite.h'), 'void sprite_integrate(Sprite *s);\n');
     writeFileSync(join(sibling, 'physics.c'), '/* another game */\n');
-    /* Build output that listings and reads must skip. */
+    /*
+     * Build output that listings and reads must skip.
+     *
+     * TWO EXCLUSIONS, AND THEY MUST BE TESTABLE SEPARATELY. `main.o` and
+     * `a-game.dol` are each caught by BOTH the directory rule
+     * (SKIP_IN_LISTING) and the extension rule (SKIP_EXTENSIONS), so with
+     * only those two files the listing assertions pass whichever guard is
+     * working -- deleting the directory rule entirely left every test green.
+     * `build/stale.c` has a source extension, so only the DIRECTORY rule can
+     * exclude it; `.secret.c` likewise isolates the dotfile rule.
+     */
     mkdirSync(join(gameDir, 'build'), { recursive: true });
     writeFileSync(join(gameDir, 'build', 'main.o'), 'object');
+    writeFileSync(join(gameDir, 'build', 'stale.c'), '/* a stale copy */\n');
+    writeFileSync(join(gameDir, '.secret.c'), '/* dotfile */\n');
     writeFileSync(join(gameDir, 'a-game.dol'), 'binary');
 
     const calls = [];
@@ -199,6 +212,31 @@ test('list_files shows the game and omits build output', async () => {
     assert.match(listing, /Makefile/);
     assert.ok(!listing.includes('build/'), 'build output was listed');
     assert.ok(!listing.includes('.dol'), 'a .dol was listed');
+});
+
+test('each exclusion is load-bearing on its own, not covered by its neighbour', () => {
+    /*
+     * THE TEST ABOVE WAS PASSING FOR THE WRONG REASON and a mutation proved
+     * it: every file it checked was caught by the directory rule AND the
+     * extension rule, so deleting the directory rule outright left it green.
+     *
+     * Three probes, each of which exactly ONE rule can exclude:
+     *   build/stale.c  -- a source extension inside a skipped directory, so
+     *                     only SKIP_IN_LISTING can drop it
+     *   .secret.c      -- a source extension at the root, so only the dotfile
+     *                     rule can drop it
+     *   a-game.dol     -- outside any skipped directory, so only
+     *                     SKIP_EXTENSIONS can drop it
+     *
+     * And one positive control, because a listing that excluded EVERYTHING
+     * would satisfy all three negatives.
+     */
+    const { files } = listProjectFiles({ root: fixture().gameDir });
+
+    assert.ok(!files.includes(join('build', 'stale.c')), 'SKIP_IN_LISTING is not doing its job');
+    assert.ok(!files.some((f) => f.includes('.secret.c')), 'the dotfile rule is not doing its job');
+    assert.ok(!files.includes('a-game.dol'), 'SKIP_EXTENSIONS is not doing its job');
+    assert.ok(files.includes(join('source', 'main.c')), 'and it still lists the game');
 });
 
 test('a truncated listing says so, rather than reading as the whole game', async () => {

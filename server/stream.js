@@ -32,51 +32,18 @@ import {
     logPath,
     readGameDetail,
 } from './games.js';
+import {
+    DEFAULT_HEARTBEAT_MS,
+    DEFAULT_IDLE_END_MS,
+    DEFAULT_MAX_CLIENTS,
+    DEFAULT_POLL_MS,
+    openStream,
+    send,
+    sendJson,
+    startHeartbeat,
+} from './sse.js';
 import { createTail } from './tail.js';
 import { canReach, ownership } from './visibility.js';
-
-export const DEFAULT_POLL_MS = 250;
-/* Comfortably inside the 60s that proxies and load balancers tend to use. */
-export const DEFAULT_HEARTBEAT_MS = 15_000;
-/*
- * Only ever reached for a folder this server is not forging and that has no
- * record -- an interrupted run, or one driven from a terminal that has since
- * stopped. Without it such a connection would hang forever on a file nobody
- * is writing.
- */
-export const DEFAULT_IDLE_END_MS = 60_000;
-export const DEFAULT_MAX_CLIENTS = 50;
-
-/*
- * One SSE message. A lone \r inside the data would be read as a line
- * terminator by the EventSource parser and silently split the message, so
- * carriage returns are stripped; \n cannot occur, since the tail only ever
- * emits whole lines. That is the whole of the framing, and it is what keeps
- * log content from being able to forge an event of its own.
- *
- * ON WRITING UNESCAPED BYTES TO A RESPONSE. A static analyser will flag
- * this, and it is worth being precise about why it is not an XSS here and
- * where the real risk actually lives.
- *
- * This response is `text/event-stream`, served with `nosniff`. A browser
- * does not parse it as HTML, so nothing in the body executes -- and SSE
- * cannot be written any other way; there is no template to render.
- *
- * But the log IS partly attacker-influenced: forge echoes the prompt
- * verbatim into the header (`- **Prompt:** ...`), so a line arriving here
- * can contain anything somebody typed into the forge box. That makes it
- * UNTRUSTED TEXT, and the obligation lands on whoever consumes it: a client
- * must put these lines on the page with textContent, never innerHTML.
- * public/ does exactly that today, and Prompt 22 -- which builds the real
- * log pane -- has to keep doing it.
- */
-function send(res, event, data) {
-    res.write(`event: ${event}\ndata: ${String(data).replace(/\r/g, '')}\n\n`);
-}
-
-function sendJson(res, event, payload) {
-    send(res, event, JSON.stringify(payload));
-}
 
 /**
  * @param {{
@@ -150,21 +117,7 @@ export function createStreamHandler({
         }
         clients += 1;
 
-        res.status(200).set({
-            'Content-Type': 'text/event-stream; charset=utf-8',
-            'Cache-Control': 'no-cache, no-transform',
-            Connection: 'keep-alive',
-            /* The body carries the user's own prompt back out. nosniff stops
-             * a browser deciding this stream is HTML after all, which is the
-             * one way bytes in a log line could become markup. */
-            'X-Content-Type-Options': 'nosniff',
-            /* nginx buffers proxied responses by default, which would hold
-             * the whole build back and deliver it in one lump at the end. */
-            'X-Accel-Buffering': 'no',
-        });
-        res.flushHeaders?.();
-        /* A build outlasts any inactivity timeout worth having. */
-        res.setTimeout?.(0);
+        openStream(res);
 
         const tail = createTail({ path: logPath(repoRoot, slug) });
         const recordPath = join(gameDir(repoRoot, slug), GAME_JSON);
@@ -280,14 +233,10 @@ export function createStreamHandler({
             }
         }, pollMs);
 
-        const heartbeat = setInterval(() => {
-            if (!finished) {
-                /* A comment line: valid SSE, ignored by EventSource, and
-                 * enough to keep an idle proxy from closing the connection
-                 * during the twenty quiet minutes of a build. */
-                res.write(': ping\n\n');
-            }
-        }, heartbeatMs);
+        const heartbeat = startHeartbeat(res, {
+            heartbeatMs,
+            isFinished: () => finished,
+        });
 
         /* Both timers must go, or a closed browser tab leaks two intervals
          * and a client slot for the lifetime of the process. */

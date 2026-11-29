@@ -43,11 +43,98 @@ test('every target has complete copy', () => {
      * blank install note is a download with no instructions. */
     for (const target of TARGETS) {
         const note = installNote(target);
-        for (const field of ['label', 'note', 'button', 'needs', 'pickerLabel']) {
+        for (const field of [
+            'label', 'note', 'button', 'needs', 'pickerLabel', 'medium', 'cardLayout',
+        ]) {
             assert.equal(typeof note[field], 'string', `${target}.${field}`);
             assert.ok(note[field].trim().length > 0, `${target}.${field} is empty`);
         }
+        /* A boolean, not a string -- `toCard: 'false'` would be truthy and
+         * would offer a card install for a disc. */
+        assert.equal(typeof note.toCard, 'boolean', `${target}.toCard`);
     }
+});
+
+/*
+ * THE COPY IS CHECKED AGAINST THE PACKAGER, because nothing else would.
+ *
+ * `cardLayout` tells the player where the files will land, and the install
+ * writes wherever the PACKAGE says -- its first path component already is the
+ * on-card layout, because package-sd.sh zips from inside its staging
+ * directory. So the sentence and the behaviour have two separate sources and
+ * no gate between them: typecheck, lint and every test here would stay green
+ * while the screen named a folder the archive does not contain.
+ *
+ * This reads the roots back out of package-sd.sh and holds the copy to them.
+ */
+function packagerRoots() {
+    const src = readFileSync(
+        fileURLToPath(new URL('../../scripts/package-sd.sh', import.meta.url)), 'utf8');
+    const arms = [...src.matchAll(/\[\[ "\$target" == ([a-z0-9]+) \]\]/g)]
+        .map((m) => ({ target: m[1], at: m.index }));
+    const roots = [...src.matchAll(/^\s*zip_root="?([^"\n]+)"?\s*$/gm)]
+        .map((m) => ({ value: m[1], at: m.index }));
+    const rootAfter = (pos) => roots.find((r) => r.at > pos)?.value ?? null;
+
+    /* The `else` arm is the default for every target with no arm of its own --
+     * `gc` is one, which is why this cannot just read the explicit branches. */
+    const fallback = rootAfter(src.lastIndexOf('\nelse\n'));
+    const explicit = Object.fromEntries(arms.map((a) => [a.target, rootAfter(a.at)]));
+
+    return Object.fromEntries(TARGETS.map((target) => {
+        const raw = explicit[target] ?? fallback;
+        return [target, raw === '$game_name' ? '<game>' : raw];
+    }));
+}
+
+test('the on-card layout copy matches what package-sd.sh actually writes', () => {
+    const roots = packagerRoots();
+
+    /* The parse itself has to be sound, or this test passes by finding
+     * nothing. These three are the ones that differ, read from the
+     * packager's own usage text. */
+    assert.equal(roots.wii, 'apps');
+    assert.equal(roots.psp, 'PSP');
+    assert.equal(roots.gc, '<game>');
+    assert.equal(Object.keys(roots).length, TARGETS.length);
+    for (const target of TARGETS) {
+        assert.ok(roots[target], `no zip_root was parsed for ${target}`);
+    }
+
+    for (const target of TARGETS) {
+        const note = installNote(target);
+        if (!note.toCard) {
+            continue;
+        }
+        assert.ok(note.cardLayout.startsWith(roots[target]),
+            `${target} says "${note.cardLayout}" but the package root is `
+            + `"${roots[target]}"`);
+    }
+});
+
+test('the two disc targets offer no card install, and say why', () => {
+    /*
+     * Absent rather than present-and-refusing. A PlayStation has no card slot
+     * and a Dreamcast boots from the CD, so "install to card" is the wrong
+     * question there -- and the copy has to explain that, because the button
+     * simply not being there is otherwise indistinguishable from a bug.
+     */
+    const discTargets = TARGETS.filter((t) => !installNote(t).toCard);
+    assert.deepEqual(discTargets, ['ps1', 'dreamcast']);
+
+    for (const target of discTargets) {
+        const note = installNote(target);
+        assert.equal(note.medium, 'disc');
+        assert.match(note.cardLayout, /not files for a card/);
+    }
+    /* And the control: every other console does offer it, with a real
+     * medium. A list that had quietly become all-false would pass the loop
+     * above and ship a product with no install button anywhere. */
+    for (const target of TARGETS.filter((t) => installNote(t).toCard)) {
+        assert.notEqual(installNote(target).medium, 'disc', target);
+        assert.doesNotMatch(installNote(target).cardLayout, /not files for a card/, target);
+    }
+    assert.equal(TARGETS.length - discTargets.length, 7);
 });
 
 test('the GameCube note never mentions the Homebrew Channel', () => {

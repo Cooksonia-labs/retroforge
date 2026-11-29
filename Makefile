@@ -388,14 +388,22 @@ PUBLIC_TESTS := $(wildcard $(TEST_DIR)/public/*.test.js)
 # runs. That is the point of them: the done-when is about a machine with only
 # Node on it.
 CLI_TESTS    := $(wildcard $(TEST_DIR)/cli/*.test.js)
+# scripts/ got its first test in Prompt 45: make-dreamcast-iso.py writes an
+# ISO9660 filesystem by hand, and the only honest way to check a byte format
+# is to hand it to somebody else's reader -- so that test drives the operating
+# system's own ISO driver. It is a .test.js running a Python script because
+# node --test is the one runner this repo has; there is no pytest here and
+# adding one would be a new dependency for a single file.
+SCRIPT_TESTS := $(wildcard $(TEST_DIR)/scripts/*.test.js)
+MCP_TESTS    := $(wildcard $(TEST_DIR)/mcp/*.test.js)
 # mcp/ arrived with Prompt 38 -- the MCP server, a separate npm package. It is
 # the one directory here that HAS a dependency, so unlike cli/ a couple of
 # these do skip without node_modules: the SDK wiring and the end-to-end test.
 # The other seven do not, because tools.js and everything under it is plain
 # Node on purpose -- the alternative was declaring tool schemas in zod and
 # having this package's whole suite skip on exactly the machine CI uses.
-MCP_TESTS    := $(wildcard $(TEST_DIR)/mcp/*.test.js)
-JS_TESTS     := $(FORGE_TESTS) $(SERVER_TESTS) $(PUBLIC_TESTS) $(CLI_TESTS) $(MCP_TESTS)
+JS_TESTS     := $(FORGE_TESTS) $(SERVER_TESTS) $(PUBLIC_TESTS) $(CLI_TESTS) \
+                $(SCRIPT_TESTS) $(MCP_TESTS)
 
 # "test" is also a directory name, so without .PHONY make would decide the
 # target is already up to date and do nothing.
@@ -681,6 +689,9 @@ test-js:
 	fi
 	@if [ -z "$(CLI_TESTS)" ]; then \
 	    echo "no cli tests were found -- is $(TEST_DIR)/cli/ empty?"; exit 1; \
+	fi
+	@if [ -z "$(SCRIPT_TESTS)" ]; then \
+	    echo "no script tests were found -- is $(TEST_DIR)/scripts/ empty?"; exit 1; \
 	fi
 	@if [ -z "$(MCP_TESTS)" ]; then \
 	    echo "no mcp tests were found -- is $(TEST_DIR)/mcp/ empty?"; exit 1; \

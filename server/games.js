@@ -114,6 +114,24 @@ export const NDS_SUFFIX = '-nds.zip';
 export const DREAMCAST_SUFFIX = '-dreamcast.zip';
 
 /*
+ * The Dreamcast's BURNABLE IMAGE, which is a different artifact from the zip
+ * above and from the Wii's DISC_SUFFIX.
+ *
+ * `-dreamcast.zip` is the disc KIT -- the scrambled binary, the .elf and a
+ * README -- and `-dreamcast.iso` is the ISO9660 filesystem
+ * scripts/make-dreamcast-iso.py builds from it, which is what `forge burn`
+ * actually writes to a CD-R.
+ *
+ * NOT DISC_SUFFIX, deliberately. That one is the Wii's optional collector
+ * disc, made by hand for drive-modded consoles, and it is a second-best
+ * output there. For a Dreamcast the disc is THE deliverable -- the console has
+ * no card slot and boots the CD itself -- so the two cannot share a name
+ * without one target's "collector's edition" meaning another target's only
+ * way to play.
+ */
+export const DREAMCAST_ISO_SUFFIX = '-dreamcast.iso';
+
+/*
  * AND THE GAMECUBE, WHICH IS THE ONE SUFFIX ADDED BECAUSE A PREMISE EXPIRED
  * RATHER THAN BECAUSE A CONSOLE DID.
  *
@@ -241,6 +259,10 @@ export function downloadTarget(name) {
         [N64_SUFFIX, n64Name, 'Nintendo 64 ROM'],
         [NDS_SUFFIX, ndsName, 'Nintendo DS ROM'],
         [DREAMCAST_SUFFIX, dreamcastName, 'Dreamcast disc kit'],
+        /* Before DISC_SUFFIX would be wrong and after it is fine: a name
+         * ending `-dreamcast.iso` does not end `-disc.iso`, so the two
+         * cannot shadow each other whichever order they sit in. */
+        [DREAMCAST_ISO_SUFFIX, dreamcastIsoName, 'Dreamcast disc image'],
     ]) {
         if (!name.endsWith(suffix)) {
             continue;
@@ -263,6 +285,11 @@ export function zipName(slug) {
 /** `dist/<slug>-disc.iso`, which scripts/make-disc.sh writes and nothing else. */
 export function discName(slug) {
     return `${slug}${DISC_SUFFIX}`;
+}
+
+/** `dist/<slug>-dreamcast.iso`, which scripts/make-dreamcast-iso.py writes. */
+export function dreamcastIsoName(slug) {
+    return `${slug}${DREAMCAST_ISO_SUFFIX}`;
 }
 
 /** `dist/<slug>-gc.zip`, which scripts/package-sd.sh --target gc writes. */
@@ -509,7 +536,17 @@ export function gameSummary({
      * thing that can say whether this game has one. Deriving it from status
      * would offer a link to 404 for every game that was never pressed.
      */
-    const hasDisc = existsSync(join(distDir(repoRoot), discName(slug)));
+    /*
+     * AND THE DREAMCAST'S DISC IS A DIFFERENT FILE, which is the whole reason
+     * this is not one `existsSync`. For every other console `discDownload` is
+     * the Wii's collector disc; for the Dreamcast the disc is the deliverable,
+     * and it is the ISO scripts/make-dreamcast-iso.py builds. Reading
+     * discName() for a Dreamcast game would report no disc for the one console
+     * that has nothing else -- which is exactly what `forge burn` refused on
+     * before this existed.
+     */
+    const discFile = target === 'dreamcast' ? dreamcastIsoName(slug) : discName(slug);
+    const hasDisc = existsSync(join(distDir(repoRoot), discFile));
     return {
         slug,
         title: record?.title ?? null,
@@ -549,7 +586,7 @@ export function gameSummary({
          * honest signal.
          */
         download: hasZip ? linkFor(base, `/downloads/${pkg}`) : null,
-        discDownload: hasDisc ? linkFor(base, `/downloads/${discName(slug)}`) : null,
+        discDownload: hasDisc ? linkFor(base, `/downloads/${discFile}`) : null,
         /*
          * Record first then job, like the four above, and for the sharpest
          * version of that reason: these two decide who may SEE the row.

@@ -137,7 +137,12 @@
             </select>
             <span class="note" id="g-visstatus" role="status"></span>
           </p>
-          <p><a class="btn" id="g-dl" href="#" hidden>Download SD package</a></p>
+          <p><a class="btn" id="g-dl" href="#" hidden>Download SD package</a><span id="g-cardinstall"></span></p>
+          <!-- The install-to-card button and its plan. Both are built by
+               public/install-card.js, not written here: the button is absent
+               where showDirectoryPicker is -- about 69% of visitors, measured,
+               not guessed -- and the per-console steps take its place. -->
+          <div class="note" id="g-cardplan" hidden></div>
           <!-- ONE ROW PER CONSOLE, for a game forged for more than one.
                Filled by game.js from the summary's `builds` array and left
                empty -- and hidden -- for a single-console game, which keeps

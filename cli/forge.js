@@ -69,6 +69,8 @@ import {
 import { pullSource } from './source.js';
 import { buildHere, buildRepo } from './build.js';
 import { DEFAULT_OUT, newGame } from './new.js';
+import { installGame } from './install.js';
+import { burnGame } from './burn.js';
 import { newGameLocal } from './local.js';
 
 /*
@@ -264,6 +266,41 @@ export async function run(argv, {
         case 'tokens':
             await manageTokens({
                 client, revoke: options.revoke, out, json: options.json,
+            });
+            return EXIT_OK;
+
+        case 'burn':
+            /*
+             * The disc path. `--media` is the optical DEVICE here rather than
+             * a mount point, which is why burn.js calls it `device` -- one
+             * flag, two meanings, and the usage text says which is which.
+             */
+            await burnGame({
+                client,
+                slug: positional[0],
+                device: options.media,
+                yes: options.yes,
+                outDir: options.out ?? DEFAULT_OUT,
+                out,
+                json: options.json,
+            });
+            return EXIT_OK;
+
+        case 'install':
+            /*
+             * The only arm that writes outside this process's own output
+             * directory, so it is handed the real platform and environment
+             * rather than defaults -- cli/media.js needs both to tell a card
+             * from a hard disk, and `install.js` asks before it writes.
+             */
+            await installGame({
+                client,
+                slug: positional[0],
+                media: options.media,
+                yes: options.yes,
+                outDir: options.out ?? DEFAULT_OUT,
+                out,
+                json: options.json,
             });
             return EXIT_OK;
 

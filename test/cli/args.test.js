@@ -27,8 +27,8 @@ import {
     SUBCOMMANDS,
     TARGETS,
     USAGE,
-    VISIBILITY,
     VALUED,
+    VISIBILITY,
     parseArgs,
     parseScopeList,
 } from '../../cli/args.js';

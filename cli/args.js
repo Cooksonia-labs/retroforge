@@ -90,7 +90,7 @@ export const DEFAULT_SERVER = 'http://127.0.0.1:3000';
  */
 export const SUBCOMMANDS = [
     'login', 'logout', 'whoami', 'new', 'build', 'list', 'open', 'publish',
-    'tokens',
+    'tokens', 'install', 'burn',
 ];
 
 export const USAGE = `forge -- Retro Forge from your terminal.
@@ -107,6 +107,12 @@ export const USAGE = `forge -- Retro Forge from your terminal.
                                      (--browser opens its page instead)
   forge publish <slug>               put one of your games in the gallery
   forge tokens                       the access tokens on your account
+
+  forge install <slug>               write a game onto an SD card or memory
+                                     stick, laid out the way the console
+                                     wants it
+  forge burn <slug>                  build a verified disc image and burn it,
+                                     or print the one command that does
 
 Options:
   --server <url>     which Retro Forge to talk to. Defaults to
@@ -131,6 +137,13 @@ Options:
   --from-repo        build only: build the GitHub repository you connected
                      on the website, instead of uploading this folder.
                      Takes the name: forge build --from-repo owner/name
+  --media <path>     install: the mounted card to write to. Only needed
+                     when nothing removable is mounted, or when more than
+                     one thing is. burn: the optical device, if the default
+                     is not the right one.
+  --yes              install/burn only: skip the confirmation. For scripts;
+                     it is never implied, and it still cannot reach a system
+                     location.
   --local            new only: run the AI on THIS machine, on the Claude or
                      ChatGPT subscription you already pay for, and only the
                      build on the server. Needs Claude Code or the Codex
@@ -153,6 +166,19 @@ Options:
   \`forge build --from-repo owner/name\` builds a repository you connected on
   the website instead, so nothing is uploaded at all -- the server clones it.
 
+  \`forge install <slug>\` finds your card, shows you the volume by name and
+  the exact files it is about to write, and writes them only after you type
+  yes. It lays them out as the console expects -- apps/ for a Wii,
+  PSP/GAME/ for a PSP, the game's own folder for a cartridge -- then ejects.
+  You never open a file manager and you never unzip anything.
+
+  \`forge burn <slug>\` is the Dreamcast path, and the Dreamcast is the one
+  console here with no "but": a stock, unmodified machine boots a burned
+  CD-R, with no modchip and nothing installed. It verifies the image by
+  reading it, then burns it if you have a drive and prints the exact one
+  command if you do not. The disc does not SELF-boot until you supply your
+  own IP.BIN bootstrap -- that file carries Sega's licence text, which this
+  project does not generate -- and every one of those surfaces says so.
   \`forge new "<prompt>" --local\` is for the subscription you already have.
   A consumer Claude or ChatGPT plan cannot be used from a server, so this
   mode runs the AGENT here -- through your own signed-in CLI -- and sends
@@ -186,8 +212,23 @@ Exit codes: 0 ok, 1 something went wrong, 2 this terminal is not connected
 (run \`forge login\`), 3 the forge or build failed on the server.`;
 
 /** Flags that take a value, and the sentence said when the value is missing. */
+/*
+ * EXPORTED SO A TEST CAN BE KEYED OFF THEM, not for callers.
+ *
+ * Both loops below USED to end in a catch-all arm, and a catch-all cannot
+ * fail: a flag added to one of these collections and forgotten in its
+ * switch did not error -- it silently became a DIFFERENT flag. `--yes`
+ * became --no-download, `--media` became --revoke, and `--local` became
+ * --no-download, one commit each, with every existing test green.
+ *
+ * Prompt 44 replaced both catch-alls with a THROWING default, so the
+ * failure is now loud at the first unnamed flag. These stay exported
+ * anyway: the test that walks them is what proves the switch names every
+ * member, and a throw only fires for a flag somebody actually passes.
+ */
 export const VALUED = new Map([
     ['--server', 'a URL'],
+    ['--media', 'the path of a mounted card'],
     /* Which agent CLI drives a --local run, when more than one is installed
      * and signed in. Named rather than guessed so a user with both can
      * choose; omitted, the first usable one wins. */
@@ -208,6 +249,8 @@ export const BOOLEAN = new Set([
     /* Prompt 47 changed what `forge open` does. This asks for what it used
      * to do, rather than deleting it out from under anybody's script. */
     '--browser',
+    /* Prompt 45: install/burn only -- skip the confirmation. */
+    '--yes',
 ]);
 
 /**
@@ -227,6 +270,8 @@ export function parseArgs(argv) {
         visibility: null,
         out: null,
         revoke: null,
+        media: null,
+        yes: false,
         /* Prompt 44: run the agent here, on your own subscription. */
         local: false,
         localAgent: null,
@@ -272,6 +317,8 @@ export function parseArgs(argv) {
                  * default below THROWS -- which is the guard this comment is
                  * about doing its job on the very next flag to arrive. */
                 case '--browser': options.browser = true; break;
+                /* Prompt 45. Named, not left to the default, which throws. */
+                case '--yes': options.yes = true; break;
                 default: throw new CliError(
                     `${arg} is in this client's flag table and nothing reads it. `
                     + 'That is a bug in forge, not in your command.',
@@ -322,6 +369,8 @@ export function parseArgs(argv) {
                 /* Same reasoning as the boolean switch above, and the same bug
                  * caught: with `default: options.revoke = value`, a
                  * `--local-agent codex` arrived as a token id to revoke. */
+                /* Prompt 45. Named for the same reason. */
+                case '--media': options.media = value; break;
                 default: throw new CliError(
                     `${arg} is in this client's flag table and nothing reads it. `
                     + 'That is a bug in forge, not in your command.',

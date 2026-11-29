@@ -125,6 +125,28 @@ const NOTES = {
          * entry here and nowhere else.
          */
         pickerLabel: 'Wii — SD card, Homebrew Channel',
+        /*
+         * WHERE THE FILES GO, AND WHETHER A CARD IS THE MEDIUM AT ALL.
+         *
+         * `cardLayout` is the one sentence the install-to-card button shows
+         * before it writes anything, so the player can recognise the shape
+         * before agreeing to it. It is NOT used to build the path: that comes
+         * from the package itself, whose first path component already IS the
+         * on-card layout (package-sd.sh zips from inside its staging
+         * directory). Copy that drifted from the archive would therefore be
+         * wrong on screen and right on the card -- which is the safer way
+         * round, and still a lie, so test/public/install.test.js pins the
+         * root named here against the packager's own table.
+         *
+         * `toCard` is false for the two disc targets. A PlayStation has no
+         * card slot and a Dreamcast boots from the CD, so offering to
+         * "install to card" there is not a gap -- it is the wrong question,
+         * and the button is absent rather than present-and-refusing.
+         */
+        medium: 'SD card',
+        toCard: true,
+        cardLayout: 'apps/<game>/ at the root of the card -- which is where the Homebrew '
+            + 'Channel looks',
     },
     gc: {
         label: 'GameCube',
@@ -138,6 +160,27 @@ const NOTES = {
         button: 'Download SD package',
         needs: 'an SD Gecko (or SD2SP2), a FAT32 SD card, and Swiss',
         pickerLabel: 'GameCube — SD Gecko, Swiss',
+        /*
+         * WHERE THE FILES GO, AND WHETHER A CARD IS THE MEDIUM AT ALL.
+         *
+         * `cardLayout` is the one sentence the install-to-card button shows
+         * before it writes anything, so the player can recognise the shape
+         * before agreeing to it. It is NOT used to build the path: that comes
+         * from the package itself, whose first path component already IS the
+         * on-card layout (package-sd.sh zips from inside its staging
+         * directory). Copy that drifted from the archive would therefore be
+         * wrong on screen and right on the card -- which is the safer way
+         * round, and still a lie, so test/public/install.test.js pins the
+         * root named here against the packager's own table.
+         *
+         * `toCard` is false for the two disc targets. A PlayStation has no
+         * card slot and a Dreamcast boots from the CD, so offering to
+         * "install to card" there is not a gap -- it is the wrong question,
+         * and the button is absent rather than present-and-refusing.
+         */
+        medium: 'SD card',
+        toCard: true,
+        cardLayout: '<game>/ at the root of the card, where Swiss will find it',
     },
     /*
      * THE PLAYSTATION IS THE FIRST TARGET WHOSE HONEST ANSWER IS "NOT ON A
@@ -168,6 +211,28 @@ const NOTES = {
         needs: 'an emulator, or a modded console (modchip or ODE) and a blank '
             + 'CD-R',
         pickerLabel: 'PlayStation — disc image, emulator or modded console',
+        /*
+         * WHERE THE FILES GO, AND WHETHER A CARD IS THE MEDIUM AT ALL.
+         *
+         * `cardLayout` is the one sentence the install-to-card button shows
+         * before it writes anything, so the player can recognise the shape
+         * before agreeing to it. It is NOT used to build the path: that comes
+         * from the package itself, whose first path component already IS the
+         * on-card layout (package-sd.sh zips from inside its staging
+         * directory). Copy that drifted from the archive would therefore be
+         * wrong on screen and right on the card -- which is the safer way
+         * round, and still a lie, so test/public/install.test.js pins the
+         * root named here against the packager's own table.
+         *
+         * `toCard` is false for the two disc targets. A PlayStation has no
+         * card slot and a Dreamcast boots from the CD, so offering to
+         * "install to card" there is not a gap -- it is the wrong question,
+         * and the button is absent rather than present-and-refusing.
+         */
+        medium: 'disc',
+        toCard: false,
+        cardLayout: 'a disc image, not files for a card -- a PlayStation has no card slot '
+            + 'to install to',
     },
     /*
      * THE GAME BOY ADVANCE NEEDS A FLASHCART, AND THERE IS NO SOFTMOD
@@ -191,6 +256,27 @@ const NOTES = {
         button: 'Download ROM',
         needs: 'an emulator, or a GBA flashcart and the microSD card it takes',
         pickerLabel: 'Game Boy Advance — ROM, flashcart or emulator',
+        /*
+         * WHERE THE FILES GO, AND WHETHER A CARD IS THE MEDIUM AT ALL.
+         *
+         * `cardLayout` is the one sentence the install-to-card button shows
+         * before it writes anything, so the player can recognise the shape
+         * before agreeing to it. It is NOT used to build the path: that comes
+         * from the package itself, whose first path component already IS the
+         * on-card layout (package-sd.sh zips from inside its staging
+         * directory). Copy that drifted from the archive would therefore be
+         * wrong on screen and right on the card -- which is the safer way
+         * round, and still a lie, so test/public/install.test.js pins the
+         * root named here against the packager's own table.
+         *
+         * `toCard` is false for the two disc targets. A PlayStation has no
+         * card slot and a Dreamcast boots from the CD, so offering to
+         * "install to card" there is not a gap -- it is the wrong question,
+         * and the button is absent rather than present-and-refusing.
+         */
+        medium: 'microSD card',
+        toCard: true,
+        cardLayout: '<game>/ on the flashcart\'s microSD card',
     },
     /*
      * THE PSP IS THE EASIEST OF THE FIVE, AND THE COPY SHOULD SAY SO.
@@ -214,6 +300,28 @@ const NOTES = {
         needs: 'a PSP running custom firmware, and a USB cable or a '
             + 'memory-stick reader',
         pickerLabel: 'PSP — drag onto the memory stick, custom firmware',
+        /*
+         * WHERE THE FILES GO, AND WHETHER A CARD IS THE MEDIUM AT ALL.
+         *
+         * `cardLayout` is the one sentence the install-to-card button shows
+         * before it writes anything, so the player can recognise the shape
+         * before agreeing to it. It is NOT used to build the path: that comes
+         * from the package itself, whose first path component already IS the
+         * on-card layout (package-sd.sh zips from inside its staging
+         * directory). Copy that drifted from the archive would therefore be
+         * wrong on screen and right on the card -- which is the safer way
+         * round, and still a lie, so test/public/install.test.js pins the
+         * root named here against the packager's own table.
+         *
+         * `toCard` is false for the two disc targets. A PlayStation has no
+         * card slot and a Dreamcast boots from the CD, so offering to
+         * "install to card" there is not a gap -- it is the wrong question,
+         * and the button is absent rather than present-and-refusing.
+         */
+        medium: 'Memory Stick',
+        toCard: true,
+        cardLayout: 'PSP/GAME/<game>/ on the Memory Stick -- the folder the PSP\'s own '
+            + 'menu reads',
     },
     /*
      * THE ONLY CONSOLE HERE WHOSE HARDWARE STORY HAS GOOD NEWS IN IT.
@@ -235,6 +343,27 @@ const NOTES = {
         button: 'Download ROM',
         needs: 'an emulator, or a Mega Drive flashcart and the SD card it takes',
         pickerLabel: 'Mega Drive / Genesis — ROM, flashcart or emulator',
+        /*
+         * WHERE THE FILES GO, AND WHETHER A CARD IS THE MEDIUM AT ALL.
+         *
+         * `cardLayout` is the one sentence the install-to-card button shows
+         * before it writes anything, so the player can recognise the shape
+         * before agreeing to it. It is NOT used to build the path: that comes
+         * from the package itself, whose first path component already IS the
+         * on-card layout (package-sd.sh zips from inside its staging
+         * directory). Copy that drifted from the archive would therefore be
+         * wrong on screen and right on the card -- which is the safer way
+         * round, and still a lie, so test/public/install.test.js pins the
+         * root named here against the packager's own table.
+         *
+         * `toCard` is false for the two disc targets. A PlayStation has no
+         * card slot and a Dreamcast boots from the CD, so offering to
+         * "install to card" there is not a gap -- it is the wrong question,
+         * and the button is absent rather than present-and-refusing.
+         */
+        medium: 'microSD card',
+        toCard: true,
+        cardLayout: '<game>/ on the flashcart\'s SD card',
     },
     /*
      * THE EMULATOR IS NAMED SPECIFICALLY HERE, AND THAT IS NOT A STYLE CHOICE.
@@ -263,6 +392,27 @@ const NOTES = {
         button: 'Download ROM',
         needs: 'the ares emulator, or an N64 flashcart and the SD card it takes',
         pickerLabel: 'Nintendo 64 — ROM, flashcart or ares',
+        /*
+         * WHERE THE FILES GO, AND WHETHER A CARD IS THE MEDIUM AT ALL.
+         *
+         * `cardLayout` is the one sentence the install-to-card button shows
+         * before it writes anything, so the player can recognise the shape
+         * before agreeing to it. It is NOT used to build the path: that comes
+         * from the package itself, whose first path component already IS the
+         * on-card layout (package-sd.sh zips from inside its staging
+         * directory). Copy that drifted from the archive would therefore be
+         * wrong on screen and right on the card -- which is the safer way
+         * round, and still a lie, so test/public/install.test.js pins the
+         * root named here against the packager's own table.
+         *
+         * `toCard` is false for the two disc targets. A PlayStation has no
+         * card slot and a Dreamcast boots from the CD, so offering to
+         * "install to card" there is not a gap -- it is the wrong question,
+         * and the button is absent rather than present-and-refusing.
+         */
+        medium: 'microSD card',
+        toCard: true,
+        cardLayout: '<game>/ on the flashcart\'s SD card',
     },
     /*
      * THE EASIEST REAL HARDWARE OF THE EIGHT, and the note says so because
@@ -290,6 +440,27 @@ const NOTES = {
         button: 'Download ROM',
         needs: 'an emulator, or a DS flashcard and any microSD card',
         pickerLabel: 'Nintendo DS — ROM, flashcard or emulator',
+        /*
+         * WHERE THE FILES GO, AND WHETHER A CARD IS THE MEDIUM AT ALL.
+         *
+         * `cardLayout` is the one sentence the install-to-card button shows
+         * before it writes anything, so the player can recognise the shape
+         * before agreeing to it. It is NOT used to build the path: that comes
+         * from the package itself, whose first path component already IS the
+         * on-card layout (package-sd.sh zips from inside its staging
+         * directory). Copy that drifted from the archive would therefore be
+         * wrong on screen and right on the card -- which is the safer way
+         * round, and still a lie, so test/public/install.test.js pins the
+         * root named here against the packager's own table.
+         *
+         * `toCard` is false for the two disc targets. A PlayStation has no
+         * card slot and a Dreamcast boots from the CD, so offering to
+         * "install to card" there is not a gap -- it is the wrong question,
+         * and the button is absent rather than present-and-refusing.
+         */
+        medium: 'microSD card',
+        toCard: true,
+        cardLayout: '<game>/ on the flashcard\'s microSD card',
     },
     /*
      * THE ONLY ENTRY ON THIS LIST WHOSE HARDWARE STORY HAS NO "BUT".
@@ -321,6 +492,28 @@ const NOTES = {
         button: 'Download disc kit',
         needs: 'a blank CD-R and a burner, or the Flycast emulator',
         pickerLabel: 'Dreamcast — burn a CD-R, or an emulator',
+        /*
+         * WHERE THE FILES GO, AND WHETHER A CARD IS THE MEDIUM AT ALL.
+         *
+         * `cardLayout` is the one sentence the install-to-card button shows
+         * before it writes anything, so the player can recognise the shape
+         * before agreeing to it. It is NOT used to build the path: that comes
+         * from the package itself, whose first path component already IS the
+         * on-card layout (package-sd.sh zips from inside its staging
+         * directory). Copy that drifted from the archive would therefore be
+         * wrong on screen and right on the card -- which is the safer way
+         * round, and still a lie, so test/public/install.test.js pins the
+         * root named here against the packager's own table.
+         *
+         * `toCard` is false for the two disc targets. A PlayStation has no
+         * card slot and a Dreamcast boots from the CD, so offering to
+         * "install to card" there is not a gap -- it is the wrong question,
+         * and the button is absent rather than present-and-refusing.
+         */
+        medium: 'disc',
+        toCard: false,
+        cardLayout: 'a disc kit to burn, not files for a card -- a Dreamcast boots from '
+            + 'the CD itself',
     },
 };
 

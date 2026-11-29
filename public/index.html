@@ -139,8 +139,14 @@
       <div class="console" id="console" role="log" aria-label="Build log"></div>
       <div class="donecard" id="donecard">
         <a class="btn" id="dl" href="#">Download SD package</a>
+        <span id="cardinstall"></span>
         <a class="btn quiet" id="openGame" href="#">Open its page</a>
         <span class="demo-note" id="zipname" style="margin-top:0"></span>
+        <!-- Built by public/install-card.js, not written here: the
+             install-to-card button is ABSENT where the browser cannot write
+             to a directory -- about 69% of them, measured -- and the
+             per-console steps take its place. -->
+        <div class="note" id="cardplan" hidden></div>
       </div>
       <div class="donecard" id="failcard">
         <a class="btn quiet" id="failOpen" href="#">Read the full log</a>

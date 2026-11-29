@@ -45,6 +45,12 @@
 #                        sides of the server's bind mount, and the Caddyfile
 #                        is valid against a real Caddy. Off by default because
 #                        it pulls caddy:2-alpine.
+#     SMOKE_INSTALL=1    also run the installer round trip (stage 10): a FAT32
+#                        disk image is attached, a package is installed onto
+#                        it, the tree is asserted and the volume is ejected,
+#                        and a Dreamcast image is mounted by the OS's own
+#                        ISO driver. macOS only -- it needs hdiutil. The COPY
+#                        half of stage 10 never skips.
 #     SMOKE_DISC=1       also press a collector disc (stage 9). Off by default
 #                        because it downloads a disc template on first run,
 #                        and nothing else here reaches the network.
@@ -2046,6 +2052,114 @@ done_when_ide() {
 }
 
 done_when_ide
+
+# ---------------------------------------------------------------------------
+
+# THE INSTALLERS (Prompt 45). Two halves, and the split is deliberate.
+#
+# The copy checks NEVER SKIP. They need no media, no Docker and no network,
+# and they are the ones that would otherwise have no gate at all: a sentence
+# on screen about where files land has a completely separate source from the
+# code that puts them there, so typecheck, lint and every unit test stay green
+# while the page names a folder the archive does not contain.
+#
+# The round trip is opt-in, because it attaches a disk image and is macOS-only.
+installer_evidence() {
+    local note_js="public/install.js"
+    local n
+
+    # Every console must carry the three install-to-card fields. Counted
+    # rather than sampled: nine targets, nine of each.
+    for field in toCard medium cardLayout; do
+        n="$(grep -c "^        ${field}:" "$note_js" || true)"
+        [ "$n" -eq 9 ] \
+            || die "install.js has ${n} ${field} entries, expected 9 (one per console)"
+    done
+    say "install copy: nine consoles carry toCard, medium and cardLayout"
+
+    # The two disc targets must NOT offer a card install, and the sentence
+    # that says why has to be there -- the button simply being absent is
+    # otherwise indistinguishable from a bug.
+    n="$(grep -c 'not files for a card' "$note_js" || true)"
+    [ "$n" -eq 2 ] \
+        || die "install.js has ${n} 'not files for a card' notes, expected 2 (ps1, dreamcast)"
+    say "install copy: the two disc targets say why there is no card step"
+
+    # The one sentence, byte-identical in both copies. public/ and cli/ cannot
+    # import each other, so this is the only thing keeping them one sentence.
+    local web cli
+    web="$(grep -o "'insert it and turn the console on\.'" public/last-word.js || true)"
+    cli="$(grep -o "'insert it and turn the console on\.'" cli/last-word.js || true)"
+    [ -n "$web" ] || die "public/last-word.js does not hold the install sentence"
+    [ "$web" = "$cli" ] \
+        || die "the install sentence differs between public/ and cli/last-word.js"
+    say "install copy: the last sentence is identical in both copies"
+
+    # And the Dreamcast image builder REFUSES a game it cannot boot. A
+    # behavioural check, and cheap: no Docker, no toolchain, no network.
+    local probe
+    probe="$(mktemp -d -t retroforge-dcprobe.XXXXXX)"
+    mkdir -p "$probe/game"
+    echo "not a binary" > "$probe/game/README.txt"
+    if python3 scripts/make-dreamcast-iso.py "$probe/game" \
+        -o "$probe/out.iso" >/dev/null 2>&1; then
+        rm -rf "$probe"
+        die "make-dreamcast-iso.py built an image for a game with no 1ST_READ.BIN"
+    fi
+    [ ! -f "$probe/out.iso" ] \
+        || { rm -rf "$probe"; die "make-dreamcast-iso.py wrote an image while refusing"; }
+    rm -rf "$probe"
+    say "disc image: a game with no 1ST_READ.BIN is refused, and nothing is written"
+}
+
+# The real round trip: a FAT32 volume, a real install, a real eject, and a
+# Dreamcast image the OPERATING SYSTEM mounts. Everything here needs macOS's
+# hdiutil, which is why it is opt-in rather than conditional -- a stage that
+# silently does nothing on Linux is a stage nobody notices has stopped.
+installer_round_trip() {
+    # A temp file, not $BUILD_DIR: THAT VARIABLE DOES NOT EXIST IN THIS
+    # SCRIPT. The first version of this function used it, and under the
+    # `set -euo pipefail` at the top that is an unbound variable -- in the
+    # OPT-IN path, so it would have sat here broken until whoever first ran
+    # SMOKE_INSTALL=1 hit it.
+    local log
+    log="$(mktemp -t retroforge-installers.XXXXXX)"
+
+    say "running the installer round trip through node --test"
+    # NOT PIPED, and not `&&`-chained onto a grep over the output: the exit
+    # code that matters is node's, and a pipeline reports the LAST command's.
+    if ! node --test test/cli/install-fat32.test.js \
+            test/scripts/dreamcast-iso.test.js > "$log" 2>&1; then
+        sed -n '1,80p' "$log" >&2
+        rm -f "$log"
+        die "the installer round trip failed -- see the output above"
+    fi
+
+    # AND READ THE SKIPPED COUNT. Both of those files skip themselves off
+    # macOS, and a stage reporting PASSED over a skipped done-when is a
+    # failure this project has already been bitten by. The stage has already
+    # established it is on macOS, so here a skip means something is wrong.
+    if grep -q 'SKIP' "$log"; then
+        grep 'SKIP' "$log" >&2
+        rm -f "$log"
+        die "the installer round trip SKIPPED a test, on a machine that can run it"
+    fi
+    grep -E '^. (tests|pass|fail|skipped)' "$log" | sed 's/^/  /'
+    rm -f "$log"
+    say "installer round trip: a FAT32 card written and ejected, a disc image mounted"
+}
+
+head1 "10/10  Installers: copy always, round trip (opt-in)"
+installer_evidence
+if [ "${SMOKE_INSTALL:-0}" != "1" ]; then
+    skip "the installer round trip (stage 10)" \
+         "set SMOKE_INSTALL=1 to run it -- it attaches a FAT32 disk image, macOS only"
+elif [ "$(uname -s)" != "Darwin" ]; then
+    skip "the installer round trip (stage 10)" \
+         "it needs macOS hdiutil to attach a disk image; this is $(uname -s)"
+else
+    installer_round_trip
+fi
 
 # ---------------------------------------------------------------------------
 

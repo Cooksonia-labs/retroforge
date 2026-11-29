@@ -8,6 +8,7 @@ import {
     stateKind, stateWords, templateWords, toast,
 } from './app.js';
 import { installNote } from './install.js';
+import { wireInstallToCard } from './install-card-view.js';
 import { renderLog } from './logview.js';
 import { namesTheOriginal } from './order.js';
 import { qrElement } from './qr.js';
@@ -454,6 +455,17 @@ function render(game) {
         const how = $('g-installnote');
         how.hidden = false;
         how.textContent = note.note;
+
+        /* The install-to-card button, beside the download. One copy of this
+         * wiring serves this page and the build-done card -- see
+         * public/install-card.js. */
+        wireInstallToCard({
+            slot: $('g-cardinstall'),
+            panel: $('g-cardplan'),
+            target: game.target,
+            downloadUrl: game.download,
+            discUrl: game.discDownload,
+        });
         showBuilds(game);
     } else {
         const no = $('g-nodl');

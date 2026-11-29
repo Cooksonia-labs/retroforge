@@ -2,6 +2,39 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 45 — conception to SD card, memory stick or disc
+
+- **Three installers, and no per-console code in any of them.**
+  `scripts/package-sd.sh` zips from INSIDE its staging directory, so the
+  archive's first path component already IS the on-media layout -- `apps/` for
+  the Homebrew Channel, `PSP/GAME/` for a PSP, `<game>/` for the seven others,
+  checked against all nine. Installing is therefore "extract this at the root
+  of the card", so the web button, `forge install` and `forge burn` share one
+  answer and none of them can be wrong for one machine. The per-console
+  knowledge stays in `public/install.js`, whose new `cardLayout` copy is now
+  held against the packager's own `zip_root` by a test -- the sentence on
+  screen and the code that writes the files had separate sources and nothing
+  would have noticed them drifting.
+- **The web fallback is the MAIN path, which is a measurement rather than a
+  hedge.** The File System Access API is at 30.9% global support, desktop
+  Chromium only; Firefox, Safari and every mobile browser say no, and MDN does
+  not call it Baseline. So the download keeps the primary button, "Install to
+  card" is quiet beside it, and where the API is missing the button is ABSENT
+  with the per-console steps in its place. Free space is not checked on the
+  web and no figure is shown, because there is no API for a mounted card's
+  free space -- `navigator.storage.estimate()` reports the origin's fuzzed
+  quota. Conflicts are checked, because those can be. Two clicks, never one.
+- **`forge install` asks before it writes, and `forge burn` verifies before it
+  burns.** The first interactive read in this repository: it names the volume,
+  its filesystem, its free space and the exact tree, accepts only a typed yes,
+  refuses a non-TTY stdin rather than defaulting either way, and refuses `/`,
+  `$HOME` and its ancestors on the RESOLVED path with or without `--yes`.
+  Nothing mounted is a refusal, not a guess; two cards is a refusal that lists
+  them. `forge burn` reads the image rather than trusting it -- signature,
+  declared size against real length, and `1ST_READ.BIN` in the root DIRECTORY
+  rather than merely somewhere in the bytes -- then drives `hdiutil burn` or
+  prints `xorriso -as cdrecord` exactly. The Dreamcast still does not
+  SELF-boot without the user's own IP.BIN, and all five surfaces say so.
 ## Prompt 44 — bring your own compute
 
 - **A page that offers a way to pay is a promise, so the bar is a game that

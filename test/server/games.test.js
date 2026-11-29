@@ -41,9 +41,12 @@ import {
     N64_SUFFIX,
     NDS_SUFFIX,
     DREAMCAST_SUFFIX,
+    DREAMCAST_ISO_SUFFIX,
     PS1_SUFFIX,
     PSP_SUFFIX,
+    discName,
     downloadTarget,
+    dreamcastIsoName,
     isValidSlug,
     listGameSummaries,
     packageName,
@@ -97,7 +100,7 @@ function makeGame(root, slug, {
         writeFileSync(join(dir, `${slug}.dol`), 'not really a dol');
     }
     if (zip) {
-        writeFileSync(join(root, 'dist', `${slug}-sd.zip`), 'PKnot really a zip');
+        writeFileSync(join(root, 'dist', `${slug}-sd.zip`), 'PK\u0003\u0004not really a zip');
     }
     /* Pressed by hand, long after the zip, and for almost no game -- which is
      * why this is its own flag rather than something `zip` implies. */
@@ -369,7 +372,7 @@ test('isValidSlug accepts what slugify emits and nothing else', () => {
     for (const bad of [
         '', '..', '.', '../etc', 'games/../dist', 'a/b', 'a\\b',
         'Shark-Pong', 'shark_pong', 'shark pong', '-leading', 'trailing-',
-        'double--hyphen', 'a'.repeat(41), 'sh%2fark', 'sh ark',
+        'double--hyphen', 'a'.repeat(41), 'sh%2fark', 'sh\u0000ark',
         null, undefined, 42, {},
     ]) {
         assert.equal(isValidSlug(bad), false, `${JSON.stringify(bad)} should be rejected`);
@@ -773,4 +776,87 @@ test('every package suffix the route serves resolves, and nothing else does', ()
     ]) {
         assert.equal(downloadTarget(bad), null, JSON.stringify(bad));
     }
+});
+
+/*
+ * THE DREAMCAST'S DISC IS A DIFFERENT FILE FROM THE WII'S, and these two tests
+ * exist because getting that wrong is invisible.
+ *
+ * For every other console `discDownload` is the Wii's optional collector disc
+ * -- a second-best output for a drive-modded machine. For the Dreamcast the
+ * disc is THE deliverable: the console has no card slot and boots the CD
+ * itself. Reading `discName()` for a Dreamcast game reports no disc for the
+ * one console that has nothing else, and `forge burn` then refuses with "its
+ * disc kit has not been built" for a game whose image is sitting in dist/ --
+ * which reads as a missing build rather than a wrong lookup.
+ */
+test('a Dreamcast game offers its ISO, not the Wii collector disc', () => {
+    const root = scratch();
+    const slug = 'dc-game';
+    mkdirSync(join(root, 'games', slug), { recursive: true });
+    writeFileSync(join(root, 'games', slug, 'game.json'), JSON.stringify({
+        slug, title: 'DC Game', target: 'dreamcast', createdAt: '2026-01-01T00:00:00Z',
+    }));
+    writeFileSync(join(root, 'games', slug, 'description.md'), 'a game\n');
+    /* The ISO, under the name make-dreamcast-iso.py writes. */
+    writeFileSync(join(root, 'dist', dreamcastIsoName(slug)), 'x');
+
+    const detail = readGameDetail({ repoRoot: root, slug });
+    assert.equal(detail.discDownload, `/downloads/${dreamcastIsoName(slug)}`);
+    assert.match(detail.discDownload, /-dreamcast\.iso$/);
+
+    /* And the two names really are different, so this is not a tautology. */
+    assert.notEqual(dreamcastIsoName(slug), discName(slug));
+});
+
+test('a Wii game still offers the collector disc, and only that', () => {
+    /*
+     * The control. Without it, making discDownload always return the
+     * Dreamcast name would pass the test above and break every other console.
+     */
+    const root = scratch();
+    const slug = 'wii-game';
+    mkdirSync(join(root, 'games', slug), { recursive: true });
+    writeFileSync(join(root, 'games', slug, 'game.json'), JSON.stringify({
+        slug, title: 'Wii Game', target: 'wii', createdAt: '2026-01-01T00:00:00Z',
+    }));
+    writeFileSync(join(root, 'games', slug, 'description.md'), 'a game\n');
+    writeFileSync(join(root, 'dist', discName(slug)), 'x');
+
+    const detail = readGameDetail({ repoRoot: root, slug });
+    assert.equal(detail.discDownload, `/downloads/${discName(slug)}`);
+
+    /* A Dreamcast ISO sitting in dist/ must NOT be offered for a Wii game --
+     * the lookup is per-target in both directions. */
+    const other = scratch();
+    mkdirSync(join(other, 'games', slug), { recursive: true });
+    writeFileSync(join(other, 'games', slug, 'game.json'), JSON.stringify({
+        slug, title: 'Wii Game', target: 'wii', createdAt: '2026-01-01T00:00:00Z',
+    }));
+    writeFileSync(join(other, 'games', slug, 'description.md'), 'a game\n');
+    writeFileSync(join(other, 'dist', dreamcastIsoName(slug)), 'x');
+    assert.equal(readGameDetail({ repoRoot: other, slug }).discDownload, null);
+});
+
+test('the download route accepts the Dreamcast ISO, by its own suffix', () => {
+    const target = downloadTarget(`demo-game${DREAMCAST_ISO_SUFFIX}`);
+    assert.ok(target, 'a -dreamcast.iso name was not accepted');
+    assert.equal(target.slug, 'demo-game');
+    assert.equal(target.name, dreamcastIsoName('demo-game'));
+    assert.equal(target.kind, 'Dreamcast disc image');
+
+    /* It must not be confused with the disc KIT, which is a different
+     * artifact: the kit is the scrambled binary and a README, the ISO is the
+     * filesystem built from it. */
+    const kit = downloadTarget(`demo-game${DREAMCAST_SUFFIX}`);
+    assert.equal(kit.kind, 'Dreamcast disc kit');
+    assert.notEqual(kit.name, target.name);
+
+    /* Nor with the Wii's collector disc, whose suffix is a strict
+     * non-prefix of this one. */
+    assert.equal(downloadTarget('demo-game-disc.iso').kind, 'disc image');
+
+    /* And a traversal still cannot survive, through the new suffix either. */
+    assert.equal(downloadTarget(`../../etc/passwd${DREAMCAST_ISO_SUFFIX}`), null);
+    assert.equal(downloadTarget(`..${DREAMCAST_ISO_SUFFIX}`), null);
 });

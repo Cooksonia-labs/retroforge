@@ -18,6 +18,20 @@ dist/
 *.dol
 *.map
 *.gba
+
+# The Dreamcast's container, and an EXACT NAME rather than an extension.
+#
+# Same situation as *.gba above: KallistiOS's `scramble` writes 1ST_READ.BIN
+# beside the Makefile and toolchain/build.sh copies it into dist/, so without
+# this line a hand-run build leaves a 260 KB binary untracked in the template
+# directory, one `git add -A` away from the history.
+#
+# NOT `*.bin`, which was the obvious version and is wrong: three committed
+# assets would disappear -- templates/stealth-3d/data/{courier,crate,watchman}.bin,
+# the baked meshes that are editable SOURCE for that template (see the long
+# note further down about why the .obj and the .bin both live in the repo).
+# Checked with `git check-ignore` rather than assumed.
+1ST_READ.BIN
 # *.o, which only the PSP needs and which no other target revealed.
 #
 # devkitPro's templates do a recursive make into build/, so their objects were

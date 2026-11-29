@@ -22,7 +22,8 @@ about **how it reaches the screen** is here.
 
 | Where | What lives there |
 |---|---|
-| `templates-ps1/top-down/source/config.h` | every feel constant, re-derived for 320×240 |
+| `templates-ps1/top-down/source/config.h` | the screen size, and every feel constant measured in pixels from it, re-derived for 320×240 |
+| `templates/top-down/source/theme.h` | **shared, and meant to be edited** — the title, the run length, frame counts, ratios, scores and every colour. Staged into this build; `config.h` includes it. Editing it reskins every console the game was forged for, which is the point. |
 | `.../source/hud.c` | every pixel drawn |
 | `.../source/draw.c` | the five shapes: rect, outline, disc, veil |
 | `.../source/text.c` | the 8×8 font, built into VRAM |
@@ -39,7 +40,7 @@ that only suits one resolution fails on the other rather than shipping.
 
 | | |
 |---|---|
-| **Colour** | `source/config.h` — `COL_PLAYER`, `COL_PLAYER_HURT` |
+| **Colour** | `templates/top-down/source/theme.h` — `COL_PLAYER`, `COL_PLAYER_HURT`. Shared, so this reskins every console at once |
 | **Shape** | `source/hud.c` — `draw_player()` |
 | **Caught by** | `test/top-down/test_enemy.c` `test_colours_tell_the_types_apart()` — every colour must be fully opaque and no two may be equal |
 
@@ -63,7 +64,7 @@ as on the Wii: a player faded into the background cannot be aimed with.
 
 | | |
 |---|---|
-| **Title screen** | `source/config.h` — `GAME_TITLE` |
+| **Title screen** | `templates/top-down/source/theme.h` — `GAME_TITLE`. Shared across consoles |
 | **Save name** | same file — `SAVE_NAME`, currently unused (there is no Memory Card code) |
 | **The disc's volume label** | `iso.xml` — `volume=` |
 | **The booted executable** | `system.cnf`'s `BOOT=` **and** `iso.xml`'s file entry, which must agree |

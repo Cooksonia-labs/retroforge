@@ -1,16 +1,33 @@
 /*
- * config.h -- every feel constant in the game, for the Game Boy Advance.
+ * config.h -- the feel constants that change when the screen does, for the
+ * Game Boy Advance.
  *
  * The GBA twin of templates/top-down/source/config.h. The shared game logic is
  * compiled from that tree and includes THIS header, which is what makes the
  * identical stage curve, the identical five behaviours and the identical
  * scoring play on a 240x160 screen.
  *
- * It is NOT done with -I order, which cannot work: a quoted #include resolves
- * against the including file's own directory before any -I is consulted, and
- * the shared sources sit beside the Wii config.h. The Makefile stages them
- * into a directory with no config.h instead; see the staging block there, and
- * source/config_check.c for the static assertions that prove it took.
+ * SPLIT FROM theme.h BY ONE QUESTION: does this number change when the screen
+ * changes? If yes it is here; if no it is in theme.h, written once and read by
+ * every console. This file includes theme.h, so the shared sources see both
+ * halves through the one include they already had.
+ *
+ * TWO INCLUDES, BOTH RESOLVED BY -I, AND FOR OPPOSITE REASONS. A quoted
+ * #include resolves against the including file's own directory before any -I is
+ * consulted.
+ *
+ *   config.h  cannot be picked by -I order while the shared sources sit beside
+ *             the WII config.h -- the own-directory rule would hand them that
+ *             one, silently. So the Makefile stages those sources into a
+ *             directory holding no config.h, and -I then finds this file. See
+ *             the staging block there, and source/config_check.c for the static
+ *             assertions that prove it took.
+ *
+ *   theme.h   is not in this directory either, so the include below falls
+ *             through to -I in the same way and finds the staged copy. Which is
+ *             also what lets a forged GAME's own theme.h win: a game owns a
+ *             file by that name in its own source directory, and its own
+ *             directory is searched first.
  *
  * ---------------------------------------------------------------------------
  * ONE SCALE FACTOR, AND IT IS A THIRD -- SET BY THE HEIGHT, NOT THE WIDTH.
@@ -35,31 +52,59 @@
  * more room is more spawn clearance and more time to collect, never less.
  *
  * Frame counts, scores, ratios and angles do NOT scale. They are not
- * distances.
+ * distances -- which is the same sentence as the split above, from the other
+ * side, and is why theme.h holds exactly those.
  * ---------------------------------------------------------------------------
  */
 
 #ifndef TOP_DOWN_CONFIG_H
 #define TOP_DOWN_CONFIG_H
 
-/* --------------------------------------------------------------- identity */
+#include "theme.h"
+
+/* ------------------------------------- what theme.h means on THIS console */
 
 /*
- * The name on the title screen and the ending.
+ * NO DEFINES IN THIS SECTION, deliberately. These are facts about how the GBA
+ * treats constants that theme.h defines, and they have nowhere else to live:
+ * theme.h is the portable file and must not acquire a paragraph about mode 4.
+ * Each one was learned building this tree.
  *
- * Separately, gbafix writes a TWELVE-byte title into the ROM header, which it
- * takes from the Makefile's $(GAME_TITLE) and not from here -- that defaults
- * to the output name and is truncated, so a long forged slug shortens rather
- * than failing the build. The two are unrelated strings that happen to share
- * a name.
- */
-#define GAME_TITLE "SCRAP RUNNER"
-
-/* Names the save slot. Nothing on this target reads it yet: there is no
+ * GAME_TITLE is not the ROM header's title. gbafix writes a TWELVE-byte title
+ * into the header, taken from the Makefile's $(GAME_TITLE) -- which defaults to
+ * the output name and is truncated, so a long forged slug shortens rather than
+ * failing the build. Two unrelated strings that happen to share a name.
+ *
+ * SAVE_NAME names a save slot nothing on this target reads. There is no
  * cartridge-SRAM code in this template, so the game says scores are not kept
  * rather than pretending. The shared hiscore.c formatting half is still
- * compiled, so the record format stays one format across consoles. */
-#define SAVE_NAME "top-down"
+ * compiled, so the record format stays one format across consoles.
+ *
+ * FRAMES_PER_SECOND is 60 even though the GBA's real refresh is 59.73 Hz --
+ * the same 60 the Wii uses for its own 59.94. The error is half a percent, four
+ * seconds over a fifteen-minute run, and the alternative is worse: every stage
+ * clock and spawn interval is an integer frame count, so a fractional rate
+ * would turn all of them into rounding decisions. The clock is honest about
+ * being measured in frames.
+ *
+ * STICK_DEADZONE is referenced by the shared input.c, which is compiled here,
+ * so it has to exist -- but nothing reaches it: the GBA has no analogue stick
+ * at all, so pad.c reports none and main.c never calls input_from_stick(). The
+ * one console where "no stick" is a fact about the hardware rather than a
+ * decision about what is safe to ship untested.
+ *
+ * THE COL_* LITERALS ARE NOT WRITTEN TO PIXELS. The GBA framebuffer in mode 4
+ * is PALETTED, so draw.c holds a table mapping each colour to a palette index
+ * and loads the palette from it at startup. A colour drawn that is not in that
+ * table comes out magenta rather than approximately right, which is a
+ * deliberate choice -- see draw.c. Changing a VALUE in theme.h is free here;
+ * adding a NEW colour needs the table too.
+ *
+ * COL_VEIL's alpha byte is read as an alpha on the Wii; here it cannot be --
+ * mode 4 writes go straight into a paletted framebuffer with no blending
+ * hardware in the path at all. draw_veil() dims the frozen frame with a stipple
+ * instead, which is the honest approximation on this console. See draw.c.
+ */
 
 /* ----------------------------------------------------------- the screen */
 
@@ -84,37 +129,6 @@
 #ifndef SCREEN_HEIGHT
 #define SCREEN_HEIGHT 160
 #endif
-
-/* ------------------------------------------------------------- run length */
-
-/*
- * Stages in a full run. Every third one is a boss, and the last is a boss, so
- * this must stay a multiple of BOSS_EVERY.
- *
- * Unchanged from the Wii. Lowering it would shorten the run and the
- * fifteen-minute REAL-GAME BAR check lives in the host suite, so a shorter
- * GBA run is the kind of thing that passes quietly.
- */
-#define STAGE_COUNT 12
-
-/* A boss arrives on every Nth stage. */
-#define BOSS_EVERY 3
-
-/* Contacts you are allowed before the run ends. */
-#define LIVES_START 3
-
-/*
- * The frame is the clock, and seconds are converted with this rather than
- * with a timer.
- *
- * 60 even though the GBA's real refresh is 59.73 Hz, the same 60 the Wii uses
- * for its own 59.94. The error is half a percent -- four seconds over a
- * fifteen-minute run -- and the alternative is worse: every stage clock and
- * spawn interval in this file is an integer frame count, so a fractional rate
- * here would turn all of them into rounding decisions. The clock is honest
- * about being measured in frames.
- */
-#define FRAMES_PER_SECOND 60
 
 /* ----------------------------------------------------------- the geometry */
 
@@ -144,38 +158,7 @@
 #define PLAYER_SIZE 9.0f
 #define RUN_SPEED 1.15f
 
-/* Frames of invulnerability after a contact. A frame count: unchanged. */
-#define HURT_FRAMES 90
-
-/* ---------------------------------------------------------- the stage curve */
-
-/* Pickups needed to clear stage 1, and how many more each stage after it
- * wants. On a boss stage this doubles as the boss's HP. Counts: unchanged. */
-#define PICKUPS_BASE 6
-#define PICKUPS_PER_STAGE 2
-
-/* Seconds on the clock for stage 1, and how many more each stage gets. */
-#define STAGE_SECONDS_BASE 70
-#define STAGE_SECONDS_PER_STAGE 4
-
-/* Boss stages get extra time -- a boss is pressure that does not go away. */
-#define BOSS_SECONDS_BONUS 25
-
-/* Frames between enemy spawns on stage 1, how much quicker each stage, and
- * the floor. 60 is one enemy a second. */
-#define ENEMY_SPAWN_FRAMES_BASE 150
-#define ENEMY_SPAWN_FRAMES_QUICKEN 10
-#define ENEMY_SPAWN_FRAMES_MIN 45
-
-/* Enemies allowed in the arena at once: stage 1's figure, how many stages it
- * takes to earn one more, and the ceiling. */
-#define MAX_ENEMIES_BASE 2
-#define MAX_ENEMIES_EVERY 2
-#define MAX_ENEMIES_CAP 6
-
-/* Size of the enemy array. Must leave room for a full arena of enemies plus
- * the boss. */
-#define MAX_ENEMY_SLOTS 16
+/* ------------------------------------------------- speeds and enemy boxes */
 
 /* Enemy speed on stage 1 and the increase per stage, in pixels per frame.
  * Scaled by the same third as RUN_SPEED, which is what keeps the late-game
@@ -187,39 +170,21 @@
 #define ENEMY_SIZE 8.0f
 #define BOSS_SIZE 17.0f
 
-/* How much slower the boss is than the stage's ordinary enemies. A ratio, so
- * it does not scale. */
-#define BOSS_SPEED_FACTOR 0.72f
-
 /* ------------------------------------------------------- enemy behaviours */
 
-/* DRIFTER: the accel is pixels per frame per frame and scales; the max is a
- * factor and does not. */
+/* DRIFTER: the accel is pixels per frame per frame and scales. The ceiling on
+ * the speed it builds is a factor and lives in theme.h. */
 #define DRIFTER_ACCEL 0.03f
-#define DRIFTER_MAX_FACTOR 1.9f
 
-/* WEAVER: a fraction of a turn and a frame count. Neither is a distance, so
- * neither scales -- and rotating the heading rather than adding a sideways
- * velocity is still what keeps its speed exact. */
-#define WEAVER_SWING_TURNS 0.16f
-#define WEAVER_PERIOD_FRAMES 46.0f
-
-/* SPRINTER: frames and a factor. Unchanged. */
-#define SPRINTER_WAIT_FRAMES 48
-#define SPRINTER_DASH_FRAMES 26
-#define SPRINTER_DASH_FACTOR 2.6f
-
-/* ORBITER: the radius and the close rate are distances; the angular speed is
- * turns per frame and is not. */
+/* ORBITER: the radius it holds and the rate it closes are distances. How fast
+ * it circles is turns per frame and lives in theme.h. */
 #define ORBITER_RADIUS 40.0f
-#define ORBITER_ANGULAR_SPEED 0.022f
 #define ORBITER_CLOSE_RATE 0.057f
 
 /* ------------------------------------------------------------- the pickups */
 
-/* Pickups in the arena at once, and the frames between one appearing. */
-#define PICKUPS_ON_SCREEN 3
-#define PICKUP_SPAWN_FRAMES 70
+/* The pickup's box. How many are on screen and how often one appears are
+ * counts and frames, so they live in theme.h. */
 #define PICKUP_SIZE 6.0f
 
 /*
@@ -229,79 +194,6 @@
  * on screen to explain it.
  */
 #define SPAWN_CLEARANCE 32.0f
-
-/* How many placements to try before giving up on a spot. A count. */
-#define SPAWN_ATTEMPTS 48
-
-/* ------------------------------------------------------------------ input */
-
-/*
- * Stick magnitude below which a stick reads as untouched.
- *
- * Referenced by the shared input.c, which is compiled here, so it has to
- * exist -- but nothing reaches it: the GBA has no analogue stick at all, so
- * pad.c reports none and main.c never calls input_from_stick(). This is the
- * one console where "no stick" is a fact about the hardware rather than a
- * decision about what is safe to ship untested.
- */
-#define STICK_DEADZONE 0.25f
-
-/* ------------------------------------------------------------------ score */
-
-/* A pickup, clearing a stage, and killing a boss. Points, not pixels. */
-#define PICKUP_SCORE 150
-#define STAGE_CLEAR_SCORE 600
-#define SCORE_PER_SECOND_LEFT 15
-#define BOSS_SCORE 2500
-
-/* Consecutive pickups without taking a hit, per extra point of multiplier,
- * and the cap. */
-#define STREAK_STEP 4
-#define STREAK_MAX 4
-
-/* ---------------------------------------------------------------- colours */
-
-/*
- * The same twelve UI colours and six enemy colours as the Wii, as plain
- * 0xRRGGBBAA literals -- which is what keeps this file free of any SDK
- * dependency, exactly as the Wii's and the PS1's are.
- *
- * The GBA framebuffer in mode 4 is PALETTED, so these are not written to
- * pixels directly: draw.c holds a table mapping each one to a palette index
- * and loads the palette from it at startup. A colour drawn that is not in
- * that table comes out magenta rather than approximately right, which is a
- * deliberate choice -- see draw.c.
- */
-#define COL_BACKGROUND 0x121A24FFu
-#define COL_ARENA_FLOOR 0x1C2836FFu
-#define COL_ARENA_EDGE 0x3A4F6AFFu
-#define COL_PLAYER 0x70E0C0FFu
-#define COL_PLAYER_HURT 0xF06868FFu
-#define COL_PICKUP 0xF0C850FFu
-#define COL_HUD_PANEL 0x0A1018FFu
-#define COL_TEXT 0xEBF0FFFFu
-#define COL_DIM 0x8CA0C8FFu
-#define COL_ACCENT 0x8CDCA0FFu
-#define COL_WARN 0xF0B040FFu
-#define COL_DANGER 0xE8604CFFu
-
-/*
- * The pause veil. Its alpha byte is read as an alpha on the Wii; here it
- * cannot be -- mode 4 writes go straight into a paletted framebuffer with no
- * blending hardware in the path at all. draw_veil() dims the frozen frame
- * with a stipple instead, which is the honest approximation on this console.
- * See draw.c.
- */
-#define COL_VEIL 0x00000096u
-
-/* One colour per enemy type, so a player learns what a shape does by its
- * colour. Indexed by EnemyType; see enemy.h. */
-#define COL_ENEMY_CHASER 0xE8707CFFu
-#define COL_ENEMY_DRIFTER 0xC890F0FFu
-#define COL_ENEMY_WEAVER 0x70B0F0FFu
-#define COL_ENEMY_SPRINTER 0xF0A050FFu
-#define COL_ENEMY_ORBITER 0x70F088FFu
-#define COL_ENEMY_BOSS 0xE04890FFu
 
 /* --------------------------------------------------------------- CONTROLS */
 

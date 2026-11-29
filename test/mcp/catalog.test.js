@@ -36,7 +36,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
@@ -198,6 +198,64 @@ test('the one template on every console is the one every sibling tree has', () =
 test('exactly one template is offered on every console, and it is that one', () => {
     const everywhere = TEMPLATES.filter((template) => !template.wiiOnly);
     assert.deepEqual(everywhere.map((template) => template.name), [EVERY_TARGET_TEMPLATE]);
+});
+
+test('list_templates AGREES WITH templates/SUPPORT.md, cell for cell', () => {
+    /*
+     * TWO MATRICES NOW EXIST AND THEY MUST NOT DISAGREE.
+     *
+     * Prompt 46 generates templates/SUPPORT.md, the template x console matrix
+     * the picker greys combinations from. mcp/catalog.js has carried its own
+     * answer since Prompt 38 -- the `wiiOnly` flag -- and that one is NOT a
+     * duplicate to be deleted: this package is published on its own and
+     * installed by strangers, so it has no repo to read a markdown file out
+     * of, and list_templates answers offline by design.
+     *
+     * So the duplication stays and the DRIFT is what gets caught. A reader of
+     * the matrix and a caller of the tool must not be told different things
+     * about what a Dreamcast can run.
+     *
+     * Read as a table rather than through gen-support.py, because what matters
+     * is what the committed FILE says -- that is what the picker reads.
+     */
+    const support = join(REPO_ROOT, 'templates', 'SUPPORT.md');
+    if (!existsSync(support)) {
+        assert.fail('templates/SUPPORT.md is missing -- run scripts/gen-support.py');
+    }
+    const rows = readFileSync(support, 'utf8').split('\n')
+        .filter((line) => line.trim().startsWith('|'));
+    const cells = (line) => line.split('|').slice(1, -1).map((cell) => cell.trim());
+    const header = rows.find((line) => /^\|\s*Template\s*\|/.test(line));
+    assert.ok(header, 'SUPPORT.md has no "| Template |" header');
+    const consoles = cells(header).slice(1).map((cell) => cell.replace(/`/g, ''));
+
+    let checked = 0;
+    for (const line of rows) {
+        if (line === header || /^\|\s*-+/.test(line)) {
+            continue;
+        }
+        const parsed = cells(line);
+        const name = parsed[0].replace(/`/g, '');
+        if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) {
+            continue;
+        }
+        const tool = TEMPLATES.find((template) => template.name === name);
+        assert.ok(tool, `SUPPORT.md has a row for "${name}" and list_templates does not`);
+
+        const offered = tool.wiiOnly ? ['wii', 'gc'] : [...TARGETS];
+        for (const [index, target] of consoles.entries()) {
+            const inMatrix = parsed[index + 1] === 'yes';
+            assert.equal(offered.includes(target), inMatrix,
+                `${name} x ${target}: list_templates says `
+                + `${offered.includes(target) ? 'yes' : 'no'} and SUPPORT.md says `
+                + `${inMatrix ? 'yes' : 'no'}`);
+            checked += 1;
+        }
+    }
+    /* The silent-zero floor: a parse that found no rows passes everything. */
+    assert.ok(checked >= TARGETS.length * 2,
+        `only compared ${checked} cells, which looks exactly like a matrix that `
+        + 'agrees with everything');
 });
 
 test('every template says what the player does', () => {

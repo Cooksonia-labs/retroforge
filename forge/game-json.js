@@ -200,6 +200,87 @@ export function templateRootFor(target) {
  */
 export const TEMPLATE_ROOTS_ALL = [...new Set(Object.values(TEMPLATE_ROOTS))];
 
+/*
+ * WHICH SUBDIRECTORY OF A GAME A CONSOLE BUILDS IN, and it is keyed by TREE
+ * rather than by target -- which is the whole point of this function existing
+ * instead of just using the target name.
+ *
+ * Prompt 46 gives a multi-target game one buildable directory per tree, since
+ * each tree's build file hard-errors on a foreign console and one directory
+ * cannot hold two of those Makefiles. But WII AND GAMECUBE ARE ONE TREE: they
+ * share templates/top-down entirely -- one Makefile, one config.h with an
+ * `#ifdef GEKKO`, one main.c -- and differ only in RETROFORGE_TARGET at build
+ * time and in how the result is packaged.
+ *
+ * So a directory per TARGET would have given those two identical copies of
+ * every file the agent edits -- main.c, hud.c, draw.c -- and an agent that
+ * reskinned the HUD in one of them would have shipped a GameCube build that
+ * looked different from the Wii build of the same game. A directory per tree
+ * cannot have that bug, because there is only one copy to edit.
+ *
+ * `ppc` for the devkitPPC tree, named for the TOOLCHAIN rather than for either
+ * console. `wii` would have been a lie in a GameCube-only game and `wii-gc`
+ * would have been a lie in both single-console cases; the toolchain is the
+ * thing the directory actually is. CLAUDE.md already calls them "the devkitPPC
+ * consoles". Every other tree serves exactly one console, so its own name is
+ * correct and is used.
+ */
+const TREE_DIRS = { templates: 'ppc' };
+
+export function gameTreeDir(target) {
+    const root = templateRootFor(target);
+    return TREE_DIRS[root] ?? root.replace(/^templates-/, '');
+}
+
+/**
+ * Where a console builds, inside a game directory.
+ *
+ * The PRIMARY tree is the game directory itself and every other tree is a
+ * subdirectory of it, so this is the one function that knows the difference --
+ * callers pass a target and get a path, and cannot accidentally build the
+ * primary console in `games/<slug>/ppc` (which does not exist) or an extra one
+ * in the root (which is another console's tree).
+ *
+ * @param {string} gameDir
+ * @param {string} target
+ * @param {string[]} targets every console the game is for
+ * @returns {string}
+ */
+export function gameTreePathFor(gameDir, target, targets) {
+    const trees = gameTrees(targets);
+    const dir = gameTreeDir(target);
+    if (trees.length === 0 || trees[0].dir === dir) {
+        return gameDir;
+    }
+    return join(gameDir, dir);
+}
+
+/**
+ * The distinct tree directories a set of targets needs, in TARGETS order.
+ *
+ * De-duplicated, so forging for wii+gc lays out ONE directory and builds it
+ * twice -- which is also what `scripts/smoke.sh` does to the template, and the
+ * reason it carries a guard that one console's objects are not relinked for the
+ * other.
+ *
+ * @param {string[]} targets
+ * @returns {Array<{dir: string, targets: string[]}>}
+ */
+export function gameTrees(targets) {
+    const byDir = new Map();
+    for (const target of TARGETS) {
+        if (!targets.includes(target)) {
+            continue;
+        }
+        const dir = gameTreeDir(target);
+        if (!byDir.has(dir)) {
+            byDir.set(dir, []);
+        }
+        byDir.get(dir).push(target);
+    }
+    return [...byDir].map(([dir, members]) => ({ dir, targets: members }));
+}
+
 export class GameJsonError extends Error {}
 
 /*

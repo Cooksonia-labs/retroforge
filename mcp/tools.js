@@ -176,10 +176,17 @@ const forgeGame = {
                 + 'player controls, what they are trying to do, what is in '
                 + 'the way. The game\'s name is derived from these words.',
         },
-        target: {
-            type: 'enum',
+        targets: {
+            type: 'enum_array',
             values: TARGETS,
-            describe: `Which console to build for. Defaults to ${TARGET_DEFAULT}.`,
+            describe:
+                'Which consoles to build for -- one or several. A game is for '
+                + `the consoles its creator picks. Defaults to ${TARGET_DEFAULT}. `
+                + 'Every console asked for must build and verify or the whole '
+                + 'game is reported failed, so pick the ones that are wanted '
+                + 'rather than all nine; list_templates says which combinations '
+                + 'exist. One multi-console forge counts as ONE run against the '
+                + 'daily cap.',
         },
         template: {
             type: 'enum',
@@ -199,23 +206,35 @@ const forgeGame = {
                 + 'which asks first.',
         },
     },
-    async run({ prompt, target, template, visibility }, ctx) {
+    async run({ prompt, targets, template, visibility }, ctx) {
         const started = await ctx.client.post(`${API_PREFIX}/forge`, {
             prompt,
-            ...(target ? { target } : {}),
+            ...(targets ? { targets } : {}),
             ...(template ? { template } : {}),
             ...(visibility ? { visibility } : {}),
         }, { what: 'starting a forge' });
 
+        /*
+         * READ BACK FROM THE RESPONSE, never echoed from the arguments. The
+         * server resolves the default and is the authority on what it accepted
+         * -- a tool that reported what it ASKED for would claim a console the
+         * server had quietly dropped. `target` is the response's primary and
+         * is the pre-46 key, so it covers an older server too.
+         */
+        const forging = started.targets ?? (started.target ? [started.target] : [TARGET_DEFAULT]);
+
         return ok({
             slug: started.slug,
-            target: started.target ?? TARGET_DEFAULT,
+            targets: forging,
+            /* The primary, kept so a caller written against the one-console
+             * shape keeps reading something true. */
+            target: forging[0],
             visibility: started.visibility ?? VISIBILITY_DEFAULT,
             position: started.position ?? null,
             next: {
                 poll: { tool: 'get_build_log', arguments: { slug: started.slug } },
             },
-        }, `Forging "${started.slug}" for ${started.target ?? TARGET_DEFAULT}. `
+        }, `Forging "${started.slug}" for ${forging.join(', ')}. `
             + 'This takes 5-25 minutes. Poll get_build_log with that slug; do '
             + 'not call forge_game again for the same idea.');
     },

@@ -81,10 +81,15 @@ Options:
                      then ${DEFAULT_SERVER}.
   --scope <list>     login only: what to grant, comma-separated. Any of
                      ${SCOPES.join(', ')}. Defaults to all three.
-  --target <console> new/build only: ${TARGETS.join(', ')}.
-                     \`new\` defaults to wii; \`build\` detects it from your
-                     Makefile or CMakeLists and only needs this when it
-                     cannot tell.
+  --target <list>    new/build only: ${TARGETS.join(', ')}.
+                     \`new\` takes one OR MORE, comma-separated -- a game is
+                     for the consoles you pick, and \`--target wii,gba,psp\`
+                     is one forge, one run against the daily cap and three
+                     packages. Every console asked for must build, or the run
+                     fails. Defaults to wii.
+                     \`build\` takes one: it compiles code that already
+                     exists, and detects the console from your Makefile or
+                     CMakeLists, so it only needs this when it cannot tell.
   --visibility <v>   new only: ${VISIBILITY.join(', ')}. Defaults to private.
   --out <dir>        new/build only: where packages and artefacts land.
                      Defaults to ./dist
@@ -205,7 +210,25 @@ export function parseArgs(argv) {
             switch (arg) {
                 case '--server': options.server = value; break;
                 case '--scope': options.scope = parseScopeList(value); break;
-                case '--target': options.target = requireOneOf(arg, value, TARGETS); break;
+                case '--target': {
+                    /*
+                     * ONE OR MORE CONSOLES since Prompt 46 -- `--target
+                     * wii,gba,psp`. A game is for the consoles its creator
+                     * picks, and the server takes a `targets` list.
+                     *
+                     * `target` is kept beside it, as the primary, because
+                     * this package talks to a server that may be older than
+                     * it: one that predates Prompt 46 reads `target` and
+                     * ignores `targets`, so sending both means a single
+                     * console still works against either. A list against an
+                     * old server builds the first, which is the honest
+                     * degradation -- it cannot build what it does not know
+                     * about.
+                     */
+                    options.targets = parseList(arg, 'console', value, TARGETS);
+                    [options.target] = options.targets;
+                    break;
+                }
                 case '--visibility':
                     options.visibility = requireOneOf(arg, value, VISIBILITY); break;
                 case '--out': options.out = value; break;
@@ -263,20 +286,43 @@ function requireOneOf(flag, value, allowed) {
  * that never applies, which is server/pat.js's rule and the reason for
  * catching it here rather than after somebody has walked to a browser.
  */
-export function parseScopeList(value) {
+/**
+ * `a,b,c` into a validated list, in the canonical order of `allowed`.
+ *
+ * GENERALISED IN PROMPT 46, when `--target` became a list too. The two flags
+ * want exactly the same thing -- refuse unknown members BY NAME, refuse an
+ * empty list, and return them in a fixed order so two requests for the same
+ * set look identical afterwards -- and a second copy of that would have been
+ * a second set of words for the same refusal.
+ *
+ * `noun` is a word rather than the flag, so the message reads "unknown console
+ * \"snes\"" rather than "unknown --target": somebody who typed a console name
+ * is looking for the console name in the error.
+ *
+ * @param {string} flag the flag as typed, for the empty-list message
+ * @param {string} noun singular, for the unknown-member message
+ * @param {string} value the raw comma-separated argument
+ * @param {string[]} allowed the closed set, in canonical order
+ */
+export function parseList(flag, noun, value, allowed) {
     const asked = String(value).split(',').map((part) => part.trim()).filter(Boolean);
     if (asked.length === 0) {
-        throw new CliError(`--scope needs at least one of ${SCOPES.join(', ')}`);
+        throw new CliError(`${flag} needs at least one of ${allowed.join(', ')}`);
     }
-    const unknown = asked.filter((scope) => !SCOPES.includes(scope));
+    const unknown = asked.filter((member) => !allowed.includes(member));
     if (unknown.length > 0) {
         throw new CliError(
-            `unknown ${unknown.length === 1 ? 'scope' : 'scopes'} `
-            + `${unknown.map((s) => `"${s}"`).join(', ')}. `
-            + `Expected any of ${SCOPES.join(', ')}.`,
+            `unknown ${noun}${unknown.length === 1 ? '' : 's'} `
+            + `${unknown.map((one) => `"${one}"`).join(', ')}. `
+            + `Expected any of ${allowed.join(', ')}.`,
         );
     }
     /* Canonical order, so two logins asking for the same thing look the
-     * same in `forge tokens`. */
-    return SCOPES.filter((scope) => asked.includes(scope));
+     * same in `forge tokens` -- and so two forges for the same consoles
+     * produce the same argv. */
+    return allowed.filter((member) => asked.includes(member));
+}
+
+export function parseScopeList(value) {
+    return parseList('--scope', 'scope', value, SCOPES);
 }

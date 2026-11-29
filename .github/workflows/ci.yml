@@ -1,8 +1,28 @@
 name: CI
 
 # Red CI blocks every merge, from this workflow onward. See CLAUDE.md.
+#
+# EVERY PUSH TO A BRANCH WITH AN OPEN PR USED TO RUN THIS TWICE, and with an
+# unfiltered `push:` there was no way for it not to: the two events get
+# different `github.ref` values (`refs/heads/<branch>` and
+# `refs/pull/<n>/merge`), so they land in different concurrency groups and
+# neither cancels the other. Measured on 2026-11-29: one push produced runs
+# 46278782841 and 46278791240, both full builds of twelve container images at
+# roughly ninety minutes each.
+#
+# That was free while the org's included minutes covered it and stopped being
+# free on 2026-11-14, when they ran out and the overage began billing against
+# a $25/month Actions budget with `prevent_further_usage` set. At ~$0.54 a run
+# the duplicate alone would spend the month's budget in about twenty pushes.
+#
+# So `push` is scoped to `main` -- the post-merge gate, where there is no pull
+# request to report on -- and everything else is gated by `pull_request`,
+# whose run tests the merge commit rather than the branch tip and is the one
+# that reports a check on the PR. A branch with no PR open gets no run, which
+# is the intended trade: the gate exists to block a merge.
 on:
   push:
+    branches: [main]
   pull_request:
 
 concurrency:

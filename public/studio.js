@@ -17,6 +17,7 @@
  */
 
 import { api, initChrome, postJson, toast } from './app.js';
+import { connectionView } from './studio-view.js';
 
 const el = (id) => document.getElementById(id);
 
@@ -73,63 +74,24 @@ async function loadConnection() {
     }
 
     /*
-     * Three different impossibilities, three different sentences. The server
-     * supplies `reason` for the configuration ones because only it knows which
-     * variable is missing.
+     * Which sentence, and which buttons, is decided in studio-view.js -- five
+     * states including the one where a stored connection cannot be read, which
+     * must not render as "not connected". It lives in its own module because
+     * this file resolves its elements at import time and therefore cannot be
+     * loaded by `node --test`; see test/public/studio-view.test.js.
      */
-    if (!info.available) {
-        say(state, 'Connecting a repository is not available on this server.');
-        say(detail, info.reason);
-        connect.hidden = true;
-        disconnect.hidden = true;
-        taskSection.hidden = true;
-        return;
+    const view = connectionView(info);
+
+    say(state, view.state);
+    say(detail, view.detail);
+    connect.hidden = !view.showConnect;
+    disconnect.hidden = !view.showDisconnect;
+    taskSection.hidden = !view.showTask;
+    scopeNote.hidden = !view.showScopeNote;
+
+    if (view.kind === 'connected') {
+        await loadRepos();
     }
-
-    if (!info.signedIn) {
-        say(state, 'Sign in first, then you can connect a GitHub repository.');
-        say(detail, 'Everything you make starts private, and a connection belongs to one '
-            + 'account rather than to this server.');
-        connect.hidden = true;
-        disconnect.hidden = true;
-        taskSection.hidden = true;
-        return;
-    }
-
-    scopeNote.hidden = false;
-
-    /*
-     * A record that will not decrypt is NOT "not connected", and saying so
-     * would send the user round the connect flow to fix something that is not
-     * their problem. The server distinguishes them; so does this.
-     */
-    if (info.broken) {
-        say(state, 'There is a stored GitHub connection here that cannot be read.');
-        say(detail, `${info.error} Disconnect clears it, and then you can connect again.`);
-        connect.hidden = false;
-        disconnect.hidden = false;
-        taskSection.hidden = true;
-        return;
-    }
-
-    if (!info.connected) {
-        say(state, 'No GitHub account is connected yet.');
-        say(detail, null);
-        connect.hidden = false;
-        disconnect.hidden = true;
-        taskSection.hidden = true;
-        return;
-    }
-
-    say(state, `Connected as ${info.login ?? 'your GitHub account'}.`);
-    say(detail, info.connectedAt
-        ? `Connected ${new Date(info.connectedAt).toLocaleDateString()}, with the `
-            + `${info.scope ?? 'repo'} permission.`
-        : null);
-    connect.hidden = true;
-    disconnect.hidden = false;
-    taskSection.hidden = false;
-    await loadRepos();
 }
 
 /* ------------------------------------------------------------------ repos */

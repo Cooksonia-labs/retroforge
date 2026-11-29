@@ -60,6 +60,73 @@ Three lines per prompt, newest first.
   hyphen could collide with a slugified prompt in a queue keyed by slug.
   **Done when: `make test-js` 1395 pass, 0 fail, 0 skipped over 82 files, and
   each of the three scope checks fails its inventory test when mutated away.**
+## Prompts 32 & 33 — the audit pass: a marker that matched nothing
+
+- **A detector that supported eight consoles and claimed nine.** The `genesis`
+  marker matched NO file in this repository. It required `include
+  ...makefile.gen` or `$(MAKE) ...-f ...makefile.gen` on one line, and
+  `templates-genesis/top-down/Makefile` splits them -- `GEN_ARGS = -f
+  $(GDK)/makefile.gen` is an assignment, and the `$(MAKE) $(GEN_ARGS) release`
+  that consumes it names neither the flag nor the file. It LOOKED supported
+  because that template also declares `RETROFORGE_TARGET ?= genesis`, and a
+  declaration short-circuits the marker scan -- so the one project that could
+  have exercised the marker never reached it, and a foreign SGDK repository was
+  undetectable. **And detection alone would not have saved it:** `build.sh`
+  wanted a `.gen`, which is written by OUR template's copy step and not by
+  SGDK, so a stock checkout compiled and then died "produced no .gen"; and the
+  target stamp was written to `$game_dir/build/` without creating it, so a
+  project that compiles beside its sources died on a shell redirection AFTER a
+  successful build. Three defects, one shape: our bookkeeping failing on
+  somebody else's layout.
+- **Three tests named "every" that enumerated five, seven and four.** Prompt 40
+  added `nds`, `n64`, `genesis` and `dreamcast`, updated the test that counts
+  the targets -- which only checks each marker's `target` STRING is in
+  `TARGETS` and reads no Makefile -- and left the behavioural tables alone. So
+  "every marker routes to its own target" covered 5 of 9, "every real console
+  project in this repository" omitted all four new templates, and "removing a
+  marker changes the answer -- every one of them" mutated 4. The fix is
+  structural rather than four more rows: one `PER_MARKER_FIXTURE` table keyed by
+  target feeds both the routing and the mutation test with a completeness
+  assertion against `MARKERS`, so a tenth console shows up as a missing key.
+  Plus the test that would actually have caught it -- strip the declaration from
+  every real single-console template and assert the MARKER finds it, which is
+  the path a stranger's repository takes. A both-ways `gba`/`nds` assertion,
+  because devkitARM serves both and `build.sh` maps them to ONE image, so
+  confusing them compiles in the right container and writes the wrong console's
+  artifact. The unsupported-console refusal, which still offered five consoles
+  and told a Mega Drive owner they were unsupported, is now derived from the
+  marker table; its old assertion was `/devkitPro|PSPSDK|PSn00bSDK/`, an
+  alternation satisfiable by any one of three words however stale the rest.
+- **Done when:** `make test` **895 tests, 895 pass, 0 fail, 0 skipped** with
+  dependencies present (774 + 121 skipped without, which is what CI runs);
+  `./scripts/smoke.sh` stages **1-4 green**, and stage 5 green for **eight of
+  nine targets** -- wii and gc through the script, then ps1, gba, psp, genesis,
+  n64 and nds built directly and each passed its own oracle
+  (`check-psx/gba/pbp/genesis/n64/nds`). **The dreamcast leg is UNRUN here and
+  that is an image, not a defect:** `retroforge/toolchain-dreamcast:dev` is the
+  one box this machine has never built, and building it compiles two cross
+  compilers from source -- the local run was SIGTERMed 578 seconds into sh-elf
+  GCC 13.2.0 pass1. CI builds all twelve images and runs the same file, so that
+  is where this leg is proven. Every fix re-broken to prove its oracle bites --
+  the old genesis pattern fails 3 tests, the stale refusal fails 1, a renamed
+  `runTask` key and a plausible stand-in each fail the new seam test, a
+  one-letter oracle typo fails the path check, and dropping a console from
+  `build.sh`'s validator fails the new cross-language seam test. The foreign
+  SGDK case proven through a real Docker build: detected `genesis` by marker
+  with no declaration, `rom.bin -> dist/foreign-sgdk/genesis/foreign-sgdk.gen`,
+  bytes identical to the project's own `out/rom.bin`; and no regression on ours
+  -- `top-down.gen (131072 bytes)`, `check-genesis.py` OK. **Two gaps closed on
+  the Prompt 32 side:** `runTask: repoTask` in `readGitHub`, the single line
+  joining `POST /api/github/task` to the pipeline, had no assertion at all
+  (every `runTask` in the suite is an injected fake, so renaming it leaves the
+  suite green and the route answering 501); and `public/studio.js`, which had no
+  test because it resolves its elements at import time, now keeps its DOM and
+  hands the decision to `public/studio-view.js` -- where a stored connection
+  that cannot be READ is asserted not to render as "not connected". **One thing
+  is UNRUN and labelled:** the new opt-in `SMOKE_GITHUB` stage, which asserts
+  the remote's default branch does not move, needs an OAuth app, a stored token
+  and a throwaway repo, and spends money; its skip and refusal paths are proven,
+  its live path is not.
 
 ## Prompt 40 — the Dreamcast: a burned CD-R, and a proof that had to change
 

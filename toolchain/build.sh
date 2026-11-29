@@ -445,6 +445,15 @@ cat "$log"
 # Record which console these objects are for, so the next run can tell. Written
 # only on success: a stamp left by a failed build would let a later run of the
 # other target reuse half-built objects from this one.
+#
+# mkdir FIRST, because build/ is the PROJECT's directory and not ours. Every
+# template here happens to make one, so this line was not needed until
+# repositories arrived; a project that compiles straight to object files beside
+# its sources COMPILED FINE and then died on this redirection with a bare
+# "No such file or directory" -- our bookkeeping failing after their build
+# succeeded, which is the same shape as the missing .gen above. The read side
+# has always been guarded (`-d "$game_dir/build"`); only the write was not.
+mkdir -p "$(dirname "$stamp")"
 echo "$target" >"$stamp"
 
 # The Wii keeps dist/<game>/boot.dol -- see the note at the top of this file
@@ -639,13 +648,32 @@ elif [[ "$target" == genesis ]]; then
     # templates-genesis/top-down/Makefile copies SGDK's out/rom.bin to
     # $(TARGET).gen for this -- so prefer <game-name>.gen and otherwise accept
     # a single .gen, never guessing between several.
+    #
+    # AND THEN out/rom.bin, WHICH IS WHAT AN IMPORTED REPOSITORY PRODUCES.
+    # That copy step is OUR template's, not SGDK's: makefile.gen writes
+    # out/rom.bin and stops. So before the Prompt 32-33 audit a foreign SGDK
+    # checkout died here with "produced no .gen" having compiled perfectly --
+    # detection returning the right target is not the same as a green build,
+    # and Prompt 33's done-when is a green build.
+    #
+    # Last in the order on purpose: the template still writes .gen and is
+    # still preferred, so nothing about the nine-console smoke stage changes.
+    # An ambiguous .gen is still a refusal rather than falling through to
+    # rom.bin -- "several .gen files" means something went wrong, and guessing
+    # past it would ship one of them.
     gen="$game_dir/$game_name.gen"
     if [[ ! -f "$gen" ]]; then
         shopt -s nullglob
         roms=("$game_dir"/*.gen)
         shopt -u nullglob
         case ${#roms[@]} in
-            0) die "build succeeded but produced no .gen in $game_arg" ;;
+            0)
+                if [[ -f "$game_dir/out/rom.bin" ]]; then
+                    gen="$game_dir/out/rom.bin"
+                else
+                    die "build succeeded but produced no .gen and no out/rom.bin in $game_arg"
+                fi
+                ;;
             1) gen="${roms[0]}" ;;
             *) die "build produced ${#roms[@]} .gen files in $game_arg; expected $game_name.gen" ;;
         esac

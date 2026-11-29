@@ -75,12 +75,19 @@ async function serve(repoRoot, queue) {
  * server closes the connection, which is itself the thing most of these
  * tests are asserting.
  */
-async function readStream(url, { timeoutMs = 5000 } = {}) {
+async function readStream(url, { timeoutMs = 5000, onOpen = null } = {}) {
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), timeoutMs);
     let body = '';
     try {
         const response = await fetch(url, { signal: abort.signal });
+        /* The response headers are in, so the server has accepted the stream
+         * and its poller is now running. A caller that has to act WHILE the
+         * stream is open needs to time from here, not from the call -- see the
+         * restart test. */
+        if (onOpen) {
+            onOpen();
+        }
         if (response.status !== 200) {
             return { status: response.status, json: await response.json(), events: [] };
         }
@@ -242,11 +249,39 @@ test('a re-forge over the same slug is announced as a restart', { skip: !express
     const queue = stubQueue({ slug: 'redone-game', state: 'running', position: 0 });
     const base = await serve(repoRoot, queue);
 
-    const pending = readStream(`${base}/api/forge/redone-game/stream`);
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    /*
+     * TWO WAITS, AND THE FIRST ONE IS A CONDITION RATHER THAN A SLEEP.
+     *
+     * The restart is only detectable if the poller read the OLD header before
+     * the rewrite: it reports `restarted` from the `**Started:**` stamp
+     * CHANGING, so a stream that only ever sees the new file reports nothing
+     * and this test fails with "the restart went unannounced".
+     *
+     * The old version slept 60ms from the moment `readStream` was CALLED, and
+     * that budget included connecting -- so under load the connect alone could
+     * eat it, the poller had never run, and the test failed. Seen for real in a
+     * full `make test` with CI and a docker build competing; it passed 3/3 when
+     * run alone seconds later, and reproduces on demand by setting the first
+     * wait to 0.
+     *
+     * Waiting for `onOpen` removes connect latency from the budget entirely,
+     * and the remaining sleep is then a generous multiple of FAST.pollMs rather
+     * than a number that happened to work.
+     */
+    const opened = (() => {
+        let signal;
+        const promise = new Promise((resolve) => { signal = resolve; });
+        return { promise, signal: () => signal() };
+    })();
+
+    const pending = readStream(`${base}/api/forge/redone-game/stream`, {
+        onOpen: opened.signal,
+    });
+    await opened.promise;
+    await new Promise((resolve) => setTimeout(resolve, FAST.pollMs * 12));
 
     writeFileSync(path, `${header('2026-10-18T09:00:00Z')}brand new line\n`);
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    await new Promise((resolve) => setTimeout(resolve, FAST.pollMs * 12));
     writeRecord(repoRoot, 'redone-game', 'ok');
     queue.current = { slug: 'redone-game', state: 'done', position: null };
 

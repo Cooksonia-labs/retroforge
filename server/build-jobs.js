@@ -64,6 +64,7 @@ import {
     writeManifest,
 } from './manifest.js';
 import { TARGETS } from '../forge/game-json.js';
+import { askArgv } from './studio-ask.js';
 
 /** Where an upload is written. Under workspace/, which is gitignored. */
 export const BUILDS_DIR = join('workspace', 'builds');
@@ -381,5 +382,58 @@ export function defaultSpawnBuild({ repoRoot, dir, target, log }) {
          */
         header: `# Build log\n\n- **Started:** ${new Date().toISOString()}\n`
             + `- **Target:** ${target ?? 'detected from the project'}\n\n`,
+    });
+}
+
+/** How many finished build trees are kept before the oldest is reclaimed. */
+export const KEPT_BUILDS = 20;
+
+/**
+ * A `remember({owner, id})` that keeps the last KEPT_BUILDS builds and drops
+ * the rest.
+ *
+ * HERE RATHER THAN IN build.js BECAUSE THE PATHS ARE HERE. Every directory it
+ * deletes is one this module computes -- sourceDir, logFor, outputDir -- and
+ * reclamation that lives apart from the path functions is how a fourth kind
+ * of build output gets forgotten.
+ *
+ * EVERY PATH IS DERIVED FROM A BUILD ID, which is the property that makes
+ * POST /api/build/project safe. That route compiles a directory the USER
+ * owns -- a game, or a clone -- and nothing reachable from an id is ever the
+ * user's own tree, so no amount of churn can reclaim somebody's source. A
+ * reclaimer that took a directory as an argument would not have that
+ * property, which is why this one does not.
+ *
+ * Bounded because the server is meant to stay up, the reason queue.js bounds
+ * its `finished` map. Both the SOURCE and the OUTPUT go: an uploaded tree is
+ * somebody's code and there is no reason to keep it once they have their
+ * artefacts.
+ */
+export function createReclaimer({ repoRoot, keep = KEPT_BUILDS }) {
+    const kept = [];
+    return function remember({ owner, id }) {
+        kept.push({ owner, id });
+        while (kept.length > keep) {
+            const old = kept.shift();
+            rmSync(sourceDir(repoRoot, old.owner, old.id), { recursive: true, force: true });
+            rmSync(logFor(repoRoot, old.owner, old.id), { force: true });
+            rmSync(outputDir(repoRoot, old.id), { recursive: true, force: true });
+        }
+    };
+}
+
+/**
+ * Spawns `node forge/ask.js <request.json>` with its output going to the log.
+ *
+ * The same shape as defaultSpawnBuild, because the queue cannot tell the two
+ * apart and should not have to: both are a child process whose stdout is the
+ * job's log and whose exit code is its verdict.
+ */
+export function defaultSpawnAsk({ repoRoot, request, log }) {
+    return spawnWithLog({
+        repoRoot,
+        argv: askArgv({ request }),
+        log,
+        header: `# Ask log\n\n- **Started:** ${new Date().toISOString()}\n\n`,
     });
 }

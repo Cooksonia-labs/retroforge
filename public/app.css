@@ -47,6 +47,8 @@
   --bezel-line:#35303d;
   --con-bg:#0d0b10; --con-ink:#d6dde3; --con-dim:#6b6478;
   --con-ok:#7fd8a8; --con-err:#f3a097;
+  --code-comment:#6b6478; --code-keyword:#f0a420; --code-string:#7fd8a8;
+  --code-number:#c9a0ff; --code-type:#7fc8f8;
   --focus:#f5c56a;
   --shadow:rgba(0,0,0,.35);
   --edge:rgba(0,0,0,.35); /* pressed bottom edge on buttons */
@@ -68,6 +70,8 @@
     --bezel:#2a2733; --bezel-line:#413c4a;
     --con-bg:#0d0b10; --con-ink:#d6dde3; --con-dim:#6b6478;
     --con-ok:#7fd8a8; --con-err:#f3a097;
+    --code-comment:#6b6478; --code-keyword:#f0a420; --code-string:#7fd8a8;
+    --code-number:#c9a0ff; --code-type:#7fc8f8;
     --focus:#8a5e05;
     --shadow:rgba(38,35,29,.14);
     --edge:rgba(0,0,0,.22);
@@ -86,6 +90,8 @@
   --bezel:#2a2733; --bezel-line:#413c4a;
   --con-bg:#0d0b10; --con-ink:#d6dde3; --con-dim:#6b6478;
   --con-ok:#7fd8a8; --con-err:#f3a097;
+  --code-comment:#6b6478; --code-keyword:#f0a420; --code-string:#7fd8a8;
+  --code-number:#c9a0ff; --code-type:#7fc8f8;
   --focus:#8a5e05;
   --shadow:rgba(38,35,29,.14);
   --edge:rgba(0,0,0,.22);

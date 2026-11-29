@@ -39,6 +39,7 @@ import { DEVICE_CODES } from './device.js';
  *
  *   nothing will help      NOT_FOUND, NOT_YOURS, BAD_REQUEST, UNSUPPORTED_MEDIA,
  *                          BODY_TOO_LARGE, NOT_CONFIGURED
+ *   fix the repository     BRANCH_REFUSED
  *   wait and retry         ALREADY_FORGING, SLUG_TAKEN, QUEUE_FULL, STREAM_BUSY,
  *                          FREE_TIER_EXHAUSTED, FREE_TIER_PAUSED
  *   change the account     STORED_GAMES_LIMIT, BYOK_*
@@ -59,6 +60,16 @@ export const API_CODES = Object.freeze({
 
     /* Collisions and back-pressure. */
     ALREADY_FORGING: 'already_forging',
+
+    /*
+     * Prompt 47. A Studio save could not be committed because of where HEAD
+     * is -- detached, on the default branch, or on a branch that is not
+     * `agent/*`. Its own code rather than BAD_REQUEST because the request was
+     * fine and the REPOSITORY is in a state that forbids it, which is what a
+     * client has to tell the user and may have to offer to fix. The rule is
+     * forge/git.js's `commitAll` and is not restated here.
+     */
+    BRANCH_REFUSED: 'branch_refused',
     SLUG_TAKEN: 'slug_taken',
     QUEUE_FULL: 'queue_full',
     STREAM_BUSY: 'stream_busy',

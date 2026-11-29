@@ -2,6 +2,41 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 47 — the IDE: your code, visible and editable
+
+- **The exported source tree is FLATTENED, and the obvious layout is the one
+  that breaks.** A game directory alone does not compile: its `main.c` calls
+  functions declared in `templates/common`, twenty-six files that are not
+  inside it. Shipping those as a sibling `common/` is what the game's own
+  Makefile looks for first and it works perfectly in a checkout — and dies the
+  moment `forge build` uploads the tree, because the server hands the uploaded
+  directory to `import <dir>` AS the game directory, so nothing above it
+  exists on the far side. Flattened into `source/`, `SOURCES` already compiles
+  it and `INCLUDES` already finds its headers. Proven rather than argued: the
+  extracted zip builds a 1,571,664-byte `boot.dol` in `/tmp` with nothing
+  around it, and `forge open` → `forge build` round-trips the same tree
+  through the server. The templates' shared-layer guard had to change to allow
+  it — it tested whether `COMMON` was SET, a proxy, instead of whether the
+  engine can be compiled, which is the rule.
+- **Build compiles a DIRECTORY, not a branch, and `/api/build/repo` would have
+  looked like it worked.** That route takes the `owner/repo` leg, which runs
+  `prepareClone` — `checkout --detach origin/<default>`, `reset --hard`,
+  `clean -fdx`. A Build button wired there would destroy the uncommitted edit
+  AND compile the default branch instead of the user's unpushed `agent/*`
+  work, reporting success the whole way. `POST /api/v1/build/project` builds
+  the tree as it sits. Save commits rather than merely writing, for the
+  adjacent reason: a reused clone is hard-reset before every session, so an
+  uncommitted edit does not survive to the next one.
+- **`git add --all` was committing build output into strangers' repositories,
+  and that predates this prompt.** Since Prompt 33 the agent's own `run_build`
+  compiles a clone in place, so agent pull requests could carry object files, a
+  `.elf` and a `.dol`. Prompt 47 made it routine by giving the user a Build
+  button over the same clone — one real run left seventeen untracked
+  artefacts beside the edit. `commitAll` now stages tracked changes plus
+  non-artefact untracked files; the rule is about untracked files rather than
+  names, because a pathspec exclusion would silently stop committing a project
+  that legitimately versions a `build/` directory.
+
 ## Prompt 37 — the public API, and a record that did not say who paid
 
 - **`/api/v1` is a URL REWRITE, not a second registration, and that is the
@@ -611,6 +646,116 @@ Three lines per prompt, newest first.
   `check-genesis-boot.sh` pass and reject their negative controls,
   `make test-c` runs the top-down suite five times, and the picker lists six
   consoles.
+
+## Prompt 35 — the Studio UI, and a live log the parent could not have written
+
+- **The workspace is gated on `requireUser`, NOT on the connect panel, and
+  that one decision is what makes the feature exist on this machine.**
+  `/api/github` reports `available:false` unless five separate things are
+  configured, so the obvious reading of "connected repo + file tree" -- nest
+  the panels inside the Connect gate -- would have made every one of them
+  invisible on any instance nobody has set up an OAuth app for, including the
+  one that has to demonstrate them. Every panel reads LOCAL DISK: a clone, its
+  `PLAN.md`, its toolchain, the session ledger. Two gates, one page, and
+  `createApp` is built in the test with no `github` key at all so the
+  condition is asserted rather than assumed. **Done when: `studio.html?repo=`
+  renders five milestones off the real `templates/stealth-3d/PLAN.md`, 2 of 5
+  done, with no credential anywhere on the machine.**
+- **The live log is written by the CHILD, because the parent is asleep.** The
+  obvious approach -- tee `studioSession`'s existing `say` callback into a
+  file -- cannot work, and the reason is one line: `runClaudeViaSdk` drives
+  the agent with **`spawnSync`**, so the parent blocks for the whole session
+  and every `say()` fires before it starts or after it ends. Teeing it yields
+  six lines, ninety minutes of silence, then a burst: the end-of-run
+  `.task-log.md` with extra machinery. So `sessionLogPath` travels to the
+  worker through `request.json`, the single existing `record` sink at
+  `agent-sdk.js` is widened to an optional `onToolCall`, and the header
+  carries the start timestamp because `server/tail.js` tells a re-run from a
+  continuation by fingerprinting it. **Done when: a tool call is readable by
+  another process BEFORE the session ends -- asserted by reading the file from
+  inside a later tool call -- and buffering instead of flushing fails six
+  assertions.**
+- **The build matrix names the instance, not the project, because the
+  per-repository version has no data source.** Four measurements, not an
+  opinion: a studio session builds for exactly ONE target; the attempt is
+  recorded as `attempt N: BUILT|FAILED` with the console only in the string
+  handed to the agent; `prepareClone` runs `git clean -fdx`, which destroys
+  `build/.retroforge-target` every session; and `game.json` keeps one build,
+  overwritten on re-run. Nine green cells would be fiction and nine "n/a"
+  cells the same dishonesty inverted, so the table reports what this instance
+  has forged per console and the heading says so. The project's own console is
+  a strip beside it from `detectToolchain` -- whose REFUSAL is designed first,
+  since it refuses on Retro Forge's own root exactly as `CLAUDE.md` predicts.
+  **Done when: a console nobody has built reads "Never built here" and not
+  "failed", and the refusal carries its reason and the markers it looked for.**
+
+## Prompts 32 & 33 — the audit pass: a marker that matched nothing
+
+- **A detector that supported eight consoles and claimed nine.** The `genesis`
+  marker matched NO file in this repository. It required `include
+  ...makefile.gen` or `$(MAKE) ...-f ...makefile.gen` on one line, and
+  `templates-genesis/top-down/Makefile` splits them -- `GEN_ARGS = -f
+  $(GDK)/makefile.gen` is an assignment, and the `$(MAKE) $(GEN_ARGS) release`
+  that consumes it names neither the flag nor the file. It LOOKED supported
+  because that template also declares `RETROFORGE_TARGET ?= genesis`, and a
+  declaration short-circuits the marker scan -- so the one project that could
+  have exercised the marker never reached it, and a foreign SGDK repository was
+  undetectable. **And detection alone would not have saved it:** `build.sh`
+  wanted a `.gen`, which is written by OUR template's copy step and not by
+  SGDK, so a stock checkout compiled and then died "produced no .gen"; and the
+  target stamp was written to `$game_dir/build/` without creating it, so a
+  project that compiles beside its sources died on a shell redirection AFTER a
+  successful build. Three defects, one shape: our bookkeeping failing on
+  somebody else's layout.
+- **Three tests named "every" that enumerated five, seven and four.** Prompt 40
+  added `nds`, `n64`, `genesis` and `dreamcast`, updated the test that counts
+  the targets -- which only checks each marker's `target` STRING is in
+  `TARGETS` and reads no Makefile -- and left the behavioural tables alone. So
+  "every marker routes to its own target" covered 5 of 9, "every real console
+  project in this repository" omitted all four new templates, and "removing a
+  marker changes the answer -- every one of them" mutated 4. The fix is
+  structural rather than four more rows: one `PER_MARKER_FIXTURE` table keyed by
+  target feeds both the routing and the mutation test with a completeness
+  assertion against `MARKERS`, so a tenth console shows up as a missing key.
+  Plus the test that would actually have caught it -- strip the declaration from
+  every real single-console template and assert the MARKER finds it, which is
+  the path a stranger's repository takes. A both-ways `gba`/`nds` assertion,
+  because devkitARM serves both and `build.sh` maps them to ONE image, so
+  confusing them compiles in the right container and writes the wrong console's
+  artifact. The unsupported-console refusal, which still offered five consoles
+  and told a Mega Drive owner they were unsupported, is now derived from the
+  marker table; its old assertion was `/devkitPro|PSPSDK|PSn00bSDK/`, an
+  alternation satisfiable by any one of three words however stale the rest.
+- **Done when:** `make test` **895 tests, 895 pass, 0 fail, 0 skipped** with
+  dependencies present (774 + 121 skipped without, which is what CI runs);
+  `./scripts/smoke.sh` stages **1-4 green**, and stage 5 green for **eight of
+  nine targets** -- wii and gc through the script, then ps1, gba, psp, genesis,
+  n64 and nds built directly and each passed its own oracle
+  (`check-psx/gba/pbp/genesis/n64/nds`). **The dreamcast leg is UNRUN here and
+  that is an image, not a defect:** `retroforge/toolchain-dreamcast:dev` is the
+  one box this machine has never built, and building it compiles two cross
+  compilers from source -- the local run was SIGTERMed 578 seconds into sh-elf
+  GCC 13.2.0 pass1. CI builds all twelve images and runs the same file, so that
+  is where this leg is proven. Every fix re-broken to prove its oracle bites --
+  the old genesis pattern fails 3 tests, the stale refusal fails 1, a renamed
+  `runTask` key and a plausible stand-in each fail the new seam test, a
+  one-letter oracle typo fails the path check, and dropping a console from
+  `build.sh`'s validator fails the new cross-language seam test. The foreign
+  SGDK case proven through a real Docker build: detected `genesis` by marker
+  with no declaration, `rom.bin -> dist/foreign-sgdk/genesis/foreign-sgdk.gen`,
+  bytes identical to the project's own `out/rom.bin`; and no regression on ours
+  -- `top-down.gen (131072 bytes)`, `check-genesis.py` OK. **Two gaps closed on
+  the Prompt 32 side:** `runTask: repoTask` in `readGitHub`, the single line
+  joining `POST /api/github/task` to the pipeline, had no assertion at all
+  (every `runTask` in the suite is an injected fake, so renaming it leaves the
+  suite green and the route answering 501); and `public/studio.js`, which had no
+  test because it resolves its elements at import time, now keeps its DOM and
+  hands the decision to `public/studio-view.js` -- where a stored connection
+  that cannot be READ is asserted not to render as "not connected". **One thing
+  is UNRUN and labelled:** the new opt-in `SMOKE_GITHUB` stage, which asserts
+  the remote's default branch does not move, needs an OAuth app, a stored token
+  and a throwaway repo, and spends money; its skip and refusal paths are proven,
+  its live path is not.
 
 ## Prompt 34 — long-project mode, and the GX 3D stealth starter
 

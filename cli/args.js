@@ -90,7 +90,8 @@ export const USAGE = `forge -- Retro Forge from your terminal.
   forge new "<prompt>"               forge a game on the server and download it
   forge build [<dir>]                build local code on the server's toolbox
   forge list                         the games you can see
-  forge open <slug>                  open a game's page in your browser
+  forge open <slug> [<dir>]          pull a game's source into a folder
+                                     (--browser opens its page instead)
   forge publish <slug>               put one of your games in the gallery
   forge tokens                       the access tokens on your account
 
@@ -163,7 +164,7 @@ const VALUED = new Map([
 ]);
 
 /** Flags that are simply on. */
-const BOOLEAN = new Set(['--from-repo', '--json', '--no-download', '--mine']);
+const BOOLEAN = new Set(['--from-repo', '--json', '--no-download', '--mine', '--browser']);
 
 /**
  * argv (without node and the script) into a command and its options.
@@ -209,6 +210,11 @@ export function parseArgs(argv) {
                 options.json = true;
             } else if (arg === '--mine') {
                 options.mine = true;
+            } else if (arg === '--browser') {
+                /* Prompt 47 changed what `forge open` does. This asks for
+                 * what it used to do, rather than deleting it out from under
+                 * anybody's script. */
+                options.browser = true;
             } else {
                 options.download = false;
             }

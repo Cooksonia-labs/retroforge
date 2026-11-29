@@ -1834,6 +1834,147 @@ studio_workspace() {
 studio_workspace
 
 # ---------------------------------------------------------------------------
+# Stage 11: Prompt 47's done-when, through the real toolchain.
+#
+# The sequence test/server/done-when-ide.test.js runs with the spawn injected,
+# run here for real: pull the source the way the website and `forge open` both
+# emit it, compile it OUTSIDE the repository, break it the way a person would,
+# compile again, parse what the compiler actually said with the module the
+# Problems panel uses, fix it, and compile once more.
+#
+# WHAT ONLY THIS STAGE CAN PROVE is that the EXPORTED LAYOUT COMPILES. Every
+# other gate sees the tree in its checkout, where `../../templates/common`
+# resolves; this one extracts it to a scratch directory where it does not, and
+# where `toolchain/build.sh` takes its single-mount `/game` path. That is the
+# arrangement a download and a `forge open` really produce, and the one a
+# sibling-`common/` layout fails -- silently, because it works in a checkout.
+#
+# It also exercises the `/game/` prefix in the parser against output nobody
+# wrote by hand. The unit test has a transcript; this produces one.
+#
+# Needs docker. Skipped without it, loudly.
+# ---------------------------------------------------------------------------
+
+done_when_ide() {
+    if ! command -v docker >/dev/null 2>&1; then
+        skip "the IDE done-when (stage 11)" "docker is not on PATH"
+        return
+    fi
+
+    say "stage 11: the exported source compiles, breaks and recovers"
+
+    local game="games/pong-but-the-paddles-are-sharks"
+    if [ ! -d "$game" ]; then
+        skip "the IDE done-when (stage 11)" "no forged game in this checkout"
+        return
+    fi
+
+    local out
+    out="$(mktemp -d "${TMPDIR:-/tmp}/retroforge-donewhen.XXXXXX")"
+    # shellcheck disable=SC2064
+    trap "rm -rf '$out'" RETURN
+
+    # 1. The export, through the SAME function the route and the CLI use.
+    node -e '
+      Promise.all([import("./server/source.js"), import("node:fs"), import("node:path")])
+        .then(([src, fs, path]) => {
+          const files = src.collectSource({
+            repoRoot: process.cwd(),
+            slug: "pong-but-the-paddles-are-sharks",
+          });
+          if (files.length < 20) {
+            throw new Error(`expected a whole tree, got ${files.length} files`);
+          }
+          if (!files.some((f) => f.shared)) {
+            throw new Error("the export carries no shared engine");
+          }
+          for (const file of files) {
+            const at = path.join(process.argv[1], file.path);
+            fs.mkdirSync(path.dirname(at), { recursive: true });
+            fs.copyFileSync(file.at, at);
+          }
+          process.stdout.write(`${files.length}\n`);
+        }).catch((e) => { console.error(e.message); process.exit(1); });
+    ' "$out" > "$out/.count" \
+        || die "stage 11: the source export failed"
+    say "stage 11: exported $(cat "$out/.count") files to a scratch directory"
+
+    # 2. It compiles out there, with nothing around it.
+    ./toolchain/build.sh "$out" > "$out/.build1.log" 2>&1 \
+        || { tail -30 "$out/.build1.log"; die "stage 11: the exported tree does not compile"; }
+    say "stage 11: the exported tree compiles outside the repository"
+
+    # 3. Break it the way a person would, and compile again.
+    node -e '
+      Promise.all([import("node:fs")]).then(([fs]) => {
+        const at = `${process.argv[1]}/source/main.c`;
+        const text = fs.readFileSync(at, "utf8");
+        const lines = text.split("\n");
+        const i = lines.findIndex((l) => /^static .*;$/.test(l.trim()));
+        if (i === -1) { throw new Error("no declaration to break"); }
+        lines[i] = lines[i].replace(/;$/, "");
+        fs.writeFileSync(at, lines.join("\n"));
+        process.stdout.write(`${i + 1}\n`);
+      }).catch((e) => { console.error(e.message); process.exit(1); });
+    ' "$out" > "$out/.broke" \
+        || die "stage 11: could not introduce the syntax error"
+    say "stage 11: removed a semicolon at line $(cat "$out/.broke")"
+
+    ./toolchain/build.sh "$out" > "$out/.build2.log" 2>&1 && {
+        die "stage 11: the broken tree compiled, so the error was not real"
+    }
+
+    # 4. The Problems panel's own parser, over the output just produced.
+    node -e '
+      Promise.all([import("./public/problems.js"), import("./server/source.js"),
+                   import("node:fs")])
+        .then(([pb, src, fs]) => {
+          const log = fs.readFileSync(`${process.argv[1]}/.build2.log`, "utf8");
+          const { problems, errors, first } = pb.parseProblems(log);
+          if (errors === 0) {
+            throw new Error("the compiler failed and the parser found no errors");
+          }
+          if (!first) { throw new Error("no first error to start at"); }
+          // THE /game/ PREFIX IS GONE: an out-of-repo build is the single-mount
+          // case, and a path nothing in the tree matches is a dead row.
+          if (first.file.startsWith("/")) {
+            throw new Error(`the container prefix survived: ${first.file}`);
+          }
+          // AND IT RESOLVES BACK ONTO THE REAL LISTING, which is what makes the
+          // row clickable rather than decorative.
+          const paths = src.collectSource({
+            repoRoot: process.cwd(),
+            slug: "pong-but-the-paddles-are-sharks",
+          }).map((f) => f.path);
+          const at = pb.locate(first.file, paths);
+          if (at === null) {
+            throw new Error(`${first.file} resolves to nothing in the tree`);
+          }
+          process.stdout.write(`${errors} error(s); start at ${at}:${first.line}\n`);
+        }).catch((e) => { console.error(e.message); process.exit(1); });
+    ' "$out" \
+        || die "stage 11: the Problems parser did not read the real build output"
+
+    # 5. Fix it, and compile once more.
+    node -e '
+      import("node:fs").then((fs) => {
+        const at = `${process.argv[1]}/source/main.c`;
+        const line = Number(fs.readFileSync(`${process.argv[1]}/.broke`, "utf8").trim());
+        const lines = fs.readFileSync(at, "utf8").split("\n");
+        lines[line - 1] = `${lines[line - 1]};`;
+        fs.writeFileSync(at, lines.join("\n"));
+      }).catch((e) => { console.error(e.message); process.exit(1); });
+    ' "$out" || die "stage 11: could not repair the syntax error"
+
+    ./toolchain/build.sh "$out" > "$out/.build3.log" 2>&1 \
+        || { tail -30 "$out/.build3.log"; die "stage 11: the repaired tree does not compile"; }
+
+    say "stage 11 ok -- exported, compiled, broke, parsed, fixed, compiled"
+}
+
+done_when_ide
+
+# ---------------------------------------------------------------------------
 
 echo
 if [ "${#skipped[@]}" -gt 0 ]; then

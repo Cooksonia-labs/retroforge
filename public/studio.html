@@ -21,6 +21,38 @@
 <meta name="twitter:title" content="Studio — Retro Forge">
 <meta name="twitter:description" content="Connect a GitHub repository and have the agent do one task in it, delivered as a pull request you review.">
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="editor.css">
+
+<!-- CodeMirror 6.65.7 from cdnjs, pinned by version AND by hash, with
+     crossorigin because an `integrity` without it is silently not enforced.
+     scripts/check-cdn-pins.sh is the gate. Every hash was computed from the
+     bytes the CDN actually serves, not copied from the cdnjs API.
+
+     CODEMIRROR RATHER THAN MONACO, AND THE REASON IS MEASURED. This build is
+     UMD -- confirmed by reading the first bytes, which test for
+     `module.exports` and then `define.amd` -- so it is two script tags, no
+     bundler, and every byte is SRI-pinnable. monaco-editor on cdnjs is 289
+     files behind an AMD loader that fetches hash-named workers at runtime
+     whose URLs never appear in our HTML, so SRI could pin `loader.js` and
+     NOTHING it loads. "Pinned" would have been a half-truth, and this repo's
+     own rule is plain HTML/CSS/JS with no build step.
+
+     mode/clike is C; it is the only grammar here, and studio-editor.js names
+     no mode for anything else rather than asking for one that is absent.
+
+     If any of this fails to load, studio-editor.js falls back to a plain
+     <textarea> AND SAYS SO on the page. A blank panel would be worse than a
+     plain one. -->
+<link rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/6.65.7/codemirror.min.css"
+      integrity="sha512-uf06llspW44/LZpHzHT6qBOIVODjWtv4MxCricRxkzvopAlSWnTf6hpZTFxuuZcuNE9CBQhqE0Seu1CoRk84nQ=="
+      crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/6.65.7/codemirror.min.js"
+        integrity="sha512-8RnEqURPUc5aqFEN04aQEiPlSAdE0jlFS/9iGgUyNtwFnSKCXhmB6ZTNl7LnDtDWKabJIASzXrzD0K+LYexU9g=="
+        crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/6.65.7/mode/clike/clike.min.js"
+        integrity="sha512-l8ZIWnQ3XHPRG3MQ8+hT1OffRSTrFwrph1j1oc1Fzc9UKVGef5XN9fdO0vm3nW0PRgQ9LJgck6ciG59m69rvfg=="
+        crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
 <body>
 
@@ -119,6 +151,49 @@
               builds as exactly one of them, marked below.</p>
             <ul class="conlist" id="consoles"></ul>
           </div>
+        </div>
+
+        <!-- Prompt 47. The editor, the build, and what the compiler said.
+             Between the file list and the plan because that is the order the
+             work happens in: pick a file, change it, build it, read the
+             errors. No AI is involved in any of it -- the session button
+             further down is the only thing here that spends a token. -->
+        <div class="panel block" id="ed-panel" hidden>
+          <h3>Editor</h3>
+          <p class="note" id="ed-state">Pick a file on the left to open it.</p>
+
+          <div class="edhead" id="ed-head" hidden>
+            <code id="ed-path">—</code>
+            <span class="note" id="ed-meta"></span>
+            <button class="btn small" id="ed-save" type="button">Save</button>
+            <button class="btn small quiet" id="ed-build" type="button">Build</button>
+          </div>
+
+          <!-- The agent half of the loop. Deliberately BELOW the editor and
+               separate from Save and Build: those three cost nothing and this
+               one spends tokens, so it should not sit in the same row as the
+               buttons somebody presses without thinking. -->
+          <div class="askbox" id="ask-box" hidden>
+            <label class="fieldlab" for="ask-prompt">Ask the agent</label>
+            <input id="ask-prompt" type="text" maxlength="2000" autocomplete="off"
+                   placeholder="make the sharks turn faster"
+                   aria-describedby="ask-note">
+            <button class="btn small quiet" id="ask-go" type="button">Ask</button>
+          </div>
+          <p class="note" id="ask-note">Changes land as an ordinary commit on the
+            same branch, beside the ones you make by hand. Select code first to
+            point the agent at it.</p>
+          <p class="note" id="ask-status" hidden></p>
+          <!-- Save COMMITS on the agent/* branch rather than merely writing,
+               and the reason is not convenience: a reused clone is hard-reset
+               before every session, so an uncommitted edit does not survive
+               to the next one. -->
+          <div id="ed-mount" hidden></div>
+          <p class="note" id="ed-status" hidden></p>
+
+          <h3 style="margin-top:22px">Problems</h3>
+          <p class="note" id="pb-note">No build yet.</p>
+          <ul class="problems" id="pb-list"></ul>
         </div>
 
         <div class="panel block">

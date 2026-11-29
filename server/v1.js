@@ -57,26 +57,30 @@ export const LEGACY_BASE = '/api';
  * it is a browser round trip with state cookies, half of it redirects, and
  * none of it is a resource a script drives.
  *
- * `/api/studio` JOINED THE LIST WHEN PROMPT 35 MET THIS PROMPT, and the way
- * it joined is the argument for the denylist being a denylist. Prompt 35's
- * eight `/api/studio/*` routes were written against a server with no
- * versioned API; this file's rewrite then published every one of them,
- * undeclared, and test/server/v1.test.js failed with the list. That is the
- * mechanism working: a new route IS public until somebody says otherwise,
- * and the gate makes them say it.
+ * `/api/studio` SPENT EXACTLY ONE MERGE ON THIS LIST, and the round trip is
+ * the best evidence the denylist earns its keep.
  *
- * The answer here is no, for the reason `/api/github` is no -- it is Studio's
- * own surface. Owner-only, two SSE streams, a project file listing, and a
- * POST that starts a session costing real money on a single slot. Publishing
- * it would mean choosing a scope for each route and documenting eight paths
- * in docs/openapi.yaml, which is a product decision about what the public API
- * promises and not a merge conflict to be resolved. Left as a decision to
- * take deliberately rather than one taken by a rewrite nobody consulted.
+ * Prompt 35's `/api/studio/*` routes were written against a server with no
+ * versioned API. When that branch landed ahead of this one, the rewrite
+ * published every one of them undeclared, and test/server/v1.test.js failed
+ * with the list -- exactly the mechanism this comment describes: a new route
+ * IS public until somebody says otherwise, and the gate makes them say it.
+ * `/studio` went in here then, because the alternative was inventing a scope
+ * per route on the way past, which is a product decision about what this API
+ * promises rather than a merge conflict to resolve.
+ *
+ * Prompt 47 is the prompt that took the decision, so it came back out. All
+ * twelve routes are now declared in V1_ROUTES as `scope: null, auth:
+ * 'token'` -- owner-only by token, no scope of their own, because Studio
+ * reads and writes one person's project and a scope would imply a sharing
+ * model that does not exist -- and all twelve are in docs/openapi.yaml, so
+ * check-openapi.sh holds both ends. That is what publishing deliberately
+ * looks like, against what a rewrite does when nobody is asked.
  *
  * Prefixes, matched against the path AFTER `/api/v1`, so `/api/v1/admin/spend`
  * is covered by `/admin`.
  */
-export const NOT_MIRRORED = Object.freeze(['/admin', '/github', '/studio']);
+export const NOT_MIRRORED = Object.freeze(['/admin', '/github']);
 
 /*
  * Every route /api/v1 answers on, as data.
@@ -119,9 +123,42 @@ export const V1_ROUTES = Object.freeze([
     { method: 'GET', path: '/api/v1/games/:slug', scope: null, auth: 'optional' },
     { method: 'GET', path: '/api/v1/games/:slug/log', scope: null, auth: 'optional' },
     { method: 'GET', path: '/api/v1/games/:slug/preview/:file', scope: null, auth: 'optional' },
+    /* Prompt 47's Source tab. `optional` like the log and the preview beside
+     * it: a public game's source is readable by anyone, which is what the
+     * gallery's view-and-remix licence means, and a private one 404s. */
+    { method: 'GET', path: '/api/v1/games/:slug/source', scope: null, auth: 'optional' },
+    { method: 'GET', path: '/api/v1/games/:slug/source.zip', scope: null, auth: 'optional' },
+    { method: 'GET', path: '/api/v1/games/:slug/source/*splat', scope: null, auth: 'optional' },
     { method: 'GET', path: '/api/v1/forge/:slug/stream', scope: null, auth: 'optional' },
     { method: 'GET', path: '/api/v1/downloads/:file', scope: null, auth: 'optional' },
     { method: 'GET', path: '/api/v1/mutations', scope: null, auth: 'none' },
+
+    /*
+     * Studio -- the long-project workspace (Prompt 35), made public here
+     * because the mirror is a denylist and these were reachable at
+     * /api/v1/studio/* the moment they existed. The parity test found all
+     * eight on the merge, which is the denylist working as designed.
+     *
+     * All eight take `requireUser` with NO scope: a session or any valid
+     * token reaches them. They are reads of your own clone plus one POST
+     * that starts a session, and none of them is narrowed by the three
+     * scopes, which describe spending, compiling and publishing.
+     */
+    { method: 'GET', path: '/api/v1/studio/projects', scope: null, auth: 'token' },
+    { method: 'GET', path: '/api/v1/studio/project', scope: null, auth: 'token' },
+    { method: 'GET', path: '/api/v1/studio/plan', scope: null, auth: 'token' },
+    { method: 'GET', path: '/api/v1/studio/files', scope: null, auth: 'token' },
+    /* Prompt 47 turns the listing into an editor: one file's text, and the
+     * write that commits it on the agent/* branch. */
+    { method: 'GET', path: '/api/v1/studio/file', scope: null, auth: 'token' },
+    { method: 'PUT', path: '/api/v1/studio/file', scope: null, auth: 'token' },
+    { method: 'GET', path: '/api/v1/studio/log', scope: null, auth: 'token' },
+    { method: 'GET', path: '/api/v1/studio/sessions', scope: null, auth: 'token' },
+    { method: 'GET', path: '/api/v1/studio/stream', scope: null, auth: 'token' },
+    { method: 'POST', path: '/api/v1/studio/session', scope: null, auth: 'token' },
+    /* Prompt 47: the agent half of the editing loop. `forge` scope, not null
+     * -- it spends tokens, like every other route that does. */
+    { method: 'POST', path: '/api/v1/studio/ask', scope: 'forge', auth: 'token' },
 
     /* The spec itself, served from the version it describes. */
     { method: 'GET', path: '/api/v1/openapi.yaml', scope: null, auth: 'none' },
@@ -133,6 +170,9 @@ export const V1_ROUTES = Object.freeze([
     /* Compiling code you already have. */
     { method: 'POST', path: '/api/v1/build', scope: 'build', auth: 'token' },
     { method: 'POST', path: '/api/v1/build/repo', scope: 'build', auth: 'token' },
+    /* Prompt 47: compile a directory that is already here -- a forged game or
+     * a connected repository's clone. NOT the repo leg, which resets. */
+    { method: 'POST', path: '/api/v1/build/project', scope: 'build', auth: 'token' },
     { method: 'GET', path: '/api/v1/build/:id', scope: 'build', auth: 'token' },
     { method: 'GET', path: '/api/v1/build/:id/artifact/*splat', scope: 'build', auth: 'token' },
     { method: 'GET', path: '/api/v1/build/:id/stream', scope: 'build', auth: 'token' },

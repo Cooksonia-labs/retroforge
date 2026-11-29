@@ -142,9 +142,24 @@ ifneq ($(BUILD),$(notdir $(CURDIR)))
 # wildcard is measured from build/ and finds nothing. Only the first pass
 # consumes SOURCES and INCLUDES, so only the first pass can judge them.
 ifeq ($(strip $(COMMON)),)
-$(error Cannot find templates/common from $(CURDIR) -- looked for ../common \
-and ../../templates/common. A game has to sit in templates/<name>/ or \
-games/<name>/ for the shared layer to resolve.)
+# COMMON being empty USED TO BE the whole test, and that tested a proxy rather
+# than the rule. The rule is "the shared engine's sources can be compiled";
+# "../common or ../../templates/common exists" is merely the way that is true
+# INSIDE this repository. A self-contained source export -- what the Source
+# tab's "Download source" and `forge open` produce -- satisfies the rule a
+# different way: the engine is copied INTO source/, which SOURCES already
+# compiles and INCLUDES already searches, so COMMON is correctly empty and
+# every file is present. The old guard failed that tree with a message telling
+# the user to move their game back into a checkout they may not have.
+#
+# So test for the engine itself. game_state.h is the marker: it is the shared
+# layer's and no game's own source/ declares it.
+ifeq ($(wildcard source/game_state.h),)
+$(error Cannot find the shared engine from $(CURDIR) -- looked for ../common, \
+../../templates/common, and source/game_state.h for a self-contained export. \
+A game has to sit in templates/<name>/ or games/<name>/ inside a checkout, or \
+carry the engine in its own source/.)
+endif
 endif
 
 export OUTPUT   := $(CURDIR)/$(TARGET)

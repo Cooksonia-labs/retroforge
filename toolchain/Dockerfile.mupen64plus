@@ -43,10 +43,26 @@ ARG M64P_SHA256=297e17180cd76a7b8ea809d1a1be2c98ed5c7352dc716965a80deb598b21e131
 # No --platform: debian:bookworm-slim is multi-arch and mupen64plus builds its
 # portable interpreter cores on arm64, so this builds natively here and on
 # amd64 CI alike.
+#
+# `nasm` IS NOT USED ON THIS MACHINE AND IS NOT OPTIONAL IN CI, which is the
+# whole reason it is listed and commented rather than just added. The core's
+# Makefile selects a dynarec by host architecture: on arm64 there is none and
+# it compiles the pure interpreter, but on x86_64 it assembles
+# `src/device/r4300/x86_64/dyna_start.asm` with nasm -- which Debian does not
+# pull in through build-essential. So an image that builds perfectly here dies
+# on amd64 with
+#
+#     /bin/sh: 1: nasm: not found
+#     make: *** [Makefile:856: _obj/device/r4300/x86_64/dyna_start.o] Error 127
+#
+# and that is exactly what happened: it blocked CI from 2026-11-14, one step
+# after the Dreamcast fix below it stopped being the blocker. A missing build
+# tool on the arch nobody develops on is invisible to every local run, so the
+# listed dependencies of these boxes are the amd64 set, not this laptop's.
 RUN set -eux; \
     apt-get update; \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-        build-essential ca-certificates curl pkg-config \
+        build-essential ca-certificates curl pkg-config nasm \
         libsdl2-dev libpng-dev zlib1g-dev libfreetype6-dev libsamplerate0-dev \
         libgl1-mesa-dev libglu1-mesa-dev \
         libgl1-mesa-dri xvfb; \

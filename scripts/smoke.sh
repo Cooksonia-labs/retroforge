@@ -48,6 +48,21 @@
 #     SMOKE_DISC=1       also press a collector disc (stage 9). Off by default
 #                        because it downloads a disc template on first run,
 #                        and nothing else here reaches the network.
+#     SMOKE_IMPORT=1     also import a repository CLONED from GitHub (stage 5).
+#                        Needs the network and a stored connection.
+#     SMOKE_IMPORT_REPO  which repository that is. Defaults to the purpose-built
+#                        Linc138/night-courier.
+#     SMOKE_GITHUB=1     also run one agent task against a real repository and
+#                        open a pull request (stage 5) -- Prompt 32's done-when.
+#                        Needs the network, a stored connection, node_modules
+#                        for the Agent SDK, and it SPENDS MONEY: unlike the
+#                        forge stage there is no stub, because repoTask goes
+#                        through the SDK rather than the headless CLI.
+#     SMOKE_GITHUB_REPO  which repository that is. NO DEFAULT, because this one
+#                        gets pushed to. Must be a throwaway PUBLIC repo you
+#                        own -- public so the stage can prove, with an
+#                        unauthenticated ls-remote, that the default branch
+#                        did not move.
 #     FORGE_MAX_USD      spend ceiling, only meaningful with SMOKE_FORGE=real
 #
 # Needs: git, node 20+, python3, docker, zip, unzip. Stage 9 additionally
@@ -443,6 +458,116 @@ import_night_courier() {
 
     rm -f "$log"
     say "$repo: cloned, detected gba, built and checked -- no --target"
+}
+
+#
+# PROMPT 32's done-when, which until the Prompt 32-33 audit had no stage at
+# all. Prompts 28, 33, the disc and the deploy config each got one; connecting
+# a repository, running a task and opening a pull request was verified once by
+# hand and recorded in prose, so a regression in that path was caught only by
+# unit tests against injected fakes -- never against GitHub.
+#
+# OPT-IN, and the most expensive stage in this file. Unlike the forge stage
+# there is no stub to fall back on: repoTask runs through the Agent SDK
+# (forge/repo-task.js -> runClaudeViaSdk), so it needs `npm install` AND a real
+# model call. This one really does spend money, and it really does write a
+# branch and a pull request to a repository somebody owns.
+#
+# SMOKE_GITHUB_REPO HAS NO DEFAULT, deliberately. Every other opt-in stage can
+# name one because its subject is ours; this one would be naming a repository
+# it is about to push to.
+#
+# The repository must be PUBLIC, because the strongest assertion here reads the
+# remote's default branch with an unauthenticated `git ls-remote` before and
+# after. That is the actual spec obligation -- "it never commits to the default
+# branch" -- and it is worth more than anything the exit code says.
+#
+github_task() {
+    local repo url before after log rc branches
+
+    if [ "${SMOKE_GITHUB:-0}" != "1" ]; then
+        skip "the GitHub repository task (stage 5)" \
+             "set SMOKE_GITHUB=1 and SMOKE_GITHUB_REPO=<owner/repo> to run it --
+          it needs the network, a stored GitHub connection
+          (RETROFORGE_TOKEN_KEY), node_modules for the Agent SDK, and it
+          SPENDS MONEY on a real agent session"
+        return 0
+    fi
+
+    repo="${SMOKE_GITHUB_REPO:-}"
+    [ -n "$repo" ] || die "SMOKE_GITHUB=1 needs SMOKE_GITHUB_REPO=<owner/repo> --
+          a throwaway PUBLIC repository you own. There is no default, because
+          the default would be a repository this stage pushes to."
+
+    url="https://github.com/$repo.git"
+
+    # TWO GUARDS ON EVERY ls-remote HERE, both found by running the failure.
+    #
+    # GIT_TERMINAL_PROMPT=0, or a private or misspelled repository does not
+    # fail -- it asks for a username and waits, which in a gate is a hang
+    # rather than an error.
+    #
+    # AND `|| true` INSIDE THE SUBSTITUTION, because this file runs under
+    # `set -euo pipefail`: without it a failing ls-remote aborts the script at
+    # the ASSIGNMENT and the `|| die` below never runs, so a misspelled repo
+    # exited 128 with git's bare error instead of the sentence that says what
+    # to do. The check has to be on the VALUE, not on the pipeline.
+    before="$(GIT_TERMINAL_PROMPT=0 git ls-remote "$url" HEAD 2>/dev/null \
+        | awk '{print $1}' || true)"
+    [ -n "$before" ] || die "cannot read $url -- it must exist and be public, so
+          this stage can prove the default branch was left alone"
+
+    log="$(mktemp -t retroforge-ghtask.XXXXXX)"
+    say "running one agent task against $repo -- THIS SPENDS MONEY"
+    rc=0
+    node forge/cli.js task "$repo" \
+        'Add a file called SMOKE.md saying this branch was opened by smoke.sh.' \
+        >"$log" 2>&1 || rc=$?
+
+    # 1 is "nothing changed", which is a real answer and not what we asked for.
+    if [ "$rc" -ne 0 ]; then
+        echo "forge task against $repo failed (exit $rc):" >&2
+        sed 's/^/    /' "$log" >&2
+        rm -f "$log"
+        exit 1
+    fi
+
+    # The CLI's own contract: the last line is the pull request URL and nothing
+    # else. Asserted rather than assumed, because `| tail -1` is the documented
+    # way to consume it.
+    tail -1 "$log" | grep -qE "^https://github\.com/$repo/pull/[0-9]+$" || {
+        echo "the last line of forge task was not a pull request URL:" >&2
+        sed 's/^/    /' "$log" >&2
+        rm -f "$log"
+        exit 1
+    }
+
+    # THE ASSERTION THIS STAGE EXISTS FOR. Five layers in forge/git.js are meant
+    # to make this impossible; this is the one check that would notice if all
+    # five were removed.
+    after="$(GIT_TERMINAL_PROMPT=0 git ls-remote "$url" HEAD 2>/dev/null \
+        | awk '{print $1}' || true)"
+    [ -n "$after" ] || die "cannot re-read $url to check the default branch --
+          refusing to report this stage as passed without that assertion"
+    [ "$before" = "$after" ] || {
+        echo "THE DEFAULT BRANCH OF $repo MOVED: $before -> $after." >&2
+        echo "The agent must never commit there. See forge/git.js commitAll." >&2
+        rm -f "$log"
+        exit 1
+    }
+
+    # And the work has to be somewhere -- a run that pushed nothing would also
+    # leave the default branch untouched.
+    branches="$(GIT_TERMINAL_PROMPT=0 git ls-remote --heads "$url" 'refs/heads/agent/*' \
+        2>/dev/null | wc -l | tr -d ' ' || true)"
+    [ "${branches:-0}" -ge 1 ] || {
+        echo "no agent/* branch on $repo, so nothing was pushed." >&2
+        rm -f "$log"
+        exit 1
+    }
+
+    rm -f "$log"
+    say "$repo: pull request opened from an agent/* branch, default branch still $after"
 }
 
 import_wii_starter() {
@@ -1258,6 +1383,7 @@ toolchain_build() {
     build_and_package_psp "templates-psp/top-down"
     import_wii_starter
     import_night_courier
+    github_task
 
     build_and_package_genesis "templates-genesis/top-down"
     build_and_package_n64 "templates-n64/top-down"

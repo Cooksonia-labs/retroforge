@@ -351,13 +351,14 @@ CGB and the two frames must DIFFER.
 | `templates-ps1/`, `templates-gba/`, `templates-psp/`, `templates-genesis/`, `templates-n64/`, `templates-nds/`, `templates-dreamcast/` | One tree per non-devkitPPC console. Siblings, not columns in `templates/README.md`: `forge/catalog.js` identifies the template table by its SHAPE, so a PS1 row in that file would offer a PS1 game to a Wii forge. |
 | `forge/` | The forge CLI and the agent pipeline. Node.js. |
 | `server/` | The API and build queue. Node.js. |
+| `cli/` | The installable `forge` command (Prompt 36) -- the client a stranger `npm i -g`s. **It imports Node builtins and its own siblings ONLY**, which a test enforces by scanning the source: the directory is published on its own, CI runs `make test` with no `npm install`, and the whole promise is a machine with nothing but Node on it. Not to be confused with `forge/cli.js`, which runs the pipeline locally and needs the checkout, Docker and a Claude login; only `cli/forge.js` gets a `bin`. See `docs/CLI.md`. |
 | `public/` | The web front end. Plain HTML/CSS/JS, no build step. |
 | `games/` | Game projects, generated or authored. |
 | `scripts/` | Repo-level bash scripts, and the Python asset generators. |
 | `docs/followups/` | **Everything blocked on Linden**, one doc per item, indexed by its own README. A session that cannot finish something because it needs a credential, a playtest, hardware or a decision about intent writes it here and says so in its report. See the rule below. |
 | `dist/` | Build output. Gitignored, never committed. |
 | `workspace/` | Clones of users' own GitHub repositories, one subtree per account (Prompt 32). Gitignored. The agent's write root for a repository task; **never** a place forge keeps its own files, because `git add --all` would commit them into somebody else's pull request. Forge's own per-project files are SIBLINGS of a clone, not inside it -- `<repo>.task-log.md` and, since Prompt 34, `<repo>.memory.md`. |
-| `state/` | Encrypted GitHub connection records (Prompt 32), mode 0600, and the session spend ledger (Prompt 34) in `state/sessions/<yyyy-mm>.jsonl`. Gitignored, and still never committed: ciphertext plus a leaked `RETROFORGE_TOKEN_KEY` is a token. |
+| `state/` | Encrypted GitHub connection records (Prompt 32), mode 0600, the session spend ledger (Prompt 34) in `state/sessions/<yyyy-mm>.jsonl`, and personal access tokens (Prompt 36) in `state/tokens/`. Gitignored, and still never committed: ciphertext plus a leaked `RETROFORGE_TOKEN_KEY` is a token. The Prompt 36 records are the exception that needs no key -- they hold `sha256(token)` and never the token, so a stolen `state/` is worth nothing. |
 
 Directories appear when the prompt that needs them arrives. The map is fixed
 in advance so nothing lands somewhere improvised.

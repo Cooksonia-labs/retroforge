@@ -65,6 +65,37 @@ const KILL_GRACE_MS = 2000;
  * before it had a log to write to. */
 const KEPT_OUTPUT_LINES = 40;
 
+/*
+ * The two things this queue runs, and the rule that keeps them apart.
+ *
+ * A FORGE makes a game in games/<slug>/ and belongs in the gallery. A BUILD
+ * (Prompt 36) compiles an uploaded source tree or a connected repository and
+ * owns nothing in games/ at all.
+ *
+ * So `job()` and `activeJobs()` -- the two readers every GAME surface uses --
+ * answer about forges ONLY, and a build is reachable only through
+ * `buildJob()`. Without that, server/games.js's listGameSummaries, which
+ * builds a gallery row per entry in activeJobs(), would list every running
+ * build as a pending game with no title and no prompt. The boundary is here
+ * rather than in each caller because there are four callers and one of them
+ * is a public listing.
+ *
+ * THERE ARE THREE READERS OF THE RAW LISTS, not two, and the third was found
+ * by a test rather than by reading this file: `liveFor`, which counts a
+ * caller's in-flight work towards maxStoredGamesPerUser. A queued build was
+ * counted there, so the refusal said "You have 3 games" to somebody who had
+ * none. If a fourth reader appears, it goes in this list.
+ *
+ * AND A BUILD ID CANNOT BE A GAME SLUG, structurally rather than by luck. An
+ * id is `build_<16 hex>`, and the underscore is the point: slugify() joins
+ * words with hyphens and isValidSlug() refuses underscores, so no prompt can
+ * produce one. Without that, the prompt "build 0123456789abcdef" would
+ * slugify into something that collides with a real build id -- in a Map keyed
+ * by slug, where one would silently overwrite the other.
+ */
+export const KIND_FORGE = 'forge';
+export const KIND_BUILD = 'build';
+
 export const JOB_QUEUED = 'queued';
 export const JOB_RUNNING = 'running';
 export const JOB_DONE = 'done';
@@ -247,6 +278,16 @@ export function createQueue({
         }
     }
 
+    /** The raw job for a slug or id, whatever kind it is. */
+    function findBySlug(slug) {
+        if (active?.slug === slug) {
+            return active;
+        }
+        return waiting.find((item) => item.slug === slug)
+            ?? finished.get(slug)
+            ?? null;
+    }
+
     function positionOf(slug) {
         if (active?.slug === slug) {
             return 0;
@@ -293,6 +334,19 @@ export function createQueue({
         const onDisk = new Set(games.map((game) => game.slug));
         return [active, ...waiting]
             .filter(Boolean)
+            /*
+             * NOT BUILDS. This is the SECOND reader of the raw job lists --
+             * activeJobs() is the other -- and it was found by a test, not by
+             * reading: a queued build counted against the owner's
+             * maxStoredGamesPerUser and the refusal said "You have 3 games"
+             * about somebody who had none. A build stores no game.
+             *
+             * The filter is repeated here rather than routed through
+             * activeJobs() because that one returns PUBLIC jobs and this
+             * needs the raw `owner`. Both call sites are named in KIND_BUILD's
+             * comment so a third reader has somewhere to look.
+             */
+            .filter((job) => job.kind !== KIND_BUILD)
             .filter((job) => job.owner === who && !onDisk.has(job.slug));
     }
 
@@ -458,6 +512,32 @@ export function createQueue({
         job.exitCode = exitCode;
         clearTimeout(job.buildTimer);
 
+        /*
+         * A JOB MAY DECIDE ITS OWN OUTCOME, which is how Prompt 36's builds
+         * ride this queue without a second one.
+         *
+         * A forge's verdict is game.json -- see the header -- and a BUILD
+         * writes no game.json at all, because it compiles somebody else's
+         * repository and owns nothing in games/. So `decide` is supplied by
+         * the caller that knows, and everything around it here (the timer,
+         * the exit bookkeeping, `active`, `remember`, `pump`) is shared. A
+         * second queue would have been a second place to forget maxQueued and
+         * the build ceiling.
+         */
+        if (typeof job.decide === 'function') {
+            const verdict = job.decide({
+                exitCode, signal, spawnError, timedOut: job.timedOut, output: job.output,
+            });
+            job.state = verdict?.ok ? JOB_DONE : JOB_FAILED;
+            job.error = verdict?.ok ? null : (verdict?.error ?? 'the build failed');
+            if (active === job) {
+                active = null;
+            }
+            remember(job);
+            pump();
+            return;
+        }
+
         const { record } = readGameJson(gameDir(repoRoot, job.slug));
 
         if (record?.status === STATUS_OK) {
@@ -566,15 +646,20 @@ export function createQueue({
 
         let child;
         try {
-            child = spawnForge({
-                repoRoot,
-                prompt: job.prompt,
-                template: job.template,
-                target: job.target,
-                parent: job.parent,
-                owner: job.owner,
-                visibility: job.visibility,
-            });
+            /* A build carries its own spawn for the reason it carries its own
+             * `decide`: the argv is `forge/cli.js import <dir>`, not a prompt.
+             * See settle(). */
+            child = typeof job.spawn === 'function'
+                ? job.spawn()
+                : spawnForge({
+                    repoRoot,
+                    prompt: job.prompt,
+                    template: job.template,
+                    target: job.target,
+                    parent: job.parent,
+                    owner: job.owner,
+                    visibility: job.visibility,
+                });
         } catch (cause) {
             settle(job, { spawnError: `forge could not be started: ${cause.message}` });
             return;
@@ -753,6 +838,7 @@ export function createQueue({
 
             const job = {
                 id: nextId,
+                kind: KIND_FORGE,
                 slug,
                 prompt,
                 template: template ?? null,
@@ -781,18 +867,126 @@ export function createQueue({
             return { slug, position: positionOf(slug) };
         },
 
-        /** The job for this slug: live if there is one, else the last finished. */
-        job(slug) {
-            if (active?.slug === slug) {
-                return publicJob(active);
+        /**
+         * Accept a build, or say exactly why not.
+         *
+         * WHAT IT SHARES WITH A FORGE, AND WHAT IT DOES NOT.
+         *
+         * Shared: the single `active` slot, so a build and a forge never
+         * compile at once; `maxQueued`, so back-pressure is one number; and
+         * startBuildTimer, so maxBuildMinutesPerRun bounds a build the same
+         * way it bounds a forge. All three come free from being the same
+         * queue, which is the whole reason this is a method here rather than
+         * a second queue in server/build.js.
+         *
+         * NOT shared: quotaRefusals. Those three limits are about AGENT SPEND
+         * -- forgeRunsPerUserPerDay, maxStoredGamesPerUser and the monthly
+         * cap -- and a build runs no agent, spends no money and stores no
+         * game. Counting a build against a daily FORGE allowance would make
+         * compiling your own code cost you the thing you were saving it for.
+         * Prompt 37 says compute stays rate-limited either way, and
+         * maxQueued plus the ceiling is what does that.
+         *
+         * @param {{id: string, owner: string, target?: string|null,
+         *          spawn: Function, decide: Function,
+         *          artifactsAt?: string|null}} input
+         * @returns {{id: string, position: number|null}}
+         */
+        enqueueBuild({
+            id, owner, target = null, spawn, decide, artifactsAt = null,
+        } = {}) {
+            if (typeof id !== 'string' || id === '') {
+                throw new QueueError('a build id is required', { status: 500 });
             }
-            const queued = waiting.find((item) => item.slug === slug);
-            return publicJob(queued ?? finished.get(slug) ?? null);
+            if (typeof owner !== 'string' || owner === '') {
+                /*
+                 * 500, not 400: a route that reached here without an owner is
+                 * a wiring mistake in this repo, not something a caller sent.
+                 * Refused rather than defaulted to null, because `owner: null`
+                 * is what makes a forge skip every per-user check and an
+                 * unowned BUILD would be an artifact nobody could be refused
+                 * access to.
+                 */
+                throw new QueueError('a build needs an owner', { status: 500 });
+            }
+            if (typeof spawn !== 'function' || typeof decide !== 'function') {
+                throw new QueueError('a build needs a spawn and a verdict', { status: 500 });
+            }
+            if (findBySlug(id) && !finished.has(id)) {
+                throw new QueueError(`build ${id} is already queued`, { status: 409 });
+            }
+            if (waiting.length >= maxQueued) {
+                throw new QueueError(
+                    `the queue is full (${maxQueued} waiting); try again shortly`,
+                    { status: 503 },
+                );
+            }
+
+            const job = {
+                id: nextId,
+                kind: KIND_BUILD,
+                slug: id,
+                /* A build has no prompt, template, parent or visibility. They
+                 * are present and null rather than absent so publicJob's
+                 * shape does not change per kind. */
+                prompt: null,
+                template: null,
+                target: target ?? null,
+                parent: null,
+                owner,
+                visibility: null,
+                state: JOB_QUEUED,
+                enqueuedAt: iso(),
+                startedAt: null,
+                endedAt: null,
+                exitCode: null,
+                error: null,
+                output: [],
+                settled: false,
+                child: null,
+                timedOut: false,
+                buildTimer: null,
+                spawn,
+                decide,
+                artifactsAt,
+            };
+            nextId += 1;
+            waiting.push(job);
+            pump();
+
+            return { id, position: positionOf(id) };
         },
 
-        /** Queued and running, in the order they will run. */
+        /**
+         * The FORGE for this slug: live if there is one, else the last
+         * finished. Never a build -- see KIND_BUILD above.
+         */
+        job(slug) {
+            const found = findBySlug(slug);
+            return found?.kind === KIND_BUILD ? null : publicJob(found);
+        },
+
+        /**
+         * The BUILD for this id, which is the only way to reach one.
+         *
+         * Carries `artifactsAt`, because a finished build's output is the
+         * thing its caller came for and the server needs to know where to
+         * enumerate it.
+         */
+        buildJob(id) {
+            const found = findBySlug(id);
+            if (found?.kind !== KIND_BUILD) {
+                return null;
+            }
+            return { ...publicJob(found), artifactsAt: found.artifactsAt ?? null };
+        },
+
+        /** Queued and running FORGES, in the order they will run. */
         activeJobs() {
-            return [active, ...waiting].filter(Boolean).map(publicJob);
+            return [active, ...waiting]
+                .filter(Boolean)
+                .filter((job) => job.kind !== KIND_BUILD)
+                .map(publicJob);
         },
 
         position: positionOf,

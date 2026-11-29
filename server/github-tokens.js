@@ -45,18 +45,10 @@ import {
     createHash,
     randomBytes,
 } from 'node:crypto';
-import {
-    closeSync,
-    existsSync,
-    fsyncSync,
-    mkdirSync,
-    openSync,
-    readFileSync,
-    renameSync,
-    unlinkSync,
-    writeFileSync,
-} from 'node:fs';
+import { existsSync, readFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
+
+import { ensureSecretDir, writeSecretFile } from './secret-file.js';
 
 export class TokenStoreError extends Error {}
 
@@ -98,33 +90,16 @@ export function parseTokenKey(raw) {
 }
 
 /*
- * Atomic write, with the mode baked in.
+ * The atomic 0600 write MOVED to server/secret-file.js in Prompt 36, which
+ * added a second kind of credential at rest and so a second caller.
  *
- * Deliberately not shared with forge/game-json.js's private copy of this: the
- * 0600 is the entire reason this one exists, and game.json is meant to be
- * world-readable. Exporting a shared helper and passing a mode would put the
- * decision at every call site, where forgetting it is silent.
+ * The objection this comment used to raise was to a mode ARGUMENT -- "passing
+ * a mode would put the decision at every call site, where forgetting it is
+ * silent" -- and it is still right. `writeSecretFile` takes no mode: it
+ * always writes 0600, so there is nothing at a call site to forget, and
+ * forge/game-json.js's world-readable writer is still a separate function
+ * for exactly the reason given here. See that file's header.
  */
-function writeSecret(target, body) {
-    const tmp = `${target}.${process.pid}.tmp`;
-    try {
-        const fd = openSync(tmp, 'w', 0o600);
-        try {
-            writeFileSync(fd, body);
-            fsyncSync(fd);
-        } finally {
-            closeSync(fd);
-        }
-        renameSync(tmp, target);
-    } catch (cause) {
-        try {
-            unlinkSync(tmp);
-        } catch {
-            /* The open may never have succeeded; `cause` is the useful error. */
-        }
-        throw cause;
-    }
-}
 
 /**
  * The token store.
@@ -161,7 +136,7 @@ export function createTokenStore({ dir, key, now = () => new Date() }) {
         if (typeof token !== 'string' || token === '') {
             throw new TokenStoreError('refusing to store an empty token');
         }
-        mkdirSync(dir, { recursive: true, mode: 0o700 });
+        ensureSecretDir(dir);
 
         const iv = randomBytes(IV_BYTES);
         const cipher = createCipheriv('aes-256-gcm', key, iv);
@@ -173,7 +148,7 @@ export function createTokenStore({ dir, key, now = () => new Date() }) {
             cipher.final(),
         ]);
 
-        writeSecret(fileFor(owner), `${JSON.stringify({
+        writeSecretFile(fileFor(owner), `${JSON.stringify({
             v: RECORD_VERSION,
             owner,
             iv: iv.toString('base64'),

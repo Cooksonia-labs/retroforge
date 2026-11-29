@@ -366,7 +366,13 @@ SERVER_TESTS := $(wildcard $(TEST_DIR)/server/*.test.js)
 # which is what lets `node --test` import them with no jsdom, no Playwright and
 # no devDependency, none of which this repo is allowed to add.
 PUBLIC_TESTS := $(wildcard $(TEST_DIR)/public/*.test.js)
-JS_TESTS     := $(FORGE_TESTS) $(SERVER_TESTS) $(PUBLIC_TESTS)
+# cli/ arrived with Prompt 36 -- the installable `forge` command. Its modules
+# import Node builtins and their own siblings only, so unlike the server half
+# NONE of these tests skip on a machine with no node_modules, which is what CI
+# runs. That is the point of them: the done-when is about a machine with only
+# Node on it.
+CLI_TESTS    := $(wildcard $(TEST_DIR)/cli/*.test.js)
+JS_TESTS     := $(FORGE_TESTS) $(SERVER_TESTS) $(PUBLIC_TESTS) $(CLI_TESTS)
 
 # "test" is also a directory name, so without .PHONY make would decide the
 # target is already up to date and do nothing.
@@ -649,6 +655,9 @@ test-js:
 	fi
 	@if [ -z "$(PUBLIC_TESTS)" ]; then \
 	    echo "no public tests were found -- is $(TEST_DIR)/public/ empty?"; exit 1; \
+	fi
+	@if [ -z "$(CLI_TESTS)" ]; then \
+	    echo "no cli tests were found -- is $(TEST_DIR)/cli/ empty?"; exit 1; \
 	fi
 	@echo "JavaScript test files: $(words $(JS_TESTS))"
 	node --test $(JS_TESTS)

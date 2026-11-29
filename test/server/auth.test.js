@@ -473,14 +473,30 @@ function setCookies(res) {
 test('/api/me says who you are and whether signing in is even possible',
     { skip: !expressAvailable }, async () => {
         /* A page needs the second half: on a single-operator server there is
-         * nothing to sign in to and the button would be a dead end. */
+         * nothing to sign in to and the button would be a dead end.
+         *
+         * `via` and `scopes` joined the body in Prompt 36, so the CLI can
+         * print back what a terminal is actually allowed to do. Still
+         * deepEqual rather than a field-by-field check: this body is a
+         * contract two clients read, and a field appearing in it by accident
+         * is exactly what that catches. */
         const configured = await serveAuth();
         assert.deepEqual(await (await configured.go('/api/me')).json(),
-            { user: null, signInAvailable: true });
+            {
+                user: null, signInAvailable: true, via: 'session', scopes: [],
+            });
 
         const solo = await serveAuth({ configured: false });
         assert.deepEqual(await (await solo.go('/api/me')).json(),
-            { user: LOCAL_OWNER, signInAvailable: false });
+            {
+                user: LOCAL_OWNER,
+                signInAvailable: false,
+                /* Not 'session': nothing was signed in, this server simply
+                 * has one user. */
+                via: 'local',
+                /* Full authority. A scope narrows a token, not a person. */
+                scopes: ['forge', 'build', 'publish'],
+            });
     });
 
 test('a sign-in redirects to the provider and plants a signed state cookie',

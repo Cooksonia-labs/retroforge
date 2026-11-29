@@ -36,6 +36,8 @@ import { createAuth } from './auth.js';
 import { registerCreateRoutes } from './create.js';
 import { registerGitHubRoutes } from './github.js';
 import { registerFileRoutes } from './files.js';
+import { registerBuildRoutes } from './build.js';
+import { registerPatRoutes } from './pat-routes.js';
 import { createStreamHandler } from './stream.js';
 import { createTail } from './tail.js';
 import { injectUnfurl } from './unfurl.js';
@@ -143,6 +145,12 @@ export async function createApp({
      * the reason `auth` is -- index.js decides whether a token store exists,
      * and {} means connecting is unavailable rather than unguarded. */
     github = {},
+    /* Prompt 36: {device}. Injected whole, like `github` and `auth`, so a
+     * test can own the device-flow clock and table. */
+    patOptions = {},
+    /* Prompt 36: {spawnBuild}. Injected like spawnForge is, so a route test
+     * needs neither Docker nor a toolchain image. */
+    buildOptions = {},
 }) {
     const express = await loadExpress({ specifier: expressSpecifier });
     const app = express();
@@ -158,6 +166,40 @@ export async function createApp({
          */
         app.set('trust proxy', 1);
     }
+    /*
+     * Prompt 36's build routes go in BEFORE the body parser, and that
+     * ordering is a decision rather than a tidiness.
+     *
+     * POST /api/build carries a GZIPPED source tree and reads the raw stream
+     * itself, with its own ceiling. Mounted after express.json it still
+     * worked -- the parser's matcher only accepts `application/json`, so a
+     * gzip body passed through unread -- but a client that sent the right
+     * bytes under the WRONG content type got the parser first, and the answer
+     * was its sentence: "the request body must be JSON of the form
+     * {"prompt": "..."}". That is a confusing thing to be told about an 8 MB
+     * upload of somebody's game, and it made this route's own 415 (which
+     * names the format and the shape) unreachable for the likeliest mistake.
+     *
+     * Found by a test that asked for a 415 and got a 400.
+     */
+    registerBuildRoutes({
+        app,
+        repoRoot,
+        auth: authn,
+        queue,
+        fail,
+        now,
+        /* The SAME connection store the /github routes use -- Prompt 32's
+         * encrypted records -- so `forge build --from-repo` reaches the
+         * repository somebody connected in a browser. Absent when connecting
+         * was never configured, which that route answers by name. */
+        github,
+        /* The one route here that takes JSON needs its own parser, because
+         * this whole block is mounted before the global one. */
+        jsonBody: express.json({ limit: MAX_BODY_BYTES }),
+        ...buildOptions,
+    });
+
     app.use(express.json({ limit: MAX_BODY_BYTES }));
 
     /* Sign-in, the callback, sign-out and /api/me. Mounted from one line for
@@ -194,6 +236,17 @@ export async function createApp({
             }
             res.type('html').send(readFileSync(page, 'utf8'));
         },
+    });
+
+    /*
+     * Prompt 36: the device-code sign-in, token management, and the approval
+     * page. Mounted HERE for the reason the admin page is -- express.static
+     * below would otherwise serve public/device.html at /device with no route
+     * of its own, and an ordering that works by coincidence is one file move
+     * from not working.
+     */
+    registerPatRoutes({
+        app, repoRoot, auth: authn, fail, ...patOptions,
     });
 
     /* GET /api/forge/:slug/stream -- forge-log.md, live. */
@@ -420,7 +473,22 @@ export async function createApp({
      */
     app.patch('/api/games/:slug/visibility', (req, res) => {
         const { slug } = req.params;
-        const who = authn.requireUser(req, res);
+        /*
+         * THE `publish` SCOPE, and this is the route it exists for.
+         *
+         * Making a game public is the one thing a terminal can do that
+         * strangers see, which is why Prompt 36 gives it a scope of its own --
+         * `forge login --scope forge` is meant to mint a credential that can
+         * spend money on games and cannot put one in front of anybody.
+         *
+         * It was MISSING here until an end-to-end test ran the real binary
+         * with a forge-only token and watched `forge publish` succeed. A scope
+         * that is granted, displayed on the approval page, listed by `forge
+         * tokens` and checked NOWHERE is worse than no scope at all: it is a
+         * promise the product does not keep. A session is unaffected -- see
+         * auth.js, scopes narrow a token rather than describe a person.
+         */
+        const who = authn.requireUser(req, res, { scope: 'publish' });
         if (!who) {
             return;
         }

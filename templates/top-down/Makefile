@@ -63,16 +63,39 @@ BUILD       := build
 # The shared state machine, text layer and font live in templates/common, and
 # where that is RELATIVE TO HERE depends on where this game sits:
 #
-#     templates/top-down/  -> ../common
-#     games/<slug>/        -> ../../templates/common
+#     templates/top-down/    a template       -> ../common
+#     games/<slug>/          a pre-46 game    -> ../../templates/common
+#     games/<slug>/ppc/      a Prompt 46 game -> ../../../templates/common
 #
-# Both are listed so one Makefile works from either, which is what lets a
-# template be copied -- by forge/cli.js or by hand -- and still build. The
-# first that exists wins. toolchain/build.sh mounts the repository root for
-# games inside it, so these relative paths resolve in the container exactly
-# as they do for a local devkitPro install.
-COMMON      := $(firstword $(wildcard ../common ../../templates/common))
+# All three are listed so one Makefile works from any of them, which is what
+# lets a template be copied -- by forge/cli.js or by hand -- and still build.
+# The first that exists wins. toolchain/build.sh mounts the repository root for
+# games inside it, so these relative paths resolve in the container exactly as
+# they do for a local devkitPro install.
+#
+# `ppc` and not `wii`: Prompt 46 gives a game one directory per TREE, and this
+# tree is both consoles. Naming it for the toolchain rather than for the Wii is
+# what keeps it honest in a GameCube-only game -- see gameTreeDir() in
+# forge/game-json.js.
+COMMON      := $(firstword $(wildcard ../common ../../templates/common \
+                                      ../../../templates/common))
 
+# NOTHING MORE IS NEEDED FOR PROMPT 46, and that is worth saying because every
+# sibling tree gained a $(GAMEPLAY) variable.
+#
+# This tree is the devkitPPC console layer AND the canonical home of the
+# gameplay sources -- arena.c, stages.c and the rest are siblings of its
+# config.h rather than staged -- which is exactly the asymmetry Prompt 46 had
+# to fix for the OTHER consoles. The fix was to put the gameplay in the game
+# root's source/, which for a game whose primary tree is this one is where it
+# already was. So a wii or gc game is laid out byte for byte as before, and the
+# extra trees stage from ../source.
+#
+# The third COMMON candidate above is insurance rather than a live path: the
+# devkitPPC tree is always a game's PRIMARY tree today, because gameTrees()
+# orders by TARGETS and `wii` is first in it. Should that order ever change,
+# this tree would find itself one level deeper and the candidate is what would
+# keep it building instead of failing on a missing collide.c.
 SOURCES     := source $(COMMON)
 DATA        := data
 INCLUDES    := $(COMMON) source

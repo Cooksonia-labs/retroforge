@@ -27,6 +27,7 @@ import { join } from 'node:path';
 
 import {
     STATUS_FAILED, STATUS_OK, TARGET_DEFAULT, listGames, readGameJson, targetOf,
+    targetsOf,
 } from '../forge/game-json.js';
 import { childCounts } from '../forge/lineage.js';
 import { lineageOf, withRemixCounts } from './lineage.js';
@@ -113,11 +114,32 @@ export const NDS_SUFFIX = '-nds.zip';
 export const DREAMCAST_SUFFIX = '-dreamcast.zip';
 
 /*
+ * AND THE GAMECUBE, WHICH IS THE ONE SUFFIX ADDED BECAUSE A PREMISE EXPIRED
+ * RATHER THAN BECAUSE A CONSOLE DID.
+ *
+ * Every comment above argues from honesty: the filename must not contradict
+ * the button in front of it. The GameCube's did not have that problem -- it
+ * really does load from an SD card, through an SD Gecko, so "-sd.zip" was
+ * true. It shared the Wii's name for a different reason, stated twice above:
+ * "a game has exactly one console, so only one package is ever wanted."
+ *
+ * Prompt 46 is exactly the removal of that premise. A game forged for wii AND
+ * gc wants two packages, and two packages cannot be one filename -- the second
+ * build would have overwritten the first and the download would have served
+ * one console's binary under both names, with nothing to notice it. So the
+ * GameCube gets its own, and the Wii keeps the unsuffixed one for the same
+ * reason toolchain/build.sh keeps dist/<slug>/ for the Wii: the default
+ * target's path is the one that does not move.
+ */
+export const GC_SUFFIX = '-gc.zip';
+
+/*
  * WHICH PACKAGE A CONSOLE'S GAME IS IN -- a map, now that there are eight.
  *
- * wii and gc share one name because both load from an SD card and a game has
- * exactly one console, so only one package is ever wanted. The other three
- * each needed their own, which turned "the zip is always <slug>-sd.zip" into a
+ * wii and gc USED TO share one name, because both load from an SD card and a
+ * game had exactly one console -- see GC_SUFFIX for why Prompt 46 ended that.
+ * The other three each needed their own, which turned "the zip is always
+ * <slug>-sd.zip" into a
  * decision -- and a decision made in one place rather than at each of the four
  * sites that used to write zipName() out.
  *
@@ -127,7 +149,7 @@ export const DREAMCAST_SUFFIX = '-dreamcast.zip';
  */
 const PACKAGE_SUFFIX_BY_TARGET = {
     wii: DOWNLOAD_SUFFIX,
-    gc: DOWNLOAD_SUFFIX,
+    gc: GC_SUFFIX,
     ps1: PS1_SUFFIX,
     gba: GBA_SUFFIX,
     psp: PSP_SUFFIX,
@@ -207,6 +229,11 @@ export function downloadTarget(name) {
     for (const [suffix, build, kind] of [
         [DOWNLOAD_SUFFIX, zipName, 'SD package'],
         [DISC_SUFFIX, discName, 'disc image'],
+        /* Added with GC_SUFFIX. A name packageName() can PRODUCE and this
+         * resolver does not accept is a game that builds, packages and then
+         * 404s on its own page -- which is the failure the table test below
+         * this file exists to catch, and did. */
+        [GC_SUFFIX, gcName, 'GameCube SD package'],
         [PS1_SUFFIX, ps1Name, 'PlayStation disc image'],
         [GBA_SUFFIX, gbaName, 'Game Boy Advance ROM'],
         [PSP_SUFFIX, pspName, 'PSP package'],
@@ -236,6 +263,11 @@ export function zipName(slug) {
 /** `dist/<slug>-disc.iso`, which scripts/make-disc.sh writes and nothing else. */
 export function discName(slug) {
     return `${slug}${DISC_SUFFIX}`;
+}
+
+/** `dist/<slug>-gc.zip`, which scripts/package-sd.sh --target gc writes. */
+export function gcName(slug) {
+    return `${slug}${GC_SUFFIX}`;
 }
 
 /** `dist/<slug>-ps1.zip`, which scripts/package-sd.sh --target ps1 writes. */
@@ -429,13 +461,49 @@ export function gameSummary({
     repoRoot, slug, dir, record, error, job = null, base = LEGACY_BASE,
 }) {
     /*
-     * The console is resolved FIRST, because the package's name depends on it.
-     * See the note on `target` below for why this is targetOf and not a
+     * The consoles are resolved FIRST, because each package's name depends on
+     * one. See the note on `target` below for why this is targetsOf and not a
      * nullable field, and packageName() for the bug this ordering fixes.
      */
-    const target = record ? targetOf(record) : (job?.target ?? TARGET_DEFAULT);
+    const targets = record
+        ? targetsOf(record)
+        : (job?.targets ?? (job?.target ? [job.target] : [TARGET_DEFAULT]));
+    const [target] = targets;
     const pkg = packageName(slug, target);
     const hasZip = existsSync(join(distDir(repoRoot), pkg));
+
+    /*
+     * ONE ROW PER CONSOLE, DERIVED AT READ TIME AND NEVER STORED.
+     *
+     * game.json keeps `targets` as a flat array of strings, and that is not a
+     * stylistic choice: GAME_JSON_KEYS is used as JSON.stringify's replacer,
+     * and an array replacer is RECURSIVE -- so `targets: [{target, status}]`
+     * would keep whichever INNER keys happen to be in the allowlist and
+     * silently drop the rest. It would appear to work today, because both
+     * `target` and `status` are in that list, and break the day `target`
+     * leaves it. Deriving from the filesystem cannot rot that way.
+     *
+     * `download` is the honest signal per console for the same reason it is
+     * for the game as a whole: a FAILED game still has a .dol, because
+     * forge/finish.js fails at the description check, which is after the
+     * build. The zip is the last step.
+     */
+    const builds = targets.map((one) => {
+        const name = packageName(slug, one);
+        const present = existsSync(join(distDir(repoRoot), name));
+        return {
+            target: one,
+            /*
+             * THROUGH linkFor, like the two whole-game links below it. This
+             * row was written against a server with no versioned API and
+             * handed back a bare `/downloads/x`, so a /api/v1 caller reading
+             * the per-console list was sent off the versioned surface on its
+             * second call -- which test/server/v1.test.js's "never hands back
+             * a link off the version" is exactly the guard for.
+             */
+            download: present ? linkFor(base, `/downloads/${name}`) : null,
+        };
+    });
     /*
      * Discs are made one at a time by hand, so the file on disk is the only
      * thing that can say whether this game has one. Deriving it from status
@@ -459,7 +527,14 @@ export function gameSummary({
          * for the whole of a build the only place the chosen console exists is
          * the job.
          */
+        /* The PRIMARY console, which is targets[0]. Kept beside `targets` for
+         * every consumer written when a game had exactly one -- the install
+         * sentence, the row in `forge list`, the MCP summary. Anything showing
+         * a row PER console reads `builds` instead. */
         target,
+        /* Every console this game is for, and one build row each. */
+        targets,
+        builds,
         parent: record?.parent ?? job?.parent ?? null,
         /* The job's enqueue time rather than null, so a game being built now
          * sorts with the newest instead of falling to the bottom next to the
@@ -504,7 +579,20 @@ function pendingSummary(job) {
          * what a game runs on while it is being built for a console somebody
          * explicitly picked.
          */
-        target: job.target ?? TARGET_DEFAULT,
+        target: job.targets?.[0] ?? job.target ?? TARGET_DEFAULT,
+        /*
+         * AND THE LIST, WHICH IS THE FIFTH FIELD THROUGH THIS SEAM -- the
+         * comment above was written about the fourth and predicted this.
+         *
+         * `builds` is present and EMPTY rather than absent. A queued game has
+         * no zip for any console yet, so a row per console with a null
+         * download would be truthful and useless; an absent key would make
+         * every consumer write `summary.builds ?? []` and one of them would
+         * forget. Empty says "no packages yet" in a shape the caller can
+         * iterate.
+         */
+        targets: job.targets ?? (job.target ? [job.target] : [TARGET_DEFAULT]),
+        builds: [],
         /* A queued REMIX knows its parent before it has a directory. Reading
          * it from the job rather than hard-coding null is what stops an
          * in-flight remix being listed as a fresh forge. */

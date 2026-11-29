@@ -54,40 +54,41 @@
 #ifndef TOP_DOWN_CONFIG_H
 #define TOP_DOWN_CONFIG_H
 
-/* --------------------------------------------------------------- identity */
+#include "theme.h"
 
-/* The name on the title screen and the ending. Change this and the game is
- * reskinned as far as the player is concerned. */
-#define GAME_TITLE "SCRAP RUNNER"
-
-/* Names the save slot. Unused on the PS1 for now -- see hud.c and main.c:
- * there is no memory card code in this template, so the game reports that
- * scores are not kept rather than pretending otherwise. Kept because the
- * shared hiscore.c formatting half is compiled and takes a game name. */
-#define SAVE_NAME "top-down"
-
-/* ------------------------------------------------------------- run length */
+/* ------------------------------------- what theme.h means on THIS console */
 
 /*
- * Stages in a full run. Every third one is a boss, and the last is a boss,
- * so this must stay a multiple of BOSS_EVERY.
+ * NO DEFINES IN THIS SECTION, deliberately. These are facts about how a
+ * PlayStation treats constants that theme.h defines, and they have nowhere
+ * else to live: theme.h is the portable file and must not acquire a paragraph
+ * about blend modes.
  *
- * Unchanged from the Wii, and the one number where that matters: the host
- * suite's REAL-GAME BAR check (total clock > fifteen minutes) compiles
- * against the Wii config.h. Lowering it here would shorten the PS1 run with
- * nothing to catch it.
+ * SAVE_NAME is unused on the PS1 for now -- see hud.c and main.c: there is no
+ * memory card code in this template, so the game reports that scores are not
+ * kept rather than pretending otherwise. Kept because the shared hiscore.c
+ * formatting half is compiled and takes a game name.
+ *
+ * FRAMES_PER_SECOND is NTSC's 60, and the frame is the clock, so seconds are
+ * converted with it and never with a timer.
+ *
+ * STICK_DEADZONE is referenced by the shared input.c, which is compiled for
+ * this target, so it has to exist -- but nothing on the PS1 path reaches it:
+ * pad.c reports no stick and main.c therefore never calls input_from_stick().
+ * See the note in pad.c about why the digital pad is the whole input story
+ * here.
+ *
+ * THE COL_* LITERALS ARE QUANTISED, NOT REMAPPED. The PS1 framebuffer is
+ * 15-bit, so draw.c takes the top five bits of each channel. These are the
+ * same colours, rounded to what the hardware can show -- unlike the GBA's and
+ * the Mega Drive's palettes, there is no table to fall off, so a nineteenth
+ * colour would simply work.
+ *
+ * COL_VEIL's ALPHA BYTE CANNOT BE READ AS AN ALPHA. The hardware's
+ * semi-transparency is four fixed blend modes, not an arbitrary alpha.
+ * draw_veil() uses the 50/50 mode, the closest of the four to this 0x96
+ * (59%). See draw.c.
  */
-#define STAGE_COUNT 12
-
-/* A boss arrives on every Nth stage. */
-#define BOSS_EVERY 3
-
-/* Contacts you are allowed before the run ends. */
-#define LIVES_START 3
-
-/* NTSC, and the frame is the clock, so seconds are converted with this and
- * never with a timer -- the same rule as the Wii, and the same number. */
-#define FRAMES_PER_SECOND 60
 
 /* ------------------------------------------------------------- the screen */
 
@@ -132,40 +133,7 @@
 #define PLAYER_SIZE 13.0f
 #define RUN_SPEED 1.7f
 
-/* Frames of invulnerability after a contact, so one enemy cannot take every
- * life while you are still inside it. A frame count: unchanged. */
-#define HURT_FRAMES 90
-
-/* ---------------------------------------------------------- the stage curve */
-
-/* Pickups needed to clear stage 1, and how many more each stage after it
- * wants. On a boss stage this doubles as the boss's HP. Counts, not
- * distances: unchanged. */
-#define PICKUPS_BASE 6
-#define PICKUPS_PER_STAGE 2
-
-/* Seconds on the clock for stage 1, and how many more each stage gets. */
-#define STAGE_SECONDS_BASE 70
-#define STAGE_SECONDS_PER_STAGE 4
-
-/* Boss stages get extra time -- a boss is pressure that does not go away. */
-#define BOSS_SECONDS_BONUS 25
-
-/* Frames between enemy spawns on stage 1, how much quicker each stage, and
- * the floor. 60 is one enemy a second. */
-#define ENEMY_SPAWN_FRAMES_BASE 150
-#define ENEMY_SPAWN_FRAMES_QUICKEN 10
-#define ENEMY_SPAWN_FRAMES_MIN 45
-
-/* Enemies allowed in the arena at once: stage 1's figure, how many stages it
- * takes to earn one more, and the ceiling. */
-#define MAX_ENEMIES_BASE 2
-#define MAX_ENEMIES_EVERY 2
-#define MAX_ENEMIES_CAP 6
-
-/* Size of the enemy array. Must leave room for a full arena of enemies plus
- * the boss. */
-#define MAX_ENEMY_SLOTS 16
+/* ------------------------------------------------- speeds and enemy boxes */
 
 /* Enemy speed on stage 1 and the increase per stage, in pixels per frame.
  * Halved with RUN_SPEED, which is what keeps the late-game figure below it
@@ -177,45 +145,22 @@
 #define ENEMY_SIZE 12.0f
 #define BOSS_SIZE 26.0f
 
-/* How much slower the boss is than the stage's ordinary enemies. A ratio,
- * so it does not scale. */
-#define BOSS_SPEED_FACTOR 0.72f
-
 /* ------------------------------------------------------- enemy behaviours */
 
 /* DRIFTER: how hard it accelerates toward the player, and the ceiling on the
  * speed it builds. The accel is pixels per frame per frame, so it halves;
  * the max is a factor, so it does not. */
 #define DRIFTER_ACCEL 0.045f
-#define DRIFTER_MAX_FACTOR 1.9f
-
-/*
- * WEAVER: how far off its approach it swings, as a fraction of a full turn,
- * and how many frames one full swing takes. Both are angles and frames, not
- * distances, so both are unchanged -- and rotating the heading rather than
- * adding a sideways velocity is still what keeps its speed exact.
- */
-#define WEAVER_SWING_TURNS 0.16f
-#define WEAVER_PERIOD_FRAMES 46.0f
-
-/* SPRINTER: frames spent waiting, frames spent dashing, and how much faster
- * the dash is. Frames and a factor: unchanged. */
-#define SPRINTER_WAIT_FRAMES 48
-#define SPRINTER_DASH_FRAMES 26
-#define SPRINTER_DASH_FACTOR 2.6f
 
 /* ORBITER: the radius it tries to hold, how fast it circles, and how quickly
  * that radius shrinks. The radius and the close rate are distances; the
  * angular speed is turns per frame and is not. */
 #define ORBITER_RADIUS 60.0f
-#define ORBITER_ANGULAR_SPEED 0.022f
 #define ORBITER_CLOSE_RATE 0.085f
 
 /* ------------------------------------------------------------- the pickups */
 
 /* Pickups in the arena at once, and the frames between one appearing. */
-#define PICKUPS_ON_SCREEN 3
-#define PICKUP_SPAWN_FRAMES 70
 #define PICKUP_SIZE 9.0f
 
 /*
@@ -225,75 +170,6 @@
  * nothing on screen to explain it.
  */
 #define SPAWN_CLEARANCE 48.0f
-
-/* How many placements to try before giving up on a spot. A count. */
-#define SPAWN_ATTEMPTS 48
-
-/* ------------------------------------------------------------------ input */
-
-/*
- * Stick magnitude below which a stick reads as untouched.
- *
- * Referenced by the shared input.c, which is compiled for this target, so it
- * has to exist -- but nothing on the PS1 path reaches it: pad.c reports no
- * stick and main.c therefore never calls input_from_stick(). See the note in
- * pad.c about why the digital pad is the whole input story here.
- */
-#define STICK_DEADZONE 0.25f
-
-/* ------------------------------------------------------------------ score */
-
-/* A pickup, clearing a stage, and killing a boss. Points, not pixels. */
-#define PICKUP_SCORE 150
-#define STAGE_CLEAR_SCORE 600
-#define SCORE_PER_SECOND_LEFT 15
-#define BOSS_SCORE 2500
-
-/* Consecutive pickups without taking a hit, per extra point of multiplier,
- * and the cap. A contact resets the streak. */
-#define STREAK_STEP 4
-#define STREAK_MAX 4
-
-/* ---------------------------------------------------------------- colours */
-
-/*
- * The same twelve UI colours and six enemy colours as the Wii, as plain
- * 0xRRGGBBAA literals -- which is what keeps this file free of any SDK
- * dependency, exactly as the Wii's is.
- *
- * The PS1 framebuffer is 15-bit, so draw.c takes the top five bits of each
- * channel. That is a quantisation, not a different palette: these are the
- * same colours, rounded to what the hardware can show.
- */
-#define COL_BACKGROUND 0x121A24FFu
-#define COL_ARENA_FLOOR 0x1C2836FFu
-#define COL_ARENA_EDGE 0x3A4F6AFFu
-#define COL_PLAYER 0x70E0C0FFu
-#define COL_PLAYER_HURT 0xF06868FFu
-#define COL_PICKUP 0xF0C850FFu
-#define COL_HUD_PANEL 0x0A1018FFu
-#define COL_TEXT 0xEBF0FFFFu
-#define COL_DIM 0x8CA0C8FFu
-#define COL_ACCENT 0x8CDCA0FFu
-#define COL_WARN 0xF0B040FFu
-#define COL_DANGER 0xE8604CFFu
-
-/*
- * The pause veil. The alpha byte is READ as an alpha on the Wii; on the PS1
- * it cannot be -- the hardware's semi-transparency is four fixed blend
- * modes, not an arbitrary alpha. draw_veil() uses the 50/50 mode, which is
- * the closest of the four to this 0x96 (59%). See draw.c.
- */
-#define COL_VEIL 0x00000096u
-
-/* One colour per enemy type, so a player learns what a shape does by its
- * colour. Indexed by EnemyType; see enemy.h. */
-#define COL_ENEMY_CHASER 0xE8707CFFu
-#define COL_ENEMY_DRIFTER 0xC890F0FFu
-#define COL_ENEMY_WEAVER 0x70B0F0FFu
-#define COL_ENEMY_SPRINTER 0xF0A050FFu
-#define COL_ENEMY_ORBITER 0x70F088FFu
-#define COL_ENEMY_BOSS 0xE04890FFu
 
 /* --------------------------------------------------------------- CONTROLS */
 

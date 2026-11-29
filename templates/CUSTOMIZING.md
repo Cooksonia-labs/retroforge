@@ -27,11 +27,21 @@ prompt, and is worked on with `forge studio` instead. See
 
 ---
 
+> **`top-down` splits this file in two, and the halves are not the same
+> file.** That template ships for all nine consoles, so the constants that are
+> the same on every one of them -- the title, the run length, frame counts,
+> ratios, scores and every colour -- live in
+> `templates/top-down/source/theme.h`, which each console's `config.h`
+> includes. Where a row below names `config.h` for one of those, the
+> `top-down` answer is `theme.h`, and editing it reskins every console the game
+> was forged for rather than the Wii alone. `pointer-shooter` and `platformer`
+> are Wii/GameCube only and keep everything in `config.h`.
+
 ## 1. Change the player's shape or colour
 
 | | |
 |---|---|
-| **Colour** | `templates/<t>/source/config.h` — `COL_PLAYER`, and `COL_PLAYER_HURT` in `platformer` and `top-down` |
+| **Colour** | `templates/<t>/source/config.h` — `COL_PLAYER`, and `COL_PLAYER_HURT` in `platformer` and `top-down`. **`top-down`: `templates/top-down/source/theme.h`** |
 | **Shape** | `templates/<t>/source/hud.c` — `draw_player()` |
 | **Caught by** | `test/top-down/test_enemy.c` `test_colours_tell_the_types_apart()` — every colour must be fully opaque and no two may be equal |
 
@@ -48,7 +58,7 @@ because a player faded into the background cannot be aimed with.
 
 | | |
 |---|---|
-| **Title screen** | `templates/<t>/source/config.h` — `GAME_TITLE` |
+| **Title screen** | `templates/<t>/source/config.h` — `GAME_TITLE`. **`top-down`: `templates/top-down/source/theme.h`** |
 | **Save file** | same file — `SAVE_NAME` (`platformer`, `top-down`); `pointer-shooter` passes the name at the `hiscore_mount("pointer-shooter")` call in its `main.c` |
 | **Homebrew Channel** | `templates/<t>/meta.xml` — `<name>` and the descriptions |
 | **Icon** | `./scripts/make-icon.sh templates/<t> "Your Title"` — the colour is derived from the title, so it changes with it |
@@ -122,7 +132,7 @@ Easiest in `top-down`, which has five to copy from.
 |---|---|
 | **The type** | `templates/top-down/source/stages.h` — add to the `EnemyType` enum, before `ENEMY_BOSS` |
 | **The behaviour** | `templates/top-down/source/enemy.c` — a `step_*()` beside `step_chaser()`, `step_drifter()`, `step_weaver()`, `step_sprinter()`, `step_orbiter()`, then a `case` in `enemy_step()` |
-| **Its colour** | `config.h` — a `COL_ENEMY_*`, and a `case` in `enemy_colour()` |
+| **Its colour** | `config.h` — a `COL_ENEMY_*`, and a `case` in `enemy_colour()`. **`top-down`: the `COL_ENEMY_*` is in `theme.h`**, the `case` stays in `enemy.c` |
 | **Which stages use it** | `templates/top-down/source/stages.c` — the `STAGE_TYPES` table |
 | **Caught by** | `test/top-down/test_enemy.c` — three separate gates, below |
 
@@ -155,7 +165,7 @@ one the stage before did not.
 |---|---|
 | **The arithmetic** | `wave_spec()` in `pointer-shooter/source/wave.c`; `level_seconds()` in `platformer/source/levels.c`; `stage_spec()` in `top-down/source/stages.c` |
 | **The schedule** | `WAVE_PATTERNS` in `wave.c`; `STAGE_TYPES` in `stages.c` |
-| **The knobs** | `*_BASE` and `*_PER_WAVE` / `*_PER_STAGE` / `*_PER_LEVEL` in `config.h` |
+| **The knobs** | `*_BASE` and `*_PER_WAVE` / `*_PER_STAGE` / `*_PER_LEVEL` in `config.h`. **`top-down` splits them by whether they are a distance:** the speeds stay in `config.h`, the pickup quotas and the clocks are in `theme.h` |
 | **Caught by** | `test_wave.c` / `test_stages.c` / `test_levels.c` |
 
 Each spec function derives everything about a wave, stage or level from
@@ -205,7 +215,7 @@ keeps them from blurring.
 
 | | |
 |---|---|
-| **The awards** | `config.h` — `*_SCORE`, `SCORE_PER_SECOND_LEFT`, `ALL_COINS_BONUS` (`platformer`) |
+| **The awards** | `config.h` — `*_SCORE`, `SCORE_PER_SECOND_LEFT`, `ALL_COINS_BONUS` (`platformer`). **`top-down`: `theme.h`** — a score is points, not pixels |
 | **The adding** | `run_add_score()` in `templates/<t>/source/run.c` |
 | **The multiplier** | `run_combo_multiplier()` (`pointer-shooter`), `run_multiplier()` (`top-down`) — `COMBO_*` / `STREAK_*` in `config.h` |
 | **Caught by** | `test/<t>/test_run.c` |

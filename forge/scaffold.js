@@ -26,7 +26,7 @@
 
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, copyFileSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { dirname, isAbsolute, join, relative } from 'node:path';
 
 /*
  * What never gets copied. Mirrors .gitignore's build output rules, which is the
@@ -74,6 +74,90 @@ export const DENY_NAMES = ['icon.png', '.DS_Store'];
  *                   under one heading.
  */
 export const DENY_FOR_REMIX = ['description.md', 'game.json', 'forge-log.md'];
+
+/*
+ * THE GAME'S SHARED LAYER -- the files that are the game rather than the
+ * console, and therefore exist ONCE per game however many consoles it is for.
+ *
+ * Prompt 46 made a game multi-target, and that turned an asymmetry nobody had
+ * to care about into a correctness problem. templates/ is simultaneously the
+ * canonical copy of the gameplay logic AND the Wii's console layer, so a Wii
+ * game got arena.c and stages.c in its own directory and every other console
+ * STAGED them out of pristine templates/ -- which forge/guards.js forbids the
+ * agent from editing. The agent therefore had strictly more editing power on a
+ * Wii game than on any other console, and a wii+gba game would have shipped
+ * the real game for the Wii and the untouched template for the GBA.
+ *
+ * So a game holds exactly ONE copy of them, in the game root's source/, and
+ * every extra console's tree stages from `../source` instead of from
+ * templates/. The game root is the PRIMARY tree, which is where a single-target
+ * game has always been -- so nothing the agent is told, no doc that says
+ * `source/config.h`, and no test that writes one had to change. A second
+ * console adds a subdirectory; it does not move the first.
+ *
+ * These names are what each extra tree is told NOT to copy, which is the half
+ * that makes it one copy rather than two. Two copies of stages.c would drift,
+ * and they would drift into one console playing a different game from the
+ * other -- which compiles, packages and ships.
+ *
+ * stages.c IS ON THIS LIST AND THAT IS THE POINT. templates/README.md calls it
+ * "Reskin: the content -- the STAGE_TYPES schedule", so it is the file an agent
+ * edits to make the game be about something. A shared layer that held only
+ * headers would have left exactly the interesting file per-console.
+ *
+ * theme.h is here for the same reason one step further: it is the title and the
+ * palette, so a reskin has to reach every console from one file. config.h is
+ * NOT here -- it is the screen size and the buttons, which is what genuinely
+ * differs per machine.
+ *
+ * PER TEMPLATE, AND MOST TEMPLATES HAVE NONE. This list is top-down's, because
+ * top-down is the only template that exists in more than one tree -- the first
+ * draft hard-coded it as "the" shared layer and `platformer` promptly failed to
+ * be forged at all, since its gameplay files are levels.c, physics.c and
+ * boss.c and it has no theme.h. A template that lives in one tree has nothing
+ * to share FROM, so its entry is absent and the layout degenerates to exactly
+ * what it was before this change.
+ *
+ * test/forge/game-layout.test.js keys off the filesystem and each tree's
+ * STAGE_TD rather than this comment: a template that gains a second tree
+ * without gaining an entry here, or an entry whose basenames drift from what
+ * the Makefiles actually stage, fails there.
+ */
+export const SHARED_LAYER_BY_TEMPLATE = {
+    'top-down': [
+        ...['arena', 'stages', 'enemy', 'input', 'run', 'spawn']
+            .flatMap((base) => [`${base}.c`, `${base}.h`]),
+        'theme.h',
+    ],
+};
+
+/**
+ * The files a game owns once, however many consoles it is for.
+ *
+ * @param {string} templateName
+ * @returns {string[]} possibly empty, which means "no shared layer"
+ */
+export function sharedLayerFor(templateName) {
+    return SHARED_LAYER_BY_TEMPLATE[templateName] ?? [];
+}
+
+/*
+ * WHICH MAKE PROJECTS ARE devkitPPC, AS ONE PATTERN RATHER THAN TWO.
+ *
+ * A devkitPPC game has a meta.xml -- the Homebrew Channel manifest -- and no
+ * other make-based tree does. The test is the rules file its Makefile includes,
+ * and it is needed twice: applyRename decides whether to REWRITE the manifest,
+ * verifyRename decides whether to REQUIRE it.
+ *
+ * It used to be written out at both sites, and they drifted: the verifier's
+ * copy was missing `ds_rules`, `n64.mk` and `kos-cc`, so a Nintendo 64 or
+ * Dreamcast game was classified devkitPPC there and rejected with "meta.xml:
+ * no <name> element at all" -- a manifest neither console can use. One
+ * constant, so a tenth console added to one list cannot be missing from the
+ * other.
+ */
+const NON_DEVKITPPC_MAKEFILE =
+    /gba_rules|ds_rules|PSPSDK|build\.mak|makefile\.gen|n64\.mk|kos-cc/;
 
 export class ScaffoldError extends Error {}
 
@@ -143,6 +227,44 @@ export function copyTemplate({ from, to, force = false, denyNames = [] }) {
 
     assertNoArtifacts(to, denyNames);
     return files;
+}
+
+/**
+ * Copies a NAMED LIST of files, refusing if any is absent.
+ *
+ * copyTemplate takes a directory and a deny list, which is the right shape for
+ * "everything except"; the game's shared layer is the opposite -- an exact
+ * list, where a missing entry is a broken template rather than an absence to
+ * tolerate. Hence `required` rather than a wildcard: a shared layer silently
+ * short of stages.c would leave every console staging that file from the
+ * pristine template, which is the failure this layer exists to prevent and is
+ * invisible afterwards.
+ *
+ * @param {{from: string, to: string, names: string[]}} options
+ * @returns {string[]} the files copied, relative to `to`, sorted
+ */
+export function copyFileList({ from, to, names }) {
+    if (!existsSync(from) || !statSync(from).isDirectory()) {
+        throw new ScaffoldError(`no such source directory: ${from}`);
+    }
+    if (!Array.isArray(names) || names.length === 0) {
+        throw new ScaffoldError('copyFileList was given no file names, so it would copy nothing');
+    }
+
+    const missing = names.filter((name) => !existsSync(join(from, name)));
+    if (missing.length > 0) {
+        throw new ScaffoldError(
+            `${from} is missing ${missing.join(', ')}. These are the files that make a `
+            + 'game the same game on every console it was forged for, so a template '
+            + 'without them cannot be forged for more than one.',
+        );
+    }
+
+    mkdirSync(to, { recursive: true });
+    for (const name of names) {
+        copyFileSync(join(from, name), join(to, name));
+    }
+    return [...names].sort();
 }
 
 /*
@@ -282,12 +404,44 @@ export function applyRename({
     title,
     shortDescription,
     longDescription,
+    sharedDir = null,
     coder = 'Retro Forge',
     now = new Date(),
 }) {
     const makefile = join(dir, 'Makefile');
     const metaXml = join(dir, 'meta.xml');
     const configH = join(dir, 'source', 'config.h');
+    /*
+     * WHERE THE TITLE AND THE SAVE NAME LIVE, which is not always config.h
+     * since Prompt 46.
+     *
+     * That prompt split top-down's config.h: the constants that change when
+     * the screen does stayed, and the console-independent ones -- the title,
+     * the save name, the counts, the scores and every colour -- moved to a
+     * theme.h the console trees share, so one reskin reaches every selected
+     * console instead of only the first.
+     *
+     * platformer and pointer-shooter are NOT split and still carry both in
+     * config.h, so this resolves per game rather than assuming either shape.
+     * Getting it wrong is not subtle: substitute() below is `required`, and
+     * when the title moved out from under it the rename refused 76 tests'
+     * worth of runs with "the template has changed shape and this rename is
+     * a no-op" -- which is that guard working exactly as written.
+     *
+     * AND SINCE THE PER-TARGET LAYOUT IT MAY NOT BE IN THIS DIRECTORY EITHER.
+     * A multi-target game keeps theme.h in games/<slug>/shared/<template>/
+     * source/, one copy for every console, so `sharedDir` is searched first
+     * and `dir` second. Both orders are needed: a single-target game forged
+     * before this change, and every template tree, still have it as a sibling
+     * of config.h.
+     */
+    const themeCandidates = [
+        ...(sharedDir ? [join(sharedDir, 'theme.h')] : []),
+        join(dir, 'source', 'theme.h'),
+    ];
+    const themeH = themeCandidates.find((candidate) => existsSync(candidate)) ?? null;
+    const reskinH = themeH ?? configH;
+    const reskinName = themeH ? 'theme.h' : 'config.h';
     const mainC = join(dir, 'source', 'main.c');
     const cmakeLists = join(dir, 'CMakeLists.txt');
     const isoXml = join(dir, 'iso.xml');
@@ -357,9 +511,7 @@ export function applyRename({
      * REQUIRED to have a meta.xml, so a Genesis game would be rejected for
      * lacking a Homebrew Channel manifest that its console cannot use.
      */
-    const devkitPpcProject = !cmakeProject
-        && !/gba_rules|ds_rules|PSPSDK|build\.mak|makefile\.gen|n64\.mk|kos-cc/
-            .test(makefileText);
+    const devkitPpcProject = !cmakeProject && !NON_DEVKITPPC_MAKEFILE.test(makefileText);
 
     const kind = cmakeProject ? 'CMake' : 'make';
 
@@ -439,9 +591,31 @@ export function applyRename({
         replacement: `<long_description>${escapeXml(longDescription)}</long_description>`,
         what: 'meta.xml <long_description>',
     }));
-    } else {
+    } else if (cmakeProject) {
         /*
-         * The disc's volume label, which is the PlayStation's nearest thing to
+         * `else if (cmakeProject)` AND NOT A BARE `else`, WHICH IS A BUG FIX.
+         *
+         * The bare `else` made this the catch-all for everything that is not
+         * devkitPPC, and the only thing in it is the PlayStation's iso.xml. So
+         * a GBA, PSP, Mega Drive, Nintendo 64, Nintendo DS or Dreamcast game
+         * landed here and substitute() opened a file none of those trees has.
+         * substitute reads before it checks, so `required: false` could not
+         * save it: the rename died with
+         *
+         *     ENOENT: no such file or directory, open '<game>/iso.xml'
+         *
+         * which means `forge --target gba` -- and five other consoles -- could
+         * not scaffold a game AT ALL. Their templates build, because
+         * scripts/smoke.sh builds TEMPLATES; nothing ever forged one.
+         *
+         * The comment above explains gating the meta.xml half on
+         * devkitPpcProject "since Prompt 39: the GBA and PSP templates are
+         * make projects too, and have no manifest to rewrite". That was right
+         * and only half the change -- the same reasoning says those trees have
+         * no DISC to label either, and the else was left catching them.
+         * test/forge/game-layout.test.js now renames all nine trees.
+         *
+         * The disc's volume label is the PlayStation's nearest thing to
          * meta.xml -- the name an emulator shows in its game list.
          *
          * THE EXECUTABLE IS DELIBERATELY *NOT* RENAMED. It is tempting to make
@@ -467,10 +641,10 @@ export function applyRename({
 
     /* The title screen. hud_draw_title() reads GAME_TITLE and nothing else does
      * (CUSTOMIZING.md:49). */
-    record(substitute(configH, {
+    record(substitute(reskinH, {
         pattern: /^(#define\s+GAME_TITLE\s+)"(?:[^"\\]|\\.)*"/m,
         replacement: `$1"${escapeC(title)}"`,
-        what: 'config.h GAME_TITLE',
+        what: `${reskinName} GAME_TITLE`,
     }));
 
     /*
@@ -479,10 +653,10 @@ export function applyRename({
      * exactly one of these two fires per template. Without it a new game would
      * read and overwrite the high score of whichever template it came from.
      */
-    const savedViaConfig = substitute(configH, {
+    const savedViaConfig = substitute(reskinH, {
         pattern: /^(#define\s+SAVE_NAME\s+)"(?:[^"\\]|\\.)*"/m,
         replacement: `$1"${escapeC(slug)}"`,
-        what: 'config.h SAVE_NAME',
+        what: `${reskinName} SAVE_NAME`,
         required: false,
     });
     record(savedViaConfig);
@@ -529,11 +703,17 @@ export function applyRename({
  * @param {{slug: string, title: string}} expected
  * @returns {string[]} one description per field that is wrong; empty when right
  */
-export function verifyRename(dir, { slug, title }) {
+export function verifyRename(dir, { slug, title, sharedDir = null }) {
     const problems = [];
 
+    /* `file` is relative to the game directory, EXCEPT for the reskin header
+     * under the per-target layout: that one lives in the game's shared layer,
+     * a sibling of this directory rather than inside it, so it arrives
+     * absolute. Resolved rather than assumed, because join() would silently
+     * produce a path under `dir` that does not exist and `field` treats a
+     * missing file as "nothing to check". */
     const field = (file, pattern, what, want) => {
-        const path = join(dir, file);
+        const path = isAbsolute(file) ? file : join(dir, file);
         if (!existsSync(path)) {
             return null;
         }
@@ -595,14 +775,29 @@ export function verifyRename(dir, { slug, title }) {
         const makefileText = existsSync(makefilePath)
             ? readFileSync(makefilePath, 'utf8')
             : '';
-        if (!/gba_rules|PSPSDK|build\.mak|makefile\.gen/.test(makefileText)
+        if (!NON_DEVKITPPC_MAKEFILE.test(makefileText)
             && field('meta.xml', /<name>([\s\S]*?)<\/name>/, '<name>', title) === null) {
             problems.push('meta.xml: no <name> element at all');
         }
     }
-    if (field('source/config.h', /^#define\s+GAME_TITLE\s+"((?:[^"\\]|\\.)*)"/m,
+    /*
+     * theme.h first, config.h second -- the same per-game resolution
+     * applyRename does, and for the same reason: top-down's title moved to
+     * theme.h in Prompt 46 while platformer's and pointer-shooter's did not.
+     * Checking only one of the two would make this verifier either blind to
+     * a split template or wrong about an unsplit one.
+     */
+    /* The same three-candidate search applyRename does, in the same order:
+     * the game's shared layer, then this tree's own source/, then config.h for
+     * the two templates that were never split. */
+    const titleHeader = [
+        ...(sharedDir ? [join(sharedDir, 'theme.h')] : []),
+        'source/theme.h',
+    ].find((candidate) => existsSync(isAbsolute(candidate) ? candidate : join(dir, candidate)))
+        ?? 'source/config.h';
+    if (field(titleHeader, /^#define\s+GAME_TITLE\s+"((?:[^"\\]|\\.)*)"/m,
         'GAME_TITLE', title) === null) {
-        problems.push('source/config.h: no GAME_TITLE define at all');
+        problems.push(`${titleHeader}: no GAME_TITLE define at all`);
     }
 
     /*
@@ -612,13 +807,13 @@ export function verifyRename(dir, { slug, title }) {
      * would let a template with neither pass silently, which means sharing
      * another game's high score file.
      */
-    const viaConfig = field('source/config.h',
+    const viaConfig = field(titleHeader,
         /^#define\s+SAVE_NAME\s+"((?:[^"\\]|\\.)*)"/m, 'SAVE_NAME', slug);
     const viaMain = field('source/main.c',
         /hiscore_mount\("((?:[^"\\]|\\.)*)"/, 'the hiscore_mount() name', slug);
     if (viaConfig === null && viaMain === null) {
         problems.push(
-            'neither source/config.h SAVE_NAME nor a literal name at ' +
+            `neither ${titleHeader} SAVE_NAME nor a literal name at ` +
             'hiscore_mount() in source/main.c -- the save file is not this game\'s',
         );
     }

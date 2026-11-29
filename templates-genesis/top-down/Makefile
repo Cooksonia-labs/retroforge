@@ -52,8 +52,39 @@ BUILD       := build
 # $(firstword $(wildcard ...)) the Wii Makefile uses and for the same reason:
 # a template has to keep building after forge/cli.js copies it into
 # games/<slug>/.
-SHARED      := $(firstword $(wildcard ../../templates ../templates))
-COMMON      := $(SHARED)/common
+# WHERE THE SHARED TREE AND THE SHARED ENGINE ARE, which since Prompt 46
+# depends on whether this directory is a template in the repo or one tree of a
+# forged game.
+#
+#     templates-<console>/top-down/   a template            -> ../../templates
+#     games/<slug>/                   a game's PRIMARY tree -> ../../templates
+#     games/<slug>/<tree>/            a game's EXTRA tree   -> ../../../templates
+#
+# A multi-target game keeps its primary console's tree AT THE GAME ROOT, exactly
+# where a single-target game has always been, and adds one subdirectory per
+# further tree. So the first two rows are the old layout unchanged and only the
+# third is new -- which is why nothing the agent is told, and no doc that says
+# `source/config.h`, had to change.
+#
+# DETECTED FROM THIS DIRECTORY'S POSITION rather than by trying both depths in a
+# wildcard. A wildcard list cannot tell the contexts apart -- `../../templates`
+# and `../../../templates` are simply different places -- and it would happily
+# match a directory called `templates` sitting OUTSIDE the repo, beside it. An
+# extra tree is the only one of the three whose grandparent is `games`.
+#
+# (It can be fooled by a checkout whose own root directory is named `games`,
+# which would make a template look like an extra tree. Mentioned rather than
+# guarded: that misreads as a missing file at the first compile, loudly, rather
+# than as a wrong build.)
+RF_IN_GAME  := $(filter games,$(notdir $(abspath ../..)))
+ifeq ($(strip $(RF_IN_GAME)),)
+RF_REPO     := $(firstword $(wildcard ../../templates ../templates))
+else
+RF_REPO     := ../../../templates
+endif
+
+SHARED      := $(RF_REPO)
+COMMON      := $(RF_REPO)/common
 
 ifeq ($(strip $(SHARED)),)
 $(error Cannot find the shared template tree from $(CURDIR) -- looked for \
@@ -151,6 +182,48 @@ STAGE_TD    := arena stages enemy input run spawn
 # text.c, controls.c, sound.c and art.c -- four files that need GRRLIB and
 # libogc and cannot compile here.
 STAGE_COMMON := collide sprite game_state font8x8 hiscore
+
+# HEADER-ONLY, AND ON THIS TREE IT IS STAGED FOR THE INVERTED REASON.
+#
+# Prompt 46 moved the 56 constants that do not change when the screen does --
+# the title, the run length, frame counts, ratios, scores and every colour --
+# out of all eight config.h files into templates/top-down/source/theme.h, so a
+# reskin written once reaches every console the creator picked. It needs its
+# own list because STAGE_TD names a .c AND a .h per entry and theme.h has no .c.
+#
+# Everywhere else theme.h is staged so the -I list can find it. HERE the
+# including file is $(STAGE)/config.h -- this tree copies its OWN config.h into
+# the staging directory rather than keeping it beside SGDK's, for the reason the
+# long note below gives -- so a quoted "theme.h" is searched in $(STAGE) first
+# and found there without -I entering into it. Same copy, different lookup.
+#
+# NOT picked up by the `source/*.h` glob further down: theme.h is not in
+# source/, which is the whole point of it being shared.
+#
+# SGDK ships no theme.h, checked rather than assumed -- `find / -name theme.h`
+# in retroforge/toolchain-genesis:dev returns nothing, so this cannot repeat
+# what its config.h did. (The devkitPro and libdragon images each have one, at
+# lib/gcc/*/plugin/include/text-art/theme.h: a GCC plugin header, on no normal
+# include path and reached as "text-art/theme.h".)
+STAGE_HDR   := theme
+
+# WHERE THE GAMEPLAY COMES FROM, which is the one thing Prompt 46 really moved.
+#
+# The gameplay sources -- the stage curve, the five behaviours, the spawn
+# placer, the scoring, and theme.h, which is the title and the palette -- are
+# what the agent edits to make a game be a game. They exist ONCE per game, in
+# the game root's source/, and every extra tree stages them from `../source`.
+#
+# Before this they were staged out of PRISTINE templates/ while a Wii game had
+# its own editable copies, because templates/ is simultaneously the canonical
+# gameplay copy and the devkitPPC console layer. So the agent had strictly more
+# editing power on a Wii game than on any other console, and a wii+gba game
+# would have shipped the real game for the Wii and the untouched template for
+# the GBA -- which forge/run.js refuses by name as "the dangerous success".
+#
+# The probe is the FIRST STAGED BASENAME rather than a file named here, so this
+# cannot drift from the list it is about.
+GAMEPLAY    := $(if $(wildcard ../source/$(firstword $(STAGE_TD) $(STAGE_BASE)).c),../source,$(SHARED)/top-down/source)
 
 #---------------------------------------------------------------------------------
 # The ROM header's title, which is not GAME_TITLE.
@@ -271,12 +344,18 @@ stage:
 	mkdir -p $(STAGE) $(BOOT); \
 	for b in $(STAGE_TD); do \
 	    for ext in c h; do \
-	        cmp -s $(SHARED)/top-down/source/$$b.$$ext $(STAGE)/$$b.$$ext \
-	          || cp $(SHARED)/top-down/source/$$b.$$ext $(STAGE)/$$b.$$ext; \
+	        cmp -s $(GAMEPLAY)/$$b.$$ext $(STAGE)/$$b.$$ext \
+	          || cp $(GAMEPLAY)/$$b.$$ext $(STAGE)/$$b.$$ext; \
 	    done; \
 	done; \
 	for b in $(STAGE_COMMON); do \
 	    cmp -s $(COMMON)/$$b.c $(STAGE)/$$b.c || cp $(COMMON)/$$b.c $(STAGE)/$$b.c; \
+	done; \
+	for b in $(STAGE_HDR); do \
+	    test -f $(GAMEPLAY)/$$b.h \
+	      || { echo "FATAL: $(GAMEPLAY)/$$b.h is missing." >&2; exit 1; }; \
+	    cmp -s $(GAMEPLAY)/$$b.h $(STAGE)/$$b.h \
+	      || cp $(GAMEPLAY)/$$b.h $(STAGE)/$$b.h; \
 	done; \
 	for f in source/*.c source/*.h; do \
 	    base=$$(basename $$f); \
@@ -297,6 +376,12 @@ stage:
 	  || { echo "FATAL: $(STAGE)/config.h is not this template's config.h." >&2; \
 	       echo "       The shared logic would compile against the wrong" >&2; \
 	       echo "       screen size; see the staging note in this Makefile." >&2; exit 1; }; \
+	for b in $(STAGE_HDR); do \
+	    cmp -s $(GAMEPLAY)/$$b.h $(STAGE)/$$b.h \
+	      || { echo "FATAL: $(STAGE)/$$b.h is not the shared one. The staged" >&2; \
+	           echo "       config.h includes it by name from this directory," >&2; \
+	           echo "       so a stale copy would silently win." >&2; exit 1; }; \
+	done; \
 	test -s $(STAGE)/arena.c \
 	  || { echo "FATAL: staging copied no shared sources into $(STAGE)." >&2; exit 1; }; \
 	test -s $(STAGE)/main.c \

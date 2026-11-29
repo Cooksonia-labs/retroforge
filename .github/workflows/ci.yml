@@ -1,8 +1,28 @@
 name: CI
 
 # Red CI blocks every merge, from this workflow onward. See CLAUDE.md.
+#
+# EVERY PUSH TO A BRANCH WITH AN OPEN PR USED TO RUN THIS TWICE, and with an
+# unfiltered `push:` there was no way for it not to: the two events get
+# different `github.ref` values (`refs/heads/<branch>` and
+# `refs/pull/<n>/merge`), so they land in different concurrency groups and
+# neither cancels the other. Measured on 2026-11-29: one push produced runs
+# 46278782841 and 46278791240, both full builds of twelve container images at
+# roughly ninety minutes each.
+#
+# That was free while the org's included minutes covered it and stopped being
+# free on 2026-11-14, when they ran out and the overage began billing against
+# a $25/month Actions budget with `prevent_further_usage` set. At ~$0.54 a run
+# the duplicate alone would spend the month's budget in about twenty pushes.
+#
+# So `push` is scoped to `main` -- the post-merge gate, where there is no pull
+# request to report on -- and everything else is gated by `pull_request`,
+# whose run tests the merge commit rather than the branch tip and is the one
+# that reports a check on the PR. A branch with no PR open gets no run, which
+# is the intended trade: the gate exists to block a merge.
 on:
   push:
+    branches: [main]
   pull_request:
 
 concurrency:
@@ -13,6 +33,51 @@ permissions:
   contents: read
 
 jobs:
+  # ---------------------------------------------------------------------------
+  # THE FAST HALF, AND THE REASON IT IS A SEPARATE JOB RATHER THAN A STEP.
+  #
+  # Measured on run 46278988319: stages 1-4 took 42 SECONDS and waited 113m28
+  # behind the Dreamcast cross-compiler before they started. The whole run was
+  # 116m04, of which twelve container image builds were 111m25 (96%) and the
+  # gate itself was 1m19 (1.1%). So a TypeScript violation, a failing unit test
+  # or a syntax error cost an hour and a half to learn about -- not because the
+  # check is slow, but because it queued behind something unrelated.
+  #
+  # Stages 1-4 touch Docker NOWHERE: the first `docker` in scripts/smoke.sh is
+  # at line 528, inside stage 5, which begins at 285. So they can run on a bare
+  # runner, and this job does exactly that via SMOKE_DOCKER=skip.
+  #
+  # NOT a copy of the four stages. It is the same scripts/smoke.sh with the
+  # Docker stages skipped, so the fast gate and the full gate cannot drift --
+  # the same reason Prompt 24 collapsed CI into one script in the first place.
+  #
+  # DELIBERATELY NO `needs:` ON THE SMOKE JOB BELOW, and this is the part that
+  # is easy to get wrong. A job skipped by a conditional reports SUCCESS to
+  # branch protection. So `needs: static` on a job whose context IS required,
+  # while `static`'s own context is NOT, makes a PR with a TypeScript
+  # violation MERGEABLE: static goes red, smoke is skipped, and the skip
+  # counts as the required check passing. Adding `needs:` is safe only AFTER
+  # this job's context is in the required set, which is a repository-settings
+  # change and not a change to this file. Until then both jobs run in
+  # parallel: this one for speed, the one below for the verdict.
+  static:
+    name: smoke.sh stages 1-4
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+
+      # No npm install, exactly as the full job does not do one -- every
+      # dependency in this repo is imported lazily so the suite runs without
+      # node_modules, and installing here would hide a regression in that.
+      - name: scripts/smoke.sh stages 1-4
+        run: ./scripts/smoke.sh
+        env:
+          SMOKE_DOCKER: skip
+
   # ONE JOB, ONE CHECK -- Prompt 24.
   #
   # Everything this workflow used to do inline now lives in scripts/smoke.sh:

@@ -95,7 +95,7 @@ Which server a command talks to: `--server`, then `$FORGE_SERVER`, then whatever
 ## Making a game
 
 ```
-forge new "<prompt>" [--target <console>] [--visibility <level>]
+forge new "<prompt>" [--target <console>[,<console>...]] [--visibility <level>]
                      [--out <dir>] [--no-download] [--json]
 ```
 
@@ -106,8 +106,19 @@ package to `./dist/` when it goes green.
   builds it.
 - **Ctrl-C stops watching, not forging.** The run belongs to the server. `forge list`
   will show the game when it lands.
-- `--target` is one of `wii`, `gc`, `ps1`, `gba`, `psp`, `genesis`, `n64`, `nds`,
-  `dreamcast`. Defaults to `wii`.
+- `--target` is one or more of `wii`, `gc`, `ps1`, `gba`, `psp`, `genesis`, `n64`,
+  `nds`, `dreamcast`, comma-separated. Defaults to `wii`.
+  - **A game is for the consoles you pick, and several is one forge.**
+    `--target wii,gba,psp` counts as a single run against the daily cap, builds and
+    verifies all three, and downloads three packages — `<slug>-sd.zip`,
+    `<slug>-gba.zip`, `<slug>-psp.zip`.
+  - **It is all or nothing.** A game is `ok` only when *every* console you asked for
+    built and verified; one failure fails the run, and nothing is published. That is
+    deliberate — a game that quietly shipped for two consoles of three would be a
+    download somebody takes to the wrong machine.
+  - Not every template exists on every console. `top-down` does; `platformer` and
+    `pointer-shooter` are Wii/GameCube only. The website greys the combinations that
+    cannot build; here the server refuses them before anything is queued.
 - `--visibility` is `private`, `unlisted` or `public`. **Games are private when they are
   made**; `forge publish` is what changes that.
 

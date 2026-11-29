@@ -53,9 +53,26 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 
-/** The nine targets toolchain/build.sh knows how to run. */
-export const TARGETS =
-    ['wii', 'gc', 'ps1', 'gba', 'psp', 'genesis', 'n64', 'nds', 'dreamcast'];
+import { TARGETS } from './game-json.js';
+
+/*
+ * The nine targets toolchain/build.sh knows how to run -- IMPORTED, not
+ * copied, and this one was a copy for no reason.
+ *
+ * cli/args.js, mcp/catalog.js and public/install.js each hold their own
+ * because they cannot reach forge/: two are separately published npm
+ * packages and the third is browser code. Each of those three is pinned to
+ * this list by a test. This file is in forge/, beside game-json.js, with no
+ * boundary between them and no cycle to worry about -- game-json.js imports
+ * nothing but `node:fs` and `node:path`. So the fourth copy bought nothing
+ * and was the only one a test did NOT compare against the canonical list;
+ * it was pinned to a hand-written literal instead, which agrees with the
+ * real list only for as long as somebody keeps them both in mind.
+ *
+ * Re-exported because test/forge/import.test.js and
+ * test/forge/toolchain-detect.test.js both read TARGETS from here.
+ */
+export { TARGETS };
 
 /**
  * What to CALL each target when refusing, keyed by target.

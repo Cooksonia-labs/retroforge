@@ -117,6 +117,148 @@ Three lines per prompt, newest first.
   with network npm.** **Done when: `make test-js` 1549 pass, 0 fail, 0
   skipped over 90 files, and `./scripts/smoke.sh` stages 1-4 green with stage
   4 reporting 824 constants, 90 paths and 30 routes.**
+## Prompt 35 — the Studio UI, and a live log the parent could not have written
+
+- **The workspace is gated on `requireUser`, NOT on the connect panel, and
+  that one decision is what makes the feature exist on this machine.**
+  `/api/github` reports `available:false` unless five separate things are
+  configured, so the obvious reading of "connected repo + file tree" -- nest
+  the panels inside the Connect gate -- would have made every one of them
+  invisible on any instance nobody has set up an OAuth app for, including the
+  one that has to demonstrate them. Every panel reads LOCAL DISK: a clone, its
+  `PLAN.md`, its toolchain, the session ledger. Two gates, one page, and
+  `createApp` is built in the test with no `github` key at all so the
+  condition is asserted rather than assumed. **Done when: `studio.html?repo=`
+  renders five milestones off the real `templates/stealth-3d/PLAN.md`, 2 of 5
+  done, with no credential anywhere on the machine.**
+- **The live log is written by the CHILD, because the parent is asleep.** The
+  obvious approach -- tee `studioSession`'s existing `say` callback into a
+  file -- cannot work, and the reason is one line: `runClaudeViaSdk` drives
+  the agent with **`spawnSync`**, so the parent blocks for the whole session
+  and every `say()` fires before it starts or after it ends. Teeing it yields
+  six lines, ninety minutes of silence, then a burst: the end-of-run
+  `.task-log.md` with extra machinery. So `sessionLogPath` travels to the
+  worker through `request.json`, the single existing `record` sink at
+  `agent-sdk.js` is widened to an optional `onToolCall`, and the header
+  carries the start timestamp because `server/tail.js` tells a re-run from a
+  continuation by fingerprinting it. **Done when: a tool call is readable by
+  another process BEFORE the session ends -- asserted by reading the file from
+  inside a later tool call -- and buffering instead of flushing fails six
+  assertions.**
+- **The build matrix names the instance, not the project, because the
+  per-repository version has no data source.** Four measurements, not an
+  opinion: a studio session builds for exactly ONE target; the attempt is
+  recorded as `attempt N: BUILT|FAILED` with the console only in the string
+  handed to the agent; `prepareClone` runs `git clean -fdx`, which destroys
+  `build/.retroforge-target` every session; and `game.json` keeps one build,
+  overwritten on re-run. Nine green cells would be fiction and nine "n/a"
+  cells the same dishonesty inverted, so the table reports what this instance
+  has forged per console and the heading says so. The project's own console is
+  a strip beside it from `detectToolchain` -- whose REFUSAL is designed first,
+  since it refuses on Retro Forge's own root exactly as `CLAUDE.md` predicts.
+  **Done when: a console nobody has built reads "Never built here" and not
+  "failed", and the refusal carries its reason and the markers it looked for.**
+
+## Prompt 46 — pick your consoles: multi-target forging
+
+- **A game is for the consoles its creator picks, and several is ONE forge.**
+  `game.json` carries `targets: [...]`; the picker takes one or more and the
+  CLI takes `--target wii,gba,psp`. One multi-console run counts ONCE against
+  the daily cap, and that needed no code at all -- `server/queue.js` DERIVES
+  the count from on-disk records plus in-flight forge jobs, so it holds as
+  long as a run stays one `enqueue()` writing one `game.json`. A loop there
+  would have multiplied it silently, which is why the comment at that call
+  says so. Builds fan out INSIDE the repair loop, so a game that compiles for
+  the Wii and fails for the GBA gets repaired rather than reported, and a game
+  is `ok` only when EVERY console asked for built and verified. **Done when:
+  one prompt forged for `wii,gba,psp` -- three packages with three distinct
+  names, `verify.sh` passing per target (`bytes` for the Wii, `boot` for the
+  other two), and the negative half: a stub that breaks only the GBA's draw.c
+  leaves `status: failed` and NO zip at all.**
+
+- **The prerequisite was `theme.h`, and without it the done-when could not
+  have been claimed honestly.** Every non-Wii tree STAGED its gameplay out of
+  pristine `templates/` while a Wii game had its own editable copies, because
+  `templates/` is simultaneously the canonical gameplay copy and the devkitPPC
+  console layer. So a `wii+gba` game would have shipped the real game for the
+  Wii and the untouched template for the GBA -- which `forge/run.js` already
+  refuses by name as "the dangerous success". The 56 constants that do not
+  change when the screen does -- the title, the run length, frame counts,
+  ratios, scores and every colour -- now live once, and every console's tree
+  stages the GAME's copy. Proven by reading the compiler's own `-MMD` output
+  rather than trusting a green build: the staged file is byte-identical to the
+  Wii's, so success alone cannot tell them apart.
+
+- **Three bugs found on the way out, each bigger than the change that
+  surfaced it.** `applyRename`'s `else` branch assumed the PlayStation and
+  opened an `iso.xml` six trees do not have, so `forge --target gba` -- and
+  psp, genesis, n64, nds, dreamcast -- could not scaffold a game AT ALL; their
+  TEMPLATES build, because `smoke.sh` builds templates, and nothing had ever
+  forged one. `verifyRename`'s devkitPPC predicate had drifted from
+  `applyRename`'s, rejecting N64 and Dreamcast games for lacking a Homebrew
+  Channel manifest neither console can use. And the PS1's new gameplay probe
+  used `EXISTS` on an unnormalised path, which CMake documents as undefined --
+  it returned false for a file the container could plainly see, so a forged
+  PlayStation game silently staged the pristine template and only the title
+  inside the `.bin` said otherwise.
+
+## Prompt 38 — the MCP server, and two endpoints that disagree
+
+- **`mcp/`, Retro Forge as six tools an agent calls.** `list_templates`,
+  `forge_game`, `get_build_log`, `build_repo`, `download_package` and
+  `publish_to_gallery`, over stdio, authenticating with Prompt 36's personal
+  access tokens and honouring its three scopes. **Its own npm package**,
+  `retroforge-mcp`, rather than a second `bin` on the root: the root's
+  stated design is that `npm i -g` ships a `forge` whose modules pull in
+  nothing, and an MCP server must import the SDK -- a separate manifest is
+  also what lets this directory honestly DECLARE a dependency where `cli/`
+  may not. The rule it gets instead is builtins, siblings, and declared
+  dependencies **imported lazily, in `mcp/server.js` alone**, enforced by a
+  source scan that checks the KIND of import as well as the name. That is
+  not a tidiness preference: CI runs `make test` with no `npm install`, and
+  a static import does not make one test skip, it stops the module graph
+  resolving. Tool schemas are therefore declared as plain objects and
+  translated to zod at startup, so 128 of the 143 tests run on a bare
+  machine and only the SDK wiring and the done-when are gated -- both
+  naming their reason, because a dependency-gated skip is how a suite
+  reports green while covering nothing. **Done when: `node --test
+  test/mcp/e2e.test.js` -- a real server on an ephemeral port, the real
+  `mcp/forge-mcp.js` as a child process, the SDK's own `Client` over
+  stdio, and `a-game-about-sharks-sd.zip` on disk with its bytes checked.**
+
+- **The first `publish_to_gallery` call never writes, and that is the
+  whole mechanism.** It reads the game's current visibility and returns
+  what it WOULD do -- the levels, who could then see it, and the exact
+  arguments to replay -- so the decision stays the person's rather than
+  the model's. CLAUDE.md asks for outward-facing actions to be confirmed,
+  and an agent calling a tool is precisely the case that rule was written
+  for. **Widening is gated; narrowing is not**: `public -> private` is the
+  REMEDY for having published, and a round trip in front of somebody
+  undoing a mistake gets the incentives backwards. Elicitation is used
+  where the client advertises it and never attempted blind, since the SDK
+  throws rather than degrading. Only a literal `true` confirms -- the
+  string `"false"` is truthy, and a model that sent it must not publish.
+  The gate is pure so the negative is provable, and it is proven twice:
+  against a recording fetch that sees no PATCH, and end to end by reading
+  the server's own record back.
+
+- **Two endpoints disagree about a game that has been accepted and not yet
+  scaffolded, and `get_build_log` believed the wrong one.**
+  `GET /api/games/:slug` synthesises a record from the live JOB when there
+  is no directory -- "a queued job has no directory yet, but it is still a
+  real thing somebody can ask about" -- while the log route consults only
+  the filesystem and answers 404 `no such game` for the same few seconds.
+  So the FIRST poll after every `forge_game` refused, telling a model the
+  game it had just made did not exist. The detail call decides existence;
+  a 404 from the log after it has succeeded can only mean "no directory
+  yet", and only that status is swallowed. **It was found by the
+  end-to-end test and only with the whole suite running at once** -- the
+  stub forge scaffolds in ten milliseconds, so a lightly loaded machine
+  never opens the window and the file passed alone. A second find came
+  from reading rather than running: `list_templates` was offering
+  `stealth-3d`, which `forge/catalog.js` deliberately keeps out of the
+  catalog, and the test missed it because it compared against the template
+  DIRECTORIES -- the obvious source of truth and the wrong one.
 
 ## Prompt 36 — the forge CLI, and three scopes that were not scopes
 
@@ -176,6 +318,73 @@ Three lines per prompt, newest first.
   hyphen could collide with a slugified prompt in a queue keyed by slug.
   **Done when: `make test-js` 1395 pass, 0 fail, 0 skipped over 82 files, and
   each of the three scope checks fails its inventory test when mutated away.**
+## Prompts 32 & 33 — the audit pass: a marker that matched nothing
+
+- **A detector that supported eight consoles and claimed nine.** The `genesis`
+  marker matched NO file in this repository. It required `include
+  ...makefile.gen` or `$(MAKE) ...-f ...makefile.gen` on one line, and
+  `templates-genesis/top-down/Makefile` splits them -- `GEN_ARGS = -f
+  $(GDK)/makefile.gen` is an assignment, and the `$(MAKE) $(GEN_ARGS) release`
+  that consumes it names neither the flag nor the file. It LOOKED supported
+  because that template also declares `RETROFORGE_TARGET ?= genesis`, and a
+  declaration short-circuits the marker scan -- so the one project that could
+  have exercised the marker never reached it, and a foreign SGDK repository was
+  undetectable. **And detection alone would not have saved it:** `build.sh`
+  wanted a `.gen`, which is written by OUR template's copy step and not by
+  SGDK, so a stock checkout compiled and then died "produced no .gen"; and the
+  target stamp was written to `$game_dir/build/` without creating it, so a
+  project that compiles beside its sources died on a shell redirection AFTER a
+  successful build. Three defects, one shape: our bookkeeping failing on
+  somebody else's layout.
+- **Three tests named "every" that enumerated five, seven and four.** Prompt 40
+  added `nds`, `n64`, `genesis` and `dreamcast`, updated the test that counts
+  the targets -- which only checks each marker's `target` STRING is in
+  `TARGETS` and reads no Makefile -- and left the behavioural tables alone. So
+  "every marker routes to its own target" covered 5 of 9, "every real console
+  project in this repository" omitted all four new templates, and "removing a
+  marker changes the answer -- every one of them" mutated 4. The fix is
+  structural rather than four more rows: one `PER_MARKER_FIXTURE` table keyed by
+  target feeds both the routing and the mutation test with a completeness
+  assertion against `MARKERS`, so a tenth console shows up as a missing key.
+  Plus the test that would actually have caught it -- strip the declaration from
+  every real single-console template and assert the MARKER finds it, which is
+  the path a stranger's repository takes. A both-ways `gba`/`nds` assertion,
+  because devkitARM serves both and `build.sh` maps them to ONE image, so
+  confusing them compiles in the right container and writes the wrong console's
+  artifact. The unsupported-console refusal, which still offered five consoles
+  and told a Mega Drive owner they were unsupported, is now derived from the
+  marker table; its old assertion was `/devkitPro|PSPSDK|PSn00bSDK/`, an
+  alternation satisfiable by any one of three words however stale the rest.
+- **Done when:** `make test` **895 tests, 895 pass, 0 fail, 0 skipped** with
+  dependencies present (774 + 121 skipped without, which is what CI runs);
+  `./scripts/smoke.sh` stages **1-4 green**, and stage 5 green for **eight of
+  nine targets** -- wii and gc through the script, then ps1, gba, psp, genesis,
+  n64 and nds built directly and each passed its own oracle
+  (`check-psx/gba/pbp/genesis/n64/nds`). **The dreamcast leg is UNRUN here and
+  that is an image, not a defect:** `retroforge/toolchain-dreamcast:dev` is the
+  one box this machine has never built, and building it compiles two cross
+  compilers from source -- the local run was SIGTERMed 578 seconds into sh-elf
+  GCC 13.2.0 pass1. CI builds all twelve images and runs the same file, so that
+  is where this leg is proven. Every fix re-broken to prove its oracle bites --
+  the old genesis pattern fails 3 tests, the stale refusal fails 1, a renamed
+  `runTask` key and a plausible stand-in each fail the new seam test, a
+  one-letter oracle typo fails the path check, and dropping a console from
+  `build.sh`'s validator fails the new cross-language seam test. The foreign
+  SGDK case proven through a real Docker build: detected `genesis` by marker
+  with no declaration, `rom.bin -> dist/foreign-sgdk/genesis/foreign-sgdk.gen`,
+  bytes identical to the project's own `out/rom.bin`; and no regression on ours
+  -- `top-down.gen (131072 bytes)`, `check-genesis.py` OK. **Two gaps closed on
+  the Prompt 32 side:** `runTask: repoTask` in `readGitHub`, the single line
+  joining `POST /api/github/task` to the pipeline, had no assertion at all
+  (every `runTask` in the suite is an injected fake, so renaming it leaves the
+  suite green and the route answering 501); and `public/studio.js`, which had no
+  test because it resolves its elements at import time, now keeps its DOM and
+  hands the decision to `public/studio-view.js` -- where a stored connection
+  that cannot be READ is asserted not to render as "not connected". **One thing
+  is UNRUN and labelled:** the new opt-in `SMOKE_GITHUB` stage, which asserts
+  the remote's default branch does not move, needs an OAuth app, a stored token
+  and a throwaway repo, and spends money; its skip and refusal paths are proven,
+  its live path is not.
 
 ## Prompt 40 — the Dreamcast: a burned CD-R, and a proof that had to change
 

@@ -283,14 +283,113 @@ function renderVisibility(game) {
     };
 }
 
+/**
+ * One row per console, for a game forged for more than one.
+ *
+ * BUILT WITH createElement AND textContent, never a template string: every
+ * value here is server data and public/ bans innerHTML outright
+ * (test/public/no-html-sinks.test.js scans for it). A title that happened to
+ * contain a tag would be markup rather than text.
+ *
+ * SKIPPED ENTIRELY FOR ONE CONSOLE, so a single-target game's page is
+ * byte-for-byte what it was before Prompt 46 -- one button, one sentence. A
+ * table of one row would be ceremony, and would push the thing somebody came
+ * for below a heading.
+ *
+ * @param {{builds?: Array<{target: string, download: string|null}>}} game
+ */
+function showBuilds(game) {
+    const host = $('g-builds');
+    const builds = Array.isArray(game.builds) ? game.builds : [];
+    if (!host || builds.length < 2) {
+        return;
+    }
+    host.hidden = false;
+    host.replaceChildren();
+
+    /*
+     * THE SINGLE BUTTON AND ITS SENTENCE GO AWAY, and that is not tidying.
+     *
+     * Seen in a browser rather than reasoned about: with the rows drawn, the
+     * page showed "Download SD package" twice -- once as the primary button
+     * and again as the Wii's row -- and then left the Wii's install sentence
+     * stranded BELOW the PSP row, where it read as advice about the PSP. Two
+     * buttons that do the same thing and a sentence attached to the wrong
+     * console, neither of which any assertion here would have noticed.
+     *
+     * Hidden rather than never-rendered because render() fills them before
+     * this runs, and because a single-console game -- which never reaches
+     * this function -- must keep them exactly as they were.
+     */
+    const primary = $('g-dl');
+    if (primary) { primary.hidden = true; }
+    const primaryNote = $('g-installnote');
+    if (primaryNote) { primaryNote.hidden = true; }
+
+    for (const build of builds) {
+        const note = installNote(build.target);
+        const row = document.createElement('p');
+        row.className = 'visrow';
+
+        const label = document.createElement('strong');
+        label.textContent = note.label;
+        row.append(label, document.createTextNode(' '));
+
+        if (build.download) {
+            const link = document.createElement('a');
+            link.className = 'btn';
+            link.href = build.download;
+            link.setAttribute('download', '');
+            /* The console's name is already beside it, which is what
+             * disambiguates four consoles whose button all says "Download
+             * ROM". */
+            link.textContent = note.button;
+            row.append(link);
+        } else {
+            /*
+             * NAMED AS MISSING rather than left out. A game is "ok" only when
+             * every console passed, so a row with no download on an ok game
+             * means the package went missing after the fact -- and a row that
+             * silently vanished would make the page quietly describe fewer
+             * consoles than the creator picked.
+             */
+            const absent = document.createElement('span');
+            absent.className = 'note';
+            absent.textContent = 'no package for this console yet';
+            row.append(absent);
+        }
+
+        const how = document.createElement('span');
+        how.className = 'note';
+        how.textContent = ` ${note.note}`;
+        row.append(how);
+
+        host.append(row);
+    }
+}
+
 function render(game) {
     /* Looked up once: the console decides the Console row, the download
-     * button's label and the install sentence, and all three have to agree. */
+     * button's label and the install sentence, and all three have to agree.
+     *
+     * The PRIMARY console since Prompt 46 -- a game can be for several, and
+     * showBuilds() draws a row each. This one still decides the single
+     * button above those rows, because an install sentence is per console by
+     * nature and there is no wording that covers three. */
     const note = installNote(game.target);
 
     document.title = `${displayTitle(game)} — Retro Forge`;
     $('g-title').textContent = displayTitle(game);
-    $('g-console').textContent = note.label;
+    /*
+     * EVERY console in the Console row, because that row is the answer to
+     * "what does this run on" and naming one of three is wrong twice over --
+     * once by omission and once because somebody with the other two consoles
+     * would conclude the game is not for them.
+     */
+    const consoles = Array.isArray(game.targets) && game.targets.length > 0
+        ? game.targets
+        : [game.target];
+    $('g-console').textContent = consoles.map((one) => installNote(one).label).join(', ');
     showPicture(game);
 
     const state = $('g-state');
@@ -355,6 +454,7 @@ function render(game) {
         const how = $('g-installnote');
         how.hidden = false;
         how.textContent = note.note;
+        showBuilds(game);
     } else {
         const no = $('g-nodl');
         no.hidden = false;

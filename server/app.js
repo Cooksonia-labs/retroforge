@@ -146,6 +146,10 @@ export async function createApp({
      * the reason `auth` is -- index.js decides whether a token store exists,
      * and {} means connecting is unavailable rather than unguarded. */
     github = {},
+    /* Prompt 35: injectable so a test can drive a studio session without
+     * spawning one that costs $14 and takes ninety minutes. Null builds the
+     * real single-slot runner. */
+    studioRunner = null,
     /* Prompt 36: {device}. Injected whole, like `github` and `auth`, so a
      * test can own the device-flow clock and table. */
     patOptions = {},
@@ -159,10 +163,6 @@ export async function createApp({
      * null means storing a key is unavailable rather than unguarded.
      */
     byok = null,
-    /* Prompt 35: injectable so a test can drive a studio session without
-     * spawning one that costs $14 and takes ninety minutes. Null builds the
-     * real single-slot runner. */
-    studioRunner = null,
 }) {
     const express = await loadExpress({ specifier: expressSpecifier });
     const app = express();

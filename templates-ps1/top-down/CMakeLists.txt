@@ -60,18 +60,27 @@ project(
 # ---------------------------------------------------------------------------
 # Where the shared code is, from wherever this template happens to be sitting.
 #
-#     templates-ps1/top-down/   -> ../../templates
-#     games/<slug>/             -> ../../templates
+#     templates-ps1/top-down/   a template       -> ../../templates
+#     games/<slug>/             a pre-46 game    -> ../../templates
+#     games/<slug>/ps1/         a Prompt 46 game -> ../../../templates
 #
-# Both resolve to the same relative depth, which is a happy accident of the
-# layout rather than something to rely on, so both are listed and the first
-# that exists wins -- the same `$(firstword $(wildcard ...))` trick the Wii
-# Makefile uses, and for the same reason: a template has to keep building
-# after forge/cli.js copies it into games/<slug>/.
+# The first two resolve to the same relative depth, which is a happy accident
+# of the layout rather than something to rely on; Prompt 46 added a third that
+# is one deeper, because a multi-target game gets one directory per tree. All
+# are listed and the first that exists wins -- the same
+# `$(firstword $(wildcard ...))` trick the Wii Makefile uses, and for the same
+# reason: a template has to keep building after forge/cli.js copies it into a
+# game.
+#
+# IDENTIFIED BY common/collide.c, which is what makes a bare EXISTS check safe
+# here: it probes for a FILE the repo's shared tree certainly has rather than
+# for a directory called `templates`, so a directory of that name sitting
+# outside the checkout cannot be mistaken for it.
 # ---------------------------------------------------------------------------
 set(_shared_candidates
     "${CMAKE_CURRENT_SOURCE_DIR}/../../templates"
     "${CMAKE_CURRENT_SOURCE_DIR}/../templates"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../../templates"
 )
 set(RF_SHARED "")
 foreach(_candidate IN LISTS _shared_candidates)
@@ -87,7 +96,6 @@ if(RF_SHARED STREQUAL "")
         "This template has to sit in templates-ps1/<name>/ or games/<name>/ "
         "for the shared layer to resolve.")
 endif()
-message(STATUS "RetroForge shared sources: ${RF_SHARED}")
 
 # ---------------------------------------------------------------------------
 # THE SHARED SOURCES ARE STAGED, AND -I ORDER IS WHY.
@@ -123,13 +131,71 @@ message(STATUS "RetroForge shared sources: ${RF_SHARED}")
 # thing for the host tests, and the two mechanisms are deliberately identical.
 # ---------------------------------------------------------------------------
 set(RF_SHARED_BASENAMES stages enemy arena run spawn input)
+
+# RF_SHARED is the ENGINE's home and stays in the repo. The GAMEPLAY the agent
+# edits may live in the GAME instead.
+#
+# Prompt 46 gives a multi-target game one copy of arena.c, stages.c and theme.h
+# in the game root's source/, and every extra console's tree -- including this
+# one -- stages from `../source`. That is what makes a reskin reach every
+# console the creator picked instead of only the primary one.
+#
+# PROBED BY A FILE, not by a directory name. `../source` exists for a template
+# too (it is templates-ps1/source, which is not there) -- so the test is
+# whether a gameplay source the staging loop below will actually ask for is
+# sitting in it. The first staged basename is used rather than a name written
+# here, so this cannot drift from the list it is about.
+#
+# Empty in the template tree, where RF_GAMEPLAY falls back to the repo's copy
+# and nothing changes.
+# NORMALISED BEFORE THE EXISTS, which is the whole reason this is three lines
+# rather than one. CMake documents EXISTS as "well-defined only for full
+# paths", and `<dir>/../source/stages.c` is full but not normalised -- it
+# returned false for a file the container could plainly see, so the probe
+# silently chose the fallback and a forged PlayStation game built the PRISTINE
+# TEMPLATE's gameplay. It compiled and packaged, and only the title inside the
+# .bin said so: `SCRAP RUNNER` instead of the game's own.
+get_filename_component(_rf_game_src "${CMAKE_CURRENT_SOURCE_DIR}/../source" ABSOLUTE)
+list(GET RF_SHARED_BASENAMES 0 _rf_probe)
+if(EXISTS "${_rf_game_src}/${_rf_probe}.c")
+    set(RF_GAMEPLAY "${_rf_game_src}")
+else()
+    set(RF_GAMEPLAY "${RF_SHARED}/top-down/source")
+endif()
+message(STATUS "RetroForge shared sources: ${RF_SHARED}")
+message(STATUS "RetroForge gameplay sources: ${RF_GAMEPLAY}")
 set(RF_STAGE_DIR "${CMAKE_CURRENT_BINARY_DIR}/shared-top-down")
+
+# HEADER-ONLY SHARED FILES, which need their own list because the loop below
+# stages a .c AND a .h for every entry in RF_SHARED_BASENAMES. theme.h has no
+# .c, so putting it there would fail the EXISTS check on theme.c.
+#
+# theme.h is Prompt 46's: the 56 constants that do NOT change when the screen
+# does -- the title, the run length, frame counts, ratios, scores and every
+# colour -- which used to be copied into all eight config.h files. A game is
+# for the consoles its creator picked, so the agent's reskin has to reach every
+# one of them, and it cannot while each tree owns a private copy of the title
+# and the palette.
+#
+# STAGED WHILE config.h IS NOT, which is the same rule and not an exception to
+# it. The staging directory holds exactly the files that are identical on every
+# console. config.h exists to DIFFER -- staging it would put the Wii's 640x480
+# numbers back beside the shared sources and reintroduce the whole bug -- and
+# theme.h exists NOT to, so a copy here is the only way the staged sources
+# reach it. source/config.h does `#include "theme.h"` and this template's
+# source/ has none, so the lookup falls through to the -I list, where
+# RF_STAGE_DIR already is.
+#
+# That same fall-through is what lets a forged GAME's own theme.h win instead:
+# a game owns a file by that name in its own source directory, and C searches
+# the including file's own directory before any -I.
+set(RF_SHARED_HEADER_ONLY theme)
 
 set(RF_GAME_SOURCES "")
 set(RF_STAGED_HEADERS "")
 foreach(_base IN LISTS RF_SHARED_BASENAMES)
     foreach(_ext c h)
-        set(_from "${RF_SHARED}/top-down/source/${_base}.${_ext}")
+        set(_from "${RF_GAMEPLAY}/${_base}.${_ext}")
         set(_to "${RF_STAGE_DIR}/${_base}.${_ext}")
 
         if(NOT EXISTS "${_from}")
@@ -156,6 +222,27 @@ foreach(_base IN LISTS RF_SHARED_BASENAMES)
     endforeach()
 endforeach()
 
+foreach(_base IN LISTS RF_SHARED_HEADER_ONLY)
+    set(_from "${RF_GAMEPLAY}/${_base}.h")
+    set(_to "${RF_STAGE_DIR}/${_base}.h")
+
+    if(NOT EXISTS "${_from}")
+        message(FATAL_ERROR
+            "the shared header ${_from} is missing. source/config.h includes "
+            "it by name, so this template cannot compile without it.")
+    endif()
+
+    add_custom_command(
+        OUTPUT "${_to}"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_from}" "${_to}"
+        DEPENDS "${_from}"
+        COMMENT "staging ${_base}.h, the console-independent constants"
+        VERBATIM
+    )
+
+    list(APPEND RF_STAGED_HEADERS "${_to}")
+endforeach()
+
 # ---------------------------------------------------------------------------
 # THE GUARDS. Three of them, because the first two each miss a way to break it.
 #
@@ -171,12 +258,19 @@ endforeach()
 # sources MUST be the staged copies.
 # ---------------------------------------------------------------------------
 
-if("config" IN_LIST RF_SHARED_BASENAMES)
-    message(FATAL_ERROR
-        "config.h must never be staged: it would put the Wii config.h back "
-        "beside the shared sources, which is the bug the staging exists to "
-        "prevent. See the comment above.")
-endif()
+# BOTH lists, not just the first. When RF_SHARED_HEADER_ONLY was added for
+# theme.h it created a second way to stage a header by name, and a guard that
+# only watched the original list would have let `config` through it silently --
+# which is the whole bug, arriving by the newer door. The rule is "config.h is
+# never staged", so the check is over every list that can stage one.
+foreach(_list RF_SHARED_BASENAMES RF_SHARED_HEADER_ONLY)
+    if("config" IN_LIST ${_list})
+        message(FATAL_ERROR
+            "config.h must never be staged (found in ${_list}): it would put "
+            "the Wii config.h back beside the shared sources, which is the bug "
+            "the staging exists to prevent. See the comment above.")
+    endif()
+endforeach()
 
 # A loop over an empty list passes, so the count is checked before the loop
 # rather than trusting it to be non-empty.
@@ -264,7 +358,7 @@ psn00bsdk_add_executable(top-down GPREL
     ${RF_COMMON_SOURCES}
 )
 
-# NOTE WHAT IS ABSENT: ${RF_SHARED}/top-down/source. Putting it back would let
+# NOTE WHAT IS ABSENT: ${RF_GAMEPLAY}. Putting it back would let
 # a shared header be found in its original directory, next to the Wii
 # config.h, and hand the 640x480 constants straight back to the build through
 # the very lookup the staging exists to defeat. config_check.c would catch it,

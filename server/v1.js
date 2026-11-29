@@ -57,6 +57,26 @@ export const LEGACY_BASE = '/api';
  * it is a browser round trip with state cookies, half of it redirects, and
  * none of it is a resource a script drives.
  *
+ * `/api/studio` SPENT EXACTLY ONE MERGE ON THIS LIST, and the round trip is
+ * the best evidence the denylist earns its keep.
+ *
+ * Prompt 35's `/api/studio/*` routes were written against a server with no
+ * versioned API. When that branch landed ahead of this one, the rewrite
+ * published every one of them undeclared, and test/server/v1.test.js failed
+ * with the list -- exactly the mechanism this comment describes: a new route
+ * IS public until somebody says otherwise, and the gate makes them say it.
+ * `/studio` went in here then, because the alternative was inventing a scope
+ * per route on the way past, which is a product decision about what this API
+ * promises rather than a merge conflict to resolve.
+ *
+ * Prompt 47 is the prompt that took the decision, so it came back out. All
+ * twelve routes are now declared in V1_ROUTES as `scope: null, auth:
+ * 'token'` -- owner-only by token, no scope of their own, because Studio
+ * reads and writes one person's project and a scope would imply a sharing
+ * model that does not exist -- and all twelve are in docs/openapi.yaml, so
+ * check-openapi.sh holds both ends. That is what publishing deliberately
+ * looks like, against what a rewrite does when nobody is asked.
+ *
  * Prefixes, matched against the path AFTER `/api/v1`, so `/api/v1/admin/spend`
  * is covered by `/admin`.
  */

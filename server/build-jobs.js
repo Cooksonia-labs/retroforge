@@ -45,6 +45,7 @@ import {
     existsSync,
     mkdirSync,
     readdirSync,
+    renameSync,
     rmSync,
     statSync,
     writeFileSync,
@@ -64,6 +65,7 @@ import {
     writeManifest,
 } from './manifest.js';
 import { TARGETS } from '../forge/game-json.js';
+import { askArgv } from './studio-ask.js';
 
 /** Where an upload is written. Under workspace/, which is gitignored. */
 export const BUILDS_DIR = join('workspace', 'builds');
@@ -185,12 +187,66 @@ export function readCappedBody(req, { limit = MAX_BODY_BYTES } = {}) {
 }
 
 /**
+ * Renames the staged project directory to the build id, and says why.
+ *
+ * THE INVARIANT: the directory `build.sh` compiles has a basename equal to the
+ * BUILD ID. Everything downstream rests on it -- build.sh writes artefacts to
+ * `dist/<basename of the game dir>` and `outputDir` looks in `dist/<id>` --
+ * and until a manifest could name a project, it held by construction, because
+ * the directory being compiled WAS `<builds>/<hash>/<id>`.
+ *
+ * A named project broke it silently and in the worst way. The game moved to
+ * `<builds>/<hash>/<id>/<slug>`, so artefacts landed in `dist/<slug>` while
+ * the route enumerated `dist/<id>` -- and the build reported BUILT with zero
+ * artefacts. Found by a real `forge new --local` run, because every test stubs
+ * the spawn and no stub writes to dist/ at all.
+ *
+ * RENAMED RATHER THAN LOOKED FOR. `outputDir(repoRoot, id, project)` would
+ * have been a smaller diff and a cross-user leak: two accounts building the
+ * same slug would share `dist/<slug>`, so the second build's artefacts would
+ * be served to the first one's owner through a route that checks the id and
+ * not the path.
+ *
+ * @returns {string} the project's new directory name
+ */
+export function stageProjectAs({ dir, project, id }) {
+    const from = join(dir, project);
+    if (!existsSync(from)) {
+        throw new ManifestError(
+            `"${project}" is named as the project directory and was not written.`,
+        );
+    }
+    if (project === id) {
+        return id;
+    }
+    const to = join(dir, id);
+    if (existsSync(to)) {
+        /* Only reachable by an upload that names a path shaped like a build
+         * id, which is attacker-adjacent rather than impossible -- and
+         * clobbering it would compile a directory the uploader chose the
+         * contents of under a name the server chose. */
+        throw new ManifestError(
+            `the upload contains a path called "${id}", which this server needs.`,
+        );
+    }
+    renameSync(from, to);
+    return id;
+}
+
+/**
  * The argv for a build. Separated from the spawn so it can be asserted
  * without starting a process -- queue.js exports forgeArgv for the same
  * reason, and the argv is the part that is easy to get silently wrong.
  */
-export function buildArgv({ dir, target = null }) {
-    const args = ['forge/cli.js', 'import', dir];
+export function buildArgv({ dir, target = null, project = null }) {
+    /*
+     * The project is a subdirectory of the upload when the manifest named one
+     * -- see server/manifest.js, which explains why that exists: a forged game
+     * only compiles beside the shared engine, and the engine is its sibling.
+     * Joined here rather than at the call site so there is one place that
+     * decides what "the directory to build" means.
+     */
+    const args = ['forge/cli.js', 'import', project ? join(dir, project) : dir];
     /*
      * --target only when the caller chose one. Omitted otherwise so
      * forge/toolchain-detect.js does its job, which is the whole reason
@@ -367,10 +423,10 @@ export function defaultSpawnRepoBuild({ repoRoot, repo, owner, target, log }) {
 /**
  * Spawns `node forge/cli.js import <dir>` with its output going to the log.
  */
-export function defaultSpawnBuild({ repoRoot, dir, target, log }) {
+export function defaultSpawnBuild({ repoRoot, dir, target, log, project = null }) {
     return spawnWithLog({
         repoRoot,
-        argv: buildArgv({ dir, target }),
+        argv: buildArgv({ dir, target, project }),
         log,
         /*
          * The log is TRUNCATED at the start rather than appended to. A build
@@ -381,5 +437,58 @@ export function defaultSpawnBuild({ repoRoot, dir, target, log }) {
          */
         header: `# Build log\n\n- **Started:** ${new Date().toISOString()}\n`
             + `- **Target:** ${target ?? 'detected from the project'}\n\n`,
+    });
+}
+
+/** How many finished build trees are kept before the oldest is reclaimed. */
+export const KEPT_BUILDS = 20;
+
+/**
+ * A `remember({owner, id})` that keeps the last KEPT_BUILDS builds and drops
+ * the rest.
+ *
+ * HERE RATHER THAN IN build.js BECAUSE THE PATHS ARE HERE. Every directory it
+ * deletes is one this module computes -- sourceDir, logFor, outputDir -- and
+ * reclamation that lives apart from the path functions is how a fourth kind
+ * of build output gets forgotten.
+ *
+ * EVERY PATH IS DERIVED FROM A BUILD ID, which is the property that makes
+ * POST /api/build/project safe. That route compiles a directory the USER
+ * owns -- a game, or a clone -- and nothing reachable from an id is ever the
+ * user's own tree, so no amount of churn can reclaim somebody's source. A
+ * reclaimer that took a directory as an argument would not have that
+ * property, which is why this one does not.
+ *
+ * Bounded because the server is meant to stay up, the reason queue.js bounds
+ * its `finished` map. Both the SOURCE and the OUTPUT go: an uploaded tree is
+ * somebody's code and there is no reason to keep it once they have their
+ * artefacts.
+ */
+export function createReclaimer({ repoRoot, keep = KEPT_BUILDS }) {
+    const kept = [];
+    return function remember({ owner, id }) {
+        kept.push({ owner, id });
+        while (kept.length > keep) {
+            const old = kept.shift();
+            rmSync(sourceDir(repoRoot, old.owner, old.id), { recursive: true, force: true });
+            rmSync(logFor(repoRoot, old.owner, old.id), { force: true });
+            rmSync(outputDir(repoRoot, old.id), { recursive: true, force: true });
+        }
+    };
+}
+
+/**
+ * Spawns `node forge/ask.js <request.json>` with its output going to the log.
+ *
+ * The same shape as defaultSpawnBuild, because the queue cannot tell the two
+ * apart and should not have to: both are a child process whose stdout is the
+ * job's log and whose exit code is its verdict.
+ */
+export function defaultSpawnAsk({ repoRoot, request, log }) {
+    return spawnWithLog({
+        repoRoot,
+        argv: askArgv({ request }),
+        log,
+        header: `# Ask log\n\n- **Started:** ${new Date().toISOString()}\n\n`,
     });
 }

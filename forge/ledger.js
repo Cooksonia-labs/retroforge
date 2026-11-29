@@ -80,6 +80,19 @@ export function ledgerPathFor({ repoRoot, when }) {
 export const LEDGER_FIELDS = [
     'at', 'kind', 'owner', 'repo', 'plan', 'milestone',
     'costUsd', 'tokens', 'turns', 'pullRequest', 'outcome',
+    /*
+     * ADDED IN PROMPT 44 for `kind: 'local'`, where the agent ran on the
+     * user's own machine and the only thing this server did was hand over a
+     * scaffold and compile what came back. A local run has a slug and a
+     * console and no repository, plan, milestone or pull request -- so those
+     * four are null for it, exactly as these two are null for a studio
+     * session.
+     *
+     * Additive, and that is why the list is read rather than the line: every
+     * line written before this reads back with both fields null, which is the
+     * truth about them.
+     */
+    'slug', 'target',
 ];
 
 /**

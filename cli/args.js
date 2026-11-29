@@ -16,6 +16,7 @@
  */
 
 import { CliError } from './errors.js';
+import { LOCAL_AGENTS } from './local-agent.js';
 
 /** The consoles a game can be built for. See the note in USAGE. */
 export const TARGETS = [
@@ -27,6 +28,36 @@ export const VISIBILITY = ['private', 'unlisted', 'public'];
 
 /** What a token may be granted. Mirrors server/pat.js's PAT_SCOPES. */
 export const SCOPES = ['forge', 'build', 'publish'];
+
+/*
+ * The agent CLIs a `--local` run can drive.
+ *
+ * Imported from cli/local-agent.js rather than copied, which the three lists
+ * above cannot do -- they mirror constants in `server/` and `forge/`, and this
+ * directory may only reach its own siblings. This one IS a sibling, so the
+ * list has one definition and `--local-agent`'s refusal cannot name a
+ * different set from the one detection walks.
+ */
+export const LOCAL_AGENT_NAMES = LOCAL_AGENTS.map((agent) => agent.name);
+
+/*
+ * The versioned API this client speaks, as ONE constant.
+ *
+ * Prompt 36 wrote `/api/...` at seventeen call sites across five files.
+ * Prompt 37 versions them, and interpolating a constant rather than editing
+ * seventeen literals is the difference between a v2 being one line and a v2
+ * being an exercise in grep -- the mistake that matters there is the site
+ * somebody misses, which keeps working against the old prefix and goes
+ * unnoticed until it is removed.
+ *
+ * THE LINKS IN A RESPONSE STILL WIN over anything built from this.
+ * cli/new.js and cli/build.js follow `started.stream` and the download field
+ * out of the 201 and only fall back to a constructed path, which
+ * test/cli/new.test.js pins with a fixture pointing somewhere else entirely.
+ * This is for the FIRST request of a conversation, where there is no link to
+ * follow yet.
+ */
+export const API = '/api/v1';
 
 /*
  * THREE LISTS COPIED FROM THE SERVER, AND THE COPY IS DELIBERATE.
@@ -69,9 +100,11 @@ export const USAGE = `forge -- Retro Forge from your terminal.
   forge whoami                       who this terminal is, and what it may do
 
   forge new "<prompt>"               forge a game on the server and download it
+  forge new "<prompt>" --local       forge it with YOUR AI, on this machine
   forge build [<dir>]                build local code on the server's toolbox
   forge list                         the games you can see
-  forge open <slug>                  open a game's page in your browser
+  forge open <slug> [<dir>]          pull a game's source into a folder
+                                     (--browser opens its page instead)
   forge publish <slug>               put one of your games in the gallery
   forge tokens                       the access tokens on your account
 
@@ -87,10 +120,15 @@ Options:
                      then ${DEFAULT_SERVER}.
   --scope <list>     login only: what to grant, comma-separated. Any of
                      ${SCOPES.join(', ')}. Defaults to all three.
-  --target <console> new/build only: ${TARGETS.join(', ')}.
-                     \`new\` defaults to wii; \`build\` detects it from your
-                     Makefile or CMakeLists and only needs this when it
-                     cannot tell.
+  --target <list>    new/build only: ${TARGETS.join(', ')}.
+                     \`new\` takes one OR MORE, comma-separated -- a game is
+                     for the consoles you pick, and \`--target wii,gba,psp\`
+                     is one forge, one run against the daily cap and three
+                     packages. Every console asked for must build, or the run
+                     fails. Defaults to wii.
+                     \`build\` takes one: it compiles code that already
+                     exists, and detects the console from your Makefile or
+                     CMakeLists, so it only needs this when it cannot tell.
   --visibility <v>   new only: ${VISIBILITY.join(', ')}. Defaults to private.
   --out <dir>        new/build only: where packages and artefacts land.
                      Defaults to ./dist
@@ -106,6 +144,13 @@ Options:
   --yes              install/burn only: skip the confirmation. For scripts;
                      it is never implied, and it still cannot reach a system
                      location.
+  --local            new only: run the AI on THIS machine, on the Claude or
+                     ChatGPT subscription you already pay for, and only the
+                     build on the server. Needs Claude Code or the Codex
+                     CLI installed and signed in.
+  --local-agent <n>  new --local only: which CLI to drive, one of
+                     ${LOCAL_AGENT_NAMES.join(', ')}. Omitted, the first
+                     installed and signed-in one is used.
   --mine             list only: only the games you own.
   --revoke <id>      tokens only: revoke one by its id.
   --json             print machine-readable JSON instead of a table.
@@ -134,6 +179,17 @@ Options:
   command if you do not. The disc does not SELF-boot until you supply your
   own IP.BIN bootstrap -- that file carries Sega's licence text, which this
   project does not generate -- and every one of those surfaces says so.
+  \`forge new "<prompt>" --local\` is for the subscription you already have.
+  A consumer Claude or ChatGPT plan cannot be used from a server, so this
+  mode runs the AGENT here -- through your own signed-in CLI -- and sends
+  only the finished source up to be compiled. The server hands down the same
+  prompt and the same files a hosted forge would use, so the game is written
+  to the same brief. You pay your AI provider nothing extra; the operator
+  pays for the build.
+
+  It produces a PACKAGE, not a page: there is no gallery entry and no slug
+  to \`forge open\`, because no forge ran on the server. The artefacts land
+  in ./dist like any other build.
 
 Notes:
   Nothing here needs Docker, a checkout, or an API key. The server owns the
@@ -159,17 +215,24 @@ Exit codes: 0 ok, 1 something went wrong, 2 this terminal is not connected
 /*
  * EXPORTED SO A TEST CAN BE KEYED OFF THEM, not for callers.
  *
- * Both of the loops below end in a catch-all arm, and a catch-all cannot
- * fail: a flag added to one of these collections and forgotten in its switch
- * does not error -- it silently becomes a DIFFERENT flag. `--yes` became
- * --no-download and `--media` became --revoke, for one commit each, with
- * every existing test green. The guard is therefore an inventory driven by
- * these collections rather than a sample: every member must set its own
- * field. A tenth flag with no arm then fails immediately.
+ * Both loops below USED to end in a catch-all arm, and a catch-all cannot
+ * fail: a flag added to one of these collections and forgotten in its
+ * switch did not error -- it silently became a DIFFERENT flag. `--yes`
+ * became --no-download, `--media` became --revoke, and `--local` became
+ * --no-download, one commit each, with every existing test green.
+ *
+ * Prompt 44 replaced both catch-alls with a THROWING default, so the
+ * failure is now loud at the first unnamed flag. These stay exported
+ * anyway: the test that walks them is what proves the switch names every
+ * member, and a throw only fires for a flag somebody actually passes.
  */
 export const VALUED = new Map([
     ['--server', 'a URL'],
     ['--media', 'the path of a mounted card'],
+    /* Which agent CLI drives a --local run, when more than one is installed
+     * and signed in. Named rather than guessed so a user with both can
+     * choose; omitted, the first usable one wins. */
+    ['--local-agent', `one of ${LOCAL_AGENT_NAMES.join(', ')}`],
     ['--scope', `a comma-separated list of ${SCOPES.join(', ')}`],
     ['--target', `a console: ${TARGETS.join(', ')}`],
     ['--visibility', `one of ${VISIBILITY.join(', ')}`],
@@ -178,7 +241,17 @@ export const VALUED = new Map([
 ]);
 
 /** Flags that are simply on. */
-export const BOOLEAN = new Set(['--from-repo', '--json', '--no-download', '--mine', '--yes']);
+export const BOOLEAN = new Set([
+    '--from-repo', '--json', '--no-download', '--mine',
+    /* Prompt 44: run the AI on this machine, on your own subscription, and
+     * only the build on the server. */
+    '--local',
+    /* Prompt 47 changed what `forge open` does. This asks for what it used
+     * to do, rather than deleting it out from under anybody's script. */
+    '--browser',
+    /* Prompt 45: install/burn only -- skip the confirmation. */
+    '--yes',
+]);
 
 /**
  * argv (without node and the script) into a command and its options.
@@ -199,6 +272,9 @@ export function parseArgs(argv) {
         revoke: null,
         media: null,
         yes: false,
+        /* Prompt 44: run the agent here, on your own subscription. */
+        local: false,
+        localAgent: null,
         fromRepo: false,
         mine: false,
         json: false,
@@ -220,24 +296,33 @@ export function parseArgs(argv) {
             continue;
         }
         if (BOOLEAN.has(arg)) {
-            if (arg === '--from-repo') {
-                options.fromRepo = true;
-            } else if (arg === '--json') {
-                options.json = true;
-            } else if (arg === '--mine') {
-                options.mine = true;
-            } else if (arg === '--yes') {
-                options.yes = true;
-            } else {
-                /*
-                 * --no-download, the only one left. NAMED FLAGS ABOVE, NOT
-                 * HERE: this arm is a catch-all, so a new boolean added to
-                 * the set above and forgotten here does not fail -- it
-                 * silently becomes --no-download. `--yes` did exactly that
-                 * for one commit. A test now runs every member of BOOLEAN
-                 * and asserts it sets its OWN field.
-                 */
-                options.download = false;
+            /*
+             * EVERY FLAG NAMED, AND AN UNNAMED ONE THROWS. This used to end in
+             * an `else` that set `download = false`, which meant adding a flag
+             * to BOOLEAN without touching this switch silently made it an
+             * alias for `--no-download` -- and `--local` did exactly that:
+             * `forge new "a diver" --local` parsed cleanly, turned the download
+             * off, and reported no `local` option at all.
+             *
+             * A flag in the table with no case here is a bug in this file, so
+             * it says so rather than becoming a different flag.
+             */
+            switch (arg) {
+                case '--from-repo': options.fromRepo = true; break;
+                case '--json': options.json = true; break;
+                case '--mine': options.mine = true; break;
+                case '--no-download': options.download = false; break;
+                case '--local': options.local = true; break;
+                /* Prompt 47. A case here rather than nothing, because the
+                 * default below THROWS -- which is the guard this comment is
+                 * about doing its job on the very next flag to arrive. */
+                case '--browser': options.browser = true; break;
+                /* Prompt 45. Named, not left to the default, which throws. */
+                case '--yes': options.yes = true; break;
+                default: throw new CliError(
+                    `${arg} is in this client's flag table and nothing reads it. `
+                    + 'That is a bug in forge, not in your command.',
+                );
             }
             continue;
         }
@@ -256,15 +341,40 @@ export function parseArgs(argv) {
             switch (arg) {
                 case '--server': options.server = value; break;
                 case '--scope': options.scope = parseScopeList(value); break;
-                case '--target': options.target = requireOneOf(arg, value, TARGETS); break;
+                case '--target': {
+                    /*
+                     * ONE OR MORE CONSOLES since Prompt 46 -- `--target
+                     * wii,gba,psp`. A game is for the consoles its creator
+                     * picks, and the server takes a `targets` list.
+                     *
+                     * `target` is kept beside it, as the primary, because
+                     * this package talks to a server that may be older than
+                     * it: one that predates Prompt 46 reads `target` and
+                     * ignores `targets`, so sending both means a single
+                     * console still works against either. A list against an
+                     * old server builds the first, which is the honest
+                     * degradation -- it cannot build what it does not know
+                     * about.
+                     */
+                    options.targets = parseList(arg, 'console', value, TARGETS);
+                    [options.target] = options.targets;
+                    break;
+                }
                 case '--visibility':
                     options.visibility = requireOneOf(arg, value, VISIBILITY); break;
                 case '--out': options.out = value; break;
+                case '--revoke': options.revoke = value; break;
+                case '--local-agent':
+                    options.localAgent = requireOneOf(arg, value, LOCAL_AGENT_NAMES); break;
+                /* Same reasoning as the boolean switch above, and the same bug
+                 * caught: with `default: options.revoke = value`, a
+                 * `--local-agent codex` arrived as a token id to revoke. */
+                /* Prompt 45. Named for the same reason. */
                 case '--media': options.media = value; break;
-                /* --revoke, and the same catch-all hazard as the booleans
-                 * above: a new valued flag left out of this switch becomes a
-                 * token id. `--media` did, until the test below caught it. */
-                default: options.revoke = value; break;
+                default: throw new CliError(
+                    `${arg} is in this client's flag table and nothing reads it. `
+                    + 'That is a bug in forge, not in your command.',
+                );
             }
             continue;
         }
@@ -318,20 +428,43 @@ function requireOneOf(flag, value, allowed) {
  * that never applies, which is server/pat.js's rule and the reason for
  * catching it here rather than after somebody has walked to a browser.
  */
-export function parseScopeList(value) {
+/**
+ * `a,b,c` into a validated list, in the canonical order of `allowed`.
+ *
+ * GENERALISED IN PROMPT 46, when `--target` became a list too. The two flags
+ * want exactly the same thing -- refuse unknown members BY NAME, refuse an
+ * empty list, and return them in a fixed order so two requests for the same
+ * set look identical afterwards -- and a second copy of that would have been
+ * a second set of words for the same refusal.
+ *
+ * `noun` is a word rather than the flag, so the message reads "unknown console
+ * \"snes\"" rather than "unknown --target": somebody who typed a console name
+ * is looking for the console name in the error.
+ *
+ * @param {string} flag the flag as typed, for the empty-list message
+ * @param {string} noun singular, for the unknown-member message
+ * @param {string} value the raw comma-separated argument
+ * @param {string[]} allowed the closed set, in canonical order
+ */
+export function parseList(flag, noun, value, allowed) {
     const asked = String(value).split(',').map((part) => part.trim()).filter(Boolean);
     if (asked.length === 0) {
-        throw new CliError(`--scope needs at least one of ${SCOPES.join(', ')}`);
+        throw new CliError(`${flag} needs at least one of ${allowed.join(', ')}`);
     }
-    const unknown = asked.filter((scope) => !SCOPES.includes(scope));
+    const unknown = asked.filter((member) => !allowed.includes(member));
     if (unknown.length > 0) {
         throw new CliError(
-            `unknown ${unknown.length === 1 ? 'scope' : 'scopes'} `
-            + `${unknown.map((s) => `"${s}"`).join(', ')}. `
-            + `Expected any of ${SCOPES.join(', ')}.`,
+            `unknown ${noun}${unknown.length === 1 ? '' : 's'} `
+            + `${unknown.map((one) => `"${one}"`).join(', ')}. `
+            + `Expected any of ${allowed.join(', ')}.`,
         );
     }
     /* Canonical order, so two logins asking for the same thing look the
-     * same in `forge tokens`. */
-    return SCOPES.filter((scope) => asked.includes(scope));
+     * same in `forge tokens` -- and so two forges for the same consoles
+     * produce the same argv. */
+    return allowed.filter((member) => asked.includes(member));
+}
+
+export function parseScopeList(value) {
+    return parseList('--scope', 'scope', value, SCOPES);
 }

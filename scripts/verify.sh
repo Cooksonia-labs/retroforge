@@ -1,0 +1,232 @@
+#!/usr/bin/env bash
+#
+# verify.sh <game-dir> <target>
+#
+# Verifies the artifact a build produced for ONE console, and says which kind
+# of evidence it got.
+#
+#     ./scripts/verify.sh games/a-game-about-sharks gba
+#     ./scripts/verify.sh templates-psp/top-down psp
+#
+# ---------------------------------------------------------------------------
+# WHY THIS FILE EXISTS, AND WHAT IT DELIBERATELY IS NOT
+#
+# Prompt 46 forges one game for several consoles, so "did it work" has to be
+# answerable per target. Prompt 41 specified the interface -- `verify.sh
+# <game-dir> <target>` -- along with screenshots, a pixel-variance test and an
+# injected input event. check-gba-boot.sh and check-psp-boot.sh each name that
+# file in their own headers as the thing that would absorb them.
+#
+# THIS IS THE DISPATCHER HALF ONLY. There is no screenshot here, no pixel
+# variance and no input injection, because CLAUDE.md's measured finding is
+# that NO gate in this repo sees the picture on any console: Dolphin's
+# emulated machine never starts, DuckStation refuses a BIOS it has not
+# allowlisted, the Dreamcast has no headless emulator wired up, and the N64
+# cannot be run at all. Prompt 41 adds that evidence INSIDE the arms below
+# without changing a single caller.
+#
+# IT TRANSCRIBES, IT DOES NOT RE-AUTHOR. Every check here is a script that
+# already exists and is already proven in smoke.sh. A gate with two
+# implementations has two behaviours, and these particular checkers carry
+# findings that cost real time -- the Mega Drive's event-bytes-per-frame
+# floor, the N64's four-facts-from-the-file-on-disk, the DS's required exit
+# code 124. None of that is restated here.
+#
+# AND IT SAYS WHICH KIND OF RUN IT WAS. Prompt 41's own rule is "skip with a
+# WARN where not supported, never silently pass", and that applies to every
+# console today rather than a few. Three tiers, printed on every pass:
+#
+#   boot    an emulator ran it. gba, psp, genesis, nds. Liveness, not output
+#   load    an emulator parsed and accepted it but cannot run it. n64 only
+#   bytes   no emulator available; the artifact is parsed or cross-checked
+#
+# A `wii` pass must be unreadable as "it booted". That is the whole reason the
+# tier is printed rather than just an exit code.
+#
+# WHAT IS NOT HERE, ON PURPOSE: the negative controls. smoke.sh mutates a copy
+# of each artifact and requires the checker to reject it -- "checker proved to
+# bite". That is a property of the CHECKER, not of the game, so it belongs in
+# the pass that runs once over the repo's own builds rather than in the pass
+# that runs per forged game. Re-proving the checker on every game would be
+# answering a question nobody asked at the cost of everyone's build.
+# ---------------------------------------------------------------------------
+set -euo pipefail
+
+readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
+
+cd "$REPO_ROOT"
+
+say() { echo "verify.sh: $*"; }
+die() { echo "verify.sh: $*" >&2; exit 1; }
+usage() { echo "usage: verify.sh <game-dir> <target>" >&2; exit 2; }
+
+[[ $# -eq 2 ]] || usage
+
+game_arg="$1"
+target="$2"
+
+[[ -d "$game_arg" ]] || die "no such game directory: $game_arg"
+
+# pwd -P and basename, exactly as toolchain/build.sh derives them, so the
+# artifact paths below are the ones the build really wrote rather than a
+# second guess at the convention.
+game_dir="$(cd "$game_arg" && pwd -P)"
+game_name="$(basename "$game_dir")"
+[[ -n "$game_name" ]] || die "could not derive a game name from: $game_arg"
+
+# ---------------------------------------------------------------------------
+# WHERE THE ARTIFACT IS, and the asymmetry is build.sh's rather than ours.
+#
+# The Wii keeps dist/<game>/ and every other console gets a subdirectory --
+# "the default target's path is the one that does not move". Mirrored, not
+# re-derived: if these disagree with build.sh this script reports a missing
+# file for a build that succeeded, which is the most confusing failure
+# available.
+# ---------------------------------------------------------------------------
+if [[ "$target" == wii ]]; then
+    out_rel="dist/$game_name"
+else
+    out_rel="dist/$game_name/$target"
+fi
+
+# The byte oracle for each console, and the file it takes. forge/import.js's
+# ORACLES map holds the same pairing for imported projects, for the reason it
+# states: "these are the same checkers smoke.sh runs over the repo's own
+# builds, so an imported project is held to the standard a forged one is."
+case "$target" in
+    wii|gc)    oracle="scripts/check-dol.py";        artifact="$out_rel/boot.dol" ;;
+    ps1)       oracle="scripts/check-psx.py";        artifact="$out_rel/$game_name.cue" ;;
+    gba)       oracle="scripts/check-gba.py";        artifact="$out_rel/$game_name.gba" ;;
+    psp)       oracle="scripts/check-pbp.py";        artifact="$out_rel/EBOOT.PBP" ;;
+    genesis)   oracle="scripts/check-genesis.py";    artifact="$out_rel/$game_name.gen" ;;
+    n64)       oracle="scripts/check-n64.py";        artifact="$out_rel/$game_name.z64" ;;
+    nds)       oracle="scripts/check-nds.py";        artifact="$out_rel/$game_name.nds" ;;
+    dreamcast) oracle="scripts/check-dreamcast.py";  artifact="$out_rel/$game_name.elf" ;;
+    *)
+        die "target must be one of wii, gc, ps1, gba, psp, genesis, n64, nds, dreamcast, got \"$target\""
+        ;;
+esac
+
+[[ -f "$artifact" ]] || die "nothing to verify: $artifact does not exist. Build it first with
+    ./toolchain/build.sh --target $target $game_arg"
+
+# Counted so a run that checked nothing cannot report success -- the silent-
+# zero floor every guard in this repo carries.
+checks=0
+tier="bytes"
+
+# ---------------------------------------------------------------------------
+# 1. THE BYTE ORACLE. Every console has one, so this never skips.
+# ---------------------------------------------------------------------------
+say "$game_name ($target): parsing $artifact"
+if [[ "$target" == dreamcast ]]; then
+    # The one that takes a PAIR. Its single-argument mode validates the ELF
+    # and says in its own output that the descramble cross-check was skipped,
+    # which is weaker than smoke.sh gets and honest about being weaker --
+    # forge/import.js makes the same trade for the same reason. Given both
+    # files, it does the full cross-check.
+    scrambled="$out_rel/1ST_READ.BIN"
+    if [[ -f "$scrambled" ]]; then
+        python3 "$oracle" "$artifact" "$scrambled"
+    else
+        say "no 1ST_READ.BIN beside the ELF -- the descramble cross-check is skipped"
+        python3 "$oracle" "$artifact"
+    fi
+else
+    python3 "$oracle" "$artifact"
+fi
+checks=$((checks + 1))
+
+# ---------------------------------------------------------------------------
+# 2. THE EMULATOR GATE, for the five consoles that have one.
+#
+# Skipped LOUDLY when the image is absent, which is the arrangement
+# smoke.sh's boot_checks() already uses: the images are built on demand and a
+# developer may not have them, but a gate that quietly does nothing is worth
+# less than no gate at all. The `docker image inspect` guard and the exact
+# `docker build` line in the skip message are both transcribed from there.
+# ---------------------------------------------------------------------------
+boot_check=""
+boot_image=""
+boot_dockerfile=""
+case "$target" in
+    gba)
+        boot_check="scripts/check-gba-boot.sh"
+        boot_image="${RETROFORGE_IMAGE_MGBA:-retroforge/mgba:dev}"
+        boot_dockerfile="toolchain/Dockerfile.mgba"
+        tier="boot"
+        ;;
+    psp)
+        boot_check="scripts/check-psp-boot.sh"
+        boot_image="${RETROFORGE_IMAGE_PPSSPP:-retroforge/ppsspp:dev}"
+        boot_dockerfile="toolchain/Dockerfile.ppsspp"
+        tier="boot"
+        ;;
+    genesis)
+        boot_check="scripts/check-genesis-boot.sh"
+        boot_image="${RETROFORGE_IMAGE_BLASTEM:-retroforge/blastem:dev}"
+        boot_dockerfile="toolchain/Dockerfile.blastem"
+        tier="boot"
+        ;;
+    nds)
+        boot_check="scripts/check-nds-boot.sh"
+        boot_image="${RETROFORGE_IMAGE_DESMUME:-retroforge/desmume:dev}"
+        boot_dockerfile="toolchain/Dockerfile.desmume"
+        tier="boot"
+        ;;
+    n64)
+        # A LOAD gate, and check-n64-boot.sh says so in its own output. The
+        # emulator parses and accepts the cartridge and cannot run it: ares is
+        # ruled out on licensing, and mupen64plus's RDRAM-corruption hack
+        # fights libdragon's init order. Named as `load` rather than folded in
+        # with the four above.
+        boot_check="scripts/check-n64-boot.sh"
+        boot_image="${RETROFORGE_IMAGE_MUPEN64PLUS:-retroforge/mupen64plus:dev}"
+        boot_dockerfile="toolchain/Dockerfile.mupen64plus"
+        tier="load"
+        ;;
+    wii|gc|ps1|dreamcast)
+        # NOT A GAP IN THE LIST -- said here rather than left to be noticed.
+        # Dolphin cannot be driven from a shell on this machine (CLAUDE.md
+        # lists six ruled-out avenues; the emulated machine never starts).
+        # DuckStation refuses an OpenBIOS it has not allowlisted, proven not
+        # to be our artifact's fault by a run with no disc at all. No headless
+        # Dreamcast emulator is wired up: Flycast is a large SDL/OpenGL build
+        # and lxdream was last released in 2011, and neither has been
+        # attempted, so nothing is claimed about either.
+        say "$target has no emulator gate -- evidence stops at the bytes"
+        ;;
+esac
+
+if [[ -n "$boot_check" ]]; then
+    if ! command -v docker >/dev/null 2>&1; then
+        say "SKIPPED the $target ${tier} check -- docker is not on PATH"
+        tier="bytes"
+    elif docker image inspect "$boot_image" >/dev/null 2>&1; then
+        "./$boot_check" "$artifact"
+        checks=$((checks + 1))
+    else
+        say "SKIPPED the $target ${tier} check -- $boot_image is not built"
+        say "        (docker build -f $boot_dockerfile -t $boot_image toolchain)"
+        tier="bytes"
+    fi
+fi
+
+# ---------------------------------------------------------------------------
+# A run that checked nothing reports success forever, which is the shape every
+# guard in this repo is written to avoid.
+# ---------------------------------------------------------------------------
+[[ "$checks" -gt 0 ]] || die "verified nothing for $game_name ($target)"
+
+# The tier is the point of the last line. "verified" over a byte check and
+# "verified" over a headless boot are different claims, and a caller that
+# records one as the other is the failure this wording exists to prevent.
+case "$tier" in
+    boot)  evidence="an emulator ran it for its boot window (liveness, not output)" ;;
+    load)  evidence="an emulator parsed and accepted it; it cannot be run here" ;;
+    bytes) evidence="the artifact was parsed; no emulator saw it" ;;
+esac
+
+say "$game_name ($target): VERIFIED [$tier] -- $evidence"
+exit 0

@@ -63,16 +63,39 @@ BUILD       := build
 # The shared state machine, text layer and font live in templates/common, and
 # where that is RELATIVE TO HERE depends on where this game sits:
 #
-#     templates/top-down/  -> ../common
-#     games/<slug>/        -> ../../templates/common
+#     templates/top-down/    a template       -> ../common
+#     games/<slug>/          a pre-46 game    -> ../../templates/common
+#     games/<slug>/ppc/      a Prompt 46 game -> ../../../templates/common
 #
-# Both are listed so one Makefile works from either, which is what lets a
-# template be copied -- by forge/cli.js or by hand -- and still build. The
-# first that exists wins. toolchain/build.sh mounts the repository root for
-# games inside it, so these relative paths resolve in the container exactly
-# as they do for a local devkitPro install.
-COMMON      := $(firstword $(wildcard ../common ../../templates/common))
+# All three are listed so one Makefile works from any of them, which is what
+# lets a template be copied -- by forge/cli.js or by hand -- and still build.
+# The first that exists wins. toolchain/build.sh mounts the repository root for
+# games inside it, so these relative paths resolve in the container exactly as
+# they do for a local devkitPro install.
+#
+# `ppc` and not `wii`: Prompt 46 gives a game one directory per TREE, and this
+# tree is both consoles. Naming it for the toolchain rather than for the Wii is
+# what keeps it honest in a GameCube-only game -- see gameTreeDir() in
+# forge/game-json.js.
+COMMON      := $(firstword $(wildcard ../common ../../templates/common \
+                                      ../../../templates/common))
 
+# NOTHING MORE IS NEEDED FOR PROMPT 46, and that is worth saying because every
+# sibling tree gained a $(GAMEPLAY) variable.
+#
+# This tree is the devkitPPC console layer AND the canonical home of the
+# gameplay sources -- arena.c, stages.c and the rest are siblings of its
+# config.h rather than staged -- which is exactly the asymmetry Prompt 46 had
+# to fix for the OTHER consoles. The fix was to put the gameplay in the game
+# root's source/, which for a game whose primary tree is this one is where it
+# already was. So a wii or gc game is laid out byte for byte as before, and the
+# extra trees stage from ../source.
+#
+# The third COMMON candidate above is insurance rather than a live path: the
+# devkitPPC tree is always a game's PRIMARY tree today, because gameTrees()
+# orders by TARGETS and `wii` is first in it. Should that order ever change,
+# this tree would find itself one level deeper and the candidate is what would
+# keep it building instead of failing on a missing collide.c.
 SOURCES     := source $(COMMON)
 DATA        := data
 INCLUDES    := $(COMMON) source
@@ -119,9 +142,24 @@ ifneq ($(BUILD),$(notdir $(CURDIR)))
 # wildcard is measured from build/ and finds nothing. Only the first pass
 # consumes SOURCES and INCLUDES, so only the first pass can judge them.
 ifeq ($(strip $(COMMON)),)
-$(error Cannot find templates/common from $(CURDIR) -- looked for ../common \
-and ../../templates/common. A game has to sit in templates/<name>/ or \
-games/<name>/ for the shared layer to resolve.)
+# COMMON being empty USED TO BE the whole test, and that tested a proxy rather
+# than the rule. The rule is "the shared engine's sources can be compiled";
+# "../common or ../../templates/common exists" is merely the way that is true
+# INSIDE this repository. A self-contained source export -- what the Source
+# tab's "Download source" and `forge open` produce -- satisfies the rule a
+# different way: the engine is copied INTO source/, which SOURCES already
+# compiles and INCLUDES already searches, so COMMON is correctly empty and
+# every file is present. The old guard failed that tree with a message telling
+# the user to move their game back into a checkout they may not have.
+#
+# So test for the engine itself. game_state.h is the marker: it is the shared
+# layer's and no game's own source/ declares it.
+ifeq ($(wildcard source/game_state.h),)
+$(error Cannot find the shared engine from $(CURDIR) -- looked for ../common, \
+../../templates/common, and source/game_state.h for a self-contained export. \
+A game has to sit in templates/<name>/ or games/<name>/ inside a checkout, or \
+carry the engine in its own source/.)
+endif
 endif
 
 export OUTPUT   := $(CURDIR)/$(TARGET)

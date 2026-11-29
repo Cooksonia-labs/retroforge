@@ -339,28 +339,62 @@ test('reconcile preserves every other field of the record', () => {
         remixCount: 1,
         /* Gained, for the same reason owner and visibility are gained by the
          * test below: the rewrite goes through writeGameJson, which fills in
-         * the field a pre-Prompt-29 record never had. 'wii' is not a default
-         * being guessed -- it is what that record is. */
-        target: 'wii',
+         * the field a pre-Prompt-29 record never had. ['wii'] is not a
+         * default being guessed -- it is what that record is. */
+        targets: ['wii'],
+        /* Gained the same way, and meaning the same thing: a record written
+         * before Prompt 37 is a run on the house key, because there was no
+         * other kind. */
+        keySource: 'house',
     });
+});
+
+test('a BYOK record SURVIVES a bookkeeping rewrite', () => {
+    /*
+     * The sharpest version of the test above, and the reason it is worth its
+     * own case rather than a field in that object: writeGameJson's default
+     * for keySource is 'house', so a rewrite that failed to carry the field
+     * over would not break -- it would quietly move somebody's self-funded
+     * run onto the OPERATOR's monthly cap, where it counts toward pausing
+     * the free tier for strangers. Losing money rather than metadata, which
+     * is the same argument the costUsd case above makes one field over.
+     *
+     * Triggered by somebody ELSE remixing the game, so the rewrite is not
+     * something its owner did or could have noticed.
+     */
+    const root = scratch();
+    game(root, 'parent', record('parent', { costUsd: 4.5, keySource: 'byok' }));
+    game(root, 'one', record('one', { parent: 'parent' }));
+
+    reconcileRemixCounts({ repoRoot: root });
+
+    assert.equal(readGameJson(join(root, 'games', 'parent')).record.keySource, 'byok');
 });
 
 test('reconcile normalises a pre-Prompt-29 record to the console it actually is', () => {
     /*
-     * The owner/visibility case below, for `target`. A record from before the
-     * GameCube existed has no target key, and the rewrite gives it an explicit
-     * 'wii' -- which is a statement of fact about a game that could not have
+     * The owner/visibility case below, for the console. A record from before
+     * the GameCube existed names none, and the rewrite gives it an explicit
+     * ['wii'] -- which is a statement of fact about a game that could not have
      * been built for anything else, not a default standing in for an unknown.
+     *
+     * The rewrite now lands in `targets` rather than `target`, because Prompt
+     * 46 replaced the scalar: reconcile writes through writeGameJson, so what
+     * it stores is whatever the current schema is, and that is the point of
+     * asserting it here rather than trusting the field name.
      */
     const root = scratch();
     const legacy = record('parent');
-    assert.ok(!('target' in legacy), 'the fixture is pre-29');
+    assert.ok(!('target' in legacy) && !('targets' in legacy), 'the fixture is pre-29');
     game(root, 'parent', legacy);
     game(root, 'one', record('one', { parent: 'parent' }));
 
     reconcileRemixCounts({ repoRoot: root });
 
-    assert.equal(readGameJson(join(root, 'games', 'parent')).record.target, 'wii');
+    const after = readGameJson(join(root, 'games', 'parent')).record;
+    assert.deepEqual(after.targets, ['wii']);
+    assert.ok(!('target' in after),
+        'the scalar must not come back -- two copies of one fact is what Prompt 46 removed');
 });
 
 test('a target game.json cannot hold is skipped rather than crashing the pass', () => {

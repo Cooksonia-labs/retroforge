@@ -36,6 +36,7 @@ import {
 } from '../../server/auth.js';
 import { SCOPE_REQUIRED, bearerValue, refusalText, tokenPrincipal } from '../../server/bearer.js';
 import { PAT_CODES, PAT_PREFIX, createPatStore } from '../../server/pat.js';
+import { API_CODES } from '../../server/codes.js';
 
 const ALICE = 'test:alice';
 const SECRET = 'a-test-session-secret-at-least-32-chars';
@@ -272,7 +273,17 @@ test('a signed-out browser still gets "sign in", with the link', () => {
     assert.equal(authn.requireUser(req(), res), null);
     assert.equal(sent.status, 401);
     assert.equal(sent.body.signIn, '/auth/signin');
-    assert.equal(Object.hasOwn(sent.body, 'code'), false);
+    /*
+     * Prompt 37 gave this refusal a code too, because /api/v1 promises one on
+     * every failure -- but the PAIRING with the test above is still the point.
+     * A token refusal says `token_revoked` and offers no sign-in link; this
+     * one says `sign_in_required` and offers the link. What must never happen
+     * is this answering with a PAT code, which would send somebody to
+     * `forge login` to fix a browser session they never had.
+     */
+    assert.equal(sent.body.code, API_CODES.SIGN_IN_REQUIRED);
+    assert.equal(Object.values(PAT_CODES).includes(sent.body.code), false,
+        'a missing session is not a credential `forge login` can replace');
 });
 
 test('a scope a token was not granted is a 403 naming the scope', () => {

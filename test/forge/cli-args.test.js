@@ -129,8 +129,28 @@ test('--target refuses a console that is not one of the two', () => {
     for (const bad of ['gamecube', 'GC', 'Wii', 'gc2', 'wii ', 'PS1', 'psx', '']) {
         const { code, out } = cli('a game', '--target', bad, '--dry-run');
         assert.equal(code, 1, `${JSON.stringify(bad)}: ${out}`);
-        assert.match(out, /--target (must be one of wii, gc, ps1|needs a console)/,
-            JSON.stringify(bad));
+        /*
+         * THE SUBSTANCE, NOT ONE PHRASING. Prompt 46 made --target take a
+         * list and moved the validating into normaliseTargets, so the CLI, the
+         * server and the MCP server refuse the same strings with the same
+         * words -- writing the check out per surface is how `nintendo-64` ends
+         * up accepted on one and refused on another. The message is the
+         * shared one now, so what is pinned is what a refusal must DO: say
+         * --target, and name every console that would have worked.
+         *
+         * `needs a console` is still its own case, for an absent or
+         * flag-shaped value, which never reaches the validator.
+         */
+        assert.match(out, /--target/, JSON.stringify(bad));
+        assert.match(out, /needs a console|wii, gc, ps1, gba, psp, genesis, n64, nds, dreamcast/,
+            `${JSON.stringify(bad)} was refused without saying what would work: ${out}`);
+        /* And the bad value itself, except for '' -- there is nothing to quote
+         * and the message is the needs-a-console one. */
+        if (bad !== '') {
+            assert.match(out, new RegExp(bad.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
+                `${JSON.stringify(bad)}: the refusal does not name it, so a typo `
+                + `is hard to spot: ${out}`);
+        }
     }
 });
 

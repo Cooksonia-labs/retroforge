@@ -21,16 +21,18 @@ import assert from 'node:assert/strict';
 
 import {
     BOOLEAN,
-    VALUED,
     DEFAULT_SERVER,
+    LOCAL_AGENT_NAMES,
     SCOPES,
     SUBCOMMANDS,
     TARGETS,
     USAGE,
+    VALUED,
     VISIBILITY,
     parseArgs,
     parseScopeList,
 } from '../../cli/args.js';
+import { LOCAL_AGENTS } from '../../cli/local-agent.js';
 import { CliError } from '../../cli/errors.js';
 import { TARGETS as SERVER_TARGETS, VISIBILITY_LEVELS } from '../../forge/game-json.js';
 import { PAT_SCOPES } from '../../server/pat.js';
@@ -144,8 +146,20 @@ test('a valued flag refuses a missing value rather than eating the next flag', (
 });
 
 test('--target and --visibility are closed sets, refused by name', () => {
+    /*
+     * THE SUBSTANCE, NOT ONE PHRASING. Prompt 46 made --target a list and
+     * routed it through parseList, the same parser --scope uses, so the
+     * wording is the shared one -- "unknown console "snes". Expected any of
+     * ...". What must hold is what a refusal has to DO: name the thing that
+     * was typed, so a typo is visible, and name every console that would have
+     * worked, so there is something to do about it.
+     */
     assert.throws(() => parseArgs(['new', 'a game', '--target', 'snes']),
-        /--target must be one of .*got "snes"/);
+        /"snes"[\s\S]*wii, gc, ps1, gba, psp, genesis, n64, nds, dreamcast/);
+    /* A LIST is refused if ANY member is -- accepting the good ones and
+     * dropping the rest would forge for fewer consoles than were asked for. */
+    assert.throws(() => parseArgs(['new', 'a game', '--target', 'wii,snes']),
+        /"snes"/);
     assert.throws(() => parseArgs(['new', 'a game', '--visibility', 'secret']),
         /--visibility must be one of .*got "secret"/);
     /*
@@ -192,83 +206,149 @@ test('a misspelled scope is refused by NAME, not quietly narrowed', () => {
     assert.throws(() => parseScopeList(',,'), /--scope needs at least one/);
 });
 
-/*
- * EVERY FLAG SETS ITS OWN FIELD, driven by the flag tables themselves.
- *
- * Both parsing loops end in a catch-all `default`/`else`, and a catch-all
- * cannot fail. A flag added to BOOLEAN or VALUED but left out of its switch
- * silently becomes a different flag -- `--yes` set `download: false` and
- * `--media` set `revoke`, each for one commit, with every test in this file
- * green. Sampling a few flags cannot catch that; the inventory can, and it
- * grows by itself when a tenth flag is added.
- */
-test('every BOOLEAN flag sets its own field and nothing else', () => {
-    /* The field each flag owns. A new member of BOOLEAN with no row here
-     * fails the completeness check below rather than being untested. */
-    const owns = {
-        '--from-repo': 'fromRepo',
-        '--json': 'json',
-        '--mine': 'mine',
-        '--yes': 'yes',
-        '--no-download': 'download',
-    };
-    assert.deepEqual(Object.keys(owns).sort(), [...BOOLEAN].sort(),
-        'the table and BOOLEAN have drifted apart');
+/* ------------------------------------------- every flag reaches an option */
 
-    const base = parseArgs(['list']).options;
-    for (const [flag, field] of Object.entries(owns)) {
-        const { options } = parseArgs(['list', flag]);
-        /* --no-download is the one that turns a true OFF; the rest turn a
-         * false ON. Either way it must be the only field that moved. */
-        const expected = flag === '--no-download' ? false : true;
-        assert.equal(options[field], expected, `${flag} did not set ${field}`);
+test('EVERY FLAG IN THE TABLES CHANGES EXACTLY ONE OPTION', () => {
+    /*
+     * The guard for a bug this file's own tables made twice in one commit.
+     *
+     * Both branches of the parser used to end in a catch-all -- `else {
+     * options.download = false }` and `default: options.revoke = value` -- so
+     * a flag added to BOOLEAN or VALUED without a case became a silent alias
+     * for whichever flag the catch-all served. `--local` parsed cleanly, left
+     * no `local` option, and turned the download OFF; `--local-agent codex`
+     * arrived as a token id to revoke. Neither raised anything.
+     *
+     * So the tables are walked rather than a list of flags being written out
+     * again here: a flag added tomorrow is covered without a second edit, and
+     * the only way to pass is for the parser to name it.
+     */
+    const base = parseArgs(['new', 'a diver']).options;
+    assert.ok(BOOLEAN.size > 0 && VALUED.size > 0, 'empty tables would make this vacuous');
 
-        const moved = Object.keys(options)
-            .filter((key) => options[key] !== base[key]);
-        assert.deepEqual(moved, [field],
-            `${flag} changed ${moved.join(', ')} instead of just ${field}`);
+    /*
+     * ONE FLAG SETS TWO OPTIONS ON PURPOSE, and it is NAMED here rather than
+     * the assertion being relaxed to "one or more" -- which would readmit
+     * exactly the catch-all bug described above, since a fall-through also
+     * changes one option.
+     *
+     * Prompt 46 made `--target` populate `targets`, the list the server now
+     * reads, AND mirror its primary into `target` for a server that predates
+     * it. That is two keys from ONE declared case, not a flag landing in
+     * somebody else's branch. The expected keys are spelled out so the pair
+     * cannot quietly become a different pair.
+     */
+    const SETS_A_DECLARED_PAIR = new Map([['--target', ['target', 'targets']]]);
+
+    const changedBy = new Map();
+    for (const flag of BOOLEAN) {
+        const after = parseArgs(['new', 'a diver', flag]).options;
+        const changed = Object.keys(after).filter((key) => after[key] !== base[key]);
+        assert.deepEqual(changed.length, 1,
+            `${flag} changed ${changed.length} options (${changed.join(', ')})`);
+        changedBy.set(flag, changed[0]);
+    }
+    for (const flag of VALUED.keys()) {
+        /* A value each flag will accept: the constrained ones validate it. */
+        const value = {
+            '--scope': 'forge',
+            '--target': 'wii',
+            '--visibility': 'public',
+            '--local-agent': 'claude',
+        }[flag] ?? 'something';
+        const after = parseArgs(['new', 'a diver', flag, value]).options;
+        const changed = Object.keys(after).filter(
+            (key) => JSON.stringify(after[key]) !== JSON.stringify(base[key]),
+        );
+        const declared = SETS_A_DECLARED_PAIR.get(flag);
+        if (declared) {
+            assert.deepEqual([...changed].sort(), [...declared].sort(),
+                `${flag} is declared to set exactly ${declared.join(' and ')}, `
+                + `and set ${changed.join(', ')}`);
+        } else {
+            assert.deepEqual(changed.length, 1,
+                `${flag} changed ${changed.length} options (${changed.join(', ')})`);
+        }
+        changedBy.set(flag, changed[0]);
+    }
+
+    /* AND NO TWO FLAGS CHANGE THE SAME ONE, which is the half that catches an
+     * alias. Without it, two flags both setting `download` would each pass the
+     * check above. */
+    const byOption = new Map();
+    for (const [flag, option] of changedBy) {
+        if (byOption.has(option)) {
+            assert.fail(
+                `${flag} and ${byOption.get(option)} both change \`${option}\``,
+            );
+        }
+        byOption.set(option, flag);
     }
 });
 
-test('every VALUED flag sets its own field and nothing else', () => {
-    const owns = {
-        '--server': ['server', 'http://example.test'],
-        '--scope': ['scope', 'forge'],
-        '--target': ['target', 'psp'],
-        '--visibility': ['visibility', 'public'],
-        '--out': ['out', 'somewhere'],
-        '--revoke': ['revoke', 'tok_1'],
-        '--media': ['media', '/Volumes/FORGESD'],
-    };
-    assert.deepEqual(Object.keys(owns).sort(), [...VALUED.keys()].sort(),
-        'the table and VALUED have drifted apart');
-
-    const base = parseArgs(['list']).options;
-    for (const [flag, [field, value]] of Object.entries(owns)) {
-        const { options } = parseArgs(['list', flag, value]);
-        const moved = Object.keys(options)
-            .filter((key) => options[key] !== base[key]);
-        assert.deepEqual(moved, [field],
-            `${flag} changed ${moved.join(', ')} instead of just ${field}`);
-    }
-});
-
-test('--media and --yes are install flags that reach the options', () => {
-    const { command, positional, options } = parseArgs([
-        'install', 'demo-game', '--media', '/Volumes/FORGESD', '--yes',
-    ]);
-    assert.equal(command, 'install');
-    assert.deepEqual(positional, ['demo-game']);
-    assert.equal(options.media, '/Volumes/FORGESD');
-    assert.equal(options.yes, true);
-    /* The two fields the catch-all arms would have corrupted. */
+test('--local is its own flag, not an alias for --no-download', () => {
+    /* The specific case. A local run downloads its package like any other,
+     * and the first version of this silently did not. */
+    const options = parseArgs(['new', 'a diver', '--local']).options;
+    assert.equal(options.local, true);
     assert.equal(options.download, true);
-    assert.equal(options.revoke, null);
+    assert.equal(options.localAgent, null);
+
+    /* And the two compose. */
+    const both = parseArgs(['new', 'a diver', '--local', '--no-download']).options;
+    assert.equal(both.local, true);
+    assert.equal(both.download, false);
 });
 
-test('--media refuses a missing value rather than eating --yes', () => {
-    assert.throws(() => parseArgs(['install', 'demo', '--media', '--yes']),
-        /--media needs the path of a mounted card/);
-    assert.throws(() => parseArgs(['install', 'demo', '--media']),
-        /--media needs the path of a mounted card/);
+test('--local-agent names one of the CLIs the client can actually drive', () => {
+    /*
+     * The list comes from cli/local-agent.js rather than being written here,
+     * so the refusal cannot name a different set from the one detection walks
+     * -- which is the drift the three TARGETS/VISIBILITY/SCOPES copies above
+     * cannot avoid, because those mirror constants in server/ and forge/ and
+     * this directory may only reach its own siblings.
+     */
+    assert.deepEqual(LOCAL_AGENT_NAMES, LOCAL_AGENTS.map((agent) => agent.name));
+    assert.equal(parseArgs(['new', 'x', '--local-agent', 'codex']).options.localAgent, 'codex');
+    assert.throws(() => parseArgs(['new', 'x', '--local-agent', 'vim']),
+        /must be one of claude, codex/);
+    assert.throws(() => parseArgs(['new', 'x', '--local-agent']),
+        /--local-agent needs one of claude, codex/);
+});
+
+test('A FLAG WITH NO CASE IS A LOUD BUG, not a silent alias', () => {
+    /*
+     * The guard the explicit switches exist for, probed directly -- because
+     * with every current flag named, the old catch-all is UNREACHABLE and
+     * restoring it changes nothing. A mutation putting
+     * `default: options.download = false` back survived every other test in
+     * this file, which is precisely the shape of the bug: harmless today,
+     * and it silently eats the next flag somebody adds.
+     *
+     * So a flag is added to the table with no case for it, which is exactly
+     * what the next prompt will do by accident.
+     */
+    BOOLEAN.add('--invented');
+    try {
+        assert.throws(() => parseArgs(['new', 'a diver', '--invented']), (error) => {
+            assert.match(error.message, /nothing reads it/);
+            assert.match(error.message, /a bug in forge, not in your command/);
+            return true;
+        });
+    } finally {
+        BOOLEAN.delete('--invented');
+    }
+
+    VALUED.set('--invented-too', 'a value');
+    try {
+        assert.throws(() => parseArgs(['new', 'a diver', '--invented-too', 'x']),
+            /nothing reads it/);
+    } finally {
+        VALUED.delete('--invented-too');
+    }
+
+    /* And the tables are back as they were, so nothing after this is running
+     * against a mutated parser. */
+    assert.equal(BOOLEAN.has('--invented'), false);
+    assert.equal(VALUED.has('--invented-too'), false);
 });

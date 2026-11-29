@@ -560,7 +560,10 @@ test('the scaffolded game is renamed before the agent ever sees it', () => {
         new RegExp(`^TARGET\\s*:=\\s*${SLUG}$`, 'm'));
     assert.match(readFileSync(join(gameDir, 'meta.xml'), 'utf8'),
         /<name>PONG PADDLES SHARKS<\/name>/);
-    assert.match(readFileSync(join(gameDir, 'source', 'config.h'), 'utf8'),
+    /* theme.h, not config.h: Prompt 46 moved the title out of top-down's
+     * config.h and into the console-independent half, so one reskin reaches
+     * every console a multi-target game selected. */
+    assert.match(readFileSync(join(gameDir, 'source', 'theme.h'), 'utf8'),
         /#define GAME_TITLE "PONG PADDLES SHARKS"/);
 });
 
@@ -952,12 +955,15 @@ test('a successful run records every field accurately', () => {
         title: 'PONG PADDLES SHARKS',
         prompt: DONE_WHEN,
         template: 'top-down',
-        /* 'wii' with nothing asked for, and that default lives in exactly one
-         * place -- writeGameJson's parameter list. The CLI's own --target
+        /* ['wii'] with nothing asked for, and that default lives in exactly
+         * one place -- writeGameJson's parameter list. The CLI's own --target
          * default is null rather than 'wii' so that a REMIX can tell "nobody
          * asked" from "somebody chose", which is what lets it inherit its
-         * parent's console. */
-        target: 'wii',
+         * parent's consoles. A LIST since Prompt 46, written by the same
+         * seam: run.js still hands writeGameJson one `target` and the writer
+         * normalises it, which is what lets the call sites migrate one
+         * commit at a time. */
+        targets: ['wii'],
         parent: null,
         /* The harness clock starts at 12:00:00 and ticks a second per call, so
          * createdAt is the RUN'S START rather than the moment of writing. */
@@ -985,6 +991,15 @@ test('a successful run records every field accurately', () => {
          */
         costUsd: 0.25,
         tokens: 60,
+        /*
+         * 'house', because this run came through the CLI with no key of its
+         * own. Prompt 37's reading: a run with no stored user key is paid for
+         * by whoever's ANTHROPIC_API_KEY the process inherited, which is the
+         * operator's -- and it is that word, rather than the absence of a
+         * field, that decides whether the run counts against the free tier's
+         * day and the instance's month.
+         */
+        keySource: 'house',
     });
     assert.equal(result.ok, true);
 });
@@ -998,6 +1013,34 @@ test('an owner and a visibility reach the record when the caller supplies them',
     const record = JSON.parse(readFileSync(join(repoRoot, 'games', SLUG, 'game.json'), 'utf8'));
     assert.equal(record.owner, 'test:alice');
     assert.equal(record.visibility, 'private');
+});
+
+test('a keySource reaches the record, which is the only way it can be known', () => {
+    /*
+     * Prompt 37, and the gap test/server/done-when.test.js found: the child
+     * CANNOT work this out for itself. An API key in the environment looks
+     * identical whoever it belongs to, so unless the server says so in argv
+     * every record reads `house` -- and the free-tier counter and the monthly
+     * cap both key off that field, so the user would be billed twice and the
+     * operator's cap would absorb a run it never paid for.
+     *
+     * Both directions, because the default is the one that matters most: it
+     * is what every CLI run and every pre-Prompt-37 record is.
+     */
+    const byok = fakeRepo();
+    run(byok, { owner: 'test:alice', keySource: 'byok' }, { builds: [true] });
+    assert.equal(
+        JSON.parse(readFileSync(join(byok, 'games', SLUG, 'game.json'), 'utf8')).keySource,
+        'byok',
+    );
+
+    const house = fakeRepo();
+    run(house, { owner: 'test:alice' }, { builds: [true] });
+    assert.equal(
+        JSON.parse(readFileSync(join(house, 'games', SLUG, 'game.json'), 'utf8')).keySource,
+        'house',
+        'a run from a terminal has no stored key and is the house\'s',
+    );
 });
 
 test('a failed run still records who asked for it', () => {

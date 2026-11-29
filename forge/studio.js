@@ -188,6 +188,14 @@ export async function studioSession({
     now = () => new Date(),
     deps = {},
     say = () => {},
+    /*
+     * Prompt 35: where the CHILD writes a live, tailable log of this session.
+     * Null by default, so the CLI is unchanged; the server passes one so a
+     * browser can watch. It goes to the worker through request.json because
+     * runClaudeViaSdk uses spawnSync -- this process is asleep for the whole
+     * session and cannot report a single tool call itself.
+     */
+    sessionLogPath = null,
 }) {
     const classified = deps.classify
         ? deps.classify(source)
@@ -288,6 +296,7 @@ export async function studioSession({
             maxUsd,
             timeoutMs,
             env,
+            sessionLogPath,
         }));
 
     /*

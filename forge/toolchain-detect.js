@@ -53,9 +53,94 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 
-/** The nine targets toolchain/build.sh knows how to run. */
-export const TARGETS =
-    ['wii', 'gc', 'ps1', 'gba', 'psp', 'genesis', 'n64', 'nds', 'dreamcast'];
+import { TARGETS } from './game-json.js';
+
+/*
+ * The nine targets toolchain/build.sh knows how to run -- IMPORTED, not
+ * copied, and this one was a copy for no reason.
+ *
+ * cli/args.js, mcp/catalog.js and public/install.js each hold their own
+ * because they cannot reach forge/: two are separately published npm
+ * packages and the third is browser code. Each of those three is pinned to
+ * this list by a test. This file is in forge/, beside game-json.js, with no
+ * boundary between them and no cycle to worry about -- game-json.js imports
+ * nothing but `node:fs` and `node:path`. So the fourth copy bought nothing
+ * and was the only one a test did NOT compare against the canonical list;
+ * it was pinned to a hand-written literal instead, which agrees with the
+ * real list only for as long as somebody keeps them both in mind.
+ *
+ * Re-exported because test/forge/import.test.js and
+ * test/forge/toolchain-detect.test.js both read TARGETS from here.
+ */
+export { TARGETS };
+
+/**
+ * What to CALL each target when refusing, keyed by target.
+ *
+ * Separate from MARKERS because this is the only place the user's words are
+ * needed and detection has no use for them. `supportedSummary()` builds the
+ * refusal sentence from this and MARKERS together, so a console cannot be
+ * added to the detector and left out of the message -- which is exactly what
+ * happened: Prompt 40 added four consoles and the "nothing here this knows
+ * how to build" reason went on offering five, telling a Mega Drive owner
+ * their console was unsupported. `toolchain-detect.test.js` asserts every
+ * marker has an entry here and that every entry reaches the sentence.
+ */
+export const CONSOLE_NAMES = {
+    wii: 'Wii',
+    gc: 'GameCube',
+    ps1: 'PlayStation',
+    gba: 'Game Boy Advance',
+    psp: 'PSP',
+    genesis: 'Mega Drive',
+    n64: 'Nintendo 64',
+    nds: 'Nintendo DS',
+    dreamcast: 'Dreamcast',
+};
+
+/** Joins with commas and a final "and", because the sentence is read aloud. */
+function listWords(items) {
+    if (items.length <= 1) {
+        return items[0] ?? '';
+    }
+    return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
+/**
+ * One sentence naming every console this can detect, grouped by build system.
+ *
+ * Derived rather than written down, so it cannot go stale. Exported because
+ * the test asserts the derivation rather than the wording.
+ */
+export function supportedSummary() {
+    const byKind = new Map();
+    for (const { target, kind } of MARKERS) {
+        const name = CONSOLE_NAMES[target];
+        if (!name) {
+            continue;
+        }
+        const seen = byKind.get(kind) ?? [];
+        if (!seen.includes(name)) {
+            seen.push(name);
+        }
+        byKind.set(kind, seen);
+    }
+    /*
+     * Ordered by TARGETS, not by the order MARKERS happens to be written in
+     * -- otherwise the sentence opens with the PSP. Groups are separated by a
+     * semicolon rather than "and", because "… and Dreamcast and CMake
+     * projects …" is two ands doing different jobs.
+     */
+    const rank = (name) => TARGETS.indexOf(
+        TARGETS.find((t) => CONSOLE_NAMES[t] === name));
+    const groups = [...byKind.entries()]
+        .map(([kind, names]) => [kind, [...names].sort((a, b) => rank(a) - rank(b))])
+        .sort(([, a], [, b]) => rank(a[0]) - rank(b[0]));
+
+    const parts = groups.map(([kind, names]) =>
+        `${kind === 'cmake' ? 'CMake' : 'make'} projects for the ${listWords(names)}`);
+    return `Retro Forge builds ${parts.join('; ')}.`;
+}
 
 /*
  * The build files worth reading, in the order a homebrew project tends to put
@@ -133,11 +218,33 @@ export const MARKERS = [
     {
         target: 'genesis',
         kind: 'make',
-        /* templates-genesis/top-down/Makefile delegates to SGDK's own
+        /*
+         * templates-genesis/top-down/Makefile delegates to SGDK's own
          * makefile.gen. Matched on that filename for the same reason as the
-         * N64's: $GDK can be set by anything. */
-        pattern: /^\s*(?:-)?(?:include\s+.*|\$\(MAKE\)\s+.*-f\s*.*)\bmakefile\.gen\b/m,
-        marker: "make -f $(GDK)/makefile.gen",
+         * N64's: $GDK can be set by anything.
+         *
+         * THIS MARKER MATCHED NOTHING UNTIL THE PROMPT 32-33 AUDIT, and the
+         * way it hid is the point. It used to require `include …makefile.gen`
+         * or `$(MAKE) …-f …makefile.gen` on ONE line. The only real SGDK
+         * project here splits them -- `GEN_ARGS = -f $(GDK)/makefile.gen` on
+         * :244 is an ASSIGNMENT, and the `$(MAKE) $(GEN_ARGS) release` that
+         * consumes it on :317 names neither `-f` nor the file, because both
+         * are inside the variable. So no line satisfied either arm.
+         *
+         * It looked supported because that template also declares
+         * `RETROFORGE_TARGET ?= genesis`, and a declaration short-circuits
+         * the marker scan -- so the one project that could have exercised
+         * this never reached it, and a FOREIGN SGDK repo using the same
+         * idiom was undetectable.
+         *
+         * The invariant is `-f` pointing at makefile.gen, wherever that
+         * argument is assembled. `\S*` between them is what keeps it tight:
+         * `-f` must be followed by a single token ending in the filename, so
+         * `-ffast-math` and prose that merely mentions makefile.gen -- which
+         * :15's `$(error …)` does -- still do not route.
+         */
+        pattern: /^\s*(?:-)?include\s+\S*\bmakefile\.gen\b|(?:^|\s)-f\s*\S*\bmakefile\.gen\b/m,
+        marker: '-f $(GDK)/makefile.gen',
     },
     {
         target: 'dreamcast',
@@ -284,8 +391,7 @@ export function detectToolchain(dir) {
             ok: false,
             reason: 'no Makefile and no CMakeLists.txt, at the top level or one '
                 + 'directory down, so there is nothing here this knows how to build. '
-                + 'Retro Forge builds devkitPro make projects (Wii, GameCube, Game Boy '
-                + 'Advance), PSPSDK make projects and PSn00bSDK CMake projects.',
+                + supportedSummary(),
             looked: [...MAKE_FILES, ...CMAKE_FILES],
         };
     }

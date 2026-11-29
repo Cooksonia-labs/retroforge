@@ -64,11 +64,14 @@ import {
     manageTokens,
     openGame,
     publishGame,
+    requireSlug,
 } from './games.js';
+import { pullSource } from './source.js';
 import { buildHere, buildRepo } from './build.js';
 import { DEFAULT_OUT, newGame } from './new.js';
 import { installGame } from './install.js';
 import { burnGame } from './burn.js';
+import { newGameLocal } from './local.js';
 
 /*
  * A literal, PINNED to package.json by test/cli/forge.test.js rather than
@@ -154,6 +157,26 @@ export async function run(argv, {
             return EXIT_OK;
 
         case 'new':
+            /*
+             * TWO FLOWS, ONE SUBCOMMAND. `--local` runs the agent on this
+             * machine and only the build on the server, so it is a different
+             * sequence of requests -- but it is the same thing a person is
+             * asking for, and `forge new-local` would be a second name for
+             * one idea.
+             */
+            if (options.local) {
+                await newGameLocal({
+                    client,
+                    prompt: positional.join(' '),
+                    target: options.target,
+                    tool: options.localAgent,
+                    out,
+                    outDir: options.out ?? DEFAULT_OUT,
+                    download: options.download,
+                    json: options.json,
+                });
+                return EXIT_OK;
+            }
             await newGame({
                 client,
                 /*
@@ -164,6 +187,11 @@ export async function run(argv, {
                  * round trip behind it.
                  */
                 prompt: positional.join(' '),
+                /* The LIST, and the primary beside it -- see the --target
+                 * case in args.js for why both go on the wire. `build` below
+                 * keeps a single target on purpose: it compiles code that
+                 * already exists, and a repository is one toolchain. */
+                targets: options.targets,
                 target: options.target,
                 visibility: options.visibility,
                 out,
@@ -210,7 +238,25 @@ export async function run(argv, {
             return EXIT_OK;
 
         case 'open':
-            await openGame({ client, slug: positional[0], out, json: options.json });
+            /*
+             * PROMPT 47 CHANGED WHAT THIS DOES: it pulls the source now, and
+             * `--browser` asks for the page, which is what it used to do.
+             * The prompt says `forge open <slug>` should leave "a local
+             * folder ready for any editor"; the old behaviour is kept rather
+             * than deleted because opening the page is still the right thing
+             * sometimes and somebody may have it in a script.
+             */
+            if (options.browser) {
+                await openGame({ client, slug: positional[0], out, json: options.json });
+                return EXIT_OK;
+            }
+            await pullSource({
+                client,
+                slug: requireSlug(positional[0], 'open'),
+                dir: positional[1] ?? null,
+                out,
+                json: options.json,
+            });
             return EXIT_OK;
 
         case 'publish':

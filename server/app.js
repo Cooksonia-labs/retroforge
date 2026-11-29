@@ -35,13 +35,22 @@ import { registerAdminRoutes } from './admin.js';
 import { createAuth } from './auth.js';
 import { registerCreateRoutes } from './create.js';
 import { registerGitHubRoutes } from './github.js';
+import { registerStudioRoutes } from './studio.js';
 import { registerFileRoutes } from './files.js';
+import { registerSourceRoutes } from './source.js';
 import { registerBuildRoutes } from './build.js';
 import { registerPatRoutes } from './pat-routes.js';
 import { createStreamHandler } from './stream.js';
 import { createTail } from './tail.js';
 import { injectUnfurl } from './unfurl.js';
 import { canChange, canReach, ownership } from './visibility.js';
+import { API_CODES, fail } from './codes.js';
+import { parseYaml } from './yaml.js';
+import { apiBase, createV1BearerGuard, createV1Rewriter } from './v1.js';
+import { registerByokRoutes } from './byok-routes.js';
+import { registerLocalRoutes } from './local-routes.js';
+import { prepareFromTemplate } from '../forge/prepare.js';
+import { recordSession } from '../forge/ledger.js';
 
 export class ServerError extends Error {}
 
@@ -66,11 +75,6 @@ export async function loadExpress({ specifier = 'express' } = {}) {
             + 'only the server does.',
         );
     }
-}
-
-/* One shape for every API failure, so a client never guesses at the body. */
-function fail(res, status, error, extra = {}) {
-    res.status(status).json({ error, ...extra });
 }
 
 /* How many trailing log lines a client may ask for. */
@@ -99,6 +103,13 @@ export async function createApp({
     repoRoot,
     queue,
     expressSpecifier = 'express',
+    /*
+     * Prompt 44: how a `forge new --local` scaffold is recorded. Injectable
+     * for one reason, learned the hard way: with the real recorder hard-wired,
+     * a route test appends to this checkout's own state/sessions ledger. The
+     * default IS the real one, so production is unchanged.
+     */
+    localRecord = recordSession,
     /* Poll and heartbeat intervals, so a test does not have to wait out the
      * real ones. See server/stream.js for the defaults. */
     streamOptions = {},
@@ -145,12 +156,23 @@ export async function createApp({
      * the reason `auth` is -- index.js decides whether a token store exists,
      * and {} means connecting is unavailable rather than unguarded. */
     github = {},
+    /* Prompt 35: injectable so a test can drive a studio session without
+     * spawning one that costs $14 and takes ninety minutes. Null builds the
+     * real single-slot runner. */
+    studioRunner = null,
     /* Prompt 36: {device}. Injected whole, like `github` and `auth`, so a
      * test can own the device-flow clock and table. */
     patOptions = {},
     /* Prompt 36: {spawnBuild}. Injected like spawnForge is, so a route test
      * needs neither Docker nor a toolchain image. */
     buildOptions = {},
+    /*
+     * Prompt 37: {save, load, describe, forget} over an encrypted store, or
+     * null when RETROFORGE_TOKEN_KEY is unset. Injected whole for the reason
+     * `github` is -- index.js decides whether a store can exist at all, and
+     * null means storing a key is unavailable rather than unguarded.
+     */
+    byok = null,
 }) {
     const express = await loadExpress({ specifier: expressSpecifier });
     const app = express();
@@ -166,6 +188,23 @@ export async function createApp({
          */
         app.set('trust proxy', 1);
     }
+    /*
+     * Prompt 37: /api/v1, and it goes FIRST -- before the body parser, before
+     * the build routes, before anything that could match.
+     *
+     * It rewrites `req.url` from `/api/v1/x` to `/api/x` so every route below
+     * is registered exactly once and answers on both paths. Mounted anywhere
+     * later and the request would already have been dispatched (or refused by
+     * the 404 catch-all) against a path no route has.
+     *
+     * The bearer guard sits immediately behind it, so it can see the base
+     * stamp. It exists because seven routes below resolve the caller with
+     * `viewer()` and answer 200 to a revoked token; see server/v1.js for why
+     * that is right for the website and wrong for a public API.
+     */
+    app.use(createV1Rewriter());
+    app.use(createV1BearerGuard({ principal: authn.principal }));
+
     /*
      * Prompt 36's build routes go in BEFORE the body parser, and that
      * ordering is a decision rather than a tidiness.
@@ -207,13 +246,23 @@ export async function createApp({
     authn.register(app);
 
     /* The three routes that spend money and stamp an owner. */
-    registerCreateRoutes({ app, repoRoot, queue, auth: authn, fail });
+    registerCreateRoutes({
+        app, repoRoot, queue, auth: authn, fail,
+        /* Prompt 37: who pays for the run. Both resolved per request in
+         * create.js, never read from the body. */
+        byok,
+        isOwnerId: authn.isOwnerId,
+    });
 
     /* Connect, pick a repo, run a task, disconnect. `sessions` comes from the
      * auth config: authn does not expose its signer. */
     registerGitHubRoutes({
         app, repoRoot, auth: authn, sessions: auth.sessions ?? null, fail, ...github,
     });
+
+    /* The Studio workspace. Deliberately NOT spread from `github`: it reads
+     * local disk and must answer with no connection configured. */
+    registerStudioRoutes({ app, repoRoot, auth: authn, now, runner: studioRunner });
 
     /*
      * The admin page, mounted HERE -- well before express.static, which would
@@ -231,7 +280,7 @@ export async function createApp({
         sendPage: (res) => {
             const page = join(repoRoot, 'public', 'admin.html');
             if (!existsSync(page)) {
-                fail(res, 404, 'no such endpoint: GET /admin');
+                fail(res, 404, 'no such endpoint: GET /admin', { code: API_CODES.NOT_FOUND });
                 return;
             }
             res.type('html').send(readFileSync(page, 'utf8'));
@@ -249,6 +298,73 @@ export async function createApp({
         app, repoRoot, auth: authn, fail, ...patOptions,
     });
 
+    /*
+     * Prompt 37: bring your own Anthropic key. Beside the token routes
+     * because it is the other credential a user owns, and it answers 501
+     * rather than 404 when there is no RETROFORGE_TOKEN_KEY to encrypt with.
+     */
+    registerByokRoutes({ app, auth: authn, fail, byok, queue, isOwnerId: authn.isOwnerId });
+
+    /*
+     * Prompt 44: the AI & usage page, mounted HERE and under BOTH SPELLINGS,
+     * for the reason the admin page is and in the same words.
+     * `express.static`'s `extensions: ['html']` would serve public/account.html
+     * at /account AND at /account.html to anybody at all -- so gating only the
+     * pretty one leaves the other wide open, and this page shows one account's
+     * usage and the last four characters of its API keys.
+     *
+     * A SESSION, NOT ADMIN: it is the user's own page. Signed out, it is a 401
+     * rather than a page that renders empty and looks broken.
+     */
+    for (const path of ['/account', '/account.html']) {
+        app.get(path, (req, res) => {
+            if (!authn.requireUser(req, res)) {
+                return;
+            }
+            const page = join(repoRoot, 'public', 'account.html');
+            if (!existsSync(page)) {
+                fail(res, 404, 'no such endpoint: GET /account',
+                    { code: API_CODES.NOT_FOUND });
+                return;
+            }
+            res.type('html').send(readFileSync(page, 'utf8'));
+        });
+    }
+
+    /*
+     * Prompt 44: the scaffold a `forge new --local` run is handed, so the
+     * agent on somebody's own machine gets the same prompt and the same files
+     * a server-side forge would. Registered BEFORE the stream handler below,
+     * because `/api/forge/local` and `/api/forge/:slug/stream` do not collide
+     * but `/api/forge/:slug` family routes are easy to shadow -- express
+     * matches in registration order, and a `:slug` route registered first
+     * would make `local` a game name.
+     */
+    registerLocalRoutes({
+        app,
+        repoRoot,
+        auth: authn,
+        fail,
+        prepare: prepareFromTemplate,
+        /* The same reads prepareFromTemplate gets from forge/cli.js -- the
+         * catalog, CLAUDE.md and CUSTOMIZING.md off disk -- and nothing else.
+         * `gitStatusPaths` returns nothing because a request handler is not
+         * inspecting the server's working tree. */
+        deps: {
+            readFile: (at) => readFileSync(at, 'utf8'),
+            gitStatusPaths: () => [],
+            now: () => new Date(),
+        },
+        /*
+         * INJECTABLE, and it had to become so the moment it was tested: with
+         * the real recorder hard-wired, a route test appends to this
+         * checkout's own state/sessions ledger -- which is exactly what the
+         * first run of test/server/local.test.js did, six lines of it, before
+         * anything noticed. A test must not write into the repo it is testing.
+         */
+        record: localRecord,
+    });
+
     /* GET /api/forge/:slug/stream -- forge-log.md, live. */
     app.get('/api/forge/:slug/stream', createStreamHandler({
         repoRoot, queue, viewer: authn.viewer, ...streamOptions,
@@ -259,6 +375,50 @@ export async function createApp({
 
     /* The two routes that hand over raw bytes rather than JSON. */
     registerFileRoutes({ app, repoRoot, queue, viewer: authn.viewer, mayReach, fail });
+
+    /*
+     * Prompt 47: the game's own C, listed, read and zipped. The SAME
+     * `mayReach` the downloads and the log use, so source is visible to
+     * exactly the people who can already open the page.
+     */
+    registerSourceRoutes({ app, repoRoot, mayReach, fail });
+
+    /*
+     * The spec, verbatim and parsed.
+     *
+     * Both, because they answer different callers: a tool wants the YAML it
+     * can feed to a generator, and public/docs.js wants JSON it can render
+     * without carrying a parser into the browser.
+     *
+     * PARSED ONCE, AT BOOT, and a spec that will not parse REFUSES TO START
+     * -- the same posture limits.js takes ("a missing file is an error, not
+     * an unlimited server"). A server that came up serving a broken /docs
+     * would be lying to every reader until somebody happened to look.
+     */
+    const specPath = join(repoRoot, 'docs', 'openapi.yaml');
+    const specText = existsSync(specPath) ? readFileSync(specPath, 'utf8') : null;
+    const spec = specText === null ? null : parseYaml(specText);
+
+    app.get('/api/openapi.yaml', (req, res) => {
+        if (specText === null) {
+            fail(res, 501, 'this checkout has no docs/openapi.yaml.',
+                { code: API_CODES.NOT_CONFIGURED });
+            return;
+        }
+        /* text/yaml rather than application/yaml: the latter was
+         * unregistered for most of this format's life and tools accept the
+         * former. */
+        res.type('text/yaml; charset=utf-8').send(specText);
+    });
+
+    app.get('/api/openapi.json', (req, res) => {
+        if (spec === null) {
+            fail(res, 501, 'this checkout has no docs/openapi.yaml.',
+                { code: API_CODES.NOT_CONFIGURED });
+            return;
+        }
+        res.json(spec);
+    });
 
     /*
      * GET /api/mutations -- the twist list, so a page can name what it rolled.
@@ -282,6 +442,7 @@ export async function createApp({
                 repoRoot,
                 jobs: queue.activeJobs(),
                 viewer: authn.viewer(req),
+                base: apiBase(req),
             }),
         });
     });
@@ -302,13 +463,13 @@ export async function createApp({
     app.get('/api/games/:slug/log', (req, res) => {
         const { slug } = req.params;
         if (!isValidSlug(slug)) {
-            fail(res, 404, 'no such game');
+            fail(res, 404, 'no such game', { code: API_CODES.NOT_FOUND });
             return;
         }
 
         const dir = gameDir(repoRoot, slug);
         if (!existsSync(dir)) {
-            fail(res, 404, 'no such game');
+            fail(res, 404, 'no such game', { code: API_CODES.NOT_FOUND });
             return;
         }
         /*
@@ -320,7 +481,7 @@ export async function createApp({
          * oracle, and it must not be reachable for a game that is not yours.
          */
         if (!mayReach(slug, req)) {
-            fail(res, 404, 'no such game');
+            fail(res, 404, 'no such game', { code: API_CODES.NOT_FOUND });
             return;
         }
 
@@ -357,13 +518,14 @@ export async function createApp({
          * names that do exist.
          */
         if (!isValidSlug(slug)) {
-            fail(res, 404, 'no such game');
+            fail(res, 404, 'no such game', { code: API_CODES.NOT_FOUND });
             return;
         }
 
         const detail = readGameDetail({
             repoRoot,
             slug,
+            base: apiBase(req),
             job: queue.job(slug),
             /* Every live job, not just this game's: what bumps THIS game's
              * remix count is a queued remix OF it, which is a different job
@@ -376,7 +538,7 @@ export async function createApp({
             viewer: authn.viewer(req),
         });
         if (!detail) {
-            fail(res, 404, 'no such game');
+            fail(res, 404, 'no such game', { code: API_CODES.NOT_FOUND });
             return;
         }
         res.json(detail);
@@ -493,13 +655,14 @@ export async function createApp({
             return;
         }
         if (!isValidSlug(slug)) {
-            fail(res, 404, 'no such game');
+            fail(res, 404, 'no such game', { code: API_CODES.NOT_FOUND });
             return;
         }
 
         const asked = req.body?.visibility;
         if (!VISIBILITY_LEVELS.includes(asked)) {
-            fail(res, 400, `visibility must be one of ${VISIBILITY_LEVELS.join(', ')}`);
+            fail(res, 400, `visibility must be one of ${VISIBILITY_LEVELS.join(', ')}`,
+                { code: API_CODES.BAD_REQUEST });
             return;
         }
 
@@ -513,7 +676,7 @@ export async function createApp({
          * not own is a 403, because its existence is not a secret from them.
          */
         if (!existsSync(dir) || !canReach(own, who)) {
-            fail(res, 404, 'no such game');
+            fail(res, 404, 'no such game', { code: API_CODES.NOT_FOUND });
             return;
         }
         if (!canChange(own, who)) {
@@ -527,13 +690,13 @@ export async function createApp({
                  */
                 ? `"${slug}" has no owner -- it was forged before games recorded one, `
                   + 'so its visibility cannot be changed. Forge it again to own it.'
-                : 'That is not your game.', { slug });
+                : 'That is not your game.', { slug, code: API_CODES.NOT_YOURS });
             return;
         }
         if (error || !record) {
             fail(res, 409,
                 `"${slug}" has no readable game.json, so there is nowhere to store this.`,
-                { slug });
+                { slug, code: API_CODES.SLUG_TAKEN });
             return;
         }
 
@@ -544,7 +707,8 @@ export async function createApp({
             /* A record this cannot be stored in -- a hand-edited status, most
              * likely. The same class whyNotWritable() refuses for, and worth
              * the sentence rather than a 500. */
-            fail(res, 409, `"${slug}" cannot be updated: ${cause.message}`, { slug });
+            fail(res, 409, `"${slug}" cannot be updated: ${cause.message}`,
+                { slug, code: API_CODES.SLUG_TAKEN });
         }
     });
 
@@ -554,7 +718,17 @@ export async function createApp({
 
     app.use((req, res) => {
         if (req.path.startsWith('/api/') || req.path.startsWith('/downloads/')) {
-            fail(res, 404, `no such endpoint: ${req.method} ${req.path}`);
+            /*
+             * originalUrl, not req.path: the v1 rewriter above has already
+             * turned `/api/v1/nope` into `/api/nope`, and telling somebody
+             * their `/api/nope` is wrong when they asked for `/api/v1/nope`
+             * sends them looking in the wrong place. The rewrite is an
+             * implementation detail and this is the one line that would
+             * otherwise leak it.
+             */
+            fail(res, 404,
+                `no such endpoint: ${req.method} ${req.originalUrl.split('?')[0]}`,
+                { code: API_CODES.NOT_FOUND });
             return;
         }
         res.status(404).type('text/plain').send('not found\n');
@@ -568,11 +742,13 @@ export async function createApp({
         }
         /* A body that is not JSON, or is over the cap. */
         if (error?.type === 'entity.parse.failed' || error?.type === 'entity.too.large') {
-            fail(res, 400, 'the request body must be JSON of the form {"prompt": "..."}');
+            fail(res, 400, 'the request body must be JSON of the form {"prompt": "..."}',
+                { code: API_CODES.BAD_REQUEST });
             return;
         }
         process.stderr.write(`server: unhandled ${error?.stack ?? error}\n`);
-        fail(res, 500, 'something went wrong on the server');
+        fail(res, 500, 'something went wrong on the server',
+            { code: API_CODES.SERVER_ERROR });
     });
 
     return app;

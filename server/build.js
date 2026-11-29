@@ -40,7 +40,11 @@ import {
 } from './manifest.js';
 import {
     buildVerdict,
+    KEPT_BUILDS,
+    createReclaimer,
+    defaultSpawnAsk,
     defaultSpawnBuild,
+    stageProjectAs,
     defaultSpawnRepoBuild,
     isBuildId,
     isFullName,
@@ -52,6 +56,8 @@ import {
     sourceDir,
 } from './build-jobs.js';
 import { TARGETS } from '../forge/game-json.js';
+import { API_CODES } from './codes.js';
+import { apiBase, linkFor } from './v1.js';
 
 /* The same SSE knobs the forge stream uses, named here rather than imported
  * because stream.js does not export them individually. */
@@ -60,7 +66,7 @@ const HEARTBEAT_MS = 15_000;
 const MAX_CLIENTS = 50;
 
 /** How many finished builds' output is kept before the oldest goes. */
-export const KEPT_BUILDS = 20;
+export { KEPT_BUILDS };
 
 /**
  * @param {{
@@ -69,6 +75,8 @@ export const KEPT_BUILDS = 20;
  *   now?: () => Date,
  * }} input
  */
+import { registerInPlaceRoutes } from './build-project.js';
+
 export function registerBuildRoutes({
     app,
     repoRoot,
@@ -82,6 +90,9 @@ export function registerBuildRoutes({
      * route without a GitHub connection -- which is the one part of this that
      * cannot be verified on the machine it was written on. */
     spawnRepoBuild = defaultSpawnRepoBuild,
+    /* Prompt 47's ask. Injected like the other two, so a route test needs no
+     * Anthropic key and no worker process. */
+    spawnAsk = defaultSpawnAsk,
     /* {tokens} from server/index.js's readGitHub. Absent means connecting was
      * never configured, which is a normal state and gets a named refusal
      * rather than a 404 -- server/github.js's shape for the same situation. */
@@ -101,8 +112,11 @@ export function registerBuildRoutes({
     now = () => new Date(),
 }) {
     let clients = 0;
-    /** Finished builds, oldest first, so output can be reclaimed. */
-    const kept = [];
+    /* Reclamation lives in build-jobs.js with the path functions it deletes
+     * through. Every path it touches is derived from a BUILD ID, which is
+     * what makes POST /api/build/project safe to hand it: a user's game or
+     * clone is never reachable from one. */
+    const remember = createReclaimer({ repoRoot });
 
     /*
      * POST /api/build -- upload a source tree and compile it.
@@ -121,7 +135,8 @@ export function registerBuildRoutes({
             fail(res, 415,
                 `a source tree is uploaded as ${MANIFEST_CONTENT_TYPE}: gzipped `
                 + 'JSON of the form {"files": [{"path": "...", "base64": "..."}]}. '
-                + `This request said ${type || 'nothing'}.`);
+                + `This request said ${type || 'nothing'}.`,
+                { code: API_CODES.UNSUPPORTED_MEDIA });
             return;
         }
 
@@ -133,7 +148,7 @@ export function registerBuildRoutes({
             );
         } catch (cause) {
             if (cause instanceof ManifestError) {
-                fail(res, cause.status, cause.message);
+                fail(res, cause.status, cause.message, { code: cause.code });
                 return;
             }
             throw cause;
@@ -145,10 +160,18 @@ export function registerBuildRoutes({
         const out = outputDir(repoRoot, id);
 
         let written;
+        let project = null;
         try {
             written = writeManifest({ files: manifest.files, dir });
+            if (manifest.project) {
+                /* See stageProjectAs: the compiled directory's basename has to
+                 * be the build id, or the artefacts land somewhere this
+                 * server's own routes do not look. */
+                project = stageProjectAs({ dir, project: manifest.project, id });
+            }
         } catch (cause) {
-            fail(res, 500, `the source tree could not be written: ${cause.message}`);
+            fail(res, 500, `the source tree could not be written: ${cause.message}`,
+                { code: API_CODES.SERVER_ERROR });
             return;
         }
 
@@ -158,7 +181,9 @@ export function registerBuildRoutes({
                 owner: who,
                 target: manifest.target,
                 artifactsAt: out,
-                spawn: () => spawnBuild({ repoRoot, dir, target: manifest.target, log }),
+                spawn: () => spawnBuild({
+                    repoRoot, dir, target: manifest.target, log, project,
+                }),
                 decide: buildVerdict,
             });
 
@@ -169,14 +194,15 @@ export function registerBuildRoutes({
                 position,
                 files: written,
                 target: manifest.target,
-                stream: `/api/build/${id}/stream`,
-                build: `/api/build/${id}`,
+                stream: linkFor(apiBase(req), `/api/build/${id}/stream`),
+                build: linkFor(apiBase(req), `/api/build/${id}`),
             });
         } catch (cause) {
             /* The queue refused -- full, most likely. The source tree it will
              * never compile goes with it rather than sitting in workspace/. */
             rmSync(dir, { recursive: true, force: true });
-            fail(res, cause.status ?? 500, cause.message);
+            fail(res, cause.status ?? 500, cause.message,
+                { code: cause.code ?? API_CODES.SERVER_ERROR });
         }
     });
 
@@ -210,17 +236,20 @@ export function registerBuildRoutes({
                 'This server has no GitHub connection configured, so there is no '
                 + 'repository to build. Upload the folder instead -- `forge build` '
                 + 'with no --from-repo -- or ask its operator to set '
-                + 'RETROFORGE_TOKEN_KEY and a GitHub app.');
+                + 'RETROFORGE_TOKEN_KEY and a GitHub app.',
+                { code: API_CODES.NOT_CONFIGURED });
             return;
         }
 
         const { repo, target = null } = req.body ?? {};
         if (!isFullName(repo)) {
-            fail(res, 400, 'which repository? Send {repo: "owner/name"}.');
+            fail(res, 400, 'which repository? Send {repo: "owner/name"}.',
+                { code: API_CODES.BAD_REQUEST });
             return;
         }
         if (target !== null && target !== undefined && !TARGETS.includes(target)) {
-            fail(res, 400, `target must be one of ${TARGETS.join(', ')}`);
+            fail(res, 400, `target must be one of ${TARGETS.join(', ')}`,
+                { code: API_CODES.BAD_REQUEST });
             return;
         }
         /*
@@ -232,13 +261,15 @@ export function registerBuildRoutes({
         try {
             connection = github.tokens.connection(who);
         } catch (cause) {
-            fail(res, 500, `the stored connection could not be read: ${cause.message}`);
+            fail(res, 500, `the stored connection could not be read: ${cause.message}`,
+                { code: API_CODES.SERVER_ERROR });
             return;
         }
         if (!connection?.connected) {
             fail(res, 400,
                 'this account has no GitHub connection. Connect one at '
-                + '/github/connect, then try again.');
+                + '/github/connect, then try again.',
+                { code: API_CODES.BAD_REQUEST });
             return;
         }
 
@@ -265,12 +296,26 @@ export function registerBuildRoutes({
                 position,
                 repo,
                 target: target ?? null,
-                stream: `/api/build/${id}/stream`,
-                build: `/api/build/${id}`,
+                stream: linkFor(apiBase(req), `/api/build/${id}/stream`),
+                build: linkFor(apiBase(req), `/api/build/${id}`),
             });
         } catch (cause) {
-            fail(res, cause.status ?? 500, cause.message);
+            fail(res, cause.status ?? 500, cause.message,
+                { code: cause.code ?? API_CODES.SERVER_ERROR });
         }
+    });
+
+    /*
+     * The two routes that compile or edit something ALREADY on this machine:
+     * POST /api/build/project and POST /api/studio/ask. Registered from
+     * inside this function rather than from createApp because `remember` is
+     * a closure over the reclamation list above, and neither route may start
+     * a second one. Both ride this queue, this log and this stream.
+     */
+    registerInPlaceRoutes({
+        app, repoRoot, auth, queue, fail, jsonBody,
+        spawnBuild, spawnAsk, remember, newBuildId, logFor, buildVerdict,
+        linkFor, apiBase,
     });
 
     /* GET /api/build/:id -- state, and what it produced. */
@@ -313,12 +358,12 @@ export function registerBuildRoutes({
         const relative = safePath(asked);
         const root = build.artifactsAt ?? '';
         if (relative === null || root === '' || !existsSync(join(root, relative))) {
-            fail(res, 404, 'no such artefact');
+            fail(res, 404, 'no such artefact', { code: API_CODES.NOT_FOUND });
             return;
         }
         res.sendFile(relative, { root, dotfiles: 'deny' }, (cause) => {
             if (cause && !res.headersSent) {
-                fail(res, 404, 'no such artefact');
+                fail(res, 404, 'no such artefact', { code: API_CODES.NOT_FOUND });
             }
         });
     });
@@ -344,7 +389,8 @@ export function registerBuildRoutes({
             return;
         }
         if (clients >= MAX_CLIENTS) {
-            fail(res, 503, 'too many open log streams; try again shortly');
+            fail(res, 503, 'too many open log streams; try again shortly',
+                { code: API_CODES.STREAM_BUSY });
             return;
         }
         clients += 1;
@@ -455,32 +501,15 @@ export function registerBuildRoutes({
         }
         const { id } = req.params;
         if (!isBuildId(id)) {
-            fail(res, 404, 'no such build');
+            fail(res, 404, 'no such build', { code: API_CODES.NOT_FOUND });
             return null;
         }
         const build = queue.buildJob(id);
         if (!build || build.owner !== who) {
-            fail(res, 404, 'no such build');
+            fail(res, 404, 'no such build', { code: API_CODES.NOT_FOUND });
             return null;
         }
         return build;
     }
 
-    /*
-     * Keeps the last KEPT_BUILDS trees and drops the rest.
-     *
-     * Bounded because this server is meant to stay up, which is the reason
-     * queue.js bounds its `finished` map. Both the SOURCE and the OUTPUT go:
-     * a source tree is somebody's code and there is no reason to keep it once
-     * they have their artefacts.
-     */
-    function remember({ owner, id }) {
-        kept.push({ owner, id });
-        while (kept.length > KEPT_BUILDS) {
-            const old = kept.shift();
-            rmSync(sourceDir(repoRoot, old.owner, old.id), { recursive: true, force: true });
-            rmSync(logFor(repoRoot, old.owner, old.id), { force: true });
-            rmSync(outputDir(repoRoot, old.id), { recursive: true, force: true });
-        }
-    }
 }

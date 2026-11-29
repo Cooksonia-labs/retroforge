@@ -1,0 +1,1248 @@
+# Retro Forge's public API.
+#
+# HAND-WRITTEN AND COMMITTED, not generated. /docs renders from this file --
+# GET /api/v1/openapi.json serves it parsed -- so this document is the thing
+# a stranger reads and the thing the server is checked against, rather than a
+# report about either.
+#
+# WHAT KEEPS IT HONEST: scripts/check-openapi.sh compares every path and
+# method here against server/v1.js's V1_ROUTES, in BOTH directions, on every
+# push. A route that exists and is not written down fails; a route written
+# down that does not exist fails. It also checks that every refusal code the
+# server can emit appears below, and that the scope named here is the scope
+# the route actually demands.
+#
+# PATHS USE {braces}, THE ROUTER USES :colons. The check maps between them;
+# OpenAPI has no say over Express's spelling and vice versa.
+#
+# NOT CLAIMED: that this validates against a third-party OpenAPI tool. This
+# repo has three production dependencies and CI installs none of them, so
+# nothing here can run one. On a machine with network npm:
+#     npx @redocly/cli lint docs/openapi.yaml
+
+openapi: "3.1.0"
+
+info:
+  title: "Retro Forge API"
+  version: "1.0.0"
+  summary: "Describe a game in a sentence; get one compiled for a real console."
+  description: |
+    Everything the website and the `forge` CLI do, as HTTP.
+
+    AUTHENTICATION is a personal access token -- the same token
+    `forge login` stores, sent as `Authorization: Bearer rf_pat_...`.
+    Get one through the device flow under /api/v1/device.
+
+    A token carries SCOPES, and a route that needs one says so below as
+    `x-forge-scope`. The three are `forge` (spend agent time), `build`
+    (compile code you already have) and `publish` (change what other
+    people can see). Reads need no scope.
+
+    PRIVATE IS THE DEFAULT and a private game answers 404 rather than
+    403, to everybody who does not own it -- the same answer a game that
+    does not exist gets. That is deliberate: a 403 would confirm the game
+    is there, and the slug is derived from the prompt, so guessing is
+    cheap.
+
+    EVERY FAILURE carries a `code` as well as a sentence. Branch on the
+    code; the sentence is written for a person and any release may
+    improve it.
+
+servers:
+  - url: "/api/v1"
+    description: "This server."
+
+tags:
+  - name: "forge"
+    description: "Making games. These spend money -- see Pricing."
+  - name: "games"
+    description: "Reading them, and the packages they produce."
+  - name: "build"
+    description: "Compiling source you already have."
+  - name: "account"
+    description: "Who you are, your tokens, and which key pays."
+  - name: "device"
+    description: "Getting a token, RFC 8628 style."
+  - name: "studio"
+    description: "The long-project workspace: a repository, a plan, a session."
+
+paths:
+
+  /forge:
+    post:
+      x-forge-auth: "token"
+      tags: ["forge"]
+      operationId: "forgeGame"
+      summary: "Forge a new game from a sentence."
+      x-forge-scope: "forge"
+      description: |
+        Returns immediately with a slug and a `stream` link; the build
+        itself takes 5-25 minutes. FOLLOW THE LINKS IN THE RESPONSE
+        rather than constructing them -- they are what moves if a path
+        ever changes.
+      responses:
+        "201":
+          description: "Queued. Carries slug, position, stream and game."
+        "400":
+          description: "bad_request -- no prompt, or an unknown target or visibility."
+        "401":
+          description: "sign_in_required, or a token code."
+        "403":
+          description: "scope_required, or stored_games_limit."
+        "409":
+          description: "slug_taken or already_forging."
+        "429":
+          description: "free_tier_exhausted -- your runs for today."
+        "503":
+          description: "free_tier_paused or queue_full."
+
+  /games/{slug}/remix:
+    post:
+      x-forge-auth: "token"
+      tags: ["forge"]
+      operationId: "remixGame"
+      summary: "Forge a variation of a game you can see."
+      x-forge-scope: "forge"
+      description: |
+        The remix is YOURS and starts private, whoever owned the parent.
+      responses:
+        "201":
+          description: "Queued, with the parent recorded."
+        "400":
+          description: "bad_request."
+        "401":
+          description: "sign_in_required, or a token code."
+        "403":
+          description: "scope_required, or stored_games_limit."
+        "404":
+          description: "not_found -- no such parent, or not one you may see."
+        "409":
+          description: "slug_taken or already_forging."
+        "429":
+          description: "free_tier_exhausted."
+        "503":
+          description: "free_tier_paused or queue_full."
+
+  /surprise:
+    post:
+      x-forge-auth: "token"
+      tags: ["forge"]
+      operationId: "surpriseMe"
+      summary: "Remix a game the server picks, with a twist it picks."
+      x-forge-scope: "forge"
+      responses:
+        "201":
+          description: "Queued, naming the parent and the twist it rolled."
+        "401":
+          description: "sign_in_required, or a token code."
+        "403":
+          description: "scope_required."
+        "409":
+          description: "slug_taken -- nothing in the gallery is remixable yet."
+        "429":
+          description: "free_tier_exhausted."
+        "503":
+          description: "free_tier_paused or queue_full."
+
+  /games:
+    get:
+      x-forge-auth: "optional"
+      tags: ["games"]
+      operationId: "listGames"
+      summary: "Every game you may see, newest first."
+      description: |
+        Public games with no credential; your own private and unlisted
+        ones with a token. A BAD token is a 401 here rather than a
+        quietly shorter list.
+      responses:
+        "200":
+          description: "A `games` array."
+        "401":
+          description: "A token code -- the credential you sent is no good."
+
+  /games/{slug}:
+    get:
+      x-forge-auth: "optional"
+      tags: ["games"]
+      operationId: "getGame"
+      summary: "One game in full, with its lineage and download links."
+      responses:
+        "200":
+          description: "The game."
+        "401":
+          description: "A token code."
+        "404":
+          description: "not_found -- no such game, or not one you may see."
+
+  /games/{slug}/log:
+    get:
+      x-forge-auth: "optional"
+      tags: ["games"]
+      operationId: "getGameLog"
+      summary: "The tail of a game's forge log."
+      description: |
+        `?tail=N` chooses how many lines, clamped to 1..500 rather than
+        refused. For a run in progress, prefer the stream.
+      responses:
+        "200":
+          description: "lines, total, truncated and hasLog."
+        "401":
+          description: "A token code."
+        "404":
+          description: "not_found."
+
+  /games/{slug}/preview/{file}:
+    get:
+      x-forge-auth: "optional"
+      tags: ["games"]
+      operationId: "getPreview"
+      summary: "A screenshot, as PNG bytes."
+      responses:
+        "200":
+          description: "image/png."
+        "401":
+          description: "A token code."
+        "404":
+          description: "not_found."
+
+  /games/{slug}/source:
+    get:
+      x-forge-auth: "optional"
+      tags: ["games"]
+      operationId: "getGameSource"
+      summary: "Every file of a game's source, listed."
+      description: |
+        The game's own files AND the shared engine it compiles against,
+        in one flat list of `{path, shared, bytes}` sorted by path.
+
+        `shared: true` marks the engine half. It is included because a
+        listing of the game directory alone describes a tree that does not
+        compile: the game's `main.c` calls functions declared in
+        `templates/common`, which is not inside it. `engine` names that
+        directory so a reader knows what the second group is.
+
+        Readable for any game you can open, including a gallery game you do
+        not own -- its licence is view and remix.
+      responses:
+        "200":
+          description: "slug, files, engine and download."
+        "401":
+          description: "A token code."
+        "404":
+          description: "not_found."
+
+  /games/{slug}/source.zip:
+    get:
+      x-forge-auth: "optional"
+      tags: ["games"]
+      operationId: "getGameSourceArchive"
+      summary: "The whole source tree as a zip that compiles."
+      description: |
+        `application/zip`, as an attachment, containing one directory named
+        for the game.
+
+        THE LAYOUT IS BUILDABLE ANYWHERE, which is the point of it rather
+        than a detail: the engine files are written INTO `source/` instead of
+        beside the game as a sibling directory. A sibling resolves in a
+        checkout and does not survive `forge build`, which uploads the game
+        directory itself -- so nothing above it exists on the far side.
+        Flattened, `toolchain/build.sh <dir>` compiles the extracted tree
+        with the game's own Makefile unmodified.
+
+        Deterministic: entries carry a fixed 1980-01-01 timestamp, so two
+        downloads of an unchanged game are byte-identical and can be
+        checksummed.
+      responses:
+        "200":
+          description: "application/zip."
+        "401":
+          description: "A token code."
+        "404":
+          description: "not_found -- no such game, or it has no source."
+        "413":
+          description: "body_too_large -- the tree is over the archive limit."
+
+  /games/{slug}/source/{path}:
+    get:
+      x-forge-auth: "optional"
+      tags: ["games"]
+      operationId: "getGameSourceFile"
+      summary: "One source file, as text."
+      description: |
+        `text/plain` with `X-Content-Type-Options: nosniff`, because the
+        bytes are a stranger's and must never be rendered as a document.
+
+        `path` is a path exactly as the listing gave it, engine files
+        included (`source/game_state.h`). A path the listing did not offer
+        is a 404 whatever it looks like -- the listing is the authority, not
+        a directory root.
+      responses:
+        "200":
+          description: "text/plain."
+        "401":
+          description: "A token code."
+        "404":
+          description: "not_found -- no such game, or no such file in it."
+        "413":
+          description: "body_too_large -- the file is over the per-file limit."
+
+  /forge/{slug}/stream:
+    get:
+      x-forge-auth: "optional"
+      tags: ["forge"]
+      operationId: "streamForgeLog"
+      summary: "The forge log, live, as Server-Sent Events."
+      description: |
+        text/event-stream. Events are `status`, `log`, `restart`, `done`
+        and `error`; only status, restart and done carry JSON -- a `log`
+        event's data is the raw line.
+
+        The log REPLAYS FROM THE START on every connection, so
+        reconnecting loses nothing and there is no cursor to keep.
+
+        A browser's EventSource cannot set headers, so the website
+        authenticates this with its session cookie; curl and the CLI send
+        the Bearer header. There is deliberately no `?token=` -- a
+        credential in a URL ends up in proxy logs and referrers.
+      responses:
+        "200":
+          description: "The event stream."
+        "401":
+          description: "A token code."
+        "404":
+          description: "not_found."
+        "503":
+          description: "stream_busy -- too many open streams; retry shortly."
+
+  /downloads/{file}:
+    get:
+      x-forge-auth: "optional"
+      tags: ["games"]
+      operationId: "download"
+      summary: "A finished package: the SD zip, a disc image, or a ROM."
+      description: |
+        Take this path from a game's `download` or `discDownload` field
+        rather than building it; what a console's package is called
+        differs by console, and a PlayStation's is a disc image where a
+        Wii's is an SD card zip.
+      responses:
+        "200":
+          description: "The package bytes."
+        "401":
+          description: "A token code."
+        "404":
+          description: "not_found -- no such package, or not yours, or not built yet."
+
+  /mutations:
+    get:
+      x-forge-auth: "none"
+      tags: ["forge"]
+      operationId: "listMutations"
+      summary: "The twists /surprise can roll."
+      responses:
+        "200":
+          description: "A `mutations` array."
+
+  /studio/projects:
+    get:
+      x-forge-auth: "token"
+      tags: ["studio"]
+      operationId: "listStudioProjects"
+      summary: "The repositories you have a Studio workspace for."
+      description: |
+        What the project picker reads. A project appears once a clone
+        exists for it, which happens the first time a session or a build
+        touches it.
+      responses:
+        "200":
+          description: "A `projects` array."
+        "401":
+          description: "sign_in_required, or a token code."
+
+  /studio/project:
+    get:
+      x-forge-auth: "token"
+      tags: ["studio"]
+      operationId: "getStudioProject"
+      summary: "One workspace: whether it is cloned, and what branch it is on."
+      responses:
+        "200":
+          description: "The project."
+        "400":
+          description: "bad_request -- no ?repo=, or one outside your workspace."
+        "401":
+          description: "sign_in_required, or a token code."
+
+  /studio/plan:
+    get:
+      x-forge-auth: "token"
+      tags: ["studio"]
+      operationId: "getStudioPlan"
+      summary: "The project's PLAN.md, parsed into milestones."
+      description: |
+        `{"plan": null, "exists": false}` when the repository has no
+        PLAN.md -- not an error, because a repository gets one when
+        somebody writes one. A MALFORMED plan answers 200 with `error`
+        naming what was wrong, which is the most useful thing on the page
+        at that moment.
+      responses:
+        "200":
+          description: "plan, warnings, path, exists, and error when it will not parse."
+        "400":
+          description: "bad_request."
+        "401":
+          description: "sign_in_required, or a token code."
+
+  /studio/ask:
+    post:
+      x-forge-scope: "forge"
+      x-forge-auth: "token"
+      tags: ["studio"]
+      operationId: "askStudioAgent"
+      summary: "Ask the agent to change the selected code."
+      description: |
+        Body: `{repo, path, prompt, selection?, from?, to?}`.
+
+        The other half of the editing loop. A hand edit is PUT /studio/file;
+        this asks the agent for one change and lands it as an ordinary commit
+        on the same `agent/*` branch, through the same `commitAll`. A hand
+        commit and an agent commit are the same kind of object in the same
+        history.
+
+        QUEUED AND STREAMED, not held open: the answer is a build id and a
+        stream URL, watched exactly like a build. The route that already
+        existed for agent work, POST /github/task, holds one synchronous HTTP
+        request open for up to thirty minutes and ends in a pull request --
+        which is not an editor.
+
+        The agent has NO GIT TOOL. It cannot commit, branch, push or reach a
+        remote, because none of those are among the tools it is given; the
+        parent commits afterwards.
+
+        WHAT LIMITS IT is a per-ask ceiling the SDK enforces by STOPPING the
+        session, and every ask is written to the session ledger so the month's
+        editor spending has an answer.
+
+        The monthly spend cap deliberately does NOT apply: it sums game
+        records, and forge/ledger.js states the decoupling as a product
+        decision -- that cap pauses the whole instance, and one operator's
+        long project should not pause forging for strangers. Capping here
+        would be that backwards: strangers forging games would pause the
+        operator's own editor.
+
+        The free-tier DAILY counter does not apply either -- it counts forge
+        runs, which produce games, and spending one of five daily games on
+        "rename this variable" would make the editor unusable.
+      responses:
+        "201":
+          description: "id, position, path, stream and build."
+        "400":
+          description: "bad_request -- no prompt, no path, or outside the clone."
+        "401":
+          description: "A token code."
+        "413":
+          description: "body_too_large -- the prompt or the selection is over its limit."
+        "503":
+          description: "queue_full -- try again shortly."
+
+  /studio/file:
+    get:
+      x-forge-auth: "token"
+      tags: ["studio"]
+      operationId: "getStudioFile"
+      summary: "One file from the connected repository's working tree."
+      description: |
+        `?repo=owner/name&path=<path in the clone>`.
+
+        The path is resolved with the same jail the listing uses, which
+        canonicalises through symlinks -- a link inside the clone pointing
+        outside it is refused, and the refusal never names a server path.
+      responses:
+        "200":
+          description: "path, content, bytes and lines."
+        "400":
+          description: "bad_request -- no repo, no path, outside the clone, or too large."
+        "401":
+          description: "A token code."
+    put:
+      x-forge-auth: "token"
+      tags: ["studio"]
+      operationId: "putStudioFile"
+      summary: "Write one file, and commit it."
+      description: |
+        Body: `{repo, path, content, message?}`.
+
+        SAVE COMMITS; IT DOES NOT MERELY WRITE, and that is not a convenience.
+        `prepareClone` hard-resets a reused clone (`reset --hard`, `clean
+        -fdx`), so an edit written and left uncommitted is gone the next time
+        any session starts. There is deliberately no draft state on the
+        server, because it could not be kept.
+
+        The commit goes through the same `commitAll` the agent's work does and
+        inherits its refusals unchanged: HEAD must be a branch, it must start
+        with `agent/`, it must not be the default branch, and an
+        undeterminable default branch is a refusal rather than a guess.
+
+        `committed: false` with `written: true` is a real and ordinary
+        outcome: saving a file whose text did not change leaves nothing to
+        commit.
+
+        Save does not create files. A path that is not already in the tree is
+        refused rather than invented.
+      responses:
+        "200":
+          description: "path, written, committed, branch, base and commit."
+        "400":
+          description: "bad_request -- no repo/path/content, outside the clone, or no such file."
+        "401":
+          description: "A token code."
+        "409":
+          description: |
+            branch_refused -- HEAD is detached, is the default branch, or is
+            not an `agent/*` branch. The file is still written; only the
+            commit was refused.
+
+  /studio/files:
+    get:
+      x-forge-auth: "token"
+      tags: ["studio"]
+      operationId: "listStudioFiles"
+      summary: "The project's file tree, as flat repository-relative paths."
+      description: |
+        The SAME walk the agent's `list_files` uses, so the tree shows what
+        the agent can see rather than a second opinion about it. `build`,
+        `node_modules` and `.git` are skipped on the server, and
+        `truncated` says so rather than the list silently ending.
+      responses:
+        "200":
+          description: "entries, cloned, truncated."
+        "400":
+          description: "bad_request -- a listing path outside the project."
+        "401":
+          description: "sign_in_required, or a token code."
+
+  /studio/log:
+    get:
+      x-forge-auth: "token"
+      tags: ["studio"]
+      operationId: "getStudioLog"
+      summary: "The last session's log."
+      description: |
+        A SIBLING of the clone, never a file in it, because `commitAll` runs
+        `git add --all` and anything inside the checkout would land in a
+        stranger's pull request. Truncated each run, so this is "the last
+        session" and `live: false` says not to pretend otherwise.
+      responses:
+        "200":
+          description: "The log, and live:false."
+        "400":
+          description: "bad_request."
+        "401":
+          description: "sign_in_required, or a token code."
+
+  /studio/sessions:
+    get:
+      x-forge-auth: "token"
+      tags: ["studio"]
+      operationId: "listStudioSessions"
+      summary: "What this project's sessions have cost, per run."
+      responses:
+        "200":
+          description: "A `sessions` array."
+        "400":
+          description: "bad_request."
+        "401":
+          description: "sign_in_required, or a token code."
+
+  /studio/stream:
+    get:
+      x-forge-auth: "token"
+      tags: ["studio"]
+      operationId: "streamStudioSession"
+      summary: "A running session's log, live, as Server-Sent Events."
+      responses:
+        "200":
+          description: "The event stream."
+        "400":
+          description: "bad_request."
+        "401":
+          description: "sign_in_required, or a token code."
+
+  /studio/session:
+    post:
+      x-forge-auth: "token"
+      tags: ["studio"]
+      operationId: "startStudioSession"
+      summary: "Start a session on one PLAN.md milestone."
+      description: |
+        Answers 202, not 201: the work has been accepted and will take up
+        to ninety minutes. Follow /studio/stream for the log. One session
+        runs at a time across the instance.
+      responses:
+        "202":
+          description: "Accepted, naming the milestone and when it started."
+        "400":
+          description: "bad_request."
+        "401":
+          description: "sign_in_required, or a token code."
+        "409":
+          description: "already_forging -- a session already has the slot."
+
+  /openapi.yaml:
+    get:
+      x-forge-auth: "none"
+      tags: ["games"]
+      operationId: "getSpecYaml"
+      summary: "This document, verbatim."
+      description: |
+        The file as committed, for a tool that wants to generate a client.
+        /docs renders the parsed form below.
+      responses:
+        "200":
+          description: "text/yaml."
+        "501":
+          description: "not_configured -- this checkout has no spec file."
+
+  /openapi.json:
+    get:
+      x-forge-auth: "none"
+      tags: ["games"]
+      operationId: "getSpecJson"
+      summary: "This document, parsed."
+      description: |
+        Served so the /docs page can render without carrying a YAML parser
+        into the browser. Parsed once when the server boots -- a spec that
+        does not parse stops it starting rather than serving a broken page.
+      responses:
+        "200":
+          description: "The spec as JSON."
+        "501":
+          description: "not_configured."
+
+  /games/{slug}/visibility:
+    patch:
+      x-forge-auth: "token"
+      tags: ["games"]
+      operationId: "setVisibility"
+      summary: "Publish a game, unlist it, or make it private again."
+      x-forge-scope: "publish"
+      description: |
+        `{"visibility": "private" | "unlisted" | "public"}`. Public puts
+        it in the gallery where anyone may remix it; unlisted works by
+        link only.
+      responses:
+        "200":
+          description: "The new visibility."
+        "400":
+          description: "bad_request -- not one of the three levels."
+        "401":
+          description: "sign_in_required, or a token code."
+        "403":
+          description: "scope_required, or not_yours."
+        "404":
+          description: "not_found."
+        "409":
+          description: "slug_taken -- the record cannot be read or written."
+
+  /forge/local:
+    post:
+      x-forge-scope: "forge"
+      x-forge-auth: "token"
+      tags: ["forging"]
+      operationId: "forgeLocal"
+      summary: "The scaffold for a forge you run on your own machine."
+      description: |
+        `{"prompt": "a lone diver ...", "target": "wii", "template": "top-down"}`
+
+        FOR `forge new --local`, WHERE THE AI RUNS ON YOUR COMPUTER. A
+        consumer Claude or ChatGPT subscription cannot be used from a
+        server -- the credential is a browser login tied to a person -- so
+        that mode runs the agent where your login already works and sends
+        only the finished source here to be compiled.
+
+        This route hands over the two things the client cannot work out for
+        itself: the `instructions` a server-side forge would have given the
+        agent, and the `files` it would have put in front of it. Both come
+        from the same places a run on the house key reads them, so a local
+        run and a hosted run start from identical bytes.
+
+        NOTHING IS QUEUED AND NOTHING RUNS. There is no job and no stream:
+        the response is the whole answer. Write `files` out at their own
+        paths, run your agent in `project`, then POST the tree to `/build`
+        with `"project"` set to the same name.
+
+        `files` carries the game AND the shared engine it compiles against,
+        because the instructions tell the agent to read those headers for
+        every signature it uses -- and because the game does not compile
+        without them. The engine is a SIBLING of the game, which is why the
+        upload names a project directory instead of being flat.
+
+        It does not count against the free tier: that counts runs on this
+        server's key, and this spends none of it. The build it leads to is
+        limited on its own terms.
+      responses:
+        "201":
+          description: |
+            slug, title, target, template, project, instructions,
+            systemPrompt, systemPromptSha256, files and the build URL.
+        "400":
+          description: "bad_request -- no prompt, or a console this does not build for."
+        "401":
+          description: "sign_in_required, or a token code."
+        "403":
+          description: "insufficient_scope -- this needs `forge`."
+        "500":
+          description: "server_error -- this server could not prepare a scaffold."
+
+  /build:
+    post:
+      x-forge-auth: "token"
+      tags: ["build"]
+      operationId: "buildUpload"
+      summary: "Compile a source tree you upload."
+      x-forge-scope: "build"
+      description: |
+        A gzipped JSON manifest: `{target?, files: [{path, mode?,
+        base64}]}`, sent as `Content-Type: application/gzip`. No agent
+        runs, so this costs no Claude tokens and no free-tier run -- but
+        it is still one job at a time and still bounded by the build
+        ceiling.
+      responses:
+        "201":
+          description: "Queued, with stream and build links."
+        "400":
+          description: "bad_request -- a malformed manifest or an unknown target."
+        "401":
+          description: "sign_in_required, or a token code."
+        "403":
+          description: "scope_required."
+        "413":
+          description: "body_too_large."
+        "415":
+          description: "unsupported_media -- send application/gzip."
+        "503":
+          description: "queue_full."
+
+  /build/repo:
+    post:
+      x-forge-auth: "token"
+      tags: ["build"]
+      operationId: "buildRepo"
+      summary: "Compile a branch of a GitHub repository you have connected."
+      x-forge-scope: "build"
+      responses:
+        "201":
+          description: "Queued."
+        "400":
+          description: "bad_request -- no repo name, unknown target, or nothing connected."
+        "401":
+          description: "sign_in_required, or a token code."
+        "403":
+          description: "scope_required."
+        "501":
+          description: "not_configured -- this server has no GitHub connection."
+        "503":
+          description: "queue_full."
+
+  /build/project:
+    post:
+      x-forge-scope: "build"
+      x-forge-auth: "token"
+      tags: ["build"]
+      operationId: "buildProject"
+      summary: "Compile a game or a clone that is already on this server."
+      description: |
+        Body: exactly one of `{slug}` (a forged game you own) or
+        `{repo: "owner/name"}` (your clone of a connected repository), plus an
+        optional `target`.
+
+        NOT THE SAME AS /build/repo, AND THE DIFFERENCE MATTERS. That route
+        takes the `owner/repo` leg, which runs `prepareClone` -- `checkout
+        --detach origin/<default>`, `reset --hard`, `clean -fdx`. Pointed at a
+        clone you have edited, it would destroy the uncommitted edit and then
+        compile the default branch instead of your `agent/*` work, reporting
+        success the whole way. This route builds the tree as it sits, so what
+        compiles is what is on disk.
+
+        OWNERSHIP, not reachability. A game's source is READABLE for anything
+        you can open, including a gallery game you do not own; building writes
+        `dist/<slug>/`, which is the owner's download, so it is refused for a
+        game that is not yours.
+
+        Same queue, same ceiling, same stream and same verdict as every other
+        build.
+      responses:
+        "201":
+          description: "id, position, slug or repo, target, stream and build."
+        "400":
+          description: "bad_request -- not exactly one project, a bad target, or no clone yet."
+        "401":
+          description: "A token code."
+        "403":
+          description: "not_yours -- the game is somebody else's, or nobody's."
+        "404":
+          description: "not_found -- no such game, or not one you may see."
+        "503":
+          description: "queue_full."
+
+  /build/{id}:
+    get:
+      x-forge-auth: "token"
+      tags: ["build"]
+      operationId: "getBuild"
+      summary: "A build's state and its artefacts."
+      x-forge-scope: "build"
+      responses:
+        "200":
+          description: "state, position, error and artifacts."
+        "401":
+          description: "A token code."
+        "403":
+          description: "scope_required."
+        "404":
+          description: "not_found -- no such build, or not yours."
+
+  /build/{id}/artifact/{path}:
+    get:
+      x-forge-auth: "token"
+      tags: ["build"]
+      operationId: "getBuildArtifact"
+      summary: "One file a build produced."
+      x-forge-scope: "build"
+      responses:
+        "200":
+          description: "The file."
+        "401":
+          description: "A token code."
+        "403":
+          description: "scope_required."
+        "404":
+          description: "not_found."
+
+  /build/{id}/stream:
+    get:
+      x-forge-auth: "token"
+      tags: ["build"]
+      operationId: "streamBuildLog"
+      summary: "A build's log, live, as Server-Sent Events."
+      x-forge-scope: "build"
+      responses:
+        "200":
+          description: "The event stream."
+        "401":
+          description: "A token code."
+        "403":
+          description: "scope_required."
+        "404":
+          description: "not_found."
+        "503":
+          description: "stream_busy."
+
+  /me:
+    get:
+      x-forge-auth: "optional"
+      tags: ["account"]
+      operationId: "whoAmI"
+      summary: "Who this credential is, and what it may do."
+      description: |
+        Answers with `user: null` for a request carrying no credential at
+        all, and 401 for one carrying a credential that is no good. That
+        is the distinction `forge login` verifies a fresh token against.
+      responses:
+        "200":
+          description: "user, via, scopes and signInAvailable."
+        "401":
+          description: "A token code."
+
+  /me/usage:
+    get:
+      x-forge-auth: "token"
+      tags: ["account"]
+      operationId: "getUsage"
+      summary: "How this account is being metered today."
+      description: |
+        Readable by a token, unlike the key routes below: knowing how you
+        are metered is not the same as being able to change it.
+
+        `runsToday` is null when you are forging on your own key, because
+        there is no free-tier count to report.
+      responses:
+        "200":
+          description: "byok, keySource, runsToday, runsPerDay and the two refusal flags."
+        "401":
+          description: "sign_in_required, or a token code."
+
+  /me/key:
+    get:
+      x-forge-auth: "session"
+      tags: ["account"]
+      operationId: "getApiKey"
+      summary: "Whether an Anthropic key is stored, and its last four characters."
+      description: |
+        A BROWSER SESSION ONLY, like the two below. A token left on a
+        laptop must not be able to change who pays for a forge.
+
+        THE BARE PATH IS THE ANTHROPIC KEY. An account may hold a key for
+        each supported provider; `/me/key/{provider}` addresses one
+        directly, and this path keeps meaning what it has always meant.
+        The `providers` field carries every provider's state at once, so a
+        page needs one request rather than one per vendor.
+      responses:
+        "200":
+          description: |
+            byok, broken, keyHint and addedAt for the Anthropic key, plus
+            `providers` -- the same four fields per provider, including the
+            ones with no key stored. Never the key itself.
+        "401":
+          description: "sign_in_required."
+        "403":
+          description: "not_yours -- a session manages this, not a token."
+        "501":
+          description: "byok_unavailable -- this server stores no keys."
+    put:
+      x-forge-auth: "session"
+      tags: ["account"]
+      operationId: "putApiKey"
+      summary: "Store your own Anthropic key; runs then bill to you."
+      description: |
+        `{"apiKey": "sk-ant-..."}`. The key is CHECKED AGAINST ANTHROPIC
+        before it is stored -- one request, one token -- so a key that
+        does not work is refused now rather than twenty minutes into a
+        forge. It is encrypted at rest and never returned.
+
+        Runs on your key are not counted against the free tier's daily
+        allowance and not against this instance's monthly cap. Builds
+        stay rate-limited either way: compute is compute.
+
+        Sending it again replaces it.
+      responses:
+        "201":
+          description: "Stored. byok, keyHint and addedAt."
+        "400":
+          description: "bad_request, or byok_key_rejected if Anthropic refused it."
+        "401":
+          description: "sign_in_required."
+        "403":
+          description: "not_yours."
+        "500":
+          description: "server_error -- the store could not be written."
+        "501":
+          description: "byok_unavailable."
+    delete:
+      x-forge-auth: "session"
+      tags: ["account"]
+      operationId: "deleteApiKey"
+      summary: "Remove your key; forging falls back to the free tier."
+      responses:
+        "200":
+          description: "Removed."
+        "401":
+          description: "sign_in_required."
+        "403":
+          description: "not_yours."
+        "404":
+          description: "byok_absent -- there was no key to remove."
+        "501":
+          description: "byok_unavailable."
+
+  /me/key/{provider}:
+    parameters:
+      - name: "provider"
+        in: "path"
+        required: true
+        description: |
+          `anthropic` or `openai`. An unrecognised name is a 400 naming the
+          set, never a fall back to the default: a typo that silently stored
+          an OpenAI key in the Anthropic slot would answer 201 and tell the
+          user their key had been checked, which it would have been --
+          against the wrong vendor.
+        schema:
+          type: "string"
+          enum: ["anthropic", "openai"]
+    get:
+      x-forge-auth: "session"
+      tags: ["account"]
+      operationId: "getProviderApiKey"
+      summary: "Whether a key is stored for one provider."
+      description: |
+        A BROWSER SESSION ONLY, like the two below.
+      responses:
+        "200":
+          description: "byok, broken, keyHint, addedAt and provider. Never the key."
+        "400":
+          description: "bad_request -- not a provider this server stores keys for."
+        "401":
+          description: "sign_in_required."
+        "403":
+          description: "not_yours -- a session manages this, not a token."
+        "501":
+          description: "byok_unavailable -- this server stores no keys."
+    put:
+      x-forge-auth: "session"
+      tags: ["account"]
+      operationId: "putProviderApiKey"
+      summary: "Store your own key for one provider; runs then bill to you."
+      description: |
+        `{"apiKey": "..."}`. THE KEY IS CHECKED AGAINST THAT PROVIDER
+        before it is stored, so a key that does not work is refused now
+        rather than twenty minutes into a forge. Anthropic's check spends
+        one token; OpenAI's is a model listing and spends nothing.
+
+        Encrypted at rest with the provider bound into the record, so a key
+        cannot be read back out of another provider's slot. Never returned.
+
+        STORING ONE KEY DOES NOT REMOVE THE OTHER. An account may hold one
+        per provider, and runs spend them in the order this document lists
+        them under `provider` above.
+
+        Runs on your key are not counted against the free tier's daily
+        allowance and not against this instance's monthly cap. Builds stay
+        rate-limited either way: compute is compute.
+
+        Sending it again replaces that provider's key.
+      responses:
+        "201":
+          description: |
+            Stored. byok, provider, keyHint and addedAt -- and sometimes
+            `note`, which is a true thing about a key that IS stored and
+            valid: an OpenAI key whose project cannot see the model a forge
+            asks for. A note is never a refusal, because a retired model
+            must not lock every user of that provider out of the product.
+        "400":
+          description: |
+            bad_request for a missing key or an unknown provider, or
+            byok_key_rejected if the provider refused the key itself. An
+            outage at the provider is reported as an outage, never as the
+            key being bad.
+        "401":
+          description: "sign_in_required."
+        "403":
+          description: "not_yours."
+        "500":
+          description: "server_error -- the store could not be written."
+        "501":
+          description: "byok_unavailable."
+    delete:
+      x-forge-auth: "session"
+      tags: ["account"]
+      operationId: "deleteProviderApiKey"
+      summary: "Remove one provider's key; the others stay."
+      description: |
+        Forging falls back to your next stored key, or to the house key and
+        its free tier if this was the last one.
+      responses:
+        "200":
+          description: "Removed. byok, provider and removed."
+        "400":
+          description: "bad_request -- not a provider this server stores keys for."
+        "401":
+          description: "sign_in_required."
+        "403":
+          description: "not_yours."
+        "404":
+          description: "byok_absent -- there was no key for that provider."
+        "501":
+          description: "byok_unavailable."
+
+  /tokens:
+    get:
+      x-forge-auth: "token"
+      tags: ["account"]
+      operationId: "listTokens"
+      summary: "The access tokens on this account."
+      description: |
+        Tokens are stored as a hash and are never recoverable, so this
+        lists their ids, labels and scopes and not their values.
+      responses:
+        "200":
+          description: "tokens, scopes and which one is making this request."
+        "401":
+          description: "sign_in_required, or a token code."
+        "501":
+          description: "not_configured -- this server issues no tokens."
+
+  /tokens/current:
+    delete:
+      x-forge-auth: "token"
+      tags: ["account"]
+      operationId: "revokeCurrentToken"
+      summary: "Revoke the token making this request. What `forge logout` calls."
+      responses:
+        "200":
+          description: "Revoked."
+        "400":
+          description: "bad_request -- there is no token on this request to revoke."
+        "401":
+          description: "A token code."
+        "404":
+          description: "not_found -- it no longer exists."
+        "501":
+          description: "not_configured."
+
+  /tokens/{id}:
+    delete:
+      x-forge-auth: "token"
+      tags: ["account"]
+      operationId: "revokeToken"
+      summary: "Revoke one of your tokens by id."
+      responses:
+        "200":
+          description: "Revoked."
+        "401":
+          description: "sign_in_required, or a token code."
+        "404":
+          description: "not_found -- no such token, or not yours. The same answer for both."
+        "501":
+          description: "not_configured."
+
+  /device/code:
+    post:
+      x-forge-auth: "none"
+      tags: ["device"]
+      operationId: "startDeviceFlow"
+      summary: "Begin a device-code login. Needs no credential."
+      description: |
+        `{"scopes": ["forge", "build", "publish"]}`. Returns a
+        `user_code` to show the person and a `device_code` to poll with.
+      responses:
+        "201":
+          description: "device_code, user_code, verification_uri and interval."
+        "400":
+          description: "bad_request -- unknown or missing scopes."
+        "501":
+          description: "not_configured."
+        "503":
+          description: "too_many_pending."
+
+  /device/pending:
+    get:
+      x-forge-auth: "session"
+      tags: ["device"]
+      operationId: "describePendingDevice"
+      summary: "What a user_code is asking for, so the browser can show it."
+      description: |
+        A BROWSER SESSION ONLY. A token approving its own successor would
+        mint a credential with nobody in the loop.
+      responses:
+        "200":
+          description: "The scopes being asked for, and whether it is approved."
+        "401":
+          description: "sign_in_required."
+        "403":
+          description: "not_yours -- a session approves a sign-in, not a token."
+        "404":
+          description: "unknown_user_code or expired_token."
+        "429":
+          description: "too_many_attempts."
+        "501":
+          description: "not_configured."
+
+  /device/approve:
+    post:
+      x-forge-auth: "session"
+      tags: ["device"]
+      operationId: "approveDevice"
+      summary: "Approve a waiting terminal. A browser session only."
+      responses:
+        "200":
+          description: "Approved."
+        "401":
+          description: "sign_in_required."
+        "403":
+          description: "not_yours."
+        "404":
+          description: "unknown_user_code or expired_token."
+        "429":
+          description: "too_many_attempts."
+        "501":
+          description: "not_configured."
+
+  /device/token:
+    post:
+      x-forge-auth: "none"
+      tags: ["device"]
+      operationId: "pollDeviceToken"
+      summary: "Exchange an approved device_code for a token."
+      description: |
+        WAITING IS A 200, not an error: `{"status": "pending"}` with the
+        interval to wait. RFC 8628 answers a pending poll with a 400 and
+        this does not, because waiting is not a failure -- the codes
+        themselves (`authorization_pending`, `slow_down`) are the
+        standard's own spellings so a client written against it still
+        works.
+      responses:
+        "200":
+          description: "status pending, with authorization_pending or slow_down."
+        "201":
+          description: "status ok, with the token. It is shown exactly once."
+        "400":
+          description: "unknown_device_code or expired_token."
+        "501":
+          description: "not_configured."
+
+components:
+
+  securitySchemes:
+    bearerAuth:
+      type: "http"
+      scheme: "bearer"
+      description: |
+        A personal access token, `rf_pat_` followed by 43 characters.
+        Stored on the server as a hash, so a stolen backup is worth
+        nothing and a lost token cannot be recovered -- only revoked.
+
+  schemas:
+    Error:
+      type: "object"
+      description: |
+        The shape of EVERY failure. Branch on `code`; `error` is a
+        sentence written for a person. Some refusals add a `slug` or a
+        `scope`.
+      required: ["error", "code"]
+      properties:
+        error:
+          type: "string"
+        code:
+          type: "string"
+        slug:
+          type: "string"
+        scope:
+          type: "string"
+
+x-forge-error-codes:
+  # Every code this server can emit. scripts/check-openapi.sh asserts this
+  # list equals server/codes.js's ALL_CODES, so a code added there without a
+  # line here fails the push -- an undocumented code is one a client cannot
+  # branch on.
+  token_malformed: "That is not the shape of an access token."
+  token_unknown: "No such token. It may have been revoked long enough ago to be forgotten."
+  token_revoked: "That token was revoked. Run `forge login` again."
+  token_expired: "That token has expired."
+  token_unreadable: "That token's record could not be read."
+  scope_required: "The token is good; it does not carry the scope this route needs."
+  sign_in_required: "No credential at all. Open a browser and sign in."
+  authorization_pending: "The device login has not been approved yet. Keep polling."
+  slow_down: "Polling too fast. Wait the interval you were given."
+  expired_token: "The device code expired. Start again."
+  unknown_device_code: "No device login is waiting under that code."
+  unknown_user_code: "No device login is waiting under that user code."
+  too_many_pending: "Too many device logins are waiting at once."
+  too_many_attempts: "Too many wrong user codes. Start again."
+  not_found: "No such thing -- or not one you may see. The two are the same answer."
+  not_yours: "It exists and is somebody else's, in a case where you may know that."
+  bad_request: "The request is not the shape this route takes."
+  unsupported_media: "The right bytes under the wrong Content-Type."
+  body_too_large: "Over one of the upload ceilings."
+  already_forging: "That game is being forged right now."
+  branch_refused: "The repository's HEAD forbids a commit: detached, the default branch, or not an agent/* branch. A Studio save still wrote the file."
+  slug_taken: "That name is taken, or its record cannot be read."
+  queue_full: "The queue is full. Try again shortly."
+  stream_busy: "Too many log streams are open. Try again shortly."
+  free_tier_exhausted: "Your free runs for today. Resets at midnight UTC."
+  free_tier_paused: "The instance hit its monthly cap. Bring your own key, or wait."
+  stored_games_limit: "You are at your stored-games limit. Delete one."
+  byok_unavailable: "This server stores no API keys; it has no encryption key configured."
+  byok_key_rejected: "Anthropic refused that API key."
+  byok_absent: "There is no API key on this account."
+  not_configured: "This server was not set up for that. Nothing is broken."
+  server_error: "Something went wrong at this end."

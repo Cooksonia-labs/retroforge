@@ -37,10 +37,27 @@ import { gunzipSync } from 'node:zlib';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
 
+import { API_CODES } from './codes.js';
+
 export class ManifestError extends Error {
-    constructor(message, { status = 400 } = {}) {
+    constructor(message, { status = 400, code = null } = {}) {
         super(message);
         this.status = status;
+        /*
+         * Prompt 37's code, DERIVED from the status rather than named at each
+         * of the twenty-four throw sites -- and that is safe here precisely
+         * because it would not be safe anywhere else in this repo.
+         *
+         * This class carries exactly two statuses and they mean exactly two
+         * things: 400 is "the upload is not the shape we accept" and 413 is
+         * "it is too big". Compare QueueError, where a 409 is a name
+         * collision OR an unreadable record OR a run already in flight --
+         * three different remedies behind one number, which is why that one
+         * names its code per throw. A derivation is honest when the status
+         * really does determine the kind, and a lie the moment it does not.
+         */
+        this.code = code
+            ?? (status === 413 ? API_CODES.BODY_TOO_LARGE : API_CODES.BAD_REQUEST);
     }
 }
 
@@ -208,6 +225,42 @@ export function parseManifest(text, { targets = null } = {}) {
         }
     }
 
+    /*
+     * WHICH SUBDIRECTORY HOLDS THE PROJECT, and this exists because of one
+     * line in every template's Makefile:
+     *
+     *     COMMON := $(firstword $(wildcard ../common ../../templates/common))
+     *
+     * The shared engine is a SIBLING of the game, never inside it, and that is
+     * not an accident -- it is shared by every game in the repo and the
+     * Makefile's own guard fails the build when it cannot be found. So a tree
+     * that compiles has two directories in it, and the project is the inner
+     * one.
+     *
+     * `safePath` refuses `..` for the obvious reason, so there is no way to
+     * express "the engine is one level up" in a flat manifest. Naming the
+     * project instead expresses the same shape from the other end, and is the
+     * only form in which a self-contained forged game can be uploaded at all:
+     *
+     *     {"project": "sunken-city",
+     *      "files": [{"path": "common/sprite.h"}, {"path": "sunken-city/Makefile"}]}
+     *
+     * ABSENT MEANS THE ROOT, which is every upload that existed before this
+     * and the one `forge build` makes from a repository. Validated with the
+     * same `safePath` as a file path, because it becomes part of one.
+     */
+    let project = null;
+    if (document.project !== undefined && document.project !== null) {
+        project = safePath(document.project);
+        if (project === null) {
+            throw new ManifestError(
+                `"${String(document.project).slice(0, 120)}" is not a project `
+                + 'directory this server will build. It is a relative path inside '
+                + 'the upload, with the same rules as a file path.',
+            );
+        }
+    }
+
     if (!Array.isArray(document.files)) {
         throw new ManifestError('the upload must carry a `files` array');
     }
@@ -289,7 +342,25 @@ export function parseManifest(text, { targets = null } = {}) {
         files.push({ path, mode: modeOf(entry.mode), bytes });
     }
 
-    return { target, files };
+    /*
+     * A NAMED PROJECT MUST HAVE FILES IN IT. "project": "sunken-city" with
+     * nothing under `sunken-city/` would build an empty directory -- the
+     * toolchain would report no Makefile, and the uploader would go looking
+     * for a problem in their source rather than in the one field that was
+     * misspelled. Checked here rather than per-file because it is a fact
+     * about the whole manifest.
+     */
+    if (project !== null) {
+        const prefix = `${project}${sep}`;
+        if (!files.some((file) => file.path.startsWith(prefix))) {
+            throw new ManifestError(
+                `"${document.project}" is named as the project directory, and no `
+                + 'uploaded file is inside it.',
+            );
+        }
+    }
+
+    return { target, project, files };
 }
 
 /**

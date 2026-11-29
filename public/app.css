@@ -15,7 +15,9 @@
  * light-mode site that is unreadable.
  *
  * Rules that existed only for the demo's Account view (.mode/.keys/.meter)
- * are not here -- there are no accounts, and Prompt 22 has three pages.
+ * were not here for twenty-two prompts -- "there are no accounts, and Prompt
+ * 22 has three pages". Prompt 44 built the account page that needed them, so
+ * they are back, at the bottom, under their own heading.
  */
 
 /* Retro Forge — dark arcade cabinet. Near-black field under CRT scanlines,
@@ -47,6 +49,8 @@
   --bezel-line:#35303d;
   --con-bg:#0d0b10; --con-ink:#d6dde3; --con-dim:#6b6478;
   --con-ok:#7fd8a8; --con-err:#f3a097;
+  --code-comment:#6b6478; --code-keyword:#f0a420; --code-string:#7fd8a8;
+  --code-number:#c9a0ff; --code-type:#7fc8f8;
   --focus:#f5c56a;
   --shadow:rgba(0,0,0,.35);
   --edge:rgba(0,0,0,.35); /* pressed bottom edge on buttons */
@@ -68,6 +72,8 @@
     --bezel:#2a2733; --bezel-line:#413c4a;
     --con-bg:#0d0b10; --con-ink:#d6dde3; --con-dim:#6b6478;
     --con-ok:#7fd8a8; --con-err:#f3a097;
+    --code-comment:#6b6478; --code-keyword:#f0a420; --code-string:#7fd8a8;
+    --code-number:#c9a0ff; --code-type:#7fc8f8;
     --focus:#8a5e05;
     --shadow:rgba(38,35,29,.14);
     --edge:rgba(0,0,0,.22);
@@ -86,6 +92,8 @@
   --bezel:#2a2733; --bezel-line:#413c4a;
   --con-bg:#0d0b10; --con-ink:#d6dde3; --con-dim:#6b6478;
   --con-ok:#7fd8a8; --con-err:#f3a097;
+  --code-comment:#6b6478; --code-keyword:#f0a420; --code-string:#7fd8a8;
+  --code-number:#c9a0ff; --code-type:#7fc8f8;
   --focus:#8a5e05;
   --shadow:rgba(38,35,29,.14);
   --edge:rgba(0,0,0,.22);
@@ -108,6 +116,12 @@ h2{font-size:1.4rem;font-weight:700;margin:0 0 .5em}
 h3{font-size:1.05rem;margin:0 0 .25em}
 p{max-width:62ch}
 code{font-size:.9em;background:var(--raised);border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+/* A command long enough to need its own line. Still <code>, not <pre>: the
+   content is one command, and a block that scrolls sideways on a phone is
+   worse than one that wraps. `break-word` because an install line is mostly
+   one unbreakable run of punctuation. */
+code.cmd{display:block;margin:.5em 0;padding:10px 12px;white-space:pre-wrap;
+  overflow-wrap:break-word;font-size:.85em;line-height:1.5}
 .skip{position:absolute;left:-9999px;top:8px;z-index:20;background:var(--blue);color:var(--btn-ink);
   padding:10px 16px;border-radius:8px;font:700 .9rem var(--disp);text-decoration:none}
 .skip:focus-visible{left:8px}
@@ -164,7 +178,10 @@ a.chip{text-decoration:none;display:inline-block;line-height:normal}
 .lede{font-size:1.1rem;color:var(--ink-soft);margin:0 0 20px;max-width:46ch}
 .deck{background:var(--cloud);border:1px solid var(--line);border-radius:14px;padding:16px;
   box-shadow:0 2px 10px var(--shadow);display:grid;gap:10px;min-width:0}
-.deck label.fieldlab{font:600 .82rem var(--disp);color:var(--ink-soft)}
+/* Unscoped on purpose: a field label is a field label wherever it appears, and
+   `.deck label.fieldlab` meant studio.html's only labelled control got body
+   text. The two scoped uses (.deck, .visrow) still match. */
+.fieldlab{font:600 .82rem var(--disp);color:var(--ink-soft)}
 .deck input[type="text"]{width:100%;min-width:0;font:1.05rem var(--body);color:var(--ink);
   padding:13px 16px;border-radius:8px;border:1px solid var(--line);background:var(--field)}
 .deck input[type="text"]:focus{border-color:var(--blue);outline:none}
@@ -176,6 +193,14 @@ a.chip{text-decoration:none;display:inline-block;line-height:normal}
 .priv input{width:16px;height:16px;accent-color:var(--blue);flex:none}
 select{font:600 .95rem var(--disp);color:var(--ink);padding:11px 12px;border-radius:8px;
   border:1px solid var(--line);background:var(--field)}
+/* The ONE textarea on the site (studio.html's task box) was styled nowhere, so
+   it rendered as a white OS-default box on the near-black cabinet. Matched to
+   `.deck input[type="text"]`, which is the control it sits next to in spirit. */
+textarea{width:100%;box-sizing:border-box;min-width:0;resize:vertical;
+  font:1rem/1.5 var(--body);color:var(--ink);padding:11px 14px;border-radius:8px;
+  border:1px solid var(--line);background:var(--field)}
+textarea:focus{border-color:var(--blue);outline:none}
+textarea::placeholder{color:var(--ink-soft);opacity:.75}
 .tries{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
 .meta{margin:12px 0 0;font-size:.85rem;color:var(--ink-soft);font-variant-numeric:tabular-nums}
 .demo-note{font-size:.82rem;color:var(--ink-soft);background:var(--note-bg);border:1px solid var(--line);
@@ -276,9 +301,6 @@ select{font:600 .95rem var(--disp);color:var(--ink);padding:11px 12px;border-rad
 .remixbox input:focus{border-color:var(--blue);outline:none}
 @media (max-width:720px){.gamehead{grid-template-columns:1fr}}
 
-/* ---- account ---- */
-  background:var(--field);color:var(--ink);font:.95rem var(--body)}
-
 /* ---- faq ---- */
 .faq{display:grid;gap:24px;grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
 .faq>h2{margin:0}
@@ -291,6 +313,67 @@ select{font:600 .95rem var(--disp);color:var(--ink);padding:11px 12px;border-rad
 .faq details[open] summary::after{content:"–"}
 .faq p{margin:.2em 0 1em;color:var(--ink-soft);max-width:66ch}
 @media (max-width:720px){.faq{grid-template-columns:1fr}}
+
+/* ---- studio workspace ---- */
+
+/*
+ * THE PROGRESS ELEMENT, STYLED FOR THE FIRST TIME. admin.html has used a bare
+ * `<progress>` since Prompt 28 -- deliberately, because it is announced to a
+ * screen reader with no extra markup -- but nothing ever gave it a colour, so
+ * it has been rendering in the browser's default blue on a cabinet that has
+ * no blue in it. These rules are therefore a fix as much as a feature, and
+ * they restyle the admin spend bar too. That is wanted: one bar, one colour.
+ *
+ * All four selectors are required and they cannot be combined -- a rule list
+ * containing an unknown pseudo-element is dropped whole by every engine, so
+ * `::-webkit-progress-value, ::-moz-progress-bar` in one rule styles NEITHER.
+ */
+progress{appearance:none;-webkit-appearance:none;width:100%;height:10px;
+  border:1px solid var(--line);border-radius:6px;background:var(--field);overflow:hidden}
+progress::-webkit-progress-bar{background:var(--field)}
+progress::-webkit-progress-value{background:var(--blue)}
+progress::-moz-progress-bar{background:var(--blue)}
+
+/*
+ * The milestone list: click-to-expand with a chevron, which is the brief's
+ * word and a different idiom from `.faq`'s +/-. Scoped to `.plan` so the two
+ * do not collide, and a content swap rather than a rotation because this
+ * file's own header rules out decorative animation.
+ */
+.plan details{border-bottom:1px solid var(--line)}
+.plan details:last-of-type{border-bottom:0}
+.plan summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;
+  font:600 1rem var(--disp);padding:12px 0}
+.plan summary::-webkit-details-marker{display:none}
+.plan summary::before{content:"\25B8";color:var(--ink-soft);font-size:.9em;width:1em;flex:none}
+.plan details[open] summary::before{content:"\25BE"}
+.plan summary .mid{font-family:var(--px);font-size:.6rem;color:var(--blue);flex:none}
+.plan summary .spacer{margin-left:auto}
+.plan .mbody{margin:0 0 14px 1.6em;color:var(--ink-soft);max-width:70ch}
+.plan .mbody p{margin:.2em 0 .8em;white-space:pre-wrap}
+.plan .mbody .fieldlab{display:block;margin-bottom:2px}
+.plan .bar{display:flex;align-items:center;gap:12px;margin:4px 0 18px}
+.plan .bar progress{flex:1 1 200px}
+
+/* The file tree: monospace so the indents line up, and indented by a custom
+   property rather than nine classes. */
+.tree{margin:0;padding:0;list-style:none;max-height:320px;overflow:auto;
+  font:.85rem/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.tree li{padding-left:calc(var(--d, 0) * 1.2em);white-space:nowrap;color:var(--ink-soft)}
+.tree li.d{color:var(--ink);font-weight:600}
+
+/* The console list is NOT a tree: it borrowed .tree's `nowrap` and clipped
+   every label wide enough to matter ("PlayStation — disc image, emulator or
+   mod…"). Same monospace column, wrapping instead, with the continuation
+   indented so a wrapped row still reads as one entry. */
+.conlist{margin:0;padding:0;list-style:none;max-height:320px;overflow-y:auto;
+  font:.85rem/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.conlist li{color:var(--ink-soft);padding-left:1.2em;text-indent:-1.2em}
+.conlist li.d{color:var(--ink);font-weight:600}
+
+/* Two panels side by side on a wide screen, stacked on a narrow one. */
+.wsgrid{display:grid;gap:20px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+@media (max-width:860px){.wsgrid{grid-template-columns:1fr}}
 
 /* ---- footer: full-bleed band ---- */
 footer.foot{margin-top:clamp(40px,6vw,72px);background:var(--band);border-top:1px solid var(--line)}
@@ -374,3 +457,108 @@ footer.foot{margin-top:clamp(40px,6vw,72px);background:var(--band);border-top:1p
 .kvtable td+td,.kvtable th+th{text-align:right;font-variant-numeric:tabular-nums}
 .kvtable tr:last-child td{border-bottom:0}
 .kvtable tr.is-now td{font-weight:700}
+
+/* ---------------------------------------------------------------- /docs
+ *
+ * The API reference. Every rule here is for content public/docs.js builds
+ * from the spec, so the shapes are fixed even though the text is not: a
+ * method badge, a path, an optional scope badge, a curl line, a response
+ * list. Using the existing tokens throughout rather than new colours --
+ * a reference page that did not look like the rest of the site would read
+ * as somebody else's documentation.
+ */
+.docsec{margin:0 0 34px}
+.docsec h2{font-family:var(--disp);font-size:1.15rem;letter-spacing:.03em;
+  text-transform:uppercase;margin:0 0 6px;padding-bottom:6px;
+  border-bottom:1px solid var(--line)}
+.docsec>.lede{margin:0 0 16px}
+
+.docop{border:1px solid var(--line);background:var(--cloud);border-radius:8px;
+  padding:14px 16px;margin:0 0 12px}
+.docop-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+
+/*
+ * The verb, colour-coded -- and the LABEL carries the method, so the colour
+ * is reinforcement and never the only signal. A reader who cannot tell mint
+ * from coral still reads "DELETE".
+ *
+ * Three EXISTING tokens, not new ones: --blue (the amber accent) for reads,
+ * --mint (success) for the ones that make or change something, --coral
+ * (failure) for the one that destroys. The first draft invented --green,
+ * --amber and --red with `var(--green, var(--blue))` fallbacks, which meant
+ * all four badges rendered identically while the stylesheet claimed to
+ * distinguish them -- dead CSS that reads as a working feature. The header
+ * of this file is explicit that "every color below resolves through a token
+ * defined in all three theme blocks", and these three do.
+ */
+.docverb{font-family:var(--disp);font-size:.72rem;font-weight:700;letter-spacing:.06em;
+  padding:3px 7px;border-radius:4px;border:1px solid var(--line);
+  background:var(--raised);color:var(--ink);white-space:nowrap}
+.docverb.v-get{border-color:var(--blue)}
+.docverb.v-post,.docverb.v-put,.docverb.v-patch{border-color:var(--mint)}
+.docverb.v-delete{border-color:var(--coral)}
+
+.docpath{font-size:.95rem;background:transparent;border:0;padding:0;
+  word-break:break-all}
+.docscope{font-family:var(--disp);font-size:.68rem;letter-spacing:.04em;
+  text-transform:uppercase;padding:2px 7px;border-radius:999px;
+  border:1px solid var(--line);color:var(--ink-soft);background:var(--raised)}
+
+.docsum{margin:0 0 8px;font-weight:600}
+.docdesc{margin:0 0 8px;color:var(--ink-soft)}
+
+/* A curl line is long and must not reflow into nonsense -- it is meant to be
+ * copied, so it scrolls sideways inside its own box rather than wrapping. */
+.doccurl{margin:10px 0;padding:10px 12px;background:var(--field);
+  border:1px solid var(--line);border-radius:6px;overflow-x:auto}
+.doccurl code{background:transparent;border:0;padding:0;font-size:.85rem;
+  white-space:pre}
+
+.docresp{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:10px 0 0}
+.docresp dt{font-family:var(--disp);font-size:.85rem;font-variant-numeric:tabular-nums;
+  color:var(--ink)}
+.docresp dd{margin:0;color:var(--ink-soft);font-size:.95rem}
+
+@media (max-width:560px){
+  /* Two columns of status-and-sentence do not fit a phone; stacking keeps
+     the pairing readable rather than squeezing the sentence to nothing. */
+  .docresp{grid-template-columns:1fr;gap:0 0}
+  .docresp dd{margin:0 0 8px}
+}
+
+/* ---- AI & usage (Prompt 44) ----------------------------------------------
+ *
+ * The three rules the header note says were removed when there were no
+ * accounts, restored for the page that has them: a MODE card, the KEY forms,
+ * and the usage METER.
+ *
+ * `.mode` rather than reusing `.card`: that one is a gallery tile -- a link
+ * wrapping a canvas, with `.meta` and `.sub` children -- and borrowing it
+ * would inherit a hover border and a layout meant for a picture.
+ */
+.modes{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.mode{background:var(--cloud);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.mode h3{margin:0 0 8px;font-size:1rem}
+.mode p{margin:0 0 8px}
+.mode p:last-child{margin-bottom:0}
+/* The one in use, marked with the accent AND said in words by account.js --
+   a border is not a sentence. */
+.mode.on{border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
+
+/* A form label. Used by device.html since Prompt 36 and styled by nothing
+   until now, which is why it looked like body text on both pages. */
+.lab{display:block;margin:12px 0 6px;font:600 .82rem var(--disp);color:var(--ink-soft)}
+
+/* The meter. HIDDEN by account.js when there is no limit to measure against,
+   never drawn empty -- see public/account-view.js:meter. */
+.meter{height:10px;border-radius:999px;background:var(--raised);
+  border:1px solid var(--line);overflow:hidden;margin:10px 0}
+.meter-fill{height:100%;background:var(--blue);transition:width .2s ease}
+.meter[hidden]{display:none}
+
+/* Copy-paste commands. `white-space:pre` so a multi-line block copies as the
+   sequence it is, and `overflow-x:auto` so a long command scrolls rather than
+   widening the page. */
+.code{background:var(--con-bg);color:var(--con-ink);border:1px solid var(--bezel-line);
+  border-radius:8px;padding:12px 14px;margin:8px 0 0;overflow-x:auto;white-space:pre;
+  font:.85rem/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}

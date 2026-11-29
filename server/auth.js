@@ -63,6 +63,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 import { PAT_SCOPES, hasScope } from './pat.js';
 import { SCOPE_REQUIRED, tokenPrincipal } from './bearer.js';
+import { API_CODES, fail } from './codes.js';
 
 export class AuthError extends Error {
     constructor(message, { status = 401 } = {}) {
@@ -421,23 +422,19 @@ export function createAuth({
          * sign in describes a different problem.
          */
         if (who.refusal) {
-            res.status(401).json({
-                error: who.refusal.message,
-                code: who.refusal.code,
-            });
+            fail(res, 401, who.refusal.message, { code: who.refusal.code });
             return null;
         }
         if (!who.owner) {
-            res.status(401).json({
-                error: 'Sign in to forge a game. Everything you make starts private.',
+            fail(res, 401, 'Sign in to forge a game. Everything you make starts private.', {
                 signIn: '/auth/signin',
+                code: API_CODES.SIGN_IN_REQUIRED,
             });
             return null;
         }
         if (scope !== null && !hasScope(who.scopes, scope)) {
-            res.status(403).json({
-                error: `that token does not carry the "${scope}" scope, so it cannot `
-                    + 'do this. Run `forge login` again and grant it.',
+            fail(res, 403, `that token does not carry the "${scope}" scope, so it cannot `
+                + 'do this. Run `forge login` again and grant it.', {
                 code: SCOPE_REQUIRED,
                 scope,
             });
@@ -461,10 +458,7 @@ export function createAuth({
              * refusal went quiet.
              */
             if (who.refusal) {
-                res.status(401).json({
-                    error: who.refusal.message,
-                    code: who.refusal.code,
-                });
+                fail(res, 401, who.refusal.message, { code: who.refusal.code });
                 return;
             }
             res.json({
@@ -487,11 +481,11 @@ export function createAuth({
             /* Named refusals rather than 404s: "there is no sign-in here" is a
              * different thing to be told than "that URL is wrong", and the
              * first one tells an operator what to configure. */
-            const explain = (req, res) => res.status(501).json({
-                error: 'This server has no sign-in configured, so it has exactly one '
-                    + 'user: whoever is at the keyboard. Set GITHUB_CLIENT_ID, '
-                    + 'GITHUB_CLIENT_SECRET and SESSION_SECRET to open it to accounts.',
-            });
+            const explain = (req, res) => fail(res, 501,
+                'This server has no sign-in configured, so it has exactly one '
+                + 'user: whoever is at the keyboard. Set GITHUB_CLIENT_ID, '
+                + 'GITHUB_CLIENT_SECRET and SESSION_SECRET to open it to accounts.',
+                { code: API_CODES.NOT_CONFIGURED });
             app.get('/auth/signin', explain);
             app.get('/auth/callback', explain);
             app.post('/auth/signout', explain);
@@ -525,7 +519,8 @@ export function createAuth({
             const expected = sessions.read(parseCookies(req.headers?.cookie).get(STATE_COOKIE));
 
             if (typeof code !== 'string' || code === '') {
-                res.status(400).json({ error: 'that sign-in did not come back with a code' });
+                fail(res, 400, 'that sign-in did not come back with a code',
+                    { code: API_CODES.BAD_REQUEST });
                 return;
             }
             /*
@@ -534,9 +529,9 @@ export function createAuth({
              * else started it. Either way this is not a sign-in to complete.
              */
             if (!expected || typeof state !== 'string' || !sameSecret(expected, state)) {
-                res.status(400).json({
-                    error: 'that sign-in could not be verified. Start again from /auth/signin.',
-                });
+                fail(res, 400,
+                    'that sign-in could not be verified. Start again from /auth/signin.',
+                    { code: API_CODES.BAD_REQUEST });
                 return;
             }
 
@@ -544,8 +539,9 @@ export function createAuth({
             try {
                 who = await provider.exchange({ code, redirectUri: redirectUriFor(req) });
             } catch (cause) {
-                res.status(cause instanceof AuthError ? cause.status : 502)
-                    .json({ error: `sign-in failed: ${cause.message}` });
+                fail(res, cause instanceof AuthError ? cause.status : 502,
+                    `sign-in failed: ${cause.message}`,
+                    { code: API_CODES.SERVER_ERROR });
                 return;
             }
 
@@ -601,7 +597,8 @@ export function createAuth({
         if (isAdmin(req)) {
             return viewer(req);
         }
-        res.status(404).json({ error: `no such endpoint: ${req.method} ${req.path}` });
+        fail(res, 404, `no such endpoint: ${req.method} ${req.path}`,
+            { code: API_CODES.NOT_FOUND });
         return null;
     }
 
@@ -614,6 +611,22 @@ export function createAuth({
         viewer,
         requireUser,
         isAdmin,
+        /*
+         * Prompt 37. Whether an OWNER ID is the operator's -- which is a
+         * different question from isAdmin(req), and the difference matters.
+         *
+         * isAdmin is about a REQUEST and deliberately refuses a token
+         * (auth.js's "a credential in a file on a laptop must not reach the
+         * spend page"). The monthly cap's exemption is about an ACCOUNT: if
+         * the operator forges from their own terminal with a personal access
+         * token, that is still their account and still the one account the
+         * cap exists to protect rather than to pause. Routing that through
+         * isAdmin would have made `forge new` the one way the operator could
+         * pause themselves.
+         *
+         * Same set, one source, two readings.
+         */
+        isOwnerId: (owner) => typeof owner === 'string' && adminIds.has(owner),
         requireAdmin,
         register,
         /* Whether this server can check a bearer token at all, so a route

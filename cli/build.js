@@ -41,6 +41,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { CliError, buildFailed } from './errors.js';
 import { DEFAULT_OUT } from './new.js';
 import { events } from './sse.js';
+import { API } from './args.js';
 
 /** Never uploaded. Mirrors server/manifest.js's REFUSED_DIRS. */
 export const SKIP_DIRS = Object.freeze(['.git', 'node_modules', 'dist', 'build']);
@@ -198,7 +199,7 @@ export function collect(root) {
  * person can act on: knowing an upload is too big BEFORE waiting for it to
  * transfer is the difference between a sentence and a timeout.
  */
-export function packManifest({ files, target = null, bytes = null }) {
+export function packManifest({ files, target = null, bytes = null, project = null }) {
     if (files.length === 0) {
         throw new CliError(
             'there is nothing to build here. `forge build` uploads the source '
@@ -220,6 +221,14 @@ export function packManifest({ files, target = null, bytes = null }) {
 
     return gzipSync(Buffer.from(JSON.stringify({
         ...(target ? { target } : {}),
+        /*
+         * WHICH SUBDIRECTORY HOLDS THE PROJECT, for a tree that ships its own
+         * shared engine beside the game -- which is what `forge new --local`
+         * produces, because every template's Makefile finds that engine as a
+         * SIBLING. Omitted otherwise, which is every `forge build` of a
+         * repository. server/manifest.js explains the shape.
+         */
+        ...(project ? { project } : {}),
         files: files.map((file) => ({
             path: file.path,
             /* Only the executable bit is worth sending, and it is all the
@@ -259,7 +268,7 @@ export async function buildRepo({
         );
     }
 
-    const started = await client.post('/api/build/repo', {
+    const started = await client.post(`${API}/build/repo`, {
         repo,
         ...(target ? { target } : {}),
     }, { what: `starting a build of ${repo}` });
@@ -283,6 +292,12 @@ export async function buildHere({
     client,
     dir = '.',
     target = null,
+    /*
+     * The subdirectory of `dir` that is the project, or null for `dir` itself.
+     * Only `forge new --local` passes it: that flow writes the shared engine
+     * beside the game and the game is what gets built.
+     */
+    project = null,
     out = (line) => process.stdout.write(`${line}\n`),
     outDir = DEFAULT_OUT,
     download = true,
@@ -295,7 +310,7 @@ export async function buildHere({
     }
 
     const { files, skipped, bytes } = collect(root);
-    const body = packManifest({ files, target, bytes });
+    const body = packManifest({ files, target, bytes, project });
 
     if (!json) {
         out(`uploading ${files.length} file${files.length === 1 ? '' : 's'} `
@@ -317,7 +332,7 @@ export async function buildHere({
         }
     }
 
-    const started = await client.postBytes('/api/build', body, {
+    const started = await client.postBytes(`${API}/build`, body, {
         contentType: CONTENT_TYPE,
         what: 'uploading the source tree',
     });
@@ -349,7 +364,7 @@ async function finishBuild({
 }) {
     const done = await follow({
         client,
-        streamPath: started.stream ?? `/api/build/${encodeURIComponent(started.id)}/stream`,
+        streamPath: started.stream ?? `${API}/build/${encodeURIComponent(started.id)}/stream`,
         out,
         quiet: json,
     });
@@ -472,7 +487,7 @@ export async function fetchArtifact({ client, id, artifact, outDir, cwd = proces
     mkdirSync(join(target, '..'), { recursive: true });
 
     const response = await client.raw(
-        `/api/build/${encodeURIComponent(id)}/artifact/${artifact.path}`,
+        `${API}/build/${encodeURIComponent(id)}/artifact/${artifact.path}`,
         { accept: 'application/octet-stream', what: `downloading ${artifact.path}` },
     );
 

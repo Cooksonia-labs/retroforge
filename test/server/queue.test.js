@@ -26,6 +26,7 @@ import { join } from 'node:path';
 import {
     JOB_DONE, JOB_FAILED, JOB_QUEUED, JOB_RUNNING, QueueError, createQueue, forgeArgv,
 } from '../../server/queue.js';
+import { KEY_PROVIDERS } from '../../server/byok.js';
 
 function scratch() {
     const dir = mkdtempSync(join(tmpdir(), 'retroforge-queue-'));
@@ -500,15 +501,57 @@ test('a target is passed through to forge, and a nonsense one is refused', () =>
     dcQueue.enqueue({ prompt: 'a game for the swirl box', target: 'dreamcast' });
     assert.equal(dcForge.spawned[0].target, 'dreamcast');
 
-    /* A closed set, so case and near-misses are all refusals. */
+    /*
+     * A closed set, so case and near-misses are all refusals -- on BOTH keys.
+     *
+     * Prompt 46 made `targets` the real field and moved the deciding into
+     * normaliseTargets, which the route, the CLI and the MCP server share. So
+     * the message is no longer this file's to pin; what is pinned is that a
+     * 400 names every console that WOULD have worked, and that the old key is
+     * refused exactly as strictly as the new one -- a surface that validates
+     * `targets` and waves `target` through is how a stale client gets to
+     * enqueue nonsense.
+     */
     for (const bad of ['gamecube', 'GC', 'Wii', 'wii ', 'PS1', 'psx', '', 7, {}]) {
-        assert.throws(
-            () => queue.enqueue({ prompt: `a game ${JSON.stringify(bad)}`, target: bad }),
-            (error) => error.status === 400
-                && /target must be one of wii, gc, ps1/.test(error.message),
-            JSON.stringify(bad),
-        );
+        for (const key of ['target', 'targets']) {
+            assert.throws(
+                () => queue.enqueue({
+                    prompt: `a game ${key} ${JSON.stringify(bad)}`,
+                    [key]: bad,
+                }),
+                (error) => error.status === 400
+                    && /wii, gc, ps1, gba, psp, genesis, n64, nds, dreamcast/
+                        .test(error.message),
+                `${key}=${JSON.stringify(bad)}`,
+            );
+        }
     }
+
+    /* A LIST is refused if ANY member is, which is the case a per-element
+     * check would get wrong by accepting the good ones and dropping the rest
+     * -- a game built for fewer consoles than were asked for. */
+    assert.throws(
+        () => queue.enqueue({ prompt: 'a mixed list', targets: ['wii', 'gamecube'] }),
+        (error) => error.status === 400 && /gamecube/.test(error.message),
+    );
+    /* And an EMPTY list is not "no preference" -- it is a game for no
+     * consoles, which cannot be built. */
+    assert.throws(
+        () => queue.enqueue({ prompt: 'a game for nothing', targets: [] }),
+        (error) => error.status === 400,
+    );
+
+    /* A good list reaches the forge child as ONE --target flag, because that
+     * is the CLI's spelling and a repeated flag would hit its last-wins
+     * parsing and silently drop every console but the final one. */
+    const multiForge = fakeForge();
+    const multiQueue = createQueue({
+        repoRoot: scratch(),
+        spawnForge: multiForge.spawnForge,
+    });
+    multiQueue.enqueue({ prompt: 'a game for three boxes', targets: ['wii', 'gba', 'psp'] });
+    assert.deepEqual(multiForge.spawned[0].targets, ['wii', 'gba', 'psp']);
+    assert.equal(multiForge.spawned[0].target, 'wii', 'the primary is targets[0]');
 
     /* And absent is not a refusal -- it is the default. */
     assert.doesNotThrow(() => queue.enqueue({ prompt: 'another game' }));
@@ -720,4 +763,357 @@ test('owner and visibility reach the spawner and the public job', () => {
     assert.equal(job.owner, 'test:alice');
     assert.equal(job.visibility, 'unlisted');
     assert.deepEqual(queue.activeJobs().map((j) => j.owner), ['test:alice']);
+});
+
+/* ------------------------------------------- Prompt 37: whose key is spent */
+
+const SENTINEL = 'sk-ant-api03-SENTINEL-NEVER-LOG-ME';
+
+/** A key store with one key, for one owner. */
+const fakeByok = (owner, key = SENTINEL) => ({
+    load: (who) => (who === owner ? key : null),
+    describe: (who) => ({ byok: who === owner, broken: false }),
+});
+
+test('a BYOK job spawns with the stored key; a house job spawns with none', () => {
+    /*
+     * The seam the whole BYOK path narrows to. Asserted on the SPAWN CALL
+     * rather than on an environment, because `defaultSpawnForge` is replaced
+     * here -- what this proves is that the queue decided correctly and
+     * handed the decision on. forge-env.test.js proves the other half: what
+     * that key does to the child's environment.
+     *
+     * Both cases in one test, because the pair is the assertion. A test that
+     * only checked the BYOK case would pass against a queue that attached
+     * the key to everything, which is the failure that bills the user for
+     * the operator's runs.
+     */
+    const repoRoot = scratch();
+    const forge = fakeForge();
+    const queue = createQueue({
+        repoRoot, spawnForge: forge.spawnForge, byok: fakeByok('test:alice'),
+    });
+
+    queue.enqueue({ prompt: 'alice on her own key', owner: 'test:alice', keySource: 'byok' });
+    assert.equal(forge.spawned[0].apiKey, SENTINEL);
+
+    forge.finish(0);
+    writeRecord(repoRoot, 'alice-on-her-own-key', 'ok');
+
+    queue.enqueue({ prompt: 'bob on the house', owner: 'test:bob' });
+    assert.equal(forge.spawned[1].apiKey, null, 'a house run carries no key');
+});
+
+test("a job marked byok whose owner has no key spawns with none", () => {
+    /*
+     * The two readings must agree. create.js decides `keySource` from the
+     * same store this reads, so they only differ if the key went away in
+     * between -- and in that case the run goes out on the house key, which
+     * is what the record will under-report. Better than spawning with
+     * `undefined` and letting the agent fall back to whatever it finds.
+     */
+    const repoRoot = scratch();
+    const forge = fakeForge();
+    const queue = createQueue({
+        repoRoot, spawnForge: forge.spawnForge, byok: fakeByok('test:someone-else'),
+    });
+
+    queue.enqueue({ prompt: 'a lone diver', owner: 'test:alice', keySource: 'byok' });
+    assert.equal(forge.spawned[0].apiKey, null);
+});
+
+/* ------------------------------- Prompt 44: and WHICH of a user's two keys */
+
+/** A store holding one key per provider, for one owner. */
+const twoKeyByok = (owner, keys) => ({
+    load: (who, { provider } = {}) => (who === owner ? (keys[provider] ?? null) : null),
+    describe: () => ({ byok: true, broken: false }),
+    describeAll: () => Object.fromEntries(
+        Object.keys(keys).map((name) => [name, { byok: true, broken: false }]),
+    ),
+});
+
+test('THE KEY AND ITS VENDOR TRAVEL TOGETHER', () => {
+    /*
+     * A key with no provider beside it is a credential with nowhere to go, and
+     * server/metering.js:forgeEnv now throws rather than guess -- so this
+     * asserts the pair, not just the key. A queue that passed the key alone
+     * would not spawn at all, which is loud; a queue that passed the WRONG
+     * provider would offer an OpenAI key to api.anthropic.com, which is not.
+     */
+    const repoRoot = scratch();
+    const forge = fakeForge();
+    const queue = createQueue({
+        repoRoot,
+        spawnForge: forge.spawnForge,
+        byok: twoKeyByok('test:alice', { openai: 'sk-proj-alices-openai-key' }),
+    });
+
+    queue.enqueue({ prompt: 'alice on openai', owner: 'test:alice', keySource: 'byok' });
+    assert.equal(forge.spawned[0].apiKey, 'sk-proj-alices-openai-key');
+    assert.equal(forge.spawned[0].provider, 'openai');
+});
+
+test('a house run carries no provider either, not a stale one', () => {
+    /* The pair has to be absent TOGETHER. A null key beside `provider:
+     * "anthropic"` would be harmless today and is exactly the kind of
+     * half-set state that outlives the reason it was harmless. */
+    const repoRoot = scratch();
+    const forge = fakeForge();
+    const queue = createQueue({ repoRoot, spawnForge: forge.spawnForge });
+
+    queue.enqueue({ prompt: 'on the house', owner: 'test:alice' });
+    assert.equal(forge.spawned[0].apiKey, null);
+    assert.equal(forge.spawned[0].provider, null);
+});
+
+test('with TWO keys, the choice is KEY_PROVIDERS order -- not record order', () => {
+    /*
+     * Deterministic on purpose. The alternative is whichever slot the JSON
+     * happens to list first, which is an artefact of the order the user
+     * SAVED them -- so a user with two keys would see their bill move between
+     * two vendors for reasons nothing in the product explains.
+     *
+     * Asserted against the real KEY_PROVIDERS rather than the literal
+     * 'anthropic', so this states the rule rather than today's answer.
+     */
+    const repoRoot = scratch();
+    const forge = fakeForge();
+    const queue = createQueue({
+        repoRoot,
+        spawnForge: forge.spawnForge,
+        byok: twoKeyByok('test:alice', {
+            /* Written openai-first, so insertion order disagrees with the
+             * rule. A `for (const p of Object.keys(record.keys))` would pick
+             * openai here and pass. */
+            openai: 'sk-proj-the-openai-one',
+            anthropic: 'sk-ant-the-anthropic-one',
+        }),
+    });
+
+    queue.enqueue({ prompt: 'two keys', owner: 'test:alice', keySource: 'byok' });
+    assert.equal(forge.spawned[0].provider, KEY_PROVIDERS[0]);
+    assert.equal(forge.spawned[0].apiKey, 'sk-ant-the-anthropic-one');
+});
+
+test('ONE BROKEN SLOT DOES NOT HIDE A WORKING KEY BESIDE IT', () => {
+    /*
+     * The loop has to keep going. A user whose Anthropic key no longer
+     * decrypts -- a rotated RETROFORGE_TOKEN_KEY, most likely -- and who also
+     * has a good OpenAI key must run on the OpenAI key. A `catch` that
+     * returned instead of continuing would put them on the HOUSE key: billed
+     * to the operator, counted against the free tier, with a perfectly good
+     * credential on disk.
+     */
+    const repoRoot = scratch();
+    const forge = fakeForge();
+    const queue = createQueue({
+        repoRoot,
+        spawnForge: forge.spawnForge,
+        byok: {
+            load: (who, { provider } = {}) => {
+                if (provider === 'anthropic') {
+                    throw new Error('failed to decrypt');
+                }
+                return 'sk-proj-the-good-one';
+            },
+            describe: () => ({ byok: true, broken: false }),
+            describeAll: () => ({
+                anthropic: { byok: false, broken: true },
+                openai: { byok: true, broken: false },
+            }),
+        },
+    });
+
+    queue.enqueue({ prompt: 'one good key', owner: 'test:alice', keySource: 'byok' });
+    assert.equal(forge.spawned[0].apiKey, 'sk-proj-the-good-one');
+    assert.equal(forge.spawned[0].provider, 'openai');
+});
+
+test('a key that will not decrypt is treated as no key, not as a crash', () => {
+    /* byok.load throws for a tampered or un-decryptable record. A forge
+     * request is not the place to surface that -- GET /api/me/key is, and it
+     * says `broken`. Here it must simply not be a key. */
+    const repoRoot = scratch();
+    const forge = fakeForge();
+    const queue = createQueue({
+        repoRoot,
+        spawnForge: forge.spawnForge,
+        byok: {
+            load: () => { throw new Error('failed to decrypt'); },
+            describe: () => ({ byok: true, broken: true }),
+        },
+    });
+
+    queue.enqueue({ prompt: 'a lone diver', owner: 'test:alice', keySource: 'byok' });
+    assert.equal(forge.spawned[0].apiKey, null);
+});
+
+test('with no key store at all, every run is a house run', () => {
+    /* An instance with no RETROFORGE_TOKEN_KEY. `keySource: 'byok'` cannot
+     * reach the queue from a request -- create.js resolves it -- but a
+     * directly-constructed queue must still not ask a store that is null. */
+    const repoRoot = scratch();
+    const forge = fakeForge();
+    const queue = createQueue({ repoRoot, spawnForge: forge.spawnForge });
+
+    queue.enqueue({ prompt: 'a lone diver', owner: 'test:alice', keySource: 'byok' });
+    assert.equal(forge.spawned[0].apiKey, null);
+});
+
+test('the key reaches NO argv, which is where ps and the log would find it', () => {
+    /*
+     * forgeArgv's own comment says env is "an operator's decision, not a
+     * caller's", which is why --owner travels in argv. The key is the one
+     * per-request value that has to go the other way: argv lands in `ps`,
+     * and in the command line forge/exec.js:271 logs, where
+     * redactInstructions covers only the instructions.
+     *
+     * Asserted over the whole argv as a string rather than field by field,
+     * so a flag added later cannot carry it in by accident.
+     */
+    const repoRoot = scratch();
+    const forge = fakeForge();
+    const queue = createQueue({
+        repoRoot, spawnForge: forge.spawnForge, byok: fakeByok('test:alice'),
+    });
+
+    queue.enqueue({ prompt: 'a lone diver', owner: 'test:alice', keySource: 'byok' });
+
+    const call = forge.spawned[0];
+    const argv = forgeArgv({
+        prompt: call.prompt, template: call.template, parent: call.parent,
+        target: call.target, owner: call.owner, visibility: call.visibility,
+    });
+    assert.equal(argv.join(' ').includes(SENTINEL), false, 'the key is in argv');
+    assert.equal(argv.join(' ').includes('sk-ant'), false);
+});
+
+test('the job a client can read never carries the key either', () => {
+    /* queue.job() is what GET /api/games/:slug and the gallery read, and
+     * activeJobs() is public. A key on the job object would be one
+     * JSON.stringify away from a response body. */
+    const repoRoot = scratch();
+    const forge = fakeForge();
+    const queue = createQueue({
+        repoRoot, spawnForge: forge.spawnForge, byok: fakeByok('test:alice'),
+    });
+
+    const { slug } = queue.enqueue({
+        prompt: 'a lone diver', owner: 'test:alice', keySource: 'byok',
+    });
+
+    assert.equal(JSON.stringify(queue.job(slug)).includes(SENTINEL), false);
+    assert.equal(JSON.stringify(queue.activeJobs()).includes(SENTINEL), false);
+    /*
+     * And `keySource` is not on the public view either -- publicJob is an
+     * allowlist and nobody added it. That is the right answer twice over:
+     * which key somebody is paying with is their business, and the counter
+     * that needs it reads the RAW job through liveFor, not this projection.
+     * Asserted rather than assumed, because "the field I need is missing
+     * from the public view" and "the counter is broken" look identical from
+     * outside and the next test is the one that can tell them apart.
+     */
+    assert.equal(queue.job(slug).keySource, undefined);
+});
+
+test('the free-tier counter sees a BYOK job that the public view hides', () => {
+    /*
+     * The pair to the test above, and the reason that one is not just an
+     * assertion about tidiness. liveFor reads the raw job list, so the
+     * marking reaches the quota logic even though publicJob omits it --
+     * which is what stops a BYOK run in flight from spending a free-tier
+     * slot for the twenty minutes before it writes a record.
+     *
+     * Alice's allowance is one. Her in-flight BYOK run must not consume it.
+     */
+    const repoRoot = scratch();
+    const forge = fakeForge();
+    const queue = createQueue({
+        repoRoot,
+        spawnForge: forge.spawnForge,
+        byok: fakeByok('test:alice'),
+        runsPerDay: 1,
+    });
+
+    queue.enqueue({ prompt: 'on my own key', owner: 'test:alice', keySource: 'byok' });
+    /* The house run that follows is her FIRST free one, not her second. */
+    assert.doesNotThrow(() => queue.enqueue({ prompt: 'on the house', owner: 'test:alice' }));
+
+    /* And the control: a second HOUSE run is refused, so the allowance is
+     * genuinely one and this did not pass by the limit being unenforced. */
+    assert.throws(
+        () => queue.enqueue({ prompt: 'one house run too many', owner: 'test:alice' }),
+        /free tier's limit of 1/,
+    );
+});
+
+test('a BYOK run says so in ARGV, and a house run says nothing', () => {
+    /*
+     * THE OTHER HALF OF THE SEAM, and the half test/server/done-when.test.js
+     * found missing: the child is handed the KEY in its environment and the
+     * WORD in its argv, and it needs both. An API key in the environment
+     * looks identical whoever it belongs to, so without the word every record
+     * would say `house` -- and the free-tier counter and the monthly cap both
+     * read that field.
+     *
+     * Asserted on forgeArgv rather than through a spawn, which is why that
+     * function is exported separately.
+     */
+    const byok = forgeArgv({
+        prompt: 'a lone diver', owner: 'test:alice', keySource: 'byok', env: {},
+    });
+    assert.ok(byok.includes('--key-source'));
+    assert.equal(byok[byok.indexOf('--key-source') + 1], 'byok');
+
+    /* A house run passes nothing: the child's default is the house, so the
+     * flag would be noise on the overwhelming majority of runs. */
+    const house = forgeArgv({ prompt: 'a lone diver', owner: 'test:alice', env: {} });
+    assert.equal(house.includes('--key-source'), false);
+});
+
+test('the KEY never appears in argv, only the word', () => {
+    /* argv is world-readable through `ps`, and forge/exec.js logs the command
+     * line it ran. The key goes in the environment; see forgeEnv. */
+    const argv = forgeArgv({
+        prompt: 'a lone diver', owner: 'test:alice', keySource: 'byok', env: {},
+    });
+    assert.equal(argv.join(' ').includes('sk-ant'), false);
+});
+
+test('a programming error in the spawn path is NOT reported as a machine problem', () => {
+    /*
+     * The guard for the hour this cost. Extracting server/metering.js left
+     * `keyFor` referring to an identifier the imports no longer had, and
+     * `node --check` cannot see a missing import -- it is only an error when
+     * the line runs. The line ran inside the spawn's try, the catch turned it
+     * into "forge could not be started: KEY_BYOK is not defined", and the job
+     * settled as failed. Every test that asserted on `spawned[0]` then failed
+     * with "cannot read properties of undefined", which points at the test
+     * rather than at the bug.
+     *
+     * Both halves, because the point is the DISTINCTION: a real spawn failure
+     * must keep reading like one, or this is just noise on every message.
+     */
+    const repoRoot = scratch();
+    const ourBug = createQueue({
+        repoRoot,
+        spawnForge: () => { throw new ReferenceError('KEY_BYOK is not defined'); },
+    });
+    const { slug } = ourBug.enqueue({ prompt: 'a lone diver', owner: 'test:alice' });
+    const failed = ourBug.job(slug);
+    assert.equal(failed.state, JOB_FAILED);
+    assert.match(failed.error, /bug in the server/);
+    assert.match(failed.error, /ReferenceError/);
+
+    const theMachine = createQueue({
+        repoRoot: scratch(),
+        spawnForge: () => { throw new Error('spawn ENOENT'); },
+    });
+    const other = theMachine.enqueue({ prompt: 'a lone diver', owner: 'test:alice' });
+    const honest = theMachine.job(other.slug);
+    assert.equal(honest.state, JOB_FAILED);
+    assert.match(honest.error, /forge could not be started: spawn ENOENT/);
+    assert.equal(/bug in the server/.test(honest.error), false,
+        'a real spawn failure must not be blamed on this repo');
 });

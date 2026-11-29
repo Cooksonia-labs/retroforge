@@ -38,6 +38,26 @@ import { readGameJson } from '../../forge/game-json.js';
 import { loadMutations } from '../../forge/mutations.js';
 import { surprisePrompt } from '../../forge/surprise.js';
 import { slugify } from '../../forge/slug.js';
+import { DEFAULT_KEY_PROVIDER, KEY_PROVIDERS } from '../../server/byok.js';
+
+/**
+ * A key store stub, from one `describe` answer.
+ *
+ * Since Prompt 44 `paymentFor` reads `describeAll`, not `describe`, because a
+ * user may have only an OpenAI key. These tests all mean "a user with a key"
+ * in Prompt 37's sense -- the Anthropic one -- so the helper answers for the
+ * default provider and reports no key for every other.
+ *
+ * Built off the REAL KEY_PROVIDERS rather than a literal pair, so adding a
+ * third vendor cannot leave this stub answering for two.
+ */
+const byokOf = (describe) => ({
+    describe,
+    describeAll: (who) => Object.fromEntries(KEY_PROVIDERS.map((name) => [
+        name,
+        name === DEFAULT_KEY_PROVIDER ? describe(who) : { byok: false, broken: false },
+    ])),
+});
 
 const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -76,14 +96,19 @@ function scratch() {
 function writeGame(repoRoot, slug, {
     owner = null, visibility = null, status = 'ok', parent = null,
     template = 'top-down', zip = null, disc = null, record = true, log = true,
+    /* Prompt 37. Absent on purpose by default, because that is what every
+     * record written before Prompt 37 looks like and the readings must treat
+     * it as a house run without the field being there. */
+    createdAt = '2026-10-18T00:00:00.000Z', keySource = undefined,
 } = {}) {
     const dir = join(repoRoot, 'games', slug);
     mkdirSync(dir, { recursive: true });
     if (record) {
         writeFileSync(join(dir, 'game.json'), `${JSON.stringify({
             slug, title: slug.toUpperCase(), prompt: `the prompt of ${slug}`, template,
-            parent, createdAt: '2026-10-18T00:00:00.000Z', status, remixCount: 0,
+            parent, createdAt, status, remixCount: 0,
             owner, visibility,
+            ...(keySource === undefined ? {} : { keySource }),
         }, null, 2)}\n`);
     }
     if (log) {
@@ -121,12 +146,16 @@ const stubProvider = {
     exchange: async () => ALICE,
 };
 
-async function serve(repoRoot, queue, { now } = {}) {
+async function serve(repoRoot, queue, { now, admins, byok } = {}) {
     const sessions = createSessions({ secret: SECRET, ...(now ? { now } : {}) });
     const app = await createApp({
         repoRoot,
         queue,
-        auth: { sessions, provider: stubProvider },
+        /* `admins` is Prompt 37's: the monthly cap pauses the free tier and
+         * not the operator, so a test about that has to be able to say which
+         * account the operator is. `byok` stands in for a stored user key. */
+        auth: { sessions, provider: stubProvider, ...(admins ? { admins } : {}) },
+        ...(byok ? { byok } : {}),
     });
     const server = app.listen(0);
     await new Promise((resolve) => server.once('listening', resolve));
@@ -475,6 +504,11 @@ test('a remix of someone else\'s public game is the remixer\'s own and private',
             parent: 'alices-public',
             owner: BOB,
             visibility: 'private',
+            /* Prompt 37: who pays. Bob is not on the admin allowlist, so the
+             * monthly cap can pause him -- which is the whole point of the
+             * free tier being the thing it pauses. */
+            keySource: 'house',
+            isOwner: false,
         }]);
     });
 
@@ -553,8 +587,19 @@ test('two logged-in users see their own daily quotas enforced',
          * stubbed so no child is ever started.
          */
         const repoRoot = scratch();
-        writeGame(repoRoot, 'alice-one', { owner: ALICE, createdAt: 'today' });
-        writeGame(repoRoot, 'alice-two', { owner: ALICE });
+        /*
+         * BOTH DATED TODAY, EXPLICITLY. This read `createdAt: 'today'` until
+         * Prompt 37, and that option did not exist on writeGame -- it was
+         * dropped on the floor and the record got the fixture default, which
+         * happens to be the same day as the injected clock. So the test was
+         * right by coincidence and would have gone on passing if the default
+         * had ever moved. Prompt 37 gave writeGame a real `createdAt` (the
+         * free-tier counter needs records on different days), which turned
+         * the string 'today' into a date that matches nothing and failed
+         * this immediately.
+         */
+        writeGame(repoRoot, 'alice-one', { owner: ALICE, createdAt: '2026-10-18T08:00:00.000Z' });
+        writeGame(repoRoot, 'alice-two', { owner: ALICE, createdAt: '2026-10-18T08:30:00.000Z' });
 
         const queue = createQueue({
             repoRoot,
@@ -816,8 +861,12 @@ test('the limit sentences are sentences, singular and plural', { skip: !expressA
      * is the copy a user reads at the moment they are blocked.
      */
     const cases = [
-        { runsPerDay: 1, games: 1, want: /forged 1 game today, which is the limit of 1\./ },
-        { runsPerDay: 2, games: 2, want: /forged 2 games today, which is the limit of 2\./ },
+        /* Prompt 37 renamed the daily allowance in the copy, because it is
+         * now the FREE TIER's and there is a way out of it that the sentence
+         * has to name. The singular/plural agreement is what this test is
+         * actually about and is unchanged. */
+        { runsPerDay: 1, games: 1, want: /forged 1 game today, which is the free tier's limit of 1\./ },
+        { runsPerDay: 2, games: 2, want: /forged 2 games today, which is the free tier's limit of 2\./ },
         { storedPerUser: 1, games: 1, want: /You have 1 game, which is the limit of 1\./ },
         { storedPerUser: 2, games: 2, want: /You have 2 games, which is the limit of 2\./ },
     ];
@@ -913,12 +962,17 @@ function cappedQueue(repoRoot, { capCents, day = 18, month = 9 } = {}) {
 }
 
 /** A game of Alice's that cost `usd`, dated in the given month. */
-function spentGame(repoRoot, slug, usd, { month = '2026-10', day = '05' } = {}) {
+function spentGame(repoRoot, slug, usd, { month = '2026-10', day = '05', keySource } = {}) {
     writeGame(repoRoot, slug, { owner: ALICE, visibility: 'private' });
     const path = join(repoRoot, 'games', slug, 'game.json');
     const record = JSON.parse(readFileSync(path, 'utf8'));
     record.costUsd = usd;
     record.createdAt = `${month}-${day}T12:00:00.000Z`;
+    /* Absent by default, which is what a pre-Prompt-37 record looks like and
+     * must still read as the house's. */
+    if (keySource !== undefined) {
+        record.keySource = keySource;
+    }
     writeFileSync(path, `${JSON.stringify(record, null, 2)}\n`);
 }
 
@@ -935,37 +989,269 @@ test('under the cap, forging works', { skip: !expressAvailable }, async () => {
         .status, 201);
 });
 
-test('at the cap, forging pauses for EVERYBODY', { skip: !expressAvailable }, async () => {
-    /*
-     * THE DONE-WHEN's second half: "the spend cap demonstrably pauses
-     * forging".
-     *
-     * Note who is refused. This is not a quota -- it is not about the caller
-     * -- so Bob, who has spent nothing, is paused too. That is the point of a
-     * cap: the bill is the instance's, not a user's, and a cap that only
-     * stopped the big spender would not stop the bill.
-     */
-    const repoRoot = scratch();
-    spentGame(repoRoot, 'alices-expensive-game', 30.00);
-    spentGame(repoRoot, 'alices-other-game', 20.50);
-    const http = await serve(repoRoot, cappedQueue(repoRoot, { capCents: 5000 }));
-
-    for (const who of [ALICE, BOB]) {
-        const res = await http.send('POST', '/api/forge', { prompt: `a game for ${who}` }, who);
-        assert.equal(res.status, 503, `${who} must be paused too`);
-        const { error } = await res.json();
-        assert.match(error, /Forging is paused/, who);
-        assert.match(error, /\$50\.50/, 'it says what was spent');
-        assert.match(error, /cap of \$50\.00/, 'and what the cap is');
+test('at the cap, the FREE TIER pauses -- for every user on the house key',
+    { skip: !expressAvailable }, async () => {
         /*
-         * It must NOT read like a per-user quota. "You have forged..." would
-         * tell Bob he had spent fifty dollars, which is false and would send
-         * him looking at his own games.
+         * PROMPT 28's done-when, narrowed by PROMPT 37.
+         *
+         * This test used to be called "forging pauses for EVERYBODY" and
+         * asserted exactly that, with a comment arguing it: "the bill is the
+         * instance's, not a user's, and a cap that only stopped the big
+         * spender would not stop the bill". That argument is still right
+         * about the bill and was wrong about the blast radius, which is what
+         * Prompt 37 changes: the cap exists to stop the OPERATOR's spend
+         * running away while strangers forge, and it now stops exactly that
+         * and nothing else. The two accounts it no longer pauses are tested
+         * immediately below; this one is the case that must keep working,
+         * because a cap nobody is paused by is not a cap.
+         *
+         * Bob, who has spent nothing, is still paused. That half never
+         * changed: a free tier funded from one bill cannot be metered per
+         * user, or the bill is whatever everybody spends together.
          */
-        assert.ok(!/You have/.test(error), `${who}: not phrased as a personal limit`);
-        assert.ok(!/midnight/.test(error), 'and not the daily wording');
-    }
-});
+        const repoRoot = scratch();
+        spentGame(repoRoot, 'alices-expensive-game', 30.00);
+        spentGame(repoRoot, 'alices-other-game', 20.50);
+        const http = await serve(repoRoot, cappedQueue(repoRoot, { capCents: 5000 }));
+
+        for (const who of [ALICE, BOB]) {
+            const res = await http.send('POST', '/api/forge', { prompt: `a game for ${who}` }, who);
+            assert.equal(res.status, 503, `${who} must be paused too`);
+            const { error, code } = await res.json();
+            assert.equal(code, 'free_tier_paused', who);
+            assert.match(error, /free tier is paused/, who);
+            assert.match(error, /\$50\.50/, 'it says what was spent');
+            assert.match(error, /cap of \$50\.00/, 'and what the cap is');
+            /* And it names the way through, which there now is. */
+            assert.match(error, /your own\s+Anthropic API key/, `${who}: the remedy`);
+            /*
+             * It must NOT read like a per-user quota. "You have forged..."
+             * would tell Bob he had spent fifty dollars, which is false and
+             * would send him looking at his own games.
+             */
+            assert.ok(!/You have/.test(error), `${who}: not phrased as a personal limit`);
+            assert.ok(!/midnight/.test(error), 'and not the daily wording');
+        }
+    });
+
+test('the cap never pauses the OPERATOR\'s own account',
+    { skip: !expressAvailable }, async () => {
+        /*
+         * Prompt 37, in as many words: "the cap pauses the free tier, never
+         * my own account."
+         *
+         * The reason is not a privilege, it is a tautology. The cap exists to
+         * protect ONE bill -- the operator's -- from strangers. Pausing the
+         * person whose bill it is does not protect anything; it locks them
+         * out of their own instance at exactly the moment they would want to
+         * look at it, and the remedy the message offers everybody else
+         * ("bring your own key") is nonsense addressed to the person who
+         * already owns the house key.
+         *
+         * ALICE is the operator here and BOB is the control, over the SAME
+         * records and the same cap -- so this cannot pass against a server
+         * that had simply stopped enforcing the cap.
+         */
+        const repoRoot = scratch();
+        spentGame(repoRoot, 'well-over', 60.00);
+        const http = await serve(repoRoot, cappedQueue(repoRoot, { capCents: 5000 }),
+            { admins: [ALICE] });
+
+        assert.equal(
+            (await http.send('POST', '/api/forge', { prompt: 'the operator forges' }, ALICE)).status,
+            201, 'the operator is never paused by their own cap',
+        );
+        assert.equal(
+            (await http.send('POST', '/api/forge', { prompt: 'a stranger forges' }, BOB)).status,
+            503, 'and the control proves the cap is still on',
+        );
+    });
+
+test('the cap never pauses a user forging on their OWN key',
+    { skip: !expressAvailable }, async () => {
+        /*
+         * The other half of Prompt 37's pricing: a BYOK run bills Anthropic
+         * directly and costs this instance nothing, so pausing it would be
+         * charging somebody for a bill they are not on. BOB is the control
+         * again -- same cap, same records, no key.
+         */
+        const repoRoot = scratch();
+        spentGame(repoRoot, 'well-over', 60.00);
+        const http = await serve(repoRoot, cappedQueue(repoRoot, { capCents: 5000 }), {
+            byok: byokOf((who) => (who === ALICE
+                ? { byok: true, broken: false, keyHint: 'AB12' }
+                : { byok: false, broken: false })),
+        });
+
+        assert.equal(
+            (await http.send('POST', '/api/forge', { prompt: 'on my own key' }, ALICE)).status,
+            201, 'a BYOK run is outside the cap',
+        );
+        assert.equal(
+            (await http.send('POST', '/api/forge', { prompt: 'on the house' }, BOB)).status,
+            503, 'and the control proves the cap is still on',
+        );
+    });
+
+test('a BROKEN stored key falls back to the house tier rather than refusing',
+    { skip: !expressAvailable }, async () => {
+        /*
+         * The judgement call in create.js:paymentFor, asserted so it is a
+         * decision rather than an accident. A record that will not decrypt --
+         * a rotated RETROFORGE_TOKEN_KEY, most likely -- means the user
+         * cannot forge on their key. Refusing the run would lock somebody out
+         * of a product they can still use; falling back costs the operator
+         * one free-tier run and the user is told through /api/me/key, which
+         * reports `broken`.
+         *
+         * So: paused by the cap exactly as if they had no key, which is what
+         * they effectively have.
+         */
+        const repoRoot = scratch();
+        spentGame(repoRoot, 'well-over', 60.00);
+        const http = await serve(repoRoot, cappedQueue(repoRoot, { capCents: 5000 }), {
+            byok: byokOf(() => ({ byok: true, broken: true, error: 'will not decrypt' })),
+        });
+
+        const res = await http.send('POST', '/api/forge', { prompt: 'with a broken key' }, ALICE);
+        assert.equal(res.status, 503);
+        assert.equal((await res.json()).code, 'free_tier_paused');
+    });
+
+test('the daily allowance is the FREE TIER, so a BYOK run is not refused by it',
+    { skip: !expressAvailable }, async () => {
+        /*
+         * Prompt 37's first shape of "free": N runs a day per account ON THE
+         * HOUSE KEY. Counting a run the user paid Anthropic for against an
+         * allowance they are paying to be outside of would charge them twice.
+         *
+         * Alice is at her limit on the house key and BOB is not the control
+         * here -- ALICE IS HER OWN CONTROL, forging the same prompt on the
+         * same records with and without a key, because that is the only
+         * comparison that isolates the key from everything else about her.
+         */
+        const repoRoot = scratch();
+        writeGame(repoRoot, 'alice-already-forged', {
+            owner: ALICE, createdAt: '2026-10-18T08:00:00.000Z',
+        });
+        const queueOf = () => createQueue({
+            repoRoot,
+            spawnForge: () => ({ on() {}, once() {}, kill() {}, stdout: null, stderr: null }),
+            runsPerDay: 1,
+            now: () => new Date(Date.UTC(2026, 9, 18, 9, 0, 0)),
+        });
+
+        const onHouse = await serve(repoRoot, queueOf());
+        const refused = await onHouse.send('POST', '/api/forge', { prompt: 'one more' }, ALICE);
+        assert.equal(refused.status, 429, 'the house tier is spent');
+        assert.equal((await refused.json()).code, 'free_tier_exhausted');
+
+        const withKey = await serve(repoRoot, queueOf(), {
+            byok: byokOf(() => ({ byok: true, broken: false })),
+        });
+        assert.equal(
+            (await withKey.send('POST', '/api/forge', { prompt: 'one more' }, ALICE)).status,
+            201, 'the same account, the same day, on its own key',
+        );
+
+        /*
+         * AND THE SAME IS TRUE OF A USER WHOSE ONLY KEY IS AN OPENAI ONE,
+         * which it was not until Prompt 44 fixed it.
+         *
+         * `paymentFor` asked `byok.describe(owner)` -- the default provider,
+         * Anthropic, and nothing else. An OpenAI-only account answered "no
+         * key", so the run was classed as a HOUSE run: refused here by the
+         * free tier it should never have touched, and when the tier had room,
+         * billed to the operator while the user's own key sat unused on disk.
+         * Every counter would have agreed with itself and been wrong.
+         *
+         * NOTE the shape -- present-and-false for Anthropic, which is what
+         * `describeAll` guarantees. A stub that simply omitted the Anthropic
+         * entry would pass a `?.byok` read by accident.
+         */
+        const openaiOnly = await serve(repoRoot, queueOf(), {
+            byok: {
+                describe: () => ({ byok: false, broken: false }),
+                describeAll: () => ({
+                    anthropic: { byok: false, broken: false },
+                    openai: { byok: true, broken: false, keyHint: 'CD34' },
+                }),
+            },
+        });
+        assert.equal(
+            (await openaiOnly.send('POST', '/api/forge', { prompt: 'one more' }, ALICE)).status,
+            201, 'an OpenAI-only account was put back on the house key',
+        );
+    });
+
+test('a BYOK run does not spend a free-tier slot it never used',
+    { skip: !expressAvailable }, async () => {
+        /*
+         * The counter's other direction, and the one that is easy to get
+         * wrong by filtering only the refusal and not the count. Alice's
+         * allowance is two; she has one HOUSE run and one BYOK run on the
+         * books. If the BYOK record were counted she would be refused, and
+         * the bug would look exactly like the free tier working.
+         */
+        const repoRoot = scratch();
+        writeGame(repoRoot, 'alice-on-the-house', {
+            owner: ALICE, createdAt: '2026-10-18T08:00:00.000Z',
+        });
+        writeGame(repoRoot, 'alice-on-her-own-key', {
+            owner: ALICE, createdAt: '2026-10-18T08:30:00.000Z', keySource: 'byok',
+        });
+        const queue = createQueue({
+            repoRoot,
+            spawnForge: () => ({ on() {}, once() {}, kill() {}, stdout: null, stderr: null }),
+            runsPerDay: 2,
+            now: () => new Date(Date.UTC(2026, 9, 18, 9, 0, 0)),
+        });
+        const http = await serve(repoRoot, queue);
+
+        assert.equal(
+            (await http.send('POST', '/api/forge', { prompt: 'my second free one' }, ALICE)).status,
+            201, 'only the house run counted',
+        );
+    });
+
+test("a BYOK run's COST does not count toward the instance's cap",
+    { skip: !expressAvailable }, async () => {
+        /*
+         * THE MONEY ASSERTION, and it is about the SUM rather than about who
+         * is refused -- which is why the two tests above do not cover it.
+         * Those pass a keySource into the refusal; this one is about whether
+         * a stored BYOK record inflates the monthly total that the refusal
+         * compares against.
+         *
+         * Getting it wrong is expensive and silent: a user who forges forty
+         * dollars' worth on their own key would pause the free tier for every
+         * stranger on the instance, and the operator's spend page would say
+         * they had spent money they never spent.
+         *
+         * Found by mutating forge/game-json.js:isHouseRun to `return true`
+         * and noticing nothing failed.
+         */
+        const repoRoot = scratch();
+        spentGame(repoRoot, 'alices-own-key-spree', 90.00, { keySource: 'byok' });
+        spentGame(repoRoot, 'a-house-run', 1.00);
+        const http = await serve(repoRoot, cappedQueue(repoRoot, { capCents: 5000 }));
+
+        /* $1 of house spend against a $50 cap -- the $90 is somebody else's
+         * bill and must be invisible here. */
+        const made = await http.send('POST', '/api/forge', { prompt: 'still fine' }, BOB);
+        assert.equal(made.status, 201, await made.text());
+
+        /* And the control: make the HOUSE run expensive instead, same total,
+         * and the cap trips. Without this the test would pass against a cap
+         * that had stopped working. */
+        const other = scratch();
+        spentGame(other, 'a-house-spree', 90.00);
+        const capped = await serve(other, cappedQueue(other, { capCents: 5000 }));
+        assert.equal(
+            (await capped.send('POST', '/api/forge', { prompt: 'not fine' }, BOB)).status,
+            503,
+        );
+    });
 
 test('the cap counts only THIS month, and lifts when the month turns',
     { skip: !expressAvailable }, async () => {
@@ -1035,5 +1321,5 @@ test('the cap is checked before the per-user quotas, so the reason is the real o
 
         const res = await http.send('POST', '/api/forge', { prompt: 'blocked twice over' }, ALICE);
         assert.equal(res.status, 503, 'the cap, not the 429');
-        assert.match((await res.json()).error, /Forging is paused/);
+        assert.match((await res.json()).error, /free tier is paused/);
     });

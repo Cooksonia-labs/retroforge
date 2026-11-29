@@ -49,6 +49,7 @@ import {
     uploadablePath,
 } from '../../cli/build.js';
 import { REFUSED_DIRS, parseManifest, safePath } from '../../server/manifest.js';
+import { API } from '../../cli/args.js';
 
 const SERVER = 'http://127.0.0.1:3000';
 
@@ -94,7 +95,7 @@ function buildServer({
         const path = new URL(String(url)).pathname;
         calls.push({ path, method: options.method ?? 'GET', type: options.headers?.['content-type'] });
 
-        if (path === '/api/build') {
+        if (path === `${API}/build`) {
             uploaded = options.body;
             return {
                 ok: true,
@@ -104,7 +105,7 @@ function buildServer({
                     position: 0,
                     files: 2,
                     target: null,
-                    stream: '/api/build/build_0123456789abcdef/stream',
+                    stream: `${API}/build/build_0123456789abcdef/stream`,
                     ...created,
                 }),
             };
@@ -579,7 +580,7 @@ test('--from-repo posts the name and uploads NOTHING', async () => {
     const sent = [];
     const impl = async (url, options = {}) => {
         const path = new URL(String(url)).pathname;
-        if (path === '/api/build/repo') {
+        if (path === `${API}/build/repo`) {
             sent.push(JSON.parse(options.body));
             return {
                 ok: true,
@@ -588,7 +589,7 @@ test('--from-repo posts the name and uploads NOTHING', async () => {
                     id: 'build_0123456789abcdef',
                     repo: 'octocat/hello-world',
                     target: null,
-                    stream: '/api/build/build_0123456789abcdef/stream',
+                    stream: `${API}/build/build_0123456789abcdef/stream`,
                 }),
             };
         }
@@ -659,7 +660,7 @@ test('--from-repo sends a target only when one was asked for', async () => {
         token: 'rf_pat_x',
         fetchImpl: async (url, options = {}) => {
             const path = new URL(String(url)).pathname;
-            if (path === '/api/build/repo') {
+            if (path === `${API}/build/repo`) {
                 sent.push(JSON.parse(options.body));
                 return {
                     ok: true,
@@ -683,4 +684,31 @@ test('--from-repo sends a target only when one was asked for', async () => {
 
     await buildRepo({ client, repo: 'a/b', target: 'nds', out: () => {}, cwd: scratch() });
     assert.deepEqual(sent[1], { repo: 'a/b', target: 'nds' });
+});
+
+test('THE MANIFEST CARRIES THE PROJECT DIRECTORY WHEN THERE IS ONE', () => {
+    /*
+     * `forge new --local` uploads a tree holding the game AND the shared
+     * engine beside it, because every template's Makefile finds that engine as
+     * a SIBLING -- so the manifest has to say which subdirectory is the
+     * project. A mutation dropping the field survived every other test here:
+     * the flow passed `project` all the way down and the manifest quietly
+     * forgot it, which would build the upload root and report "no Makefile".
+     */
+    const files = [
+        { path: 'sunken-city/Makefile', mode: 0o644, bytes: Buffer.from('all:\n') },
+        { path: 'common/sprite.h', mode: 0o644, bytes: Buffer.from('#pragma once\n') },
+    ];
+
+    const withProject = JSON.parse(gunzipSync(
+        packManifest({ files, target: 'wii', project: 'sunken-city' }),
+    ).toString());
+    assert.equal(withProject.project, 'sunken-city');
+    assert.equal(withProject.target, 'wii');
+    assert.equal(withProject.files.length, 2);
+
+    /* OMITTED, not null, when there is none -- every `forge build` of a
+     * repository, and the shape the server has always received. */
+    const flat = JSON.parse(gunzipSync(packManifest({ files })).toString());
+    assert.equal(Object.hasOwn(flat, 'project'), false);
 });

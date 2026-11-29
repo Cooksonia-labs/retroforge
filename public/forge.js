@@ -10,8 +10,8 @@ import {
     ago, api, displayTitle, drawShot, initChrome, initIntro, makeCard,
     postJson, stateWords, templateWords, toast,
 } from './app.js';
-import { DEFAULT_TARGET, TARGETS, installNote } from './install.js';
 import { wireInstallToCard } from './install-card-view.js';
+import { DEFAULT_TARGET, TARGETS, installNote, templateSupports } from './install.js';
 import { appendLogLine } from './logview.js';
 
 initChrome();
@@ -66,6 +66,9 @@ let watching = null;
  * different console than the one that was built.
  */
 let watchingTarget = DEFAULT_TARGET;
+/* Every console this run is for, so the theatre can say "building for three
+ * consoles" rather than naming one of them and being wrong about the rest. */
+let watchingTargets = [DEFAULT_TARGET];
 
 /* ------------------------------------------------------------------ */
 /* The build theatre                                                   */
@@ -218,6 +221,19 @@ function finish(slug, status, download) {
             target: watchingTarget,
             downloadUrl: download,
         });
+        /*
+         * ONE CONSOLE'S SENTENCE, AND A POINTER TO THE REST when there are
+         * more. This card has one download button and one install note, and
+         * an install note is per console by nature -- a Wii wants the Homebrew
+         * Channel and a GBA wants a flashcart, so there is no sentence that
+         * covers three. The game page draws a row per console; saying so is
+         * better than silently describing one of three as though it were all
+         * of them.
+         */
+        $('zipname').textContent = watchingTargets.length > 1
+            ? `${note.note} Built for ${watchingTargets.length} consoles — `
+                + 'open the game page for the other downloads.'
+            : note.note;
         els.donecard.classList.add('on');
         loadGames();
         return;
@@ -256,9 +272,23 @@ function showRunsOn() {
     if (!line || !els.target) {
         return;
     }
-    const note = installNote(els.target.value);
-    line.textContent = `Runs on: ${note.label} — needs ${note.needs}. `
-        + 'Free, nothing to install, and you can change who sees it later.';
+    /*
+     * EVERY console picked, because this line is the answer to "what am I
+     * about to get". Naming one of three would be the same wrong-machine
+     * problem the single-console version was written to avoid, one level up.
+     *
+     * The HARDWARE requirement is only spelled out for a single pick: three
+     * consoles' `needs` clauses in one sentence is unreadable, and the picker
+     * options carry each one already.
+     */
+    const picked = chosenTargets();
+    const labels = picked.map((one) => installNote(one).label);
+    line.textContent = picked.length === 1
+        ? `Runs on: ${labels[0]} — needs ${installNote(picked[0]).needs}. `
+            + 'Free, nothing to install, and you can change who sees it later.'
+        : `Runs on: ${labels.join(', ')} — one forge, ${picked.length} packages, `
+            + 'each with its own install note on the game page. Free, and you '
+            + 'can change who sees it later.';
 }
 
 /*
@@ -273,22 +303,77 @@ function showRunsOn() {
  * The selected value is preserved across a refill so this can be called more
  * than once without resetting somebody's choice.
  */
+function chosenTargets() {
+    if (!els.target) { return [DEFAULT_TARGET]; }
+    const picked = [...els.target.selectedOptions]
+        .filter((option) => !option.disabled)
+        .map((option) => option.value);
+    /*
+     * The default when NOTHING is selected, which a multiple <select> allows
+     * and a single one does not. Falling back here rather than refusing keeps
+     * the button honest: somebody who never touched the picker gets the Wii,
+     * exactly as before Prompt 46.
+     */
+    return picked.length > 0 ? picked : [DEFAULT_TARGET];
+}
+
 function fillTargets() {
     if (!els.target) { return; }
 
-    const chosen = els.target.value || DEFAULT_TARGET;
+    /*
+     * PRESERVED ACROSS A REFILL, which matters now that this runs again on
+     * every template change. Reading `.value` would keep only the first of
+     * several -- a single <select>'s idea of "the selection" -- and silently
+     * drop the rest of somebody's picks the moment they chose a template.
+     */
+    const chosen = new Set(
+        els.target.options.length > 0 ? chosenTargets() : [DEFAULT_TARGET],
+    );
+    const template = els.template?.value ?? '';
 
     els.target.replaceChildren(...TARGETS.map((target) => {
         const option = document.createElement('option');
         option.value = target;
-        option.textContent = installNote(target).pickerLabel;
-        option.selected = target === chosen;
+
+        /*
+         * GREYED WITH THE REASON IN THE LABEL, before anything is forged --
+         * requirement 2's "never fails late". A `disabled` option cannot be
+         * picked by mouse or keyboard, and its text says WHY rather than just
+         * going pale: "not supported" tells somebody nothing, and naming what
+         * is missing lets them choose something else instead of wondering
+         * whether the site is broken.
+         */
+        const support = templateSupports(template, target);
+        option.textContent = support.ok
+            ? installNote(target).pickerLabel
+            : `${installNote(target).label} — ${support.reason}`;
+        option.disabled = !support.ok;
+        if (!support.ok) {
+            option.title = support.reason;
+        }
+        /* An unsupported console cannot stay selected through a template
+         * change, or the form would submit a combination the server refuses
+         * -- which is the late failure this greying exists to prevent. */
+        option.selected = support.ok && chosen.has(target);
         return option;
     }));
+
+    /*
+     * EVERY PICK GREYED OUT IS POSSIBLE -- choose `platformer` with only the
+     * GBA selected -- so the default comes back rather than leaving the form
+     * with nothing selected and the button refusing on submit.
+     */
+    if (els.target.selectedOptions.length === 0) {
+        const fallback = [...els.target.options].find((option) => !option.disabled);
+        if (fallback) { fallback.selected = true; }
+    }
 }
 
 fillTargets();
 els.target?.addEventListener('change', showRunsOn);
+/* The matrix is per TEMPLATE, so the greying has to be recomputed whenever
+ * that changes -- not only at load. */
+els.template?.addEventListener('change', () => { fillTargets(); showRunsOn(); });
 showRunsOn();
 
 els.form.addEventListener('submit', async (event) => {
@@ -318,12 +403,19 @@ els.form.addEventListener('submit', async (event) => {
             visibility: els.visibility?.value || 'private',
             /* Same rule, and the stakes are the install instructions: a page
              * that showed "GameCube" and forged a Wii game would hand over a
-             * binary for the wrong machine. */
-            target: els.target?.value || 'wii',
+             * binary for the wrong machine.
+             *
+             * EVERY console picked, as a list. Sending only the first would
+             * build one of three and report success -- the server would have
+             * no way to know the others were wanted. */
+            targets: chosenTargets(),
         });
         /* The server's echo rather than the select, so the card describes
-         * what was actually enqueued. */
-        watchingTarget = body.target ?? DEFAULT_TARGET;
+         * what was actually enqueued. The PRIMARY of the list for the install
+         * note, which is per console and cannot describe three at once; the
+         * game page is where every console gets its own row. */
+        watchingTargets = body.targets ?? (body.target ? [body.target] : [DEFAULT_TARGET]);
+        [watchingTarget] = watchingTargets;
         watch(body.slug);
     } catch (error) {
         els.theater.classList.remove('on');

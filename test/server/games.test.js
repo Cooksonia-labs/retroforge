@@ -35,6 +35,7 @@ import {
     STATUS_UNREADABLE,
     DISC_SUFFIX,
     DOWNLOAD_SUFFIX,
+    GC_SUFFIX,
     GBA_SUFFIX,
     GENESIS_SUFFIX,
     N64_SUFFIX,
@@ -713,7 +714,14 @@ test('every package suffix the route serves resolves, and nothing else does', ()
      * builds, packages, and then reports `download: null` on its own page.
      */
     const cases = [
-        { suffix: DOWNLOAD_SUFFIX, kind: /SD package/, targets: ['wii', 'gc'] },
+        { suffix: DOWNLOAD_SUFFIX, kind: /SD package/, targets: ['wii'] },
+        /* gc split off the Wii's row in Prompt 46. The two shared -sd.zip while
+         * a game had exactly one console; a game forged for both wants two
+         * packages, and the second build would simply have overwritten the
+         * first. This row is what proves the new name is served as well as
+         * produced -- it failed first with "packageName('gc') disagrees with
+         * the route's -sd.zip", which is this table doing its job. */
+        { suffix: GC_SUFFIX, kind: /GameCube/, targets: ['gc'] },
         { suffix: PS1_SUFFIX, kind: /PlayStation/, targets: ['ps1'] },
         { suffix: GBA_SUFFIX, kind: /Game Boy Advance/, targets: ['gba'] },
         { suffix: PSP_SUFFIX, kind: /PSP/, targets: ['psp'] },

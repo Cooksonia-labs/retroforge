@@ -21,6 +21,38 @@
 <meta name="twitter:title" content="Studio — Retro Forge">
 <meta name="twitter:description" content="Connect a GitHub repository and have the agent do one task in it, delivered as a pull request you review.">
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="editor.css">
+
+<!-- CodeMirror 6.65.7 from cdnjs, pinned by version AND by hash, with
+     crossorigin because an `integrity` without it is silently not enforced.
+     scripts/check-cdn-pins.sh is the gate. Every hash was computed from the
+     bytes the CDN actually serves, not copied from the cdnjs API.
+
+     CODEMIRROR RATHER THAN MONACO, AND THE REASON IS MEASURED. This build is
+     UMD -- confirmed by reading the first bytes, which test for
+     `module.exports` and then `define.amd` -- so it is two script tags, no
+     bundler, and every byte is SRI-pinnable. monaco-editor on cdnjs is 289
+     files behind an AMD loader that fetches hash-named workers at runtime
+     whose URLs never appear in our HTML, so SRI could pin `loader.js` and
+     NOTHING it loads. "Pinned" would have been a half-truth, and this repo's
+     own rule is plain HTML/CSS/JS with no build step.
+
+     mode/clike is C; it is the only grammar here, and studio-editor.js names
+     no mode for anything else rather than asking for one that is absent.
+
+     If any of this fails to load, studio-editor.js falls back to a plain
+     <textarea> AND SAYS SO on the page. A blank panel would be worse than a
+     plain one. -->
+<link rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/6.65.7/codemirror.min.css"
+      integrity="sha512-uf06llspW44/LZpHzHT6qBOIVODjWtv4MxCricRxkzvopAlSWnTf6hpZTFxuuZcuNE9CBQhqE0Seu1CoRk84nQ=="
+      crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/6.65.7/codemirror.min.js"
+        integrity="sha512-8RnEqURPUc5aqFEN04aQEiPlSAdE0jlFS/9iGgUyNtwFnSKCXhmB6ZTNl7LnDtDWKabJIASzXrzD0K+LYexU9g=="
+        crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/6.65.7/mode/clike/clike.min.js"
+        integrity="sha512-l8ZIWnQ3XHPRG3MQ8+hT1OffRSTrFwrph1j1oc1Fzc9UKVGef5XN9fdO0vm3nW0PRgQ9LJgck6ciG59m69rvfg=="
+        crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
 <body>
 
@@ -32,6 +64,7 @@
       <a href="index.html">Make a game</a>
       <a href="gallery.html">Gallery</a>
       <a href="studio.html" aria-current="page">Studio</a>
+      <a href="docs.html">API</a>
       <a href="about.html">About</a>
     </nav>
     <div class="headctl">
@@ -79,6 +112,142 @@
         </details>
       </section>
 
+      <!--
+        THE WORKSPACE IS GATED SEPARATELY FROM CONNECT, and that is deliberate
+        rather than untidy. /api/github reports `available:false` unless five
+        things are configured, so a workspace nested inside the connect gate
+        would be invisible on every instance nobody has set up an OAuth app
+        for. Everything below reads local disk -- a clone, its PLAN.md, its
+        toolchain, the session ledger -- and needs no credential at all.
+
+        No console list, no milestone and no table is written here: every row
+        comes from studio-plan.js, studio-matrix.js or studio-tree.js at
+        runtime. The markup holds only headings and empty states, so a page
+        with JavaScript off says something true.
+      -->
+      <section class="block" id="ws-section" aria-labelledby="ws-h" hidden>
+        <div class="sechead"><h2 id="ws-h">Workspace</h2></div>
+        <p class="note" id="ws-state">Looking for projects on this server…</p>
+
+        <div class="toolbar" id="ws-pick" hidden>
+          <label class="fieldlab" for="project">Project</label>
+          <select id="project" aria-label="Which project"></select>
+          <span class="spacer"></span>
+          <span class="note" id="ws-detected"></span>
+        </div>
+
+        <div class="wsgrid block">
+          <div class="panel">
+            <h3>Files</h3>
+            <p class="note">What the agent can see — build output, dotfiles and
+              binaries are hidden from it and from this.</p>
+            <p class="note" id="tree-note" hidden></p>
+            <ul class="tree" id="tree"></ul>
+          </div>
+
+          <div class="panel">
+            <h3>Consoles</h3>
+            <p class="note">Every target Retro Forge builds. A studio project
+              builds as exactly one of them, marked below.</p>
+            <ul class="conlist" id="consoles"></ul>
+          </div>
+        </div>
+
+        <!-- Prompt 47. The editor, the build, and what the compiler said.
+             Between the file list and the plan because that is the order the
+             work happens in: pick a file, change it, build it, read the
+             errors. No AI is involved in any of it -- the session button
+             further down is the only thing here that spends a token. -->
+        <div class="panel block" id="ed-panel" hidden>
+          <h3>Editor</h3>
+          <p class="note" id="ed-state">Pick a file on the left to open it.</p>
+
+          <div class="edhead" id="ed-head" hidden>
+            <code id="ed-path">—</code>
+            <span class="note" id="ed-meta"></span>
+            <button class="btn small" id="ed-save" type="button">Save</button>
+            <button class="btn small quiet" id="ed-build" type="button">Build</button>
+          </div>
+
+          <!-- The agent half of the loop. Deliberately BELOW the editor and
+               separate from Save and Build: those three cost nothing and this
+               one spends tokens, so it should not sit in the same row as the
+               buttons somebody presses without thinking. -->
+          <div class="askbox" id="ask-box" hidden>
+            <label class="fieldlab" for="ask-prompt">Ask the agent</label>
+            <input id="ask-prompt" type="text" maxlength="2000" autocomplete="off"
+                   placeholder="make the sharks turn faster"
+                   aria-describedby="ask-note">
+            <button class="btn small quiet" id="ask-go" type="button">Ask</button>
+          </div>
+          <p class="note" id="ask-note">Changes land as an ordinary commit on the
+            same branch, beside the ones you make by hand. Select code first to
+            point the agent at it.</p>
+          <p class="note" id="ask-status" hidden></p>
+          <!-- Save COMMITS on the agent/* branch rather than merely writing,
+               and the reason is not convenience: a reused clone is hard-reset
+               before every session, so an uncommitted edit does not survive
+               to the next one. -->
+          <div id="ed-mount" hidden></div>
+          <p class="note" id="ed-status" hidden></p>
+
+          <h3 style="margin-top:22px">Problems</h3>
+          <p class="note" id="pb-note">No build yet.</p>
+          <ul class="problems" id="pb-list"></ul>
+        </div>
+
+        <div class="panel block">
+          <h3>The plan</h3>
+          <p class="note">Read live from the project's <code>PLAN.md</code>. A
+            session resumes the first milestone that is not done.</p>
+          <p class="note" id="plan-note" hidden></p>
+          <div class="bar">
+            <!-- A plain progress element rather than a drawn bar, the same
+                 reasoning as admin.html's: it is announced to a screen reader
+                 with no extra markup. -->
+            <progress id="plan-bar" max="1" value="0"></progress>
+            <span class="note" id="plan-count"></span>
+          </div>
+          <div class="plan" id="plan"></div>
+        </div>
+
+        <div class="panel block">
+          <h3 id="matrix-h">What this instance has built</h3>
+          <!--
+            THE HEADING NAMES THE INSTANCE, NOT THE PROJECT, and the sentence
+            under it says so again. There is no per-repository build history
+            anywhere: a studio session builds for exactly one console, the
+            attempt is recorded without it, `git clean -fdx` destroys the
+            target stamp every session, and game.json keeps one build. Nine
+            cells about this repository would be invented. These rows are the
+            real thing next to it.
+          -->
+          <p class="note">One row per console, from the games forged here — not
+            from the connected repository, which has no per-console build
+            history to read. A console nobody has asked for says so.</p>
+          <table class="kvtable">
+            <thead><tr><th>Console</th><th>Last build</th><th>Status</th></tr></thead>
+            <tbody id="matrix"></tbody>
+          </table>
+        </div>
+
+        <div class="panel block">
+          <h3>The last session</h3>
+          <p class="note" id="session-note">No session has run against this project yet.</p>
+          <div class="toolbar">
+            <button class="btn quiet small" id="run-session" type="button">Run the next milestone</button>
+            <span class="note" id="run-session-state"></span>
+            <span class="spacer"></span>
+            <a class="btn" id="pr-link" rel="noreferrer" hidden>Review diff → PR</a>
+          </div>
+          <p class="note" id="session-cost"></p>
+          <!-- The one always-dark surface on the page, in both themes: the
+               console tokens are identical in light and dark on purpose. -->
+          <div class="console" id="agent-log" role="log" aria-label="Agent session log"></div>
+          <p class="note" id="log-note" hidden></p>
+        </div>
+      </section>
+
       <section class="block" id="task-section" aria-labelledby="task-h" hidden>
         <h2 id="task-h">Give it a task</h2>
         <div class="toolbar">
@@ -89,7 +258,7 @@
           </select>
         </div>
         <p class="note" id="repo-note" hidden></p>
-        <label class="vis" for="task">What should it do?</label>
+        <label class="fieldlab" for="task">What should it do?</label>
         <textarea id="task" rows="3" placeholder="add a CONTRIBUTING file explaining how to open a pull request"></textarea>
         <div class="toolbar">
           <button class="btn" id="run" type="button">Run the task</button>
@@ -118,7 +287,7 @@
         <p>New games for classic consoles — written and compiled by AI, played on real hardware.</p>
       </div>
       <div><h4>Make</h4>
-        <a href="index.html">Make a game</a><a href="gallery.html">Gallery</a><a href="studio.html">Studio</a></div>
+        <a href="index.html">Make a game</a><a href="gallery.html">Gallery</a><a href="studio.html">Studio</a><a href="docs.html">API</a></div>
       <div><h4>Playing</h4>
         <a href="about.html#main">Putting a game on an SD card</a><a href="about.html#main">What you need</a></div>
       <div><h4>About</h4>

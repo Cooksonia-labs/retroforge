@@ -57,6 +57,9 @@ import { createApp } from './app.js';
 import { createQueue } from './queue.js';
 import { createSessions, githubProvider } from './auth.js';
 import { KEY_ENV, createTokenStore, parseTokenKey } from './github-tokens.js';
+import {
+    BYOK_DIR, createByokStore, parseTokenKey as parseByokKey,
+} from './byok.js';
 import { repoTask } from '../forge/repo-task.js';
 import { loadLimits } from './limits.js';
 import { PAT_DIR, createPatStore } from './pat.js';
@@ -198,6 +201,32 @@ export function readGitHub({ env = process.env, repoRoot = REPO_ROOT, auth = {} 
     };
 }
 
+/**
+ * The BYOK key store, or null meaning "nobody can store a key here".
+ *
+ * A sibling of readGitHub for the same reasons, and it shares the same
+ * RETROFORGE_TOKEN_KEY -- which is on purpose rather than for convenience.
+ * Both are credentials this server has to be able to RECOVER in order to use
+ * them, which is exactly the property that distinguishes them from Prompt
+ * 36's access tokens (stored as sha256, never recovered, no key needed). A
+ * second variable would mean two things to rotate, two ways to be half
+ * configured, and one more line in .env.example that an operator can skip.
+ *
+ * UNLIKE readGitHub this does NOT require sessions. A single-operator server
+ * -- no provider, loopback only -- has exactly one user who may perfectly
+ * well want their runs on their own key rather than on whatever the shell
+ * exported. Requiring accounts for that would make the single-operator case
+ * the only one that cannot choose how it pays.
+ */
+export function readByok({ env = process.env, repoRoot = REPO_ROOT } = {}) {
+    /* Throws on a malformed key; null when simply unset. */
+    const key = parseByokKey(env[KEY_ENV]);
+    if (!key) {
+        return null;
+    }
+    return createByokStore({ dir: join(repoRoot, BYOK_DIR), key });
+}
+
 function readPort(raw) {
     if (raw === undefined || raw === '') {
         return DEFAULT_PORT;
@@ -239,6 +268,7 @@ export async function start({
         tokens: createPatStore({ dir: join(repoRoot, PAT_DIR) }),
     };
     const github = readGitHub({ env, repoRoot, auth });
+    const byok = readByok({ env, repoRoot });
 
     const queue = createQueue({
         repoRoot,
@@ -247,9 +277,11 @@ export async function start({
         storedPerUser: limits.maxStoredGamesPerUser,
         maxBuildMs: limits.maxBuildMinutesPerRun * 60_000,
         monthlyCapCents: limits.monthlySpendCapUsdCents,
+        /* Prompt 37: read at spawn time to decide whose key a run spends. */
+        byok,
     });
     const app = await createApp({
-        repoRoot, queue, auth, limits, github,
+        repoRoot, queue, auth, limits, github, byok,
         /*
          * Set by docker-compose.yml, where Caddy terminates TLS in front of
          * this. Without it the OAuth redirect_uri is built with an http://

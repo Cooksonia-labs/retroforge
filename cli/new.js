@@ -34,6 +34,7 @@ import { basename, join, resolve } from 'node:path';
 
 import { CliError, buildFailed } from './errors.js';
 import { events } from './sse.js';
+import { API } from './args.js';
 
 /** Where packages land unless --out says otherwise. */
 export const DEFAULT_OUT = 'dist';
@@ -168,6 +169,7 @@ export async function newGame({
     client,
     prompt,
     target = null,
+    targets = null,
     visibility = null,
     out = (line) => process.stdout.write(`${line}\n`),
     outDir = DEFAULT_OUT,
@@ -179,14 +181,29 @@ export async function newGame({
         throw new CliError('forge new needs a prompt: forge new "a game about ..."');
     }
 
-    const started = await client.post('/api/forge', {
+    /*
+     * BOTH KEYS, and the reason is that this package is published and a
+     * stranger's copy may be older or newer than the server it talks to.
+     * `targets` is what a Prompt 46 server reads; `target` is what one that
+     * predates it reads, and sending both means a single console works
+     * against either. A LIST against an old server builds the first console,
+     * which is the honest degradation -- it cannot build what it has never
+     * heard of.
+     */
+    const started = await client.post(`${API}/forge`, {
         prompt,
+        ...(targets && targets.length > 0 ? { targets } : {}),
         ...(target ? { target } : {}),
         ...(visibility ? { visibility } : {}),
     }, { what: 'starting a forge' });
 
     if (!json) {
-        out(`forging ${started.slug} for ${started.target ?? 'wii'} `
+        /* The SERVER's answer, never the argument: it resolves the default
+         * and is the authority on what it accepted. An older one answers
+         * with `target` alone, which is why both are read. */
+        const forging = started.targets
+            ?? (started.target ? [started.target] : ['wii']);
+        out(`forging ${started.slug} for ${forging.join(', ')} `
             + `(${started.visibility ?? 'private'})`);
         if (started.position) {
             out(`  queued at position ${started.position}`);
@@ -196,13 +213,18 @@ export async function newGame({
     }
 
     /*
-     * The server told us where its own log is. Building
-     * `/api/forge/${slug}/stream` here instead would be a second copy of a
-     * route shape, and the 201 already carries it.
+     * The server told us where its own log is, and the fallback is only for
+     * a server too old to say. Constructing the path instead would be a
+     * second copy of a route shape -- and Prompt 37 is the prompt that moved
+     * those routes under /api/v1, so the fallback below is now the version
+     * THIS client was built against rather than a universal truth. The 201's
+     * link is the one that stays right across versions, which is why
+     * test/cli/new.test.js pins that it is followed with a fixture pointing
+     * somewhere else entirely.
      */
     const done = await follow({
         client,
-        streamPath: started.stream ?? `/api/forge/${encodeURIComponent(started.slug)}/stream`,
+        streamPath: started.stream ?? `${API}/forge/${encodeURIComponent(started.slug)}/stream`,
         out,
         quiet: json,
     });

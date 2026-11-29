@@ -37,13 +37,15 @@ import {
 } from 'node:fs';
 import { EventEmitter } from 'node:events';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
 import { createApp, loadExpress } from '../../server/app.js';
 import { SESSION_COOKIE, createSessions } from '../../server/auth.js';
 import { createPatStore } from '../../server/pat.js';
 import { createQueue } from '../../server/queue.js';
-import { outputDir, repoBuildArgv, sourceDir } from '../../server/build-jobs.js';
+import {
+    outputDir, repoBuildArgv, sourceDir, stageProjectAs,
+} from '../../server/build-jobs.js';
 import { MANIFEST_CONTENT_TYPE } from '../../server/manifest.js';
 import { API_CODES } from '../../server/codes.js';
 
@@ -104,8 +106,12 @@ function scratch() {
  */
 function stubSpawn({ exitCode = 0, artifacts = {}, lines = ['cc main.c'] } = {}) {
     const spawned = [];
-    const impl = ({ repoRoot, dir, target, log }) => {
-        spawned.push({ dir, target, log });
+    const impl = ({ repoRoot, dir, target, log, project = null }) => {
+        /* `project` is recorded because the ROUTE forwarding it is a separate
+         * fact from the manifest parsing it: a route that dropped the field
+         * would stage the right tree and build the wrong directory, and the
+         * error would be "no Makefile" about a Makefile that is right there. */
+        spawned.push({ dir, target, log, project });
         mkdirSync(dirname(log), { recursive: true, mode: 0o700 });
         writeFileSync(log, '# Build log\n\n', { mode: 0o600 });
 
@@ -800,4 +806,137 @@ test('repo: it needs the build scope, like an upload does',
         });
         assert.equal(res.status, 403);
         assert.equal((await res.json()).code, 'scope_required');
+    });
+
+test('THE ROUTE FORWARDS THE PROJECT DIRECTORY TO THE BUILD',
+    { skip: !expressAvailable }, async () => {
+        /*
+         * A forged game only compiles beside the shared engine -- every
+         * template's Makefile finds it as a SIBLING -- so a self-contained
+         * upload has two directories in it and the project is the inner one.
+         * server/manifest.js explains why that cannot be expressed any other
+         * way; this asserts the route actually passes it on.
+         *
+         * A mutation dropping `project` from this call survived the manifest
+         * tests entirely, which is why this test exists: parsing the field and
+         * acting on it are two facts, and only one of them was covered.
+         */
+        const forge = stubSpawn();
+        const http = await serve({ spawn: forge.impl });
+
+        const created = await http.upload({
+            project: 'sunken-city',
+            target: 'wii',
+            files: [
+                file('common/sprite.h', '#pragma once\n'),
+                file('sunken-city/Makefile', 'all:\n\t@true\n'),
+                file('sunken-city/source/main.c', 'int main(void) { return 0; }\n'),
+            ],
+        });
+        assert.equal(created.status, 201);
+        const body = await created.json();
+        assert.equal(body.files, 3, 'the engine was not staged with the game');
+
+        /*
+         * The build was told which SUBDIRECTORY to compile -- and it is the
+         * build id rather than the uploaded name, because `stageProjectAs`
+         * renames it. See the test further down for why: artefacts land in
+         * `dist/<basename of the game dir>` and the route reads `dist/<id>`.
+         */
+        assert.equal(forge.spawned.length, 1);
+        assert.equal(forge.spawned[0].project, body.id);
+        assert.notEqual(forge.spawned[0].project, null, 'the project was dropped');
+        assert.equal(forge.spawned[0].target, 'wii');
+
+        /* And both directories really exist on disk, so `../common` resolves
+         * from the project -- asserted on the filesystem, because that is
+         * what the Makefile reads rather than what the route returned. */
+        const staged = forge.spawned[0].dir;
+        assert.ok(existsSync(join(staged, body.id, 'Makefile')));
+        assert.ok(existsSync(join(staged, 'common', 'sprite.h')));
+    });
+
+test('an ordinary flat upload forwards NO project', { skip: !expressAvailable }, async () => {
+    /* The control. `project: undefined` rather than a stray '' or '.', either
+     * of which buildArgv would join onto the directory. */
+    const forge = stubSpawn();
+    const http = await serve({ spawn: forge.impl });
+    assert.equal((await http.upload(ORDINARY)).status, 201);
+    assert.equal(forge.spawned[0].project, null);
+});
+
+test('THE COMPILED DIRECTORY IS NAMED THE BUILD ID, so artefacts land where the route looks',
+    { skip: !expressAvailable }, async () => {
+        /*
+         * The invariant a named project broke, found by a real `forge new
+         * --local` run and by nothing in this file: build.sh writes artefacts
+         * to `dist/<basename of the game dir>` and the artifact route
+         * enumerates `dist/<id>`. Until a manifest could name a project those
+         * were the same string by construction, because the directory being
+         * compiled WAS `<builds>/<hash>/<id>`.
+         *
+         * With a project, the game moved to `.../<id>/<slug>` -- so artefacts
+         * went to `dist/<slug>`, the route found none, and the build reported
+         * BUILT with nothing to download. Every test here stubs the spawn and
+         * no stub writes to dist/, so the whole suite was green.
+         *
+         * `stageProjectAs` renames the staged project to the id, restoring the
+         * invariant rather than teaching the route a second place to look --
+         * which would have been a smaller diff and a cross-user leak, since
+         * two accounts building the same slug would share `dist/<slug>`.
+         */
+        const forge = stubSpawn();
+        const http = await serve({ spawn: forge.impl });
+
+        const created = await http.upload({
+            project: 'sunken-city',
+            target: 'wii',
+            files: [
+                file('common/sprite.h', '#pragma once\n'),
+                file('sunken-city/Makefile', 'all:\n\t@true\n'),
+            ],
+        });
+        assert.equal(created.status, 201);
+        const { id } = await created.json();
+
+        /* The build was pointed at a directory named the BUILD ID. */
+        assert.equal(forge.spawned[0].project, id);
+        const compiled = join(forge.spawned[0].dir, forge.spawned[0].project);
+        assert.ok(existsSync(join(compiled, 'Makefile')), 'the game is not in the renamed dir');
+        assert.equal(basename(compiled), id,
+            'the compiled directory is not named the build id');
+
+        /* `../common` still resolves from it -- the rename must not have
+         * moved the game away from its engine. */
+        assert.ok(existsSync(join(compiled, '..', 'common', 'sprite.h')));
+        /* And the old name is gone, so nothing compiles it twice. */
+        assert.equal(existsSync(join(forge.spawned[0].dir, 'sunken-city')), false);
+    });
+
+test('an upload naming a path shaped like a build id is refused',
+    { skip: !expressAvailable }, async () => {
+        /*
+         * `stageProjectAs` renames the project onto the build id, so an upload
+         * that already contains a directory with that name would be clobbered
+         * -- or would clobber. Ids are random, so this is attacker-adjacent
+         * rather than reachable by accident, and refusing is still the right
+         * answer: the alternative compiles a directory whose contents the
+         * uploader chose under a name the server chose.
+         *
+         * Driven through stageProjectAs directly, because the id is generated
+         * inside the route and cannot be predicted from outside it.
+         */
+        const dir = join(scratch(), 'upload');
+        const id = 'build_0123456789abcdef';
+        mkdirSync(join(dir, 'sunken-city'), { recursive: true });
+        mkdirSync(join(dir, id), { recursive: true });
+        writeFileSync(join(dir, 'sunken-city', 'Makefile'), 'all:\n');
+
+        assert.throws(() => stageProjectAs({ dir, project: 'sunken-city', id }),
+            /contains a path called "build_0123456789abcdef"/);
+
+        /* A project that was never written is named, rather than renaming
+         * nothing and compiling an empty directory. */
+        assert.throws(() => stageProjectAs({ dir, project: 'not-written', id: 'build_x' }),
+            /is named as the project directory and was not written/);
     });

@@ -51,8 +51,40 @@ cd "$REPO_ROOT"
 # hands while he is holding a console. Scoped to that folder rather than all of
 # docs/: the older documents there have never been gated and widening to them
 # is its own piece of work, not a side effect of this one.
+#
+# AND docs/COMPUTE.md, added by Prompt 44 -- named explicitly rather than by
+# widening to docs/*.md, which would pull in the ungated older files and make
+# that prompt's change look like their bug.
+#
+# WHAT THAT ACTUALLY BUYS, STATED HONESTLY, because the count below did not
+# move when it was added and the reason is worth knowing. The extractor further
+# down matches four prefixes -- templates*, test, scripts, docs -- and
+# COMPUTE.md cites `forge/`, `server/`, `games/` and `state/` paths, none of
+# which it sees. So the file is in the list, its `foo()` and `file.c:NNN`
+# references ARE checked, and its MODULE paths are not. It is here so that the
+# day it cites one of the four, the check is already on.
+#
+# WIDENING THE PREFIXES IS ITS OWN PIECE OF WORK, and it was measured before
+# being left alone: adding forge|server|cli|public|toolchain|games|state takes
+# the tally from 90 paths to 115 and reports SIX dead, of which at least four
+# are false:
+#
+#   retroforge/toolchain-gba   a DOCKER IMAGE NAME -- the pattern matches
+#                              `forge/toolchain-gba` out of the middle of it
+#   state/sessions/            a runtime directory, gitignored, correctly cited
+#   state/connections/         the same
+#
+# So the widening needs an exclusion for image names and a notion of
+# runtime-only paths before it would be an improvement rather than four new
+# false alarms. Recorded here so the next person does not re-derive it.
+#
+# AND A NOTE ON READING THIS GATE'S OUTPUT: the counts did not move when
+# COMPUTE.md was first added, which is how the gap above was found at all. A
+# tally that stays the same is how you learn a new file is not being scanned --
+# the pass said nothing about it either way.
 readonly DOCS="$(ls templates*/README.md templates*/CUSTOMIZING.md \
                    templates*/*/README.md \
+                   docs/COMPUTE.md \
                    docs/followups/*.md 2>/dev/null | tr '\n' ' ')"
 
 status=0

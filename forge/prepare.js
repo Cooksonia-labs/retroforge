@@ -267,7 +267,26 @@ function finishPreparing({
  *   instructions: string, conduct: object, pick: object,
  * }}
  */
-export function prepareFromTemplate({ prompt, repoRoot, options = {}, deps, say }) {
+export function prepareFromTemplate({
+    prompt, repoRoot, options = {}, deps, say,
+    /*
+     * WHERE THE GAME IS WRITTEN, and a parameter rather than a constant only
+     * since Prompt 44.
+     *
+     * Every forge this server runs puts the game in `games/<slug>`, and that
+     * is still the default. `forge new --local` needs the same scaffold -- the
+     * same template pick, the same rename, the same instructions -- WITHOUT a
+     * half-finished game directory appearing in the repo for a run happening
+     * on somebody else's machine. So it scaffolds into a temp tree, reads the
+     * files back out, and deletes it.
+     *
+     * Joined with the slug here, so one place decides what a game directory is
+     * called. `prepareFromParent` deliberately does NOT take this: a remix
+     * reads its parent out of the repo and is a server-side forge by
+     * definition.
+     */
+    gamesRoot = null,
+}) {
     /* Names first: a prompt that cannot become a directory name fails before
      * anything has been written. */
     const slug = slugify(prompt);
@@ -312,7 +331,7 @@ export function prepareFromTemplate({ prompt, repoRoot, options = {}, deps, say 
     const pick = pickTemplate(prompt, catalog, { override: options.template ?? null });
     const template = templateByName(catalog, pick.name);
 
-    const gameDir = join(repoRoot, 'games', slug);
+    const gameDir = join(gamesRoot ?? join(repoRoot, 'games'), slug);
 
     say(`forge: "${prompt}"`);
     say(`forge: template ${pick.name} -- ${pick.reason}`);

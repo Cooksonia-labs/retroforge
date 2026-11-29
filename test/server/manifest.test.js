@@ -37,6 +37,7 @@ import {
     safePath,
     writeManifest,
 } from '../../server/manifest.js';
+import { buildArgv } from '../../server/build-jobs.js';
 import { TARGETS } from '../../forge/game-json.js';
 
 function scratch() {
@@ -420,4 +421,141 @@ test('nothing a manifest can say writes outside the directory it was given', () 
 
     assert.equal(existsSync(canary), false, 'something escaped');
     assert.deepEqual(readdirSync(root).sort(), ['inside']);
+});
+
+/* ------------------------------------------- a project in a subdirectory */
+
+test('ABSENT `project` MEANS THE ROOT, exactly as before', () => {
+    /*
+     * The positive control for the whole feature, and the compatibility
+     * claim: every upload that existed before this field reads identically.
+     */
+    const parsed = parseManifest(JSON.stringify(ORDINARY));
+    assert.equal(parsed.project, null);
+    /* And explicitly null, which is what a client that always sends the field
+     * will send for a flat tree. */
+    assert.equal(parseManifest(JSON.stringify({ ...ORDINARY, project: null })).project, null);
+    assert.equal(
+        parseManifest(JSON.stringify({ ...ORDINARY, project: undefined })).project, null,
+    );
+});
+
+test('A NAMED PROJECT IS THE ONLY WAY TO UPLOAD A FORGED GAME', () => {
+    /*
+     * Not a convenience. Every template's Makefile finds the shared engine as
+     * a SIBLING -- `$(wildcard ../common ../../templates/common)` for the
+     * devkitPPC trees, `$(wildcard ../../templates ../templates)` for the rest
+     * -- and the Makefile's own guard fails the build when neither exists. The
+     * engine is shared by every game in the repo and is not copied into one.
+     *
+     * `safePath` refuses `..`, correctly, so a flat manifest cannot say "the
+     * engine is one level up". Naming the project says the same thing from the
+     * other end, and the layout below is the one `forge new --local` produces.
+     */
+    const parsed = parseManifest(JSON.stringify({
+        project: 'sunken-city',
+        target: 'wii',
+        files: [
+            file('common/sprite.h', '#pragma once\nvoid sprite_draw(void);\n'),
+            file('common/sprite.c', 'void sprite_draw(void) {}\n'),
+            file('sunken-city/Makefile', 'COMMON := $(wildcard ../common)\n'),
+            file('sunken-city/source/main.c', 'int main(void) { return 0; }\n'),
+        ],
+    }));
+
+    assert.equal(parsed.project, 'sunken-city');
+    assert.equal(parsed.target, 'wii');
+    assert.equal(parsed.files.length, 4);
+
+    /* And it writes out as that shape, so `../common` resolves from the
+     * project directory. Asserted on the filesystem rather than on the parse,
+     * because the parse is not what the Makefile reads. */
+    const dir = join(scratch(), 'upload');
+    writeManifest({ files: parsed.files, dir });
+    assert.ok(existsSync(join(dir, 'sunken-city', 'Makefile')));
+    assert.ok(existsSync(join(dir, 'common', 'sprite.h')));
+    assert.ok(
+        existsSync(join(dir, 'sunken-city', '..', 'common', 'sprite.h')),
+        'the engine is not where the Makefile looks for it',
+    );
+});
+
+test('a project directory holding NO FILES is refused', () => {
+    /*
+     * A misspelled `project` would otherwise build an empty directory: the
+     * toolchain reports no Makefile, and the uploader goes looking for a
+     * problem in their source rather than in the one field that was wrong.
+     */
+    assert.throws(() => parseManifest(JSON.stringify({
+        project: 'sunken-citty',
+        files: [file('sunken-city/Makefile', 'all:\n')],
+    })), (error) => {
+        assert.ok(error instanceof ManifestError);
+        assert.match(error.message, /named as the project directory, and no/);
+        return true;
+    });
+
+    /* A PREFIX is not a directory: `sunken` must not be satisfied by
+     * `sunken-city/Makefile`, which a bare startsWith on the name would
+     * accept and then build nothing. */
+    assert.throws(() => parseManifest(JSON.stringify({
+        project: 'sunken',
+        files: [file('sunken-city/Makefile', 'all:\n')],
+    })), /no\nuploaded file is inside it|no uploaded file is inside it/);
+});
+
+test('a project path gets the SAME scrutiny as a file path', () => {
+    /*
+     * It becomes part of one. A `project` that could traverse would place the
+     * build outside the upload directory entirely.
+     *
+     * THE MESSAGE IS ASSERTED, NOT JUST THE THROW, and the first version of
+     * this test did only the latter -- which made it pass against a build
+     * where `safePath` had been removed from this field entirely. The
+     * "no uploaded file is inside it" check further down threw instead, for
+     * the same inputs, so the test was green and the validator was gone.
+     *
+     * Two refusals that both fire on the same input are worth having; a test
+     * that cannot tell them apart is not. The message is also the only thing
+     * that tells an uploader WHICH field is wrong.
+     */
+    for (const bad of [
+        '../OUTSIDE', '/etc', 'a/../../OUTSIDE', '..', '.', '',
+        'a\\b', 'with space', '.git', 'node_modules', 'a/.git/b',
+    ]) {
+        assert.throws(() => parseManifest(JSON.stringify({
+            project: bad,
+            files: [file('a/Makefile', 'all:\n')],
+        })), (error) => {
+            assert.ok(error instanceof ManifestError, JSON.stringify(bad));
+            assert.match(
+                error.message,
+                /is not a project\s+directory this server will build/,
+                `${JSON.stringify(bad)} was refused, but not as a bad path`,
+            );
+            return true;
+        }, JSON.stringify(bad));
+    }
+
+    /* A nested project IS allowed -- `games/sunken-city` is a real shape. */
+    const nested = parseManifest(JSON.stringify({
+        project: 'games/sunken-city',
+        files: [file('games/sunken-city/Makefile', 'all:\n')],
+    }));
+    assert.equal(nested.project, join('games', 'sunken-city'));
+});
+
+test('the build argv points at the PROJECT, not the upload root', () => {
+    /*
+     * The other half. A manifest that named a project and an argv that ignored
+     * it would stage the right tree and then build the wrong directory -- and
+     * the error would be "no Makefile", about a Makefile that is right there.
+     */
+    assert.deepEqual(buildArgv({ dir: '/w/builds/b1' }),
+        ['forge/cli.js', 'import', '/w/builds/b1']);
+    assert.deepEqual(buildArgv({ dir: '/w/builds/b1', project: 'sunken-city' }),
+        ['forge/cli.js', 'import', join('/w/builds/b1', 'sunken-city')]);
+    /* --target still rides along, since a forged game's console is known. */
+    assert.deepEqual(buildArgv({ dir: '/w/b', project: 'g', target: 'wii' }),
+        ['forge/cli.js', 'import', join('/w/b', 'g'), '--target', 'wii']);
 });

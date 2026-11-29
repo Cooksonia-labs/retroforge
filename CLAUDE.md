@@ -777,6 +777,38 @@ stale entry here reads as a live request.
   Granting Screen Recording would buy only a windowed screenshot of a window
   that never shows a game.
 
+## LAUNCH RULE: all three compute modes work before the site goes public
+
+**BELOW the first `---`, like the three blocks above it, and for their reason.**
+`forge/instructions.js` sends every forge agent the lead plus *Language rules*
+and *Hard rules* and nothing else, and `test/forge/instructions.test.js` caps
+that lead at 6,000 bytes. An agent writing a Wii game can act on none of this
+and is charged for every byte of it.
+
+**The site does not go public until a test game forges end to end in each of
+the three ways a user can pay, and the AI & usage page reflects each one
+correctly.** This ships day one, not later. The three are, in full:
+
+1. **the free tier** — the operator's key, counted against the daily allowance
+   and the monthly cap;
+2. **a user's own API key** — Anthropic *and* OpenAI, both stored encrypted,
+   both checked against their own vendor on save;
+3. **`forge new --local`** — the agent on the user's machine through their own
+   signed-in CLI, the build here.
+
+**Why it is a launch rule rather than a feature.** Today every run spends the
+operator's money on the operator's key, which caps the product at whatever he
+is willing to pay: a public site where strangers forge games on the house key
+is a site with a bill attached to every visitor. Modes 2 and 3 are not
+conveniences, they are the thing that makes the front door openable.
+
+**What counts as working.** A page that offers a mode is a promise, so "the
+code is there" is not the bar — the bar is a game that came out.
+`docs/COMPUTE.md` is the user-facing half and says who pays and where the
+model runs for each. The honest-reporting rule applies here harder than anywhere: a mode
+that has not been run end to end is listed as unproven, by name, rather than
+described in the present tense.
+
 ## Reference
 
 - `PLATFORM_PLAN.md` — what the product is and why.

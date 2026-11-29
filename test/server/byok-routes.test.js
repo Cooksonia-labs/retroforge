@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 
 import { createApp, loadExpress } from '../../server/app.js';
-import { createByokStore } from '../../server/byok.js';
+import { KEY_PROVIDERS, createByokStore } from '../../server/byok.js';
 import { createPatStore } from '../../server/pat.js';
 import { createSessions } from '../../server/auth.js';
 
@@ -107,7 +107,16 @@ test('a browser session can add a key, see it, and remove it',
         const http = await serve();
 
         const before = await (await http.send('GET', '/api/me/key', http.asSession)).json();
-        assert.deepEqual(before, { byok: false, broken: false });
+        assert.equal(before.byok, false);
+        assert.equal(before.broken, false);
+        /*
+         * Prompt 44 added `providers` to this body, additively -- the two
+         * assertions above are the v1 contract and are unchanged. Every
+         * provider is present and false, which is what lets a page draw a
+         * form per vendor without having to know the list itself.
+         */
+        assert.deepEqual(Object.keys(before.providers).sort(), [...KEY_PROVIDERS].sort());
+        assert.ok(KEY_PROVIDERS.every((name) => before.providers[name].byok === false));
 
         const added = await http.send('PUT', '/api/me/key', http.asSession, { apiKey: A_KEY });
         assert.equal(added.status, 201);
@@ -121,10 +130,17 @@ test('a browser session can add a key, see it, and remove it',
 
         const removed = await http.send('DELETE', '/api/me/key', http.asSession);
         assert.equal(removed.status, 200);
-        assert.deepEqual(await removed.json(), { byok: false, removed: true });
+        assert.deepEqual(await removed.json(),
+            /* `provider` is additive too, and it is worth saying which key was
+             * removed now that an account can hold two. */
+            { byok: false, provider: 'anthropic', removed: true });
 
         const after = await (await http.send('GET', '/api/me/key', http.asSession)).json();
-        assert.deepEqual(after, { byok: false, broken: false });
+        assert.equal(after.byok, false);
+        assert.equal(after.broken, false);
+        assert.equal(after.keyHint, undefined, 'a removed key left its hint behind');
+        /* Every vendor back to nothing, not just the one that was removed. */
+        assert.ok(KEY_PROVIDERS.every((name) => after.providers[name].byok === false));
     });
 
 test('no response from these routes ever contains the key',
@@ -306,12 +322,21 @@ test('usage reports a BROKEN key as broken, and meters the house tier',
          * decrypt is on the house tier whether they realise it or not, and
          * this is the route that tells them. */
         const http = await serve({
-            byok: { describe: () => ({ byok: true, broken: true, error: 'will not decrypt' }) },
+            byok: {
+                describe: () => ({ byok: true, broken: true, error: 'will not decrypt' }),
+                /* The usage route reads describeAll since Prompt 44, so an
+                 * OpenAI-only account is not reported as having no key. */
+                describeAll: () => ({
+                    anthropic: { byok: true, broken: true, error: 'will not decrypt' },
+                    openai: { byok: false, broken: false },
+                }),
+            },
         });
 
         const usage = await (await http.send('GET', '/api/me/usage', http.asSession)).json();
         assert.equal(usage.byok, false, 'a key that cannot be read is not a key in use');
         assert.equal(usage.byokBroken, true);
+        assert.equal(usage.byokProvider, null, 'a broken key cannot be the one that pays');
         assert.equal(usage.keySource, 'house');
     });
 

@@ -53,11 +53,21 @@ import {
 import { KEY_BYOK, KEY_HOUSE } from '../forge/key-source.js';
 import { slugify } from '../forge/slug.js';
 import { gameDir } from './games.js';
+import { KEY_PROVIDERS } from './byok.js';
 import { API_CODES } from './codes.js';
 import { createMetering, forgeEnv } from './metering.js';
 
 /** Jobs waiting. Past this, a POST is refused rather than silently buffered. */
 export const DEFAULT_MAX_QUEUED = 20;
+
+/**
+ * No user key: the run goes out on the house's.
+ *
+ * A frozen pair rather than `null`, so every caller destructures the same
+ * shape and `forgeEnv` gets an explicit `provider: null` instead of a
+ * `undefined` it would have to interpret.
+ */
+const NO_KEY = Object.freeze({ apiKey: null, provider: null });
 
 /* How long a child gets to notice SIGTERM before SIGKILL, when a run is
  * stopped for hitting its ceiling. Same two seconds stop() allows. */
@@ -263,7 +273,8 @@ export function forgeArgv({
 
 export function defaultSpawnForge({
     repoRoot, prompt, template, parent = null, target = null, targets = null,
-    owner = null, visibility = null, apiKey = null, keySource = KEY_HOUSE,
+    owner = null, visibility = null, apiKey = null, provider = null,
+    keySource = KEY_HOUSE,
 }) {
     const argv = forgeArgv({
         prompt, template, parent, target, targets, owner, visibility, keySource,
@@ -271,7 +282,7 @@ export function defaultSpawnForge({
 
     return spawn(process.execPath, argv, {
         cwd: repoRoot,
-        env: forgeEnv({ apiKey }),
+        env: forgeEnv({ apiKey, provider }),
         /*
          * Not detached. The child dies with the server on purpose: the
          * requirement is that killing the server must not CORRUPT a game
@@ -433,7 +444,15 @@ export function createQueue({
     });
 
     /**
-     * The API key one job should run on, or null for the house key.
+     * The API key one job should run on AND THE VENDOR IT BELONGS TO, or
+     * neither, meaning the house key.
+     *
+     * The two travel together because they are one fact. A key without its
+     * provider is a credential with no idea who to send it to, and the two
+     * ways of guessing are both bad enough that server/metering.js:forgeEnv
+     * throws rather than accept one: defaulting to Anthropic offers
+     * `api.anthropic.com` an OpenAI key, and reading the environment lets the
+     * server's own config decide whose vendor a user's key goes to.
      *
      * READ AT SPAWN TIME from the store, never carried on the job. A job can
      * wait behind another run for twenty minutes, and in that window the user
@@ -447,15 +466,41 @@ export function createQueue({
      */
     function keyFor(job) {
         if (!byok || job.keySource !== KEY_BYOK || !job.owner) {
-            return null;
+            return NO_KEY;
         }
-        try {
-            return byok.load(job.owner);
-        } catch {
-            /* Reported to the user by GET /api/me/key, which says `broken`.
-             * Here it is simply not a key. */
-            return null;
+        /*
+         * WHICH KEY, when a user has two, is decided HERE and in KEY_PROVIDERS
+         * ORDER -- not by the request, and not by whichever one the record
+         * happens to list first.
+         *
+         * Not by the request, for the reason server/create.js:78 gives about
+         * keySource: a caller who could name it could name a provider they
+         * have no key for, and a resolution step that then "fell back" would
+         * be a way to reach the house key by typing one word.
+         *
+         * In a fixed order, because the alternative is JSON key order, which
+         * is an artefact of which key the user saved last. A user with two
+         * keys would then see their bill move between two vendors for reasons
+         * nothing explains. Anthropic first, matching the order the page
+         * offers them in.
+         */
+        for (const provider of KEY_PROVIDERS) {
+            let apiKey;
+            try {
+                apiKey = byok.load(job.owner, { provider });
+            } catch {
+                /* Broken rather than absent -- a rotated RETROFORGE_TOKEN_KEY,
+                 * most likely. Reported to the user by GET /api/v1/me/key,
+                 * which says `broken`; here it is simply not a key, and the
+                 * NEXT provider still gets its turn. One unreadable slot must
+                 * not hide a working key beside it. */
+                continue;
+            }
+            if (apiKey) {
+                return { apiKey, provider };
+            }
         }
+        return NO_KEY;
     }
 
     /**
@@ -697,7 +742,7 @@ export function createQueue({
                      * the source of truth and this is the last moment it can
                      * be read.
                      */
-                    apiKey: keyFor(job),
+                    ...keyFor(job),
                     /* And the WORD, in argv, so the record can say who paid.
                      * The key and the label travel separately on purpose. */
                     keySource: job.keySource,

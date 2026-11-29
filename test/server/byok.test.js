@@ -205,6 +205,8 @@ test("one user's record cannot be read as another user's", async () => {
     const bobFile = readdirSync(dir).find((name) => name !== aliceFile);
     writeFileSync(join(dir, bobFile), JSON.stringify({ ...record, owner: BOB }));
 
+    /* Alice's sealed bytes, filed under Bob. The owner is the AAD, so this
+     * cannot open -- which is the point of binding it in. */
     assert.throws(() => bobKeys.load(BOB), /failed to decrypt/);
 });
 
@@ -222,8 +224,18 @@ test('a TRUNCATED authentication tag is refused, not verified leniently', async 
 
     const [file] = readdirSync(dir);
     const record = JSON.parse(readFileSync(join(dir, file), 'utf8'));
-    const short = Buffer.from(record.tag, 'base64').subarray(0, 4);
-    writeFileSync(join(dir, file), JSON.stringify({ ...record, tag: short.toString('base64') }));
+    /*
+     * Tampered inside `keys.anthropic`, which is where a v2 record keeps it.
+     * Prompt 44 moved the sealed fields down one level, and the first version
+     * of that change left this test mutating a top-level `tag` nothing reads
+     * any more -- so it PASSED while verifying nothing at all.
+     */
+    const slot = record.keys.anthropic;
+    const short = Buffer.from(slot.tag, 'base64').subarray(0, 4);
+    writeFileSync(join(dir, file), JSON.stringify({
+        ...record,
+        keys: { ...record.keys, anthropic: { ...slot, tag: short.toString('base64') } },
+    }));
 
     assert.throws(() => keys.load(ALICE), /4 bytes, not 16/);
 });
@@ -240,10 +252,15 @@ test('a tampered ciphertext throws rather than reading as "no key"', async () =>
 
     const [file] = readdirSync(dir);
     const record = JSON.parse(readFileSync(join(dir, file), 'utf8'));
-    const bytes = Buffer.from(record.ciphertext, 'base64');
+    const slot = record.keys.anthropic;
+    const bytes = Buffer.from(slot.ciphertext, 'base64');
     bytes[0] ^= 0xff;
     writeFileSync(join(dir, file), JSON.stringify({
-        ...record, ciphertext: bytes.toString('base64'),
+        ...record,
+        keys: {
+            ...record.keys,
+            anthropic: { ...slot, ciphertext: bytes.toString('base64') },
+        },
     }));
 
     assert.throws(() => keys.load(ALICE), /failed to decrypt/);
@@ -256,9 +273,12 @@ test('a record from a future version is refused rather than misparsed', async ()
     await keys.save(ALICE, A_KEY);
     const [file] = readdirSync(dir);
     const record = JSON.parse(readFileSync(join(dir, file), 'utf8'));
-    writeFileSync(join(dir, file), JSON.stringify({ ...record, v: 2 }));
+    /* v3, because Prompt 44 made v2 the current version. A test asserting
+     * that the version it happens to be on is "the future" stops testing
+     * anything the moment the version moves. */
+    writeFileSync(join(dir, file), JSON.stringify({ ...record, v: 3 }));
 
-    assert.throws(() => keys.load(ALICE), /version 2, not 1/);
+    assert.throws(() => keys.load(ALICE), /version 3, not 1 or 2/);
 });
 
 test('the store refuses to be built without a real key', () => {

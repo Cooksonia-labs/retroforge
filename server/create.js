@@ -30,6 +30,7 @@ import {
 } from '../forge/game-json.js';
 import { loadMutations } from '../forge/mutations.js';
 import { noSurpriseReason, pickSurprise } from '../forge/surprise.js';
+import { KEY_PROVIDERS } from './byok.js';
 import { QueueError } from './queue.js';
 import {
     DEFAULT_VISIBILITY, VISIBILITY, canList, canReach, isVisibility, ownership,
@@ -93,9 +94,27 @@ export function registerCreateRoutes({
         if (!byok) {
             return { keySource: KEY_HOUSE, isOwner };
         }
-        const described = byok.describe(owner);
+        /*
+         * EVERY PROVIDER, not just the default one. Prompt 37 asked
+         * `byok.describe(owner)` -- which answers for Anthropic alone -- and
+         * since Prompt 44 a user may have only an OpenAI key. That question
+         * would have answered "no key", put the run on the HOUSE key, and
+         * counted it against the free tier: the operator billed for a run the
+         * user had already paid to make, with the user's own key sitting
+         * unused on disk and nothing anywhere saying so.
+         *
+         * WHICH key is not decided here. server/queue.js:keyFor resolves that
+         * at spawn time, twenty minutes later, from the same list in the same
+         * order -- because a key removed while a job waited must not still be
+         * spent. This function answers one question: is there a usable key of
+         * the user's own at all.
+         */
+        const described = byok.describeAll(owner);
+        const usable = KEY_PROVIDERS.some(
+            (name) => described[name]?.byok && !described[name]?.broken,
+        );
         return {
-            keySource: described.byok && !described.broken ? KEY_BYOK : KEY_HOUSE,
+            keySource: usable ? KEY_BYOK : KEY_HOUSE,
             isOwner,
         };
     }

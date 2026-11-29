@@ -16,6 +16,7 @@
  */
 
 import { CliError } from './errors.js';
+import { LOCAL_AGENTS } from './local-agent.js';
 
 /** The consoles a game can be built for. See the note in USAGE. */
 export const TARGETS = [
@@ -27,6 +28,17 @@ export const VISIBILITY = ['private', 'unlisted', 'public'];
 
 /** What a token may be granted. Mirrors server/pat.js's PAT_SCOPES. */
 export const SCOPES = ['forge', 'build', 'publish'];
+
+/*
+ * The agent CLIs a `--local` run can drive.
+ *
+ * Imported from cli/local-agent.js rather than copied, which the three lists
+ * above cannot do -- they mirror constants in `server/` and `forge/`, and this
+ * directory may only reach its own siblings. This one IS a sibling, so the
+ * list has one definition and `--local-agent`'s refusal cannot name a
+ * different set from the one detection walks.
+ */
+export const LOCAL_AGENT_NAMES = LOCAL_AGENTS.map((agent) => agent.name);
 
 /*
  * The versioned API this client speaks, as ONE constant.
@@ -88,6 +100,7 @@ export const USAGE = `forge -- Retro Forge from your terminal.
   forge whoami                       who this terminal is, and what it may do
 
   forge new "<prompt>"               forge a game on the server and download it
+  forge new "<prompt>" --local       forge it with YOUR AI, on this machine
   forge build [<dir>]                build local code on the server's toolbox
   forge list                         the games you can see
   forge open <slug> [<dir>]          pull a game's source into a folder
@@ -118,6 +131,13 @@ Options:
   --from-repo        build only: build the GitHub repository you connected
                      on the website, instead of uploading this folder.
                      Takes the name: forge build --from-repo owner/name
+  --local            new only: run the AI on THIS machine, on the Claude or
+                     ChatGPT subscription you already pay for, and only the
+                     build on the server. Needs Claude Code or the Codex
+                     CLI installed and signed in.
+  --local-agent <n>  new --local only: which CLI to drive, one of
+                     ${LOCAL_AGENT_NAMES.join(', ')}. Omitted, the first
+                     installed and signed-in one is used.
   --mine             list only: only the games you own.
   --revoke <id>      tokens only: revoke one by its id.
   --json             print machine-readable JSON instead of a table.
@@ -132,6 +152,18 @@ Options:
 
   \`forge build --from-repo owner/name\` builds a repository you connected on
   the website instead, so nothing is uploaded at all -- the server clones it.
+
+  \`forge new "<prompt>" --local\` is for the subscription you already have.
+  A consumer Claude or ChatGPT plan cannot be used from a server, so this
+  mode runs the AGENT here -- through your own signed-in CLI -- and sends
+  only the finished source up to be compiled. The server hands down the same
+  prompt and the same files a hosted forge would use, so the game is written
+  to the same brief. You pay your AI provider nothing extra; the operator
+  pays for the build.
+
+  It produces a PACKAGE, not a page: there is no gallery entry and no slug
+  to \`forge open\`, because no forge ran on the server. The artefacts land
+  in ./dist like any other build.
 
 Notes:
   Nothing here needs Docker, a checkout, or an API key. The server owns the
@@ -154,8 +186,12 @@ Exit codes: 0 ok, 1 something went wrong, 2 this terminal is not connected
 (run \`forge login\`), 3 the forge or build failed on the server.`;
 
 /** Flags that take a value, and the sentence said when the value is missing. */
-const VALUED = new Map([
+export const VALUED = new Map([
     ['--server', 'a URL'],
+    /* Which agent CLI drives a --local run, when more than one is installed
+     * and signed in. Named rather than guessed so a user with both can
+     * choose; omitted, the first usable one wins. */
+    ['--local-agent', `one of ${LOCAL_AGENT_NAMES.join(', ')}`],
     ['--scope', `a comma-separated list of ${SCOPES.join(', ')}`],
     ['--target', `a console: ${TARGETS.join(', ')}`],
     ['--visibility', `one of ${VISIBILITY.join(', ')}`],
@@ -164,7 +200,15 @@ const VALUED = new Map([
 ]);
 
 /** Flags that are simply on. */
-const BOOLEAN = new Set(['--from-repo', '--json', '--no-download', '--mine', '--browser']);
+export const BOOLEAN = new Set([
+    '--from-repo', '--json', '--no-download', '--mine',
+    /* Prompt 44: run the AI on this machine, on your own subscription, and
+     * only the build on the server. */
+    '--local',
+    /* Prompt 47 changed what `forge open` does. This asks for what it used
+     * to do, rather than deleting it out from under anybody's script. */
+    '--browser',
+]);
 
 /**
  * argv (without node and the script) into a command and its options.
@@ -183,6 +227,9 @@ export function parseArgs(argv) {
         visibility: null,
         out: null,
         revoke: null,
+        /* Prompt 44: run the agent here, on your own subscription. */
+        local: false,
+        localAgent: null,
         fromRepo: false,
         mine: false,
         json: false,
@@ -204,19 +251,31 @@ export function parseArgs(argv) {
             continue;
         }
         if (BOOLEAN.has(arg)) {
-            if (arg === '--from-repo') {
-                options.fromRepo = true;
-            } else if (arg === '--json') {
-                options.json = true;
-            } else if (arg === '--mine') {
-                options.mine = true;
-            } else if (arg === '--browser') {
-                /* Prompt 47 changed what `forge open` does. This asks for
-                 * what it used to do, rather than deleting it out from under
-                 * anybody's script. */
-                options.browser = true;
-            } else {
-                options.download = false;
+            /*
+             * EVERY FLAG NAMED, AND AN UNNAMED ONE THROWS. This used to end in
+             * an `else` that set `download = false`, which meant adding a flag
+             * to BOOLEAN without touching this switch silently made it an
+             * alias for `--no-download` -- and `--local` did exactly that:
+             * `forge new "a diver" --local` parsed cleanly, turned the download
+             * off, and reported no `local` option at all.
+             *
+             * A flag in the table with no case here is a bug in this file, so
+             * it says so rather than becoming a different flag.
+             */
+            switch (arg) {
+                case '--from-repo': options.fromRepo = true; break;
+                case '--json': options.json = true; break;
+                case '--mine': options.mine = true; break;
+                case '--no-download': options.download = false; break;
+                case '--local': options.local = true; break;
+                /* Prompt 47. A case here rather than nothing, because the
+                 * default below THROWS -- which is the guard this comment is
+                 * about doing its job on the very next flag to arrive. */
+                case '--browser': options.browser = true; break;
+                default: throw new CliError(
+                    `${arg} is in this client's flag table and nothing reads it. `
+                    + 'That is a bug in forge, not in your command.',
+                );
             }
             continue;
         }
@@ -257,7 +316,16 @@ export function parseArgs(argv) {
                 case '--visibility':
                     options.visibility = requireOneOf(arg, value, VISIBILITY); break;
                 case '--out': options.out = value; break;
-                default: options.revoke = value; break;
+                case '--revoke': options.revoke = value; break;
+                case '--local-agent':
+                    options.localAgent = requireOneOf(arg, value, LOCAL_AGENT_NAMES); break;
+                /* Same reasoning as the boolean switch above, and the same bug
+                 * caught: with `default: options.revoke = value`, a
+                 * `--local-agent codex` arrived as a token id to revoke. */
+                default: throw new CliError(
+                    `${arg} is in this client's flag table and nothing reads it. `
+                    + 'That is a bug in forge, not in your command.',
+                );
             }
             continue;
         }

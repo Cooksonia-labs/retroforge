@@ -48,6 +48,9 @@ import { API_CODES, fail } from './codes.js';
 import { parseYaml } from './yaml.js';
 import { apiBase, createV1BearerGuard, createV1Rewriter } from './v1.js';
 import { registerByokRoutes } from './byok-routes.js';
+import { registerLocalRoutes } from './local-routes.js';
+import { prepareFromTemplate } from '../forge/prepare.js';
+import { recordSession } from '../forge/ledger.js';
 
 export class ServerError extends Error {}
 
@@ -100,6 +103,13 @@ export async function createApp({
     repoRoot,
     queue,
     expressSpecifier = 'express',
+    /*
+     * Prompt 44: how a `forge new --local` scaffold is recorded. Injectable
+     * for one reason, learned the hard way: with the real recorder hard-wired,
+     * a route test appends to this checkout's own state/sessions ledger. The
+     * default IS the real one, so production is unchanged.
+     */
+    localRecord = recordSession,
     /* Poll and heartbeat intervals, so a test does not have to wait out the
      * real ones. See server/stream.js for the defaults. */
     streamOptions = {},
@@ -294,6 +304,66 @@ export async function createApp({
      * rather than 404 when there is no RETROFORGE_TOKEN_KEY to encrypt with.
      */
     registerByokRoutes({ app, auth: authn, fail, byok, queue, isOwnerId: authn.isOwnerId });
+
+    /*
+     * Prompt 44: the AI & usage page, mounted HERE and under BOTH SPELLINGS,
+     * for the reason the admin page is and in the same words.
+     * `express.static`'s `extensions: ['html']` would serve public/account.html
+     * at /account AND at /account.html to anybody at all -- so gating only the
+     * pretty one leaves the other wide open, and this page shows one account's
+     * usage and the last four characters of its API keys.
+     *
+     * A SESSION, NOT ADMIN: it is the user's own page. Signed out, it is a 401
+     * rather than a page that renders empty and looks broken.
+     */
+    for (const path of ['/account', '/account.html']) {
+        app.get(path, (req, res) => {
+            if (!authn.requireUser(req, res)) {
+                return;
+            }
+            const page = join(repoRoot, 'public', 'account.html');
+            if (!existsSync(page)) {
+                fail(res, 404, 'no such endpoint: GET /account',
+                    { code: API_CODES.NOT_FOUND });
+                return;
+            }
+            res.type('html').send(readFileSync(page, 'utf8'));
+        });
+    }
+
+    /*
+     * Prompt 44: the scaffold a `forge new --local` run is handed, so the
+     * agent on somebody's own machine gets the same prompt and the same files
+     * a server-side forge would. Registered BEFORE the stream handler below,
+     * because `/api/forge/local` and `/api/forge/:slug/stream` do not collide
+     * but `/api/forge/:slug` family routes are easy to shadow -- express
+     * matches in registration order, and a `:slug` route registered first
+     * would make `local` a game name.
+     */
+    registerLocalRoutes({
+        app,
+        repoRoot,
+        auth: authn,
+        fail,
+        prepare: prepareFromTemplate,
+        /* The same reads prepareFromTemplate gets from forge/cli.js -- the
+         * catalog, CLAUDE.md and CUSTOMIZING.md off disk -- and nothing else.
+         * `gitStatusPaths` returns nothing because a request handler is not
+         * inspecting the server's working tree. */
+        deps: {
+            readFile: (at) => readFileSync(at, 'utf8'),
+            gitStatusPaths: () => [],
+            now: () => new Date(),
+        },
+        /*
+         * INJECTABLE, and it had to become so the moment it was tested: with
+         * the real recorder hard-wired, a route test appends to this
+         * checkout's own state/sessions ledger -- which is exactly what the
+         * first run of test/server/local.test.js did, six lines of it, before
+         * anything noticed. A test must not write into the repo it is testing.
+         */
+        record: localRecord,
+    });
 
     /* GET /api/forge/:slug/stream -- forge-log.md, live. */
     app.get('/api/forge/:slug/stream', createStreamHandler({

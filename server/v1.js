@@ -167,6 +167,9 @@ export const V1_ROUTES = Object.freeze([
     /* Publishing. */
     { method: 'PATCH', path: '/api/v1/games/:slug/visibility', scope: 'publish', auth: 'token' },
 
+    /* Forging with your own AI, on your own machine -- the scaffold only. */
+    { method: 'POST', path: '/api/v1/forge/local', scope: 'forge', auth: 'token' },
+
     /* Compiling code you already have. */
     { method: 'POST', path: '/api/v1/build', scope: 'build', auth: 'token' },
     { method: 'POST', path: '/api/v1/build/repo', scope: 'build', auth: 'token' },
@@ -184,6 +187,12 @@ export const V1_ROUTES = Object.freeze([
     { method: 'GET', path: '/api/v1/me/key', scope: null, auth: 'session' },
     { method: 'PUT', path: '/api/v1/me/key', scope: null, auth: 'session' },
     { method: 'DELETE', path: '/api/v1/me/key', scope: null, auth: 'session' },
+    /* Prompt 44: the same three, per vendor. The bare paths above still mean
+     * the Anthropic key, because they are published and a published route
+     * does not change meaning for the convenience of a later prompt. */
+    { method: 'GET', path: '/api/v1/me/key/:provider', scope: null, auth: 'session' },
+    { method: 'PUT', path: '/api/v1/me/key/:provider', scope: null, auth: 'session' },
+    { method: 'DELETE', path: '/api/v1/me/key/:provider', scope: null, auth: 'session' },
     { method: 'DELETE', path: '/api/v1/tokens/current', scope: null, auth: 'token' },
     { method: 'DELETE', path: '/api/v1/tokens/:id', scope: null, auth: 'token' },
 

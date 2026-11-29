@@ -152,18 +152,36 @@ that is a bill this instance is not on.
 
 ### Bring your own key
 
-Store an Anthropic key and your runs bill to you, uncounted and uncapped:
+Store a key and your runs bill to you, uncounted and uncapped:
 
 ```bash
 # A BROWSER SESSION, not a token. See below.
 curl -b "rf_session=..." -X PUT -H 'Content-Type: application/json' \
-     --data '{"apiKey":"sk-ant-..."}' "$BASE/me/key"
+     --data '{"apiKey":"sk-ant-..."}' "$BASE/me/key/anthropic"
+
+curl -b "rf_session=..." -X PUT -H 'Content-Type: application/json' \
+     --data '{"apiKey":"sk-..."}' "$BASE/me/key/openai"
 ```
 
-Four things worth knowing:
+**Two providers, one key each, and both at once if you like.** Which one a
+run spends is decided when it starts, in the order above — Anthropic
+first — and it is read then rather than when the request was made, so a
+key you remove while a job is queued is not spent and one you add is not
+ignored. Removing one leaves the other; when the last one goes you are
+back on the free tier.
 
-- **It is checked against Anthropic before it is stored** — one request,
-  one token. A key that does not work is refused now
+`$BASE/me/key` with no provider is the **Anthropic** key, which is what it
+has meant since it was published, and `GET` on it carries a `providers`
+object with every provider's state so a page needs one request rather than
+one per vendor. An unrecognised provider is a `400` naming the valid set,
+never a fall back to the default: a typo that stored your OpenAI key in
+the Anthropic slot would answer `201` and tell you it had been checked.
+
+Five things worth knowing:
+
+- **It is checked against that provider before it is stored.** Anthropic's
+  check costs one token; OpenAI's is a model listing and costs nothing.
+  A key that does not work is refused now
   (`byok_key_rejected`) rather than twenty minutes into a forge that
   fails, which is the failure a shape check would have let through: a
   revoked key, a key with no credit and a key from another provider all
@@ -172,12 +190,20 @@ Four things worth knowing:
   `500` is reported as Anthropic's problem instead, because telling
   somebody to replace a working credential is the worse mistake.
 - **It is encrypted at rest** (AES-256-GCM under `RETROFORGE_TOKEN_KEY`,
-  mode 0600, the owner bound in as additional data) and **never
-  returned** — `GET /api/v1/me/key` reports the last four characters and
-  nothing else. With no `RETROFORGE_TOKEN_KEY` configured, storing one is
-  refused outright (`byok_unavailable`); there is no cleartext fallback,
-  because a store that degraded to cleartext when misconfigured would
-  appear to work.
+  mode 0600, the owner **and the provider** bound in as additional data)
+  and **never returned** — `GET /api/v1/me/key` reports the last four
+  characters and nothing else. Binding the provider means a key cannot be
+  read back out of another provider's slot: without it, your Anthropic key
+  moved one field over would decrypt perfectly and then be sent to OpenAI
+  as a bearer token, and the refusal would arrive as a baffling `401` from
+  a vendor you never gave a key to. With no `RETROFORGE_TOKEN_KEY`
+  configured, storing one is refused outright (`byok_unavailable`); there
+  is no cleartext fallback, because a store that degraded to cleartext
+  when misconfigured would appear to work.
+- **A `201` can carry a `note`, and a note is not a refusal.** An OpenAI
+  key whose project cannot see the model a forge asks for is a valid key:
+  it is stored, and you are told. Refusing it would lock every OpenAI user
+  out of the product the day a model is retired.
 - **A browser session manages it, never a token.** A `forge` token lives
   in a file on a laptop, and a leaked one should be able to spend your
   free tier — not delete the key that stops it being free, or replace it

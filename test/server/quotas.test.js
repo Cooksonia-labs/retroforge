@@ -38,6 +38,26 @@ import { readGameJson } from '../../forge/game-json.js';
 import { loadMutations } from '../../forge/mutations.js';
 import { surprisePrompt } from '../../forge/surprise.js';
 import { slugify } from '../../forge/slug.js';
+import { DEFAULT_KEY_PROVIDER, KEY_PROVIDERS } from '../../server/byok.js';
+
+/**
+ * A key store stub, from one `describe` answer.
+ *
+ * Since Prompt 44 `paymentFor` reads `describeAll`, not `describe`, because a
+ * user may have only an OpenAI key. These tests all mean "a user with a key"
+ * in Prompt 37's sense -- the Anthropic one -- so the helper answers for the
+ * default provider and reports no key for every other.
+ *
+ * Built off the REAL KEY_PROVIDERS rather than a literal pair, so adding a
+ * third vendor cannot leave this stub answering for two.
+ */
+const byokOf = (describe) => ({
+    describe,
+    describeAll: (who) => Object.fromEntries(KEY_PROVIDERS.map((name) => [
+        name,
+        name === DEFAULT_KEY_PROVIDER ? describe(who) : { byok: false, broken: false },
+    ])),
+});
 
 const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -1058,11 +1078,9 @@ test('the cap never pauses a user forging on their OWN key',
         const repoRoot = scratch();
         spentGame(repoRoot, 'well-over', 60.00);
         const http = await serve(repoRoot, cappedQueue(repoRoot, { capCents: 5000 }), {
-            byok: {
-                describe: (who) => (who === ALICE
-                    ? { byok: true, broken: false, keyHint: 'AB12' }
-                    : { byok: false, broken: false }),
-            },
+            byok: byokOf((who) => (who === ALICE
+                ? { byok: true, broken: false, keyHint: 'AB12' }
+                : { byok: false, broken: false })),
         });
 
         assert.equal(
@@ -1092,7 +1110,7 @@ test('a BROKEN stored key falls back to the house tier rather than refusing',
         const repoRoot = scratch();
         spentGame(repoRoot, 'well-over', 60.00);
         const http = await serve(repoRoot, cappedQueue(repoRoot, { capCents: 5000 }), {
-            byok: { describe: () => ({ byok: true, broken: true, error: 'will not decrypt' }) },
+            byok: byokOf(() => ({ byok: true, broken: true, error: 'will not decrypt' })),
         });
 
         const res = await http.send('POST', '/api/forge', { prompt: 'with a broken key' }, ALICE);
@@ -1129,11 +1147,40 @@ test('the daily allowance is the FREE TIER, so a BYOK run is not refused by it',
         assert.equal((await refused.json()).code, 'free_tier_exhausted');
 
         const withKey = await serve(repoRoot, queueOf(), {
-            byok: { describe: () => ({ byok: true, broken: false }) },
+            byok: byokOf(() => ({ byok: true, broken: false })),
         });
         assert.equal(
             (await withKey.send('POST', '/api/forge', { prompt: 'one more' }, ALICE)).status,
             201, 'the same account, the same day, on its own key',
+        );
+
+        /*
+         * AND THE SAME IS TRUE OF A USER WHOSE ONLY KEY IS AN OPENAI ONE,
+         * which it was not until Prompt 44 fixed it.
+         *
+         * `paymentFor` asked `byok.describe(owner)` -- the default provider,
+         * Anthropic, and nothing else. An OpenAI-only account answered "no
+         * key", so the run was classed as a HOUSE run: refused here by the
+         * free tier it should never have touched, and when the tier had room,
+         * billed to the operator while the user's own key sat unused on disk.
+         * Every counter would have agreed with itself and been wrong.
+         *
+         * NOTE the shape -- present-and-false for Anthropic, which is what
+         * `describeAll` guarantees. A stub that simply omitted the Anthropic
+         * entry would pass a `?.byok` read by accident.
+         */
+        const openaiOnly = await serve(repoRoot, queueOf(), {
+            byok: {
+                describe: () => ({ byok: false, broken: false }),
+                describeAll: () => ({
+                    anthropic: { byok: false, broken: false },
+                    openai: { byok: true, broken: false, keyHint: 'CD34' },
+                }),
+            },
+        });
+        assert.equal(
+            (await openaiOnly.send('POST', '/api/forge', { prompt: 'one more' }, ALICE)).status,
+            201, 'an OpenAI-only account was put back on the house key',
         );
     });
 

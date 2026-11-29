@@ -644,6 +644,56 @@ paths:
         "409":
           description: "slug_taken -- the record cannot be read or written."
 
+  /forge/local:
+    post:
+      x-forge-scope: "forge"
+      x-forge-auth: "token"
+      tags: ["forging"]
+      operationId: "forgeLocal"
+      summary: "The scaffold for a forge you run on your own machine."
+      description: |
+        `{"prompt": "a lone diver ...", "target": "wii", "template": "top-down"}`
+
+        FOR `forge new --local`, WHERE THE AI RUNS ON YOUR COMPUTER. A
+        consumer Claude or ChatGPT subscription cannot be used from a
+        server -- the credential is a browser login tied to a person -- so
+        that mode runs the agent where your login already works and sends
+        only the finished source here to be compiled.
+
+        This route hands over the two things the client cannot work out for
+        itself: the `instructions` a server-side forge would have given the
+        agent, and the `files` it would have put in front of it. Both come
+        from the same places a run on the house key reads them, so a local
+        run and a hosted run start from identical bytes.
+
+        NOTHING IS QUEUED AND NOTHING RUNS. There is no job and no stream:
+        the response is the whole answer. Write `files` out at their own
+        paths, run your agent in `project`, then POST the tree to `/build`
+        with `"project"` set to the same name.
+
+        `files` carries the game AND the shared engine it compiles against,
+        because the instructions tell the agent to read those headers for
+        every signature it uses -- and because the game does not compile
+        without them. The engine is a SIBLING of the game, which is why the
+        upload names a project directory instead of being flat.
+
+        It does not count against the free tier: that counts runs on this
+        server's key, and this spends none of it. The build it leads to is
+        limited on its own terms.
+      responses:
+        "201":
+          description: |
+            slug, title, target, template, project, instructions,
+            systemPrompt, systemPromptSha256, files and the build URL.
+        "400":
+          description: "bad_request -- no prompt, or a console this does not build for."
+        "401":
+          description: "sign_in_required, or a token code."
+        "403":
+          description: "insufficient_scope -- this needs `forge`."
+        "500":
+          description: "server_error -- this server could not prepare a scaffold."
+
   /build:
     post:
       x-forge-auth: "token"
@@ -831,9 +881,18 @@ paths:
       description: |
         A BROWSER SESSION ONLY, like the two below. A token left on a
         laptop must not be able to change who pays for a forge.
+
+        THE BARE PATH IS THE ANTHROPIC KEY. An account may hold a key for
+        each supported provider; `/me/key/{provider}` addresses one
+        directly, and this path keeps meaning what it has always meant.
+        The `providers` field carries every provider's state at once, so a
+        page needs one request rather than one per vendor.
       responses:
         "200":
-          description: "byok, broken, keyHint and addedAt. Never the key."
+          description: |
+            byok, broken, keyHint and addedAt for the Anthropic key, plus
+            `providers` -- the same four fields per provider, including the
+            ones with no key stored. Never the key itself.
         "401":
           description: "sign_in_required."
         "403":
@@ -883,6 +942,105 @@ paths:
           description: "not_yours."
         "404":
           description: "byok_absent -- there was no key to remove."
+        "501":
+          description: "byok_unavailable."
+
+  /me/key/{provider}:
+    parameters:
+      - name: "provider"
+        in: "path"
+        required: true
+        description: |
+          `anthropic` or `openai`. An unrecognised name is a 400 naming the
+          set, never a fall back to the default: a typo that silently stored
+          an OpenAI key in the Anthropic slot would answer 201 and tell the
+          user their key had been checked, which it would have been --
+          against the wrong vendor.
+        schema:
+          type: "string"
+          enum: ["anthropic", "openai"]
+    get:
+      x-forge-auth: "session"
+      tags: ["account"]
+      operationId: "getProviderApiKey"
+      summary: "Whether a key is stored for one provider."
+      description: |
+        A BROWSER SESSION ONLY, like the two below.
+      responses:
+        "200":
+          description: "byok, broken, keyHint, addedAt and provider. Never the key."
+        "400":
+          description: "bad_request -- not a provider this server stores keys for."
+        "401":
+          description: "sign_in_required."
+        "403":
+          description: "not_yours -- a session manages this, not a token."
+        "501":
+          description: "byok_unavailable -- this server stores no keys."
+    put:
+      x-forge-auth: "session"
+      tags: ["account"]
+      operationId: "putProviderApiKey"
+      summary: "Store your own key for one provider; runs then bill to you."
+      description: |
+        `{"apiKey": "..."}`. THE KEY IS CHECKED AGAINST THAT PROVIDER
+        before it is stored, so a key that does not work is refused now
+        rather than twenty minutes into a forge. Anthropic's check spends
+        one token; OpenAI's is a model listing and spends nothing.
+
+        Encrypted at rest with the provider bound into the record, so a key
+        cannot be read back out of another provider's slot. Never returned.
+
+        STORING ONE KEY DOES NOT REMOVE THE OTHER. An account may hold one
+        per provider, and runs spend them in the order this document lists
+        them under `provider` above.
+
+        Runs on your key are not counted against the free tier's daily
+        allowance and not against this instance's monthly cap. Builds stay
+        rate-limited either way: compute is compute.
+
+        Sending it again replaces that provider's key.
+      responses:
+        "201":
+          description: |
+            Stored. byok, provider, keyHint and addedAt -- and sometimes
+            `note`, which is a true thing about a key that IS stored and
+            valid: an OpenAI key whose project cannot see the model a forge
+            asks for. A note is never a refusal, because a retired model
+            must not lock every user of that provider out of the product.
+        "400":
+          description: |
+            bad_request for a missing key or an unknown provider, or
+            byok_key_rejected if the provider refused the key itself. An
+            outage at the provider is reported as an outage, never as the
+            key being bad.
+        "401":
+          description: "sign_in_required."
+        "403":
+          description: "not_yours."
+        "500":
+          description: "server_error -- the store could not be written."
+        "501":
+          description: "byok_unavailable."
+    delete:
+      x-forge-auth: "session"
+      tags: ["account"]
+      operationId: "deleteProviderApiKey"
+      summary: "Remove one provider's key; the others stay."
+      description: |
+        Forging falls back to your next stored key, or to the house key and
+        its free tier if this was the last one.
+      responses:
+        "200":
+          description: "Removed. byok, provider and removed."
+        "400":
+          description: "bad_request -- not a provider this server stores keys for."
+        "401":
+          description: "sign_in_required."
+        "403":
+          description: "not_yours."
+        "404":
+          description: "byok_absent -- there was no key for that provider."
         "501":
           description: "byok_unavailable."
 

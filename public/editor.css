@@ -1,0 +1,96 @@
+/*
+ * editor.css -- Studio's editor and Problems panel. studio.html only.
+ *
+ * Separate from app.css for the reason source.css is: one page uses these
+ * rules, app.css is loaded by all eight, and it is already at its size limit.
+ * The --code-* and --con-* tokens these spend are declared in app.css with
+ * every other token, in all three theme blocks;
+ * test/public/css-tokens.test.js audits this file against those declarations.
+ *
+ * THE EDITOR IS A DARK SCREEN IN BOTH THEMES, like .console and like the
+ * Source tab's viewer. CodeMirror ships a light theme and overriding it here
+ * keeps one answer to "what does code look like on this site" rather than
+ * three.
+ */
+
+/* ---- the file header ---- */
+.edhead{display:flex;gap:12px;align-items:center;flex-wrap:wrap;
+  padding:10px 12px;background:var(--bezel);border:1px solid var(--bezel-line);
+  border-radius:8px 8px 0 0;border-bottom:none;min-width:0}
+.edhead code{background:transparent;border:0;padding:0;color:var(--con-ink);
+  font-size:.84rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.edhead .note{margin:0;flex:1;font-size:.76rem;white-space:nowrap;color:var(--con-dim)}
+
+/* ---- the editor itself ---- */
+#ed-mount{border:1px solid var(--bezel-line);border-radius:0 0 8px 8px;
+  overflow:hidden;background:var(--con-bg)}
+/* CodeMirror's own class, restyled onto this site's tokens. */
+#ed-mount .CodeMirror{height:460px;background:var(--con-bg);color:var(--con-ink);
+  font:.84rem/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+#ed-mount .CodeMirror-gutters{background:var(--bezel);border-right:1px solid var(--bezel-line)}
+#ed-mount .CodeMirror-linenumber{color:var(--con-dim)}
+#ed-mount .CodeMirror-cursor{border-left:2px solid var(--blue)}
+#ed-mount .CodeMirror-selected{background:var(--raised-hov)}
+#ed-mount .CodeMirror-activeline-background{background:var(--bezel)}
+/* CodeMirror's token classes, onto the same --code-* tokens highlight.js uses
+   on the Source tab, so a file reads identically in both places. */
+#ed-mount .cm-comment{color:var(--code-comment);font-style:italic}
+#ed-mount .cm-keyword,#ed-mount .cm-atom{color:var(--code-keyword)}
+#ed-mount .cm-string,#ed-mount .cm-string-2{color:var(--code-string)}
+#ed-mount .cm-number{color:var(--code-number)}
+#ed-mount .cm-def,#ed-mount .cm-type,#ed-mount .cm-variable-2,
+#ed-mount .cm-variable-3,#ed-mount .cm-meta{color:var(--code-type)}
+#ed-mount .cm-builtin{color:var(--code-type)}
+#ed-mount .cm-operator{color:var(--con-ink)}
+
+/* The fallback when CodeMirror did not load. Deliberately the same size and
+   colour, so the page degrades rather than changing character. */
+.edplain{display:block;width:100%;height:460px;border:0;resize:vertical;
+  padding:12px 14px;background:var(--con-bg);color:var(--con-ink);
+  font:.84rem/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.edplain:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+
+/* ---- the file tree, now clickable ---- */
+.tree button{display:block;width:100%;text-align:left;border:none;
+  background:none;cursor:pointer;color:var(--ink);padding:2px 6px;
+  border-radius:4px;font:inherit;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis}
+.tree button:hover{background:var(--raised-hov)}
+.tree button[aria-current="true"]{background:var(--blue);color:var(--btn-ink);font-weight:700}
+.tree button:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+
+/* ---- problems ---- */
+.problems{list-style:none;margin:10px 0 0;padding:0;max-height:300px;overflow:auto}
+.problems .pbfile{margin-top:10px;padding:4px 0;color:var(--ink-soft);
+  font:600 .78rem var(--disp)}
+.problems .pbfile:first-child{margin-top:0}
+.pb{display:flex;gap:10px;align-items:baseline;padding:3px 0;
+  font:.82rem/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+/* The location is a BUTTON when the file is in this project, because it opens
+   the editor there. A link would promise a destination it does not have. */
+.pbwhere{flex:none;min-width:62px;text-align:right;border:none;background:none;
+  cursor:pointer;color:var(--blue);font:inherit;padding:0;text-decoration:underline}
+.pbwhere:hover{color:var(--blue-deep)}
+.pbwhere:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+/* Not clickable: a toolchain header is in no listing and there is nowhere to go. */
+.pbwhere.flat{color:var(--ink-soft);text-decoration:none;cursor:default}
+.pbsev{flex:none;min-width:58px;font:600 .72rem var(--disp);letter-spacing:.03em}
+.pb.error .pbsev{color:var(--coral)}
+.pb.warning .pbsev{color:var(--blue)}
+.pb.note .pbsev{color:var(--ink-soft)}
+.pbmsg{color:var(--ink);min-width:0;overflow-wrap:anywhere}
+.pb.note .pbmsg{color:var(--ink-soft)}
+
+@media (max-width:760px){
+  #ed-mount .CodeMirror,.edplain{height:320px}
+  .pb{flex-wrap:wrap;gap:6px}
+}
+
+/* ---- ask the agent ----
+   Below the editor and apart from Save/Build: those cost nothing and this
+   spends tokens, so it does not share a row with buttons pressed by reflex. */
+.askbox{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}
+.askbox input{flex:1;min-width:220px;padding:8px 10px;border-radius:8px;
+  border:1px solid var(--line);background:var(--field);color:var(--ink);
+  font:inherit}
+.askbox input:focus-visible{outline:2px solid var(--blue);outline-offset:-1px}

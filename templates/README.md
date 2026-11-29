@@ -15,6 +15,16 @@ can read the other two.
 looks, edit `config.h` and `hud.c`.** `templates/CUSTOMIZING.md` is the
 task-by-task version of that sentence.
 
+**One exception, and it is the one a reskin meets first.** `top-down` ships for
+all nine consoles, and the constants that are the same on every one of them —
+the title, the run length, frame counts, ratios, scores and every colour — live
+in `source/theme.h`, which each console's `config.h` includes. So a palette or
+a title is edited **once** and every console the game was forged for picks it
+up; `config.h` keeps the screen size and everything measured in pixels from it,
+which is what genuinely differs between a television and a 240x160 handheld.
+`pointer-shooter` and `platformer` are Wii/GameCube only and keep everything in
+`config.h`.
+
 ---
 
 ## The three
@@ -26,7 +36,7 @@ task-by-task version of that sentence.
 | **Controls** | Remote held upright. IR pointer aims a crosshair, **A** shoots, **HOME** pauses, **+** ends a run. | Remote held **sideways** (NES-style). **D-pad** runs, **2** jumps (hold for height), **1** pauses. | Remote upright, or a **nunchuk** if plugged in. **D-pad**/stick moves, **A** starts, **HOME** pauses. |
 | **Climax** | A boss target every fifth wave; wave 20 is the last. | A boss level after six ordinary ones; stomp it five times. | A boss every third stage — and the pickup quota *is* its HP. |
 | **Run length** | 20 waves, 22m40s of clocks | 7 levels, 15m38s of clocks | 12 stages, 20m04s of clocks |
-| **Reskin: colours & title** | `source/config.h` | `source/config.h` | `source/config.h` |
+| **Reskin: colours & title** | `source/config.h` | `source/config.h` | `source/theme.h` — shared by every console, so one edit reskins them all |
 | **Reskin: every pixel** | `source/hud.c` | `source/hud.c` | `source/hud.c` |
 | **Reskin: the content** | `source/wave.c` — the `WAVE_PATTERNS` schedule | `source/levels.h` — the level art | `source/stages.c` — the `STAGE_TYPES` schedule |
 | **Behaviours live in** | `source/target.c` | `source/physics.c`, `source/boss.c` | `source/enemy.c` |
@@ -101,7 +111,12 @@ levels stop being clearable.
 
 ## top-down — the five that matter
 
-`templates/top-down/source/config.h`
+`templates/top-down/source/config.h` — **except `PICKUP_SPAWN_FRAMES` and
+`STICK_DEADZONE`, which are in `templates/top-down/source/theme.h`.** A frame
+count and a 0..1 fraction do not change when the screen does, so they are
+shared by all nine consoles rather than copied into each; `config.h` includes
+`theme.h`, so the ranges below hold either way and only the file you open to
+retune them differs.
 
 | Constant | Default | Coherent | What breaks outside it |
 |---|---|---|---|

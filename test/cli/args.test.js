@@ -146,8 +146,20 @@ test('a valued flag refuses a missing value rather than eating the next flag', (
 });
 
 test('--target and --visibility are closed sets, refused by name', () => {
+    /*
+     * THE SUBSTANCE, NOT ONE PHRASING. Prompt 46 made --target a list and
+     * routed it through parseList, the same parser --scope uses, so the
+     * wording is the shared one -- "unknown console "snes". Expected any of
+     * ...". What must hold is what a refusal has to DO: name the thing that
+     * was typed, so a typo is visible, and name every console that would have
+     * worked, so there is something to do about it.
+     */
     assert.throws(() => parseArgs(['new', 'a game', '--target', 'snes']),
-        /--target must be one of .*got "snes"/);
+        /"snes"[\s\S]*wii, gc, ps1, gba, psp, genesis, n64, nds, dreamcast/);
+    /* A LIST is refused if ANY member is -- accepting the good ones and
+     * dropping the rest would forge for fewer consoles than were asked for. */
+    assert.throws(() => parseArgs(['new', 'a game', '--target', 'wii,snes']),
+        /"snes"/);
     assert.throws(() => parseArgs(['new', 'a game', '--visibility', 'secret']),
         /--visibility must be one of .*got "secret"/);
     /*
@@ -214,6 +226,20 @@ test('EVERY FLAG IN THE TABLES CHANGES EXACTLY ONE OPTION', () => {
     const base = parseArgs(['new', 'a diver']).options;
     assert.ok(BOOLEAN.size > 0 && VALUED.size > 0, 'empty tables would make this vacuous');
 
+    /*
+     * ONE FLAG SETS TWO OPTIONS ON PURPOSE, and it is NAMED here rather than
+     * the assertion being relaxed to "one or more" -- which would readmit
+     * exactly the catch-all bug described above, since a fall-through also
+     * changes one option.
+     *
+     * Prompt 46 made `--target` populate `targets`, the list the server now
+     * reads, AND mirror its primary into `target` for a server that predates
+     * it. That is two keys from ONE declared case, not a flag landing in
+     * somebody else's branch. The expected keys are spelled out so the pair
+     * cannot quietly become a different pair.
+     */
+    const SETS_A_DECLARED_PAIR = new Map([['--target', ['target', 'targets']]]);
+
     const changedBy = new Map();
     for (const flag of BOOLEAN) {
         const after = parseArgs(['new', 'a diver', flag]).options;
@@ -234,8 +260,15 @@ test('EVERY FLAG IN THE TABLES CHANGES EXACTLY ONE OPTION', () => {
         const changed = Object.keys(after).filter(
             (key) => JSON.stringify(after[key]) !== JSON.stringify(base[key]),
         );
-        assert.deepEqual(changed.length, 1,
-            `${flag} changed ${changed.length} options (${changed.join(', ')})`);
+        const declared = SETS_A_DECLARED_PAIR.get(flag);
+        if (declared) {
+            assert.deepEqual([...changed].sort(), [...declared].sort(),
+                `${flag} is declared to set exactly ${declared.join(' and ')}, `
+                + `and set ${changed.join(', ')}`);
+        } else {
+            assert.deepEqual(changed.length, 1,
+                `${flag} changed ${changed.length} options (${changed.join(', ')})`);
+        }
         changedBy.set(flag, changed[0]);
     }
 

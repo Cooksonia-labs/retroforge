@@ -42,6 +42,7 @@ import { loadSdk, loadZod, runSdkQuery } from './agent-sdk.js';
 import { buildGame } from './exec.js';
 import { DESCRIBE_MILESTONE, STUDIO_TOOL_NAMES } from './tools.js';
 import { detectToolchain } from './toolchain-detect.js';
+import { createSessionLog } from './session-log.js';
 
 const [requestPath, replyPath] = process.argv.slice(2);
 
@@ -61,8 +62,26 @@ async function main() {
     const request = JSON.parse(readFileSync(requestPath, 'utf8'));
     const {
         gameDir, repoRoot, instructions, readRoots, buildBudget, maxUsd, model,
-        systemPromptPath,
+        systemPromptPath, sessionLogPath = null,
     } = request;
+
+    /*
+     * THE LIVE LOG IS WRITTEN HERE, IN THE CHILD, because the parent is
+     * blocked in spawnSync for the whole session and cannot see a single tool
+     * call until it is over. Opening it is best-effort: a session that can
+     * work must not be stopped by a log that cannot be written.
+     */
+    let live = null;
+    if (sessionLogPath) {
+        try {
+            live = createSessionLog({
+                path: sessionLogPath,
+                startedAt: new Date().toISOString(),
+            });
+        } catch {
+            live = null;
+        }
+    }
 
     const [sdk, zod] = await Promise.all([
         loadSdk({ specifier: process.env.FORGE_SDK_MODULE || undefined }),
@@ -85,6 +104,9 @@ async function main() {
         /* The seventh tool, and the contract that requires a verdict. */
         toolNames: STUDIO_TOOL_NAMES,
         describe: DESCRIBE_MILESTONE,
+
+        /* One line per tool call, flushed, so a browser can tail it. */
+        onToolCall: live ? (call) => live.tool(call) : null,
 
         runBuild: () => {
             const detected = detectToolchain(gameDir);

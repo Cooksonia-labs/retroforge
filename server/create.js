@@ -26,7 +26,7 @@ import { existsSync } from 'node:fs';
 
 import { gameDir, isValidSlug } from './games.js';
 import {
-    KEY_BYOK, KEY_HOUSE, TARGET_DEFAULT, TARGETS, listGames, readGameJson,
+    KEY_BYOK, KEY_HOUSE, TARGET_DEFAULT, listGames, normaliseTargets, readGameJson,
 } from '../forge/game-json.js';
 import { loadMutations } from '../forge/mutations.js';
 import { noSurpriseReason, pickSurprise } from '../forge/surprise.js';
@@ -170,15 +170,32 @@ export function registerCreateRoutes({
      * written before there was a second console, so it lives with the record.
      * A second DEFAULT_TARGET here would be a policy where there is none.
      */
-    function chosenTarget(body) {
-        const asked = body?.target;
+    function chosenTargets(body) {
+        /*
+         * ONE OR MORE CONSOLES, and BOTH KEYS ACCEPTED. `targets` is what the
+         * multi-select picker sends; `target` is what every client written
+         * before Prompt 46 sends, including the published cli/ package, which
+         * a stranger has already npm-installed and will not upgrade because
+         * the server did. Refusing the old key would break them for no gain.
+         *
+         * normaliseTargets does the deciding, so this route, the forge CLI and
+         * the MCP server refuse the same strings with the same words -- a
+         * check written out per surface is how `nintendo-64` ends up accepted
+         * on one and refused on another.
+         *
+         * REFUSED HERE, BEFORE ANYTHING IS ENQUEUED, which is requirement 2's
+         * "never fails late". A bad console must cost nothing: no queue slot,
+         * no directory, no container.
+         */
+        const asked = body?.targets ?? body?.target;
         if (asked === undefined || asked === null) {
-            return { target: TARGET_DEFAULT };
+            return { targets: [TARGET_DEFAULT] };
         }
-        if (!TARGETS.includes(asked)) {
-            return { error: `target must be one of ${TARGETS.join(', ')}` };
+        const picked = normaliseTargets(asked);
+        if (picked.error) {
+            return { error: picked.error };
         }
-        return { target: asked };
+        return { targets: picked.targets };
     }
 
     /*
@@ -199,21 +216,36 @@ export function registerCreateRoutes({
             fail(res, 400, error, { code: API_CODES.BAD_REQUEST });
             return;
         }
-        const { target, error: badTarget } = chosenTarget(req.body);
+        const { targets, error: badTarget } = chosenTargets(req.body);
         if (badTarget) {
             fail(res, 400, badTarget, { code: API_CODES.BAD_REQUEST });
             return;
         }
 
         try {
+            /*
+             * ONE enqueue() FOR THE WHOLE MULTI-TARGET RUN, which is
+             * requirement 1's "counts as ONE forge run against the daily cap".
+             *
+             * That requirement needs no counter and no code: server/queue.js
+             * DERIVES the daily count from on-disk records plus in-flight
+             * forge jobs. So it holds precisely as long as a multi-target run
+             * stays one enqueue() writing one game.json -- and would break
+             * SILENTLY if this were ever a loop, multiplying the count by the
+             * number of consoles picked.
+             */
             const { slug, position } = queue.enqueue({
-                prompt, template, target, owner, visibility, ...paymentFor(owner),
+                prompt, template, targets, target: targets[0], owner, visibility,
+                ...paymentFor(owner),
             });
             res.status(201).json({
                 slug,
                 position,
                 visibility,
-                target,
+                targets,
+                /* The primary, for clients written before Prompt 46 -- the
+                 * published cli/ reads this key. */
+                target: targets[0],
                 stream: linkFor(apiBase(req), `/api/forge/${slug}/stream`),
                 game: linkFor(apiBase(req), `/api/games/${slug}`),
             });
@@ -306,15 +338,41 @@ export function registerCreateRoutes({
             return;
         }
 
+        /*
+         * CONSOLES ARE OPTIONAL HERE AND INHERITED WHEN ABSENT -- requirement
+         * 4, "remixes inherit the parent's targets, editable".
+         *
+         * The inheriting itself is forge/prepare.js's: prepareFromParent reads
+         * targetsOf(record), which handles a parent forged before there was a
+         * choice. So this route's job is only to VALIDATE an override and pass
+         * it on -- and to stay silent when there is none, because a default
+         * supplied here would quietly override the parent rather than inherit
+         * from it.
+         */
+        let targets = null;
+        if (req.body?.targets !== undefined || req.body?.target !== undefined) {
+            const picked = normaliseTargets(req.body.targets ?? req.body.target);
+            if (picked.error) {
+                fail(res, 400, picked.error);
+                return;
+            }
+            targets = picked.targets;
+        }
+
         try {
             const { slug, position } = queue.enqueue({
                 prompt, parent, owner, visibility, ...paymentFor(owner),
+                ...(targets ? { targets, target: targets[0] } : {}),
             });
             res.status(201).json({
                 slug,
                 parent,
                 position,
                 visibility,
+                /* Only when overridden. Echoing the parent's list back would
+                 * claim this route resolved it, and it did not -- the preparer
+                 * does, after the job is picked up. */
+                ...(targets ? { targets } : {}),
                 stream: linkFor(apiBase(req), `/api/forge/${slug}/stream`),
                 game: linkFor(apiBase(req), `/api/games/${slug}`),
             });

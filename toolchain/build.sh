@@ -135,6 +135,24 @@ esac
 # also strips any trailing slash so the game name cannot come out empty.
 game_dir="$(cd "$game_arg" && pwd -P)"
 game_name="$(basename "$game_dir")"
+
+# AND SINCE PROMPT 46 THE LAST COMPONENT MAY BE THE TREE, NOT THE GAME.
+#
+# A multi-target game is laid out one directory per tree -- games/<slug>/ppc,
+# games/<slug>/gba -- so `basename` gives `gba` where it used to give the slug.
+# Every use of $game_name downstream is the GAME's name: the Makefile's TARGET,
+# the artifact, dist/<slug>/ and the zip. Left uncorrected, three games forged
+# for three consoles would all have produced dist/gba/gba.gba and overwritten
+# each other, which is the kind of wrong that looks like it worked.
+#
+# RECOGNISED BY THE PARENT BEING `games`, the same test the tree Makefiles use
+# for the same question, rather than by matching the last component against a
+# list of console names. A game whose slug happens to BE a console name --
+# `forge "a game about the dreamcast"` slugifies to something containing it --
+# must not be reinterpreted as a tree, and a list would eventually do that.
+if [[ "$(basename "$(dirname "$(dirname "$game_dir")")")" == games ]]; then
+    game_name="$(basename "$(dirname "$game_dir")")"
+fi
 [[ -n "$game_name" ]] || die "could not derive a game name from: $game_arg"
 # WHAT MAKES A DIRECTORY A GAME DEPENDS ON THE CONSOLE. devkitPPC builds are
 # a Makefile; PSn00bSDK builds are CMake. Checking the right one means a
@@ -477,6 +495,15 @@ cat "$log"
 # Record which console these objects are for, so the next run can tell. Written
 # only on success: a stamp left by a failed build would let a later run of the
 # other target reuse half-built objects from this one.
+#
+# mkdir FIRST, because build/ is the PROJECT's directory and not ours. Every
+# template here happens to make one, so this line was not needed until
+# repositories arrived; a project that compiles straight to object files beside
+# its sources COMPILED FINE and then died on this redirection with a bare
+# "No such file or directory" -- our bookkeeping failing after their build
+# succeeded, which is the same shape as the missing .gen above. The read side
+# has always been guarded (`-d "$game_dir/build"`); only the write was not.
+mkdir -p "$(dirname "$stamp")"
 echo "$target" >"$stamp"
 
 # The Wii keeps dist/<game>/boot.dol -- see the note at the top of this file
@@ -671,13 +698,32 @@ elif [[ "$target" == genesis ]]; then
     # templates-genesis/top-down/Makefile copies SGDK's out/rom.bin to
     # $(TARGET).gen for this -- so prefer <game-name>.gen and otherwise accept
     # a single .gen, never guessing between several.
+    #
+    # AND THEN out/rom.bin, WHICH IS WHAT AN IMPORTED REPOSITORY PRODUCES.
+    # That copy step is OUR template's, not SGDK's: makefile.gen writes
+    # out/rom.bin and stops. So before the Prompt 32-33 audit a foreign SGDK
+    # checkout died here with "produced no .gen" having compiled perfectly --
+    # detection returning the right target is not the same as a green build,
+    # and Prompt 33's done-when is a green build.
+    #
+    # Last in the order on purpose: the template still writes .gen and is
+    # still preferred, so nothing about the nine-console smoke stage changes.
+    # An ambiguous .gen is still a refusal rather than falling through to
+    # rom.bin -- "several .gen files" means something went wrong, and guessing
+    # past it would ship one of them.
     gen="$game_dir/$game_name.gen"
     if [[ ! -f "$gen" ]]; then
         shopt -s nullglob
         roms=("$game_dir"/*.gen)
         shopt -u nullglob
         case ${#roms[@]} in
-            0) die "build succeeded but produced no .gen in $game_arg" ;;
+            0)
+                if [[ -f "$game_dir/out/rom.bin" ]]; then
+                    gen="$game_dir/out/rom.bin"
+                else
+                    die "build succeeded but produced no .gen and no out/rom.bin in $game_arg"
+                fi
+                ;;
             1) gen="${roms[0]}" ;;
             *) die "build produced ${#roms[@]} .gen files in $game_arg; expected $game_name.gen" ;;
         esac

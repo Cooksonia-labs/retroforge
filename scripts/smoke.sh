@@ -24,6 +24,20 @@
 #     SMOKE_FORGE=real   forge with the REAL agent instead of a stub. Needs
 #                        `claude` on PATH. This is the prompt's done-when.
 #     SMOKE_FORGE=skip   skip the forge stage entirely (it needs Docker)
+#     SMOKE_DOCKER=skip  skip EVERY Docker-dependent stage -- 5, 6, 8 and 9 --
+#                        leaving stages 1-4, which touch Docker nowhere. Not a
+#                        convenience: it exists so CI can run those four as
+#                        their own job and report in SECONDS. Measured on run
+#                        46278988319, stages 1-4 took 42s and waited 113m28
+#                        behind the Dreamcast cross-compiler before starting,
+#                        so a TypeScript violation cost an hour and a half to
+#                        learn about. Distinct from `! command -v docker`
+#                        deliberately: the skip reason names the knob, because
+#                        "docker is not on PATH" on a runner that has Docker
+#                        is the kind of lie that makes a skip unreadable. The
+#                        knob cannot make a stage PASS -- it skips through the
+#                        same `skip` helper, so the tail still reports
+#                        "PASSED, with N stage(s) skipped" and names each one.
 #     SMOKE_DEEP=1       also run scripts/forge-smoke.sh, which is macOS-only
 #                        (it asserts the Dolphin preview contract)
 #     SMOKE_DEPLOY=1     also check the deployment config (stage 8): both
@@ -34,6 +48,21 @@
 #     SMOKE_DISC=1       also press a collector disc (stage 9). Off by default
 #                        because it downloads a disc template on first run,
 #                        and nothing else here reaches the network.
+#     SMOKE_IMPORT=1     also import a repository CLONED from GitHub (stage 5).
+#                        Needs the network and a stored connection.
+#     SMOKE_IMPORT_REPO  which repository that is. Defaults to the purpose-built
+#                        Linc138/night-courier.
+#     SMOKE_GITHUB=1     also run one agent task against a real repository and
+#                        open a pull request (stage 5) -- Prompt 32's done-when.
+#                        Needs the network, a stored connection, node_modules
+#                        for the Agent SDK, and it SPENDS MONEY: unlike the
+#                        forge stage there is no stub, because repoTask goes
+#                        through the SDK rather than the headless CLI.
+#     SMOKE_GITHUB_REPO  which repository that is. NO DEFAULT, because this one
+#                        gets pushed to. Must be a throwaway PUBLIC repo you
+#                        own -- public so the stage can prove, with an
+#                        unauthenticated ls-remote, that the default branch
+#                        did not move.
 #     FORGE_MAX_USD      spend ceiling, only meaningful with SMOKE_FORGE=real
 #
 # Needs: git, node 20+, python3, docker, zip, unzip. Stage 9 additionally
@@ -293,11 +322,22 @@ syntax_checks
 #    the Makefile's own "Cannot find templates/common".
 # ---------------------------------------------------------------------------
 
-head1 "4/10  Config constants, doc references, the API spec and build mounts"
+# templates/SUPPORT.md is derived from the template TREES, needs no build,
+# and the picker reads it to grey a combination before somebody waits twenty
+# minutes. check-doc-references.sh verifies CITATIONS and never CLAIMS, which
+# is why it is a separate line: a SUPPORT.md asserting that `platformer`
+# builds for the Dreamcast passes that gate with a clean bill.
+#
+# FOUR GATES NOW, arrived from four branches, all kept: each proves a
+# different thing, none needs Docker, and this is the stage that never skips.
+# ---------------------------------------------------------------------------
+
+head1 "4/10  Config constants, doc references, the API spec, build mounts and the support matrix"
 ./scripts/check-config-constants.sh
 ./scripts/check-doc-references.sh
 ./scripts/check-openapi.sh
 ./scripts/check-build-mounts.sh
+python3 scripts/gen-support.py --check
 
 # ---------------------------------------------------------------------------
 # 5. THE SANDBOX, THEN THE TOOLCHAIN BUILD -- wii-starter and all three
@@ -447,6 +487,116 @@ import_night_courier() {
 
     rm -f "$log"
     say "$repo: cloned, detected gba, built and checked -- no --target"
+}
+
+#
+# PROMPT 32's done-when, which until the Prompt 32-33 audit had no stage at
+# all. Prompts 28, 33, the disc and the deploy config each got one; connecting
+# a repository, running a task and opening a pull request was verified once by
+# hand and recorded in prose, so a regression in that path was caught only by
+# unit tests against injected fakes -- never against GitHub.
+#
+# OPT-IN, and the most expensive stage in this file. Unlike the forge stage
+# there is no stub to fall back on: repoTask runs through the Agent SDK
+# (forge/repo-task.js -> runClaudeViaSdk), so it needs `npm install` AND a real
+# model call. This one really does spend money, and it really does write a
+# branch and a pull request to a repository somebody owns.
+#
+# SMOKE_GITHUB_REPO HAS NO DEFAULT, deliberately. Every other opt-in stage can
+# name one because its subject is ours; this one would be naming a repository
+# it is about to push to.
+#
+# The repository must be PUBLIC, because the strongest assertion here reads the
+# remote's default branch with an unauthenticated `git ls-remote` before and
+# after. That is the actual spec obligation -- "it never commits to the default
+# branch" -- and it is worth more than anything the exit code says.
+#
+github_task() {
+    local repo url before after log rc branches
+
+    if [ "${SMOKE_GITHUB:-0}" != "1" ]; then
+        skip "the GitHub repository task (stage 5)" \
+             "set SMOKE_GITHUB=1 and SMOKE_GITHUB_REPO=<owner/repo> to run it --
+          it needs the network, a stored GitHub connection
+          (RETROFORGE_TOKEN_KEY), node_modules for the Agent SDK, and it
+          SPENDS MONEY on a real agent session"
+        return 0
+    fi
+
+    repo="${SMOKE_GITHUB_REPO:-}"
+    [ -n "$repo" ] || die "SMOKE_GITHUB=1 needs SMOKE_GITHUB_REPO=<owner/repo> --
+          a throwaway PUBLIC repository you own. There is no default, because
+          the default would be a repository this stage pushes to."
+
+    url="https://github.com/$repo.git"
+
+    # TWO GUARDS ON EVERY ls-remote HERE, both found by running the failure.
+    #
+    # GIT_TERMINAL_PROMPT=0, or a private or misspelled repository does not
+    # fail -- it asks for a username and waits, which in a gate is a hang
+    # rather than an error.
+    #
+    # AND `|| true` INSIDE THE SUBSTITUTION, because this file runs under
+    # `set -euo pipefail`: without it a failing ls-remote aborts the script at
+    # the ASSIGNMENT and the `|| die` below never runs, so a misspelled repo
+    # exited 128 with git's bare error instead of the sentence that says what
+    # to do. The check has to be on the VALUE, not on the pipeline.
+    before="$(GIT_TERMINAL_PROMPT=0 git ls-remote "$url" HEAD 2>/dev/null \
+        | awk '{print $1}' || true)"
+    [ -n "$before" ] || die "cannot read $url -- it must exist and be public, so
+          this stage can prove the default branch was left alone"
+
+    log="$(mktemp -t retroforge-ghtask.XXXXXX)"
+    say "running one agent task against $repo -- THIS SPENDS MONEY"
+    rc=0
+    node forge/cli.js task "$repo" \
+        'Add a file called SMOKE.md saying this branch was opened by smoke.sh.' \
+        >"$log" 2>&1 || rc=$?
+
+    # 1 is "nothing changed", which is a real answer and not what we asked for.
+    if [ "$rc" -ne 0 ]; then
+        echo "forge task against $repo failed (exit $rc):" >&2
+        sed 's/^/    /' "$log" >&2
+        rm -f "$log"
+        exit 1
+    fi
+
+    # The CLI's own contract: the last line is the pull request URL and nothing
+    # else. Asserted rather than assumed, because `| tail -1` is the documented
+    # way to consume it.
+    tail -1 "$log" | grep -qE "^https://github\.com/$repo/pull/[0-9]+$" || {
+        echo "the last line of forge task was not a pull request URL:" >&2
+        sed 's/^/    /' "$log" >&2
+        rm -f "$log"
+        exit 1
+    }
+
+    # THE ASSERTION THIS STAGE EXISTS FOR. Five layers in forge/git.js are meant
+    # to make this impossible; this is the one check that would notice if all
+    # five were removed.
+    after="$(GIT_TERMINAL_PROMPT=0 git ls-remote "$url" HEAD 2>/dev/null \
+        | awk '{print $1}' || true)"
+    [ -n "$after" ] || die "cannot re-read $url to check the default branch --
+          refusing to report this stage as passed without that assertion"
+    [ "$before" = "$after" ] || {
+        echo "THE DEFAULT BRANCH OF $repo MOVED: $before -> $after." >&2
+        echo "The agent must never commit there. See forge/git.js commitAll." >&2
+        rm -f "$log"
+        exit 1
+    }
+
+    # And the work has to be somewhere -- a run that pushed nothing would also
+    # leave the default branch untouched.
+    branches="$(GIT_TERMINAL_PROMPT=0 git ls-remote --heads "$url" 'refs/heads/agent/*' \
+        2>/dev/null | wc -l | tr -d ' ' || true)"
+    [ "${branches:-0}" -ge 1 ] || {
+        echo "no agent/* branch on $repo, so nothing was pushed." >&2
+        rm -f "$log"
+        exit 1
+    }
+
+    rm -f "$log"
+    say "$repo: pull request opened from an agent/* branch, default branch still $after"
 }
 
 import_wii_starter() {
@@ -1262,6 +1412,7 @@ toolchain_build() {
     build_and_package_psp "templates-psp/top-down"
     import_wii_starter
     import_night_courier
+    github_task
 
     build_and_package_genesis "templates-genesis/top-down"
     build_and_package_n64 "templates-n64/top-down"
@@ -1321,7 +1472,9 @@ toolchain_build() {
 }
 
 head1 "5/10  Sandbox, then build, package and boot: wii-starter, four templates (wii + gc), the mesh chain, top-down (ps1, gba, psp, genesis, n64, nds, dreamcast)"
-if ! command -v docker >/dev/null 2>&1; then
+if [ "${SMOKE_DOCKER:-}" = skip ]; then
+    skip "the sandbox check and toolchain build (stage 5)" "SMOKE_DOCKER=skip was set"
+elif ! command -v docker >/dev/null 2>&1; then
     skip "the sandbox check and toolchain build (stage 5)" "docker is not on PATH"
 else
     ./scripts/check-sandbox.sh
@@ -1449,6 +1602,8 @@ STUB
 head1 "6/10  Forge a game for each console and assert its package"
 if [ "${SMOKE_FORGE:-stub}" = "skip" ]; then
     skip "the forge stage (stage 6)" "SMOKE_FORGE=skip was set"
+elif [ "${SMOKE_DOCKER:-}" = skip ]; then
+    skip "the forge stage (stage 6)" "SMOKE_DOCKER=skip was set"
 elif ! command -v docker >/dev/null 2>&1; then
     skip "the forge stage (stage 6)" "docker is not on PATH"
 else
@@ -1612,6 +1767,8 @@ head1 "9/10  Deployment config (opt-in)"
 if [ "${SMOKE_DEPLOY:-0}" != "1" ]; then
     skip "the deployment config check (stage 8)" \
          "set SMOKE_DEPLOY=1 to run it -- it needs docker and pulls caddy:2-alpine"
+elif [ "${SMOKE_DOCKER:-}" = skip ]; then
+    skip "the deployment config check (stage 8)" "SMOKE_DOCKER=skip was set"
 elif ! command -v docker >/dev/null 2>&1; then
     skip "the deployment config check (stage 8)" "docker is not on PATH"
 else
@@ -1663,11 +1820,232 @@ head1 "10/10  Collector disc (opt-in)"
 if [ "${SMOKE_DISC:-0}" != "1" ]; then
     skip "the disc build (stage 9)" \
          "set SMOKE_DISC=1 to run it -- it downloads a disc template on first run"
+elif [ "${SMOKE_DOCKER:-}" = skip ]; then
+    skip "the disc build (stage 9)" "SMOKE_DOCKER=skip was set"
 elif ! command -v docker >/dev/null 2>&1; then
     skip "the disc build (stage 9)" "docker is not on PATH"
 else
     disc_build
 fi
+
+# ---------------------------------------------------------------------------
+# Stage 10: the Studio workspace answers from the clone already on disk.
+#
+# NEEDS NO CREDENTIAL, NO DOCKER AND NO NETWORK, which is the point: every
+# other Studio gate is either express-gated (and so skipped in CI, which has no
+# `npm install`) or blocked on the GitHub connection in
+# docs/followups/001. This one exercises the parsing the page depends on
+# against the REAL templates/stealth-3d/PLAN.md -- the plan `forge studio`
+# actually resumes -- so a change that breaks the milestone panel fails here
+# rather than on somebody's screen.
+# ---------------------------------------------------------------------------
+
+studio_workspace() {
+    say "stage 10: the Studio workspace reads the real plan"
+
+    # The parse the page renders, through the module the page imports. Two
+    # numbers rather than one: a parser returning nothing would satisfy "no
+    # milestone is wrongly done".
+    node -e '
+      Promise.all([
+        import("./forge/plan.js"),
+        import("./public/studio-plan.js"),
+        import("./public/studio-matrix.js"),
+        import("./public/install.js"),
+        import("./forge/toolchain-detect.js"),
+        import("node:fs"),
+      ]).then(([plan, view, matrix, install, detect, fs]) => {
+        const parsed = plan.parsePlan(
+          fs.readFileSync("templates/stealth-3d/PLAN.md", "utf8"));
+        const v = view.planView(parsed, { warnings: plan.planWarnings(parsed) });
+
+        if (v.rows.length < 3) {
+          throw new Error(`expected milestones, got ${v.rows.length}`);
+        }
+        if (v.progress.total !== v.rows.length) {
+          throw new Error("the progress total disagrees with the rows");
+        }
+        if (v.rows.filter((r) => r.expanded).length !== 1) {
+          throw new Error("exactly one milestone must open");
+        }
+        // The acceptance must not appear twice -- forge/plan.js`s body
+        // includes it, and rendering both duplicated it on screen.
+        for (const row of v.rows) {
+          if (row.acceptance && row.prose.includes(row.acceptance.slice(0, 40))) {
+            throw new Error(`${row.id}: the acceptance is repeated in the prose`);
+          }
+        }
+
+        // Nine rows, and a console nobody built must not read as failed.
+        const rows = matrix.matrixRows([], { targets: install.TARGETS });
+        if (rows.length !== install.TARGETS.length) {
+          throw new Error("the matrix lost a console");
+        }
+        if (rows.some((r) => r.chip.includes("failed"))) {
+          throw new Error("an unbuilt console is painted as failed");
+        }
+
+        // The two TARGETS lists are spelled independently; this is the only
+        // thing holding them together.
+        const a = JSON.stringify([...install.TARGETS]);
+        const b = JSON.stringify([...detect.TARGETS]);
+        if (a !== b) {
+          throw new Error(`TARGETS disagree:\n  install: ${a}\n  detect:  ${b}`);
+        }
+
+        process.stdout.write(
+          `plan ok: ${v.progress.label}; matrix ${rows.length} consoles\n`);
+      }).catch((error) => {
+        process.stderr.write(`${error.message}\n`);
+        process.exit(1);
+      });
+    ' || die "stage 10: the Studio workspace could not read the real plan"
+
+    say "stage 10 ok"
+}
+
+studio_workspace
+
+# ---------------------------------------------------------------------------
+# Stage 11: Prompt 47's done-when, through the real toolchain.
+#
+# The sequence test/server/done-when-ide.test.js runs with the spawn injected,
+# run here for real: pull the source the way the website and `forge open` both
+# emit it, compile it OUTSIDE the repository, break it the way a person would,
+# compile again, parse what the compiler actually said with the module the
+# Problems panel uses, fix it, and compile once more.
+#
+# WHAT ONLY THIS STAGE CAN PROVE is that the EXPORTED LAYOUT COMPILES. Every
+# other gate sees the tree in its checkout, where `../../templates/common`
+# resolves; this one extracts it to a scratch directory where it does not, and
+# where `toolchain/build.sh` takes its single-mount `/game` path. That is the
+# arrangement a download and a `forge open` really produce, and the one a
+# sibling-`common/` layout fails -- silently, because it works in a checkout.
+#
+# It also exercises the `/game/` prefix in the parser against output nobody
+# wrote by hand. The unit test has a transcript; this produces one.
+#
+# Needs docker. Skipped without it, loudly.
+# ---------------------------------------------------------------------------
+
+done_when_ide() {
+    if ! command -v docker >/dev/null 2>&1; then
+        skip "the IDE done-when (stage 11)" "docker is not on PATH"
+        return
+    fi
+
+    say "stage 11: the exported source compiles, breaks and recovers"
+
+    local game="games/pong-but-the-paddles-are-sharks"
+    if [ ! -d "$game" ]; then
+        skip "the IDE done-when (stage 11)" "no forged game in this checkout"
+        return
+    fi
+
+    local out
+    out="$(mktemp -d "${TMPDIR:-/tmp}/retroforge-donewhen.XXXXXX")"
+    # shellcheck disable=SC2064
+    trap "rm -rf '$out'" RETURN
+
+    # 1. The export, through the SAME function the route and the CLI use.
+    node -e '
+      Promise.all([import("./server/source.js"), import("node:fs"), import("node:path")])
+        .then(([src, fs, path]) => {
+          const files = src.collectSource({
+            repoRoot: process.cwd(),
+            slug: "pong-but-the-paddles-are-sharks",
+          });
+          if (files.length < 20) {
+            throw new Error(`expected a whole tree, got ${files.length} files`);
+          }
+          if (!files.some((f) => f.shared)) {
+            throw new Error("the export carries no shared engine");
+          }
+          for (const file of files) {
+            const at = path.join(process.argv[1], file.path);
+            fs.mkdirSync(path.dirname(at), { recursive: true });
+            fs.copyFileSync(file.at, at);
+          }
+          process.stdout.write(`${files.length}\n`);
+        }).catch((e) => { console.error(e.message); process.exit(1); });
+    ' "$out" > "$out/.count" \
+        || die "stage 11: the source export failed"
+    say "stage 11: exported $(cat "$out/.count") files to a scratch directory"
+
+    # 2. It compiles out there, with nothing around it.
+    ./toolchain/build.sh "$out" > "$out/.build1.log" 2>&1 \
+        || { tail -30 "$out/.build1.log"; die "stage 11: the exported tree does not compile"; }
+    say "stage 11: the exported tree compiles outside the repository"
+
+    # 3. Break it the way a person would, and compile again.
+    node -e '
+      Promise.all([import("node:fs")]).then(([fs]) => {
+        const at = `${process.argv[1]}/source/main.c`;
+        const text = fs.readFileSync(at, "utf8");
+        const lines = text.split("\n");
+        const i = lines.findIndex((l) => /^static .*;$/.test(l.trim()));
+        if (i === -1) { throw new Error("no declaration to break"); }
+        lines[i] = lines[i].replace(/;$/, "");
+        fs.writeFileSync(at, lines.join("\n"));
+        process.stdout.write(`${i + 1}\n`);
+      }).catch((e) => { console.error(e.message); process.exit(1); });
+    ' "$out" > "$out/.broke" \
+        || die "stage 11: could not introduce the syntax error"
+    say "stage 11: removed a semicolon at line $(cat "$out/.broke")"
+
+    ./toolchain/build.sh "$out" > "$out/.build2.log" 2>&1 && {
+        die "stage 11: the broken tree compiled, so the error was not real"
+    }
+
+    # 4. The Problems panel's own parser, over the output just produced.
+    node -e '
+      Promise.all([import("./public/problems.js"), import("./server/source.js"),
+                   import("node:fs")])
+        .then(([pb, src, fs]) => {
+          const log = fs.readFileSync(`${process.argv[1]}/.build2.log`, "utf8");
+          const { problems, errors, first } = pb.parseProblems(log);
+          if (errors === 0) {
+            throw new Error("the compiler failed and the parser found no errors");
+          }
+          if (!first) { throw new Error("no first error to start at"); }
+          // THE /game/ PREFIX IS GONE: an out-of-repo build is the single-mount
+          // case, and a path nothing in the tree matches is a dead row.
+          if (first.file.startsWith("/")) {
+            throw new Error(`the container prefix survived: ${first.file}`);
+          }
+          // AND IT RESOLVES BACK ONTO THE REAL LISTING, which is what makes the
+          // row clickable rather than decorative.
+          const paths = src.collectSource({
+            repoRoot: process.cwd(),
+            slug: "pong-but-the-paddles-are-sharks",
+          }).map((f) => f.path);
+          const at = pb.locate(first.file, paths);
+          if (at === null) {
+            throw new Error(`${first.file} resolves to nothing in the tree`);
+          }
+          process.stdout.write(`${errors} error(s); start at ${at}:${first.line}\n`);
+        }).catch((e) => { console.error(e.message); process.exit(1); });
+    ' "$out" \
+        || die "stage 11: the Problems parser did not read the real build output"
+
+    # 5. Fix it, and compile once more.
+    node -e '
+      import("node:fs").then((fs) => {
+        const at = `${process.argv[1]}/source/main.c`;
+        const line = Number(fs.readFileSync(`${process.argv[1]}/.broke`, "utf8").trim());
+        const lines = fs.readFileSync(at, "utf8").split("\n");
+        lines[line - 1] = `${lines[line - 1]};`;
+        fs.writeFileSync(at, lines.join("\n"));
+      }).catch((e) => { console.error(e.message); process.exit(1); });
+    ' "$out" || die "stage 11: could not repair the syntax error"
+
+    ./toolchain/build.sh "$out" > "$out/.build3.log" 2>&1 \
+        || { tail -30 "$out/.build3.log"; die "stage 11: the repaired tree does not compile"; }
+
+    say "stage 11 ok -- exported, compiled, broke, parsed, fixed, compiled"
+}
+
+done_when_ide
 
 # ---------------------------------------------------------------------------
 

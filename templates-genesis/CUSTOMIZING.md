@@ -29,9 +29,20 @@ Those files are compiled into this build by the staging block in
 them changes every console at once, which is sometimes right and is never
 right by accident.
 
+**And one shared file you ARE meant to edit**, which is the exception to the
+paragraph above:
+
+    ../../templates/top-down/source/theme.h
+
+`theme.h` holds the constants that do not change when the screen does -- the
+title, the run length, frame counts, ratios, scores and every colour. It is
+staged into this build like the sources above, and editing it changes every
+console at once *on purpose*: a game is for the consoles its creator picked,
+and a reskin has to reach all of them. `source/config.h` includes it.
+
 **The console**, which is this tree and is yours:
 
-    top-down/source/config.h      every feel constant, and the colours
+    top-down/source/config.h      the screen size, the distances, the buttons
     top-down/source/main.c        the rules and the frame loop
     top-down/source/hud.c         every pixel drawn
     top-down/source/draw.c        the primitives hud.c draws with
@@ -49,8 +60,11 @@ neither file mentions.
 
 ## 2. Reskinning without touching code
 
-Colours and the title are all in `top-down/source/config.h`. Change
-`GAME_TITLE` and the eighteen `COL_*` literals and the game is reskinned.
+Colours and the title are all in `../../templates/top-down/source/theme.h`
+-- **not** this tree's `config.h`, which is where they used to be. Change
+`GAME_TITLE` and the eighteen `COL_*` literals there and the game is reskinned
+on every console it was forged for, not just this one. `config.h` keeps the
+320x224 screen and everything measured in pixels from it.
 
 **A new colour must be added in two places.** `draw.c` holds a table mapping
 each `COL_*` literal to a (bank, index) pair, and a colour that is not in it

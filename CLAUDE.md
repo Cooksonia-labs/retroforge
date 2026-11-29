@@ -208,6 +208,23 @@ Nine rules that are not guesses:
       mirror that was down -- `curl: (7) Failed to connect to
       mirror2.evolution-host.com`. An hour-long compiler build must not begin
       with a dice roll.
+    - **AND THE LAYER CACHE HID A BUILD THAT COULD NOT SUCCEED, which is the
+      most expensive of the three.** `coreutils` was installed AFTER the
+      compiler layer, deliberately, so that adding it would not invalidate an
+      hour of cached builds. That was right for the reason it was written for
+      -- `fmt`, which only the KallistiOS layer needs -- and wrong for one
+      nobody had reached: arm-eabi GCC 8.5.0 runs
+      `contrib/download_prerequisites`, which hard-codes
+      `chksum='sha512sum --check'`, and **busybox applets take no GNU long
+      options**. So the ARM half of the toolchain had never actually built;
+      the GitHub cache had been serving it. Invalidating that cache from a
+      layer upstream of it is what finally ran the code, and it said
+      `error: Cannot verify integrity of possibly corrupted file
+      gmp-6.1.0.tar.bz2` forty-three minutes in, about a file whose 2,383,840
+      bytes were perfect. **A cached layer is not evidence that a layer
+      builds**, and an error naming a file can be about an argument. Both
+      consumers are now served before the compilers and both are PROBED
+      there, because each costs most of an hour to observe.
   - **A digest-pinned FROM and a `--platform` on `docker run` do not mix.** On
     Docker 29 the daemon stops finding the local image and tries to pull it
     (`pull access denied`). The platform pin belongs in the Dockerfile's FROM,
@@ -335,6 +352,7 @@ CGB and the two frames must DIFFER.
 | `forge/` | The forge CLI and the agent pipeline. Node.js. |
 | `server/` | The API and build queue. Node.js. |
 | `cli/` | The installable `forge` command (Prompt 36) -- the client a stranger `npm i -g`s. **It imports Node builtins and its own siblings ONLY**, which a test enforces by scanning the source: the directory is published on its own, CI runs `make test` with no `npm install`, and the whole promise is a machine with nothing but Node on it. Not to be confused with `forge/cli.js`, which runs the pipeline locally and needs the checkout, Docker and a Claude login; only `cli/forge.js` gets a `bin`. See `docs/CLI.md`. |
+| `mcp/` | The MCP server (Prompt 38) -- the same HTTP API as `cli/`, exposed as six tools an AI coding agent calls instead of a person typing. **Its own npm package**, `retroforge-mcp`, with its own `package.json`: the root's design is that `npm i -g` ships a `forge` whose modules pull in nothing, and an MCP server must import the SDK. It is therefore the one directory here with a dependency -- and **every third-party import is LAZY and lives in `mcp/server.js` alone**, which a source scan enforces, because CI runs `make test` with no `npm install` and a static import would stop the package loading rather than merely skipping a test. The cost is a THIRD copy of the target/visibility/scope lists, pinned by a test that imports all three sides. See `docs/MCP.md`. |
 | `public/` | The web front end. Plain HTML/CSS/JS, no build step. |
 | `games/` | Game projects, generated or authored. |
 | `scripts/` | Repo-level bash scripts, and the Python asset generators. |
@@ -563,6 +581,46 @@ not wired into `monthlySpendCapUsdCents`**: that cap pauses the whole
 instance, and one operator's long project should not pause forging for
 strangers. A test asserts `server/queue.js` and `server/admin.js` do not
 import it.
+
+## The IDE: source, the editor and pinned CDN assets (Prompt 47)
+
+**BELOW the first `---`, like the three blocks above it, and for the same
+reason.** `forge/instructions.js` sends every forge agent only the lead and the
+*Language rules* / *Hard rules* sections, and
+`test/forge/instructions.test.js` fails if the lead passes 6,000 bytes. A CDN
+pin is bytes no agent can act on.
+
+Read **`docs/IDE.md`** before touching the Source tab, Studio's editor, the
+Problems panel or `forge open`. Five things from it that cost real time:
+
+- **The exported source tree is FLATTENED into `source/`, and the sibling
+  `common/` layout is the trap.** It resolves in a checkout and dies on
+  upload, because `forge build` hands the uploaded directory to
+  `import <dir>` AS the game directory — so nothing above it exists. The
+  templates' shared-layer guard was widened to allow it (`COMMON` empty AND no
+  `source/game_state.h`), because the old one tested a proxy instead of the
+  rule.
+- **Build must use `import <dir>`, never `/api/build/repo`.** That route runs
+  `prepareClone` — `reset --hard`, `clean -fdx`, detach onto
+  `origin/<default>` — so it would destroy the user's uncommitted edit and
+  compile the wrong branch while reporting success.
+- **`commitAll` stages by name, not `--all`**, because the agent's `run_build`
+  and the user's Build both compile a clone IN PLACE and leave object files in
+  it. The rule is about UNTRACKED files rather than names: a project that
+  legitimately versions a `build/` directory must keep having its changes
+  committed.
+- **CDN assets are pinned by version AND SHA-512, with `crossorigin`.**
+  highlight.js **11.12.0** (core + `c`, `makefile`, `xml`, `markdown`) and
+  CodeMirror **6.65.7** (core + `mode/clike`), both from cdnjs. An
+  `integrity` without `crossorigin` is SILENTLY NOT ENFORCED, which is why
+  `scripts/check-cdn-pins.sh` checks for both — nothing else in the repo can
+  see these, since `no-html-sinks` strips string literals and never opens an
+  `.html` file. Monaco was ruled out on a measurement: 289 files behind an AMD
+  loader whose runtime children cannot be pinned.
+- **Compiler paths carry a container prefix and there are TWO.** `/work/` for
+  a game inside the repository, `/game/` for one outside it — and the second
+  is what an extracted download actually produces. Both come off before a
+  problem is matched back onto the listing.
 
 ## Anything blocked on Linden goes in `docs/followups/` as a doc
 

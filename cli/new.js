@@ -169,6 +169,7 @@ export async function newGame({
     client,
     prompt,
     target = null,
+    targets = null,
     visibility = null,
     out = (line) => process.stdout.write(`${line}\n`),
     outDir = DEFAULT_OUT,
@@ -180,14 +181,29 @@ export async function newGame({
         throw new CliError('forge new needs a prompt: forge new "a game about ..."');
     }
 
+    /*
+     * BOTH KEYS, and the reason is that this package is published and a
+     * stranger's copy may be older or newer than the server it talks to.
+     * `targets` is what a Prompt 46 server reads; `target` is what one that
+     * predates it reads, and sending both means a single console works
+     * against either. A LIST against an old server builds the first console,
+     * which is the honest degradation -- it cannot build what it has never
+     * heard of.
+     */
     const started = await client.post(`${API}/forge`, {
         prompt,
+        ...(targets && targets.length > 0 ? { targets } : {}),
         ...(target ? { target } : {}),
         ...(visibility ? { visibility } : {}),
     }, { what: 'starting a forge' });
 
     if (!json) {
-        out(`forging ${started.slug} for ${started.target ?? 'wii'} `
+        /* The SERVER's answer, never the argument: it resolves the default
+         * and is the authority on what it accepted. An older one answers
+         * with `target` alone, which is why both are read. */
+        const forging = started.targets
+            ?? (started.target ? [started.target] : ['wii']);
+        out(`forging ${started.slug} for ${forging.join(', ')} `
             + `(${started.visibility ?? 'private'})`);
         if (started.position) {
             out(`  queued at position ${started.position}`);

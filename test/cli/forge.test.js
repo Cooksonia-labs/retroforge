@@ -127,7 +127,23 @@ test('an unknown flag goes to STDERR and exits 1', () => {
 test('a bad --target names the consoles that exist', () => {
     const { code, stderr } = forge(['new', 'a game', '--target', 'snes']);
     assert.equal(code, 1);
-    assert.match(stderr, /--target must be one of wii, gc, ps1/);
+    /* The console typed AND every one that would have worked. The wording is
+     * parseList's since Prompt 46 -- shared with --scope -- so what is pinned
+     * is the substance rather than the sentence. */
+    assert.match(stderr, /"snes"/);
+    assert.match(stderr, /wii, gc, ps1, gba, psp, genesis, n64, nds, dreamcast/);
+});
+
+test('--target takes a LIST, and refuses it whole if any member is wrong', () => {
+    /*
+     * The published package talks to a server that may be older than it, so
+     * both keys go on the wire -- see cli/new.js. What this pins is the half
+     * that happens before any request: a list is parsed, put in canonical
+     * order, and refused entire rather than partially accepted.
+     */
+    const { code, stderr } = forge(['new', 'a game', '--target', 'wii,snes,gba']);
+    assert.equal(code, 1, stderr);
+    assert.match(stderr, /"snes"/);
 });
 
 test('a word that is not a command suggests `forge new`', () => {

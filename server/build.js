@@ -40,6 +40,9 @@ import {
 } from './manifest.js';
 import {
     buildVerdict,
+    KEPT_BUILDS,
+    createReclaimer,
+    defaultSpawnAsk,
     defaultSpawnBuild,
     stageProjectAs,
     defaultSpawnRepoBuild,
@@ -63,7 +66,7 @@ const HEARTBEAT_MS = 15_000;
 const MAX_CLIENTS = 50;
 
 /** How many finished builds' output is kept before the oldest goes. */
-export const KEPT_BUILDS = 20;
+export { KEPT_BUILDS };
 
 /**
  * @param {{
@@ -72,6 +75,8 @@ export const KEPT_BUILDS = 20;
  *   now?: () => Date,
  * }} input
  */
+import { registerInPlaceRoutes } from './build-project.js';
+
 export function registerBuildRoutes({
     app,
     repoRoot,
@@ -85,6 +90,9 @@ export function registerBuildRoutes({
      * route without a GitHub connection -- which is the one part of this that
      * cannot be verified on the machine it was written on. */
     spawnRepoBuild = defaultSpawnRepoBuild,
+    /* Prompt 47's ask. Injected like the other two, so a route test needs no
+     * Anthropic key and no worker process. */
+    spawnAsk = defaultSpawnAsk,
     /* {tokens} from server/index.js's readGitHub. Absent means connecting was
      * never configured, which is a normal state and gets a named refusal
      * rather than a 404 -- server/github.js's shape for the same situation. */
@@ -104,8 +112,11 @@ export function registerBuildRoutes({
     now = () => new Date(),
 }) {
     let clients = 0;
-    /** Finished builds, oldest first, so output can be reclaimed. */
-    const kept = [];
+    /* Reclamation lives in build-jobs.js with the path functions it deletes
+     * through. Every path it touches is derived from a BUILD ID, which is
+     * what makes POST /api/build/project safe to hand it: a user's game or
+     * clone is never reachable from one. */
+    const remember = createReclaimer({ repoRoot });
 
     /*
      * POST /api/build -- upload a source tree and compile it.
@@ -292,6 +303,19 @@ export function registerBuildRoutes({
             fail(res, cause.status ?? 500, cause.message,
                 { code: cause.code ?? API_CODES.SERVER_ERROR });
         }
+    });
+
+    /*
+     * The two routes that compile or edit something ALREADY on this machine:
+     * POST /api/build/project and POST /api/studio/ask. Registered from
+     * inside this function rather than from createApp because `remember` is
+     * a closure over the reclamation list above, and neither route may start
+     * a second one. Both ride this queue, this log and this stream.
+     */
+    registerInPlaceRoutes({
+        app, repoRoot, auth, queue, fail, jsonBody,
+        spawnBuild, spawnAsk, remember, newBuildId, logFor, buildVerdict,
+        linkFor, apiBase,
     });
 
     /* GET /api/build/:id -- state, and what it produced. */
@@ -488,21 +512,4 @@ export function registerBuildRoutes({
         return build;
     }
 
-    /*
-     * Keeps the last KEPT_BUILDS trees and drops the rest.
-     *
-     * Bounded because this server is meant to stay up, which is the reason
-     * queue.js bounds its `finished` map. Both the SOURCE and the OUTPUT go:
-     * a source tree is somebody's code and there is no reason to keep it once
-     * they have their artefacts.
-     */
-    function remember({ owner, id }) {
-        kept.push({ owner, id });
-        while (kept.length > KEPT_BUILDS) {
-            const old = kept.shift();
-            rmSync(sourceDir(repoRoot, old.owner, old.id), { recursive: true, force: true });
-            rmSync(logFor(repoRoot, old.owner, old.id), { force: true });
-            rmSync(outputDir(repoRoot, old.id), { recursive: true, force: true });
-        }
-    }
 }

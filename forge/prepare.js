@@ -23,7 +23,8 @@ import { ForgeError } from './errors.js';
 import { repoRelative } from './guards.js';
 import { SYSTEM_PROMPT_PATH } from './exec.js';
 import {
-    GAME_JSON, TARGET_DEFAULT, readGameJson, targetOf, templateRootFor,
+    GAME_JSON, TARGET_DEFAULT, gameTrees, normaliseTargets, readGameJson,
+    targetsOf, templateRootFor,
 } from './game-json.js';
 
 /*
@@ -49,7 +50,10 @@ import {
     extractSections,
 } from './instructions.js';
 import { pickTemplate } from './match.js';
-import { DENY_FOR_REMIX, applyRename, copyTemplate, verifyRename } from './scaffold.js';
+import {
+    DENY_FOR_REMIX, applyRename, copyFileList, copyTemplate, sharedLayerFor,
+    verifyRename,
+} from './scaffold.js';
 import {
     deriveLongDescription,
     deriveShortDescription,
@@ -67,24 +71,166 @@ export class PrepareError extends ForgeError {}
  * preparers funnel through here so a game can never be prepared one way
  * without the checks the other way gets.
  */
+/**
+ * Where a game's shared layer lives, and where each console's tree lives.
+ *
+ * ONE DIRECTORY PER TARGET, because a template's build file hard-REFUSES a
+ * foreign console rather than falling back -- templates/top-down/Makefile:50 is
+ * `$(error RETROFORGE_TARGET must be wii or gc, got ...)` and
+ * templates-gba's errors unless it is exactly `gba`. One directory cannot hold
+ * two of those Makefiles, so a multi-target game cannot be one directory.
+ *
+ * The shared layer deliberately mirrors templates/'s own shape, so that
+ * `$(SHARED)/top-down/source/arena.c` -- which every tree's staging block
+ * already says -- resolves inside the game once SHARED points at it.
+ *
+ * @param {string} gameDir
+ * @param {string} templateName
+ */
+function gameLayout(gameDir, templateName, targets) {
+    const trees = gameTrees(targets);
+    return {
+        /* THE PRIMARY TREE IS THE GAME DIRECTORY ITSELF, which is the whole
+         * reason this layout is cheap. A single-target game is byte-for-byte
+         * the layout that existed before Prompt 46, so the agent's instructions,
+         * its tools' relative paths, every doc that says `source/config.h` and
+         * every test that writes one are untouched. Only a SECOND console adds
+         * anything, and it adds a subdirectory rather than moving the first. */
+        rootTree: trees[0],
+        extraTrees: trees.slice(1),
+        /* The gameplay files, which exist once -- in the game root's source/ --
+         * and are staged into every extra tree from `../source`. Empty for a
+         * template that lives in one tree, which makes all of this a no-op. */
+        sharedFiles: sharedLayerFor(templateName),
+        gameplayDir: join(gameDir, 'source'),
+    };
+}
+
+/**
+ * Lays out a fresh multi-target game: one shared layer, one tree per console.
+ *
+ * THE ORDER MATTERS AND THE FIRST COPY IS THE ONE THAT CAN REFUSE. The first
+ * target's copyTemplate is the only call passing `force`, because it is the one
+ * that creates (or replaces) games/<slug>/ -- the later ones write into
+ * subdirectories of a directory that now certainly exists, so passing force
+ * again would mean "replace the thing I just made" and would delete the shared
+ * layer on the second console.
+ *
+ * THE SHARED FILES ARE DENIED FROM EVERY TREE, which is the half that makes
+ * this a layout rather than a copy. Without it the Wii's tree would carry its
+ * own arena.c and stages.c -- templates/ is both the canonical gameplay copy
+ * and the Wii's console layer -- and the game would hold two copies of the
+ * file the agent edits to say what the game is about. Two copies of a fact
+ * drift, and here they would drift into one console playing a different game.
+ *
+ * templates/common/ is deliberately NOT part of the shared layer and stays
+ * canonical in the repo. The line is what the agent edits: arena.c and
+ * stages.c are the GAME, and collide.c, sprite.c and hiscore.c are the ENGINE.
+ * Copying the engine into every game would also drag in text.c, sound.c and
+ * controls.c, which only the Wii can compile.
+ *
+ * @returns {string[]} every file written, relative to the game directory
+ */
+function scaffoldTargets({ repoRoot, gameDir, templateName, targets, force }) {
+    const { rootTree, extraTrees, sharedFiles, gameplayDir } =
+        gameLayout(gameDir, templateName, targets);
+    const written = [];
+
+    /* The primary tree, straight into the game directory -- the call that can
+     * refuse, because it is the one creating (or with --force replacing) the
+     * directory. Nothing is denied from it: this copy IS the game. */
+    written.push(...copyTemplate({
+        from: join(repoRoot, templateRootFor(rootTree.targets[0]), templateName),
+        to: gameDir,
+        force,
+    }));
+
+    /*
+     * THE GAMEPLAY SOURCES, PUT WHERE THE ROOT TREE CAN COMPILE THEM.
+     *
+     * For the devkitPPC tree this is already true and the copy rewrites the
+     * same bytes: templates/ is simultaneously the canonical gameplay copy and
+     * that console's layer, which is exactly the asymmetry that made every
+     * other console's game unreachable to the agent.
+     *
+     * For any OTHER root -- forge --target gba,psp, with no Wii in it -- the
+     * files are genuinely absent, because that tree stages them. Copying them
+     * in is what lets a handheld-only game be edited at all, and it is read
+     * from templates/ rather than from the root tree for the same reason: the
+     * root tree does not have them to copy.
+     */
+    if (sharedFiles.length > 0) {
+        copyFileList({
+            from: join(repoRoot, 'templates', templateName, 'source'),
+            to: gameplayDir,
+            names: sharedFiles,
+        });
+        written.push(...sharedFiles.map((name) => join('source', name)));
+    }
+
+    /*
+     * Every additional tree, as a subdirectory, with the gameplay DENIED so the
+     * game holds exactly one copy of the files the agent edits. Two copies of
+     * stages.c would drift, and they would drift into one console playing a
+     * different game from the other -- which compiles, packages and ships.
+     */
+    for (const tree of extraTrees) {
+        const files = copyTemplate({
+            from: join(repoRoot, templateRootFor(tree.targets[0]), templateName),
+            to: join(gameDir, tree.dir),
+            denyNames: sharedFiles,
+        });
+        written.push(...files.map((rel) => join(tree.dir, rel)));
+    }
+
+    return [...new Set(written)].sort();
+}
+
 function finishPreparing({
     repoRoot, deps, gameDir, slug, title, prompt, templateName, templateRoot,
+    targets,
 }) {
-    applyRename({
-        dir: gameDir,
-        slug,
-        title,
-        shortDescription: deriveShortDescription(prompt),
-        longDescription: deriveLongDescription(prompt, templateName),
-        now: deps.now(),
-    });
+    const { rootTree, extraTrees, gameplayDir } = gameLayout(gameDir, templateName, targets);
 
-    /* Re-read from disk rather than trusting applyRename's return value. */
-    const problems = verifyRename(gameDir, { slug, title });
-    if (problems.length > 0) {
-        throw new PrepareError(
-            `the copied game was not renamed correctly:\n  ${problems.join('\n  ')}`,
-        );
+    /*
+     * RENAMED PER TREE, because what a rename touches is per-console: meta.xml
+     * is a Wii file, iso.xml and system.cnf are the PlayStation's, and each
+     * tree's Makefile names its own output.
+     *
+     * The TITLE is the exception, and `sharedDir` is how each extra tree finds
+     * it. It lives once, in the game root's source/theme.h, so applyRename
+     * rewrites it on the root and then finds it already correct for every
+     * other console -- which is precisely what one copy means, and is what
+     * makes a reskin reach all of them.
+     */
+    const trees = [
+        { dir: gameDir, members: rootTree.targets, sharedDir: null },
+        ...extraTrees.map((tree) => ({
+            dir: join(gameDir, tree.dir),
+            members: tree.targets,
+            sharedDir: gameplayDir,
+        })),
+    ];
+
+    for (const { dir, members, sharedDir } of trees) {
+        applyRename({
+            dir,
+            sharedDir,
+            slug,
+            title,
+            shortDescription: deriveShortDescription(prompt),
+            longDescription: deriveLongDescription(prompt, templateName),
+            now: deps.now(),
+        });
+
+        /* Re-read from disk rather than trusting applyRename's return value. */
+        const problems = verifyRename(dir, { slug, title, sharedDir });
+        if (problems.length > 0) {
+            throw new PrepareError(
+                `the copied game was not renamed correctly for ${members.join('/')}:\n  `
+                + problems.join('\n  '),
+            );
+        }
     }
 
     /*
@@ -159,7 +305,26 @@ export function prepareFromTemplate({
      * whichever name it chose out of the PS1 tree -- where that name may not
      * exist at all.
      */
-    const target = options.target ?? TARGET_DEFAULT;
+    /*
+     * ONE OR MORE CONSOLES, and the FIRST is load-bearing beyond being first.
+     *
+     * Prompt 46 made the picker pick-one-or-more, so this is a list. The head
+     * of it is the PRIMARY target, and it decides the two things that cannot be
+     * decided per console: which tree's README supplies the catalog the prompt
+     * is matched against, and which CUSTOMIZING.md the agent is handed. Those
+     * are per-tree documents, and a game is one game -- matching the prompt
+     * nine times could pick nine different templates.
+     *
+     * normaliseTargets refuses an unknown or duplicated console by name here,
+     * before anything has been written, rather than letting a typo become a
+     * directory.
+     */
+    const chosen = normaliseTargets(options.targets ?? options.target ?? TARGET_DEFAULT);
+    if (chosen.error) {
+        throw new PrepareError(chosen.error);
+    }
+    const targets = chosen.targets;
+    const target = targets[0];
     const templateRoot = templateRootFor(target);
 
     const catalog = parseCatalog(deps.readFile(join(repoRoot, templateRoot, 'README.md')));
@@ -170,7 +335,9 @@ export function prepareFromTemplate({
 
     say(`forge: "${prompt}"`);
     say(`forge: template ${pick.name} -- ${pick.reason}`);
-    say(`forge: target ${target}${options.target ? '' : ' (the default)'}`);
+    const askedForTargets = options.targets ?? options.target;
+    say(`forge: targets ${targets.join(', ')}`
+        + `${askedForTargets ? '' : ' (the default)'}`);
     if (!pick.earned) {
         /* Loud, and on stdout rather than only in the log. An unmatched pick is
          * the common case and the person who typed the prompt should not have
@@ -187,15 +354,14 @@ export function prepareFromTemplate({
      */
     const dirtyBefore = deps.gitStatusPaths({ cwd: repoRoot });
 
-    const copiedFiles = copyTemplate({
-        from: join(repoRoot, templateRoot, pick.name),
-        to: gameDir,
+    const copiedFiles = scaffoldTargets({
+        repoRoot, gameDir, templateName: pick.name, targets,
         force: options.force === true,
     });
 
     const { conduct, customizing, systemPrompt } = finishPreparing({
         repoRoot, deps, gameDir, slug, title, prompt, templateName: pick.name,
-        templateRoot,
+        templateRoot, targets,
     });
 
     return {
@@ -204,6 +370,12 @@ export function prepareFromTemplate({
         gameDir,
         gameDirRelative: repoRelative(repoRoot, gameDir),
         template: pick.name,
+        targets,
+        /* The PRIMARY target, which is targets[0] and not a summary of them.
+         * Kept so the many callers written when a game had exactly one console
+         * keep working; anything that FANS OUT must read `targets`, and
+         * test/forge/game-layout.test.js pins the two together so this cannot
+         * drift into meaning "the only one". */
         target,
         parent: null,
         copiedFiles,
@@ -280,7 +452,23 @@ export function prepareFromParent({ parentSlug, prompt, repoRoot, options = {}, 
      * recordless or targetless parent is an ordinary pre-Prompt-29 game, and
      * there is a correct answer for it.
      */
-    const target = targetOf(record);
+    /*
+     * EVERY console the parent was for, and the remix is for the same ones
+     * unless told otherwise -- Prompt 46's requirement 4. targetsOf reads the
+     * four legacy shapes a record can have, so a parent forged before Prompt 29
+     * (no target at all) yields ['wii'] and one forged before Prompt 46 yields
+     * [its single target].
+     *
+     * An override is validated here rather than trusted: a remix for a console
+     * the parent was not built for is legitimate, but a typo is not.
+     */
+    const inherited = targetsOf(record);
+    const chosen = normaliseTargets(options.targets ?? options.target ?? inherited);
+    if (chosen.error) {
+        throw new PrepareError(chosen.error);
+    }
+    const targets = chosen.targets;
+    const target = targets[0];
     const templateRoot = templateRootFor(target);
 
     const slug = slugify(prompt);
@@ -301,7 +489,10 @@ export function prepareFromParent({ parentSlug, prompt, repoRoot, options = {}, 
 
     say(`forge: remix of ${parentSlug} -- "${prompt}"`);
     say(`forge: template ${record.template} (inherited from the parent, not re-matched)`);
-    say(`forge: target ${target} (inherited from the parent)`);
+    const inheritedTargets = options.targets ?? options.target
+        ? `${targets.join(', ')} (overriding the parent's ${inherited.join(', ')})`
+        : `${targets.join(', ')} (inherited from the parent)`;
+    say(`forge: targets ${inheritedTargets}`);
     say(`forge: game ${repoRelative(repoRoot, gameDir)}`);
 
     /*
@@ -322,7 +513,7 @@ export function prepareFromParent({ parentSlug, prompt, repoRoot, options = {}, 
 
     const { conduct, customizing, systemPrompt } = finishPreparing({
         repoRoot, deps, gameDir, slug, title, prompt, templateName: record.template,
-        templateRoot,
+        templateRoot, targets,
     });
 
     /* What the game currently IS, so the agent is changing something rather
@@ -344,6 +535,12 @@ export function prepareFromParent({ parentSlug, prompt, repoRoot, options = {}, 
         gameDir,
         gameDirRelative: repoRelative(repoRoot, gameDir),
         template: record.template,
+        targets,
+        /* The PRIMARY target, which is targets[0] and not a summary of them.
+         * Kept so the many callers written when a game had exactly one console
+         * keep working; anything that FANS OUT must read `targets`, and
+         * test/forge/game-layout.test.js pins the two together so this cannot
+         * drift into meaning "the only one". */
         target,
         parent: parentSlug,
         copiedFiles,

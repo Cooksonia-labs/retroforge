@@ -81,7 +81,7 @@ import {
 } from './exec.js';
 import { reviewAndMaybeRevise } from './finish.js';
 import {
-    KEY_SOURCES, TARGET_DEFAULT, TARGETS, VISIBILITY_LEVELS, readGameJson,
+    KEY_SOURCES, TARGETS, TARGET_DEFAULT, VISIBILITY_LEVELS, normaliseTargets, readGameJson,
     targetOf, templateRootFor,
 } from './game-json.js';
 import { createProvider } from './providers/index.js';
@@ -353,19 +353,42 @@ function parseArgs(argv) {
                 }
                 i += 1;
                 break;
-            case '--target':
-                options.target = argv[i + 1] ?? null;
-                if (!options.target || options.target.startsWith('-')) {
+            case '--target': {
+                /*
+                 * ONE OR MORE CONSOLES, comma-separated -- Prompt 46's
+                 * `--target a,b,c`. A game is for the consoles its creator
+                 * picked, and that is now allowed to be several.
+                 *
+                 * normaliseTargets does the validating, so the CLI, the server
+                 * and the MCP server all refuse the same strings with the same
+                 * words. Writing the check out here again is how `nintendo-64`
+                 * ends up accepted on one surface and refused on another.
+                 */
+                const raw = argv[i + 1] ?? null;
+                if (!raw || raw.startsWith('-')) {
                     throw new ForgeError('--target needs a console');
                 }
-                if (!TARGETS.includes(options.target)) {
-                    throw new ForgeError(
-                        `--target must be one of ${TARGETS.join(', ')}, `
-                        + `got "${options.target}"`,
-                    );
+                /*
+                 * SPLIT, NOT TRIMMED. A `.trim()` here looked like a courtesy
+                 * and was a regression: `--target "wii "` was refused before
+                 * Prompt 46 and started succeeding, which
+                 * test/forge/cli-args.test.js documents as wrong on purpose --
+                 * the template Makefile $(strip)s its copy, so that value
+                 * WOULD build, and the CLI being stricter than the thing it
+                 * drives is the right way round. A comma list does not change
+                 * that: `wii, gba` is refused, `wii,gba` is not.
+                 */
+                const picked = normaliseTargets(raw.split(','));
+                if (picked.error) {
+                    throw new ForgeError(`--target: ${picked.error}`);
                 }
+                options.targets = picked.targets;
+                /* The primary, kept for every caller written when a game had
+                 * exactly one console. */
+                [options.target] = picked.targets;
                 i += 1;
                 break;
+            }
             /*
              * THREE STUDIO FLAGS, each following --target's shape: take the
              * next argv entry, refuse an empty one and refuse one that starts
@@ -968,6 +991,14 @@ async function studioCommand(options) {
         planPath: options.planPath ?? undefined,
         memoryPath: options.memoryPath,
         milestone: options.milestone,
+        /*
+         * Prompt 35: when the server starts a session it wants a live log it
+         * can tail, and tells us where through the environment rather than a
+         * flag -- a path is not something a person types, and a flag would
+         * invite one being typed. Empty or unset means no live log, which is
+         * every terminal run.
+         */
+        sessionLogPath: process.env.RETROFORGE_SESSION_LOG || null,
         /*
          * The same conduct block every forge agent gets, quoted from
          * CLAUDE.md by the one function that knows which sections those are.

@@ -63,6 +63,8 @@ tags:
     description: "Who you are, your tokens, and which key pays."
   - name: "device"
     description: "Getting a token, RFC 8628 style."
+  - name: "studio"
+    description: "The long-project workspace: a repository, a plan, a session."
 
 paths:
 
@@ -203,6 +205,87 @@ paths:
         "404":
           description: "not_found."
 
+  /games/{slug}/source:
+    get:
+      x-forge-auth: "optional"
+      tags: ["games"]
+      operationId: "getGameSource"
+      summary: "Every file of a game's source, listed."
+      description: |
+        The game's own files AND the shared engine it compiles against,
+        in one flat list of `{path, shared, bytes}` sorted by path.
+
+        `shared: true` marks the engine half. It is included because a
+        listing of the game directory alone describes a tree that does not
+        compile: the game's `main.c` calls functions declared in
+        `templates/common`, which is not inside it. `engine` names that
+        directory so a reader knows what the second group is.
+
+        Readable for any game you can open, including a gallery game you do
+        not own -- its licence is view and remix.
+      responses:
+        "200":
+          description: "slug, files, engine and download."
+        "401":
+          description: "A token code."
+        "404":
+          description: "not_found."
+
+  /games/{slug}/source.zip:
+    get:
+      x-forge-auth: "optional"
+      tags: ["games"]
+      operationId: "getGameSourceArchive"
+      summary: "The whole source tree as a zip that compiles."
+      description: |
+        `application/zip`, as an attachment, containing one directory named
+        for the game.
+
+        THE LAYOUT IS BUILDABLE ANYWHERE, which is the point of it rather
+        than a detail: the engine files are written INTO `source/` instead of
+        beside the game as a sibling directory. A sibling resolves in a
+        checkout and does not survive `forge build`, which uploads the game
+        directory itself -- so nothing above it exists on the far side.
+        Flattened, `toolchain/build.sh <dir>` compiles the extracted tree
+        with the game's own Makefile unmodified.
+
+        Deterministic: entries carry a fixed 1980-01-01 timestamp, so two
+        downloads of an unchanged game are byte-identical and can be
+        checksummed.
+      responses:
+        "200":
+          description: "application/zip."
+        "401":
+          description: "A token code."
+        "404":
+          description: "not_found -- no such game, or it has no source."
+        "413":
+          description: "body_too_large -- the tree is over the archive limit."
+
+  /games/{slug}/source/{path}:
+    get:
+      x-forge-auth: "optional"
+      tags: ["games"]
+      operationId: "getGameSourceFile"
+      summary: "One source file, as text."
+      description: |
+        `text/plain` with `X-Content-Type-Options: nosniff`, because the
+        bytes are a stranger's and must never be rendered as a document.
+
+        `path` is a path exactly as the listing gave it, engine files
+        included (`source/game_state.h`). A path the listing did not offer
+        is a 404 whatever it looks like -- the listing is the authority, not
+        a directory root.
+      responses:
+        "200":
+          description: "text/plain."
+        "401":
+          description: "A token code."
+        "404":
+          description: "not_found -- no such game, or no such file in it."
+        "413":
+          description: "body_too_large -- the file is over the per-file limit."
+
   /forge/{slug}/stream:
     get:
       x-forge-auth: "optional"
@@ -259,6 +342,251 @@ paths:
       responses:
         "200":
           description: "A `mutations` array."
+
+  /studio/projects:
+    get:
+      x-forge-auth: "token"
+      tags: ["studio"]
+      operationId: "listStudioProjects"
+      summary: "The repositories you have a Studio workspace for."
+      description: |
+        What the project picker reads. A project appears once a clone
+        exists for it, which happens the first time a session or a build
+        touches it.
+      responses:
+        "200":
+          description: "A `projects` array."
+        "401":
+          description: "sign_in_required, or a token code."
+
+  /studio/project:
+    get:
+      x-forge-auth: "token"
+      tags: ["studio"]
+      operationId: "getStudioProject"
+      summary: "One workspace: whether it is cloned, and what branch it is on."
+      responses:
+        "200":
+          description: "The project."
+        "400":
+          description: "bad_request -- no ?repo=, or one outside your workspace."
+        "401":
+          description: "sign_in_required, or a token code."
+
+  /studio/plan:
+    get:
+      x-forge-auth: "token"
+      tags: ["studio"]
+      operationId: "getStudioPlan"
+      summary: "The project's PLAN.md, parsed into milestones."
+      description: |
+        `{"plan": null, "exists": false}` when the repository has no
+        PLAN.md -- not an error, because a repository gets one when
+        somebody writes one. A MALFORMED plan answers 200 with `error`
+        naming what was wrong, which is the most useful thing on the page
+        at that moment.
+      responses:
+        "200":
+          description: "plan, warnings, path, exists, and error when it will not parse."
+        "400":
+          description: "bad_request."
+        "401":
+          description: "sign_in_required, or a token code."
+
+  /studio/ask:
+    post:
+      x-forge-scope: "forge"
+      x-forge-auth: "token"
+      tags: ["studio"]
+      operationId: "askStudioAgent"
+      summary: "Ask the agent to change the selected code."
+      description: |
+        Body: `{repo, path, prompt, selection?, from?, to?}`.
+
+        The other half of the editing loop. A hand edit is PUT /studio/file;
+        this asks the agent for one change and lands it as an ordinary commit
+        on the same `agent/*` branch, through the same `commitAll`. A hand
+        commit and an agent commit are the same kind of object in the same
+        history.
+
+        QUEUED AND STREAMED, not held open: the answer is a build id and a
+        stream URL, watched exactly like a build. The route that already
+        existed for agent work, POST /github/task, holds one synchronous HTTP
+        request open for up to thirty minutes and ends in a pull request --
+        which is not an editor.
+
+        The agent has NO GIT TOOL. It cannot commit, branch, push or reach a
+        remote, because none of those are among the tools it is given; the
+        parent commits afterwards.
+
+        WHAT LIMITS IT is a per-ask ceiling the SDK enforces by STOPPING the
+        session, and every ask is written to the session ledger so the month's
+        editor spending has an answer.
+
+        The monthly spend cap deliberately does NOT apply: it sums game
+        records, and forge/ledger.js states the decoupling as a product
+        decision -- that cap pauses the whole instance, and one operator's
+        long project should not pause forging for strangers. Capping here
+        would be that backwards: strangers forging games would pause the
+        operator's own editor.
+
+        The free-tier DAILY counter does not apply either -- it counts forge
+        runs, which produce games, and spending one of five daily games on
+        "rename this variable" would make the editor unusable.
+      responses:
+        "201":
+          description: "id, position, path, stream and build."
+        "400":
+          description: "bad_request -- no prompt, no path, or outside the clone."
+        "401":
+          description: "A token code."
+        "413":
+          description: "body_too_large -- the prompt or the selection is over its limit."
+        "503":
+          description: "queue_full -- try again shortly."
+
+  /studio/file:
+    get:
+      x-forge-auth: "token"
+      tags: ["studio"]
+      operationId: "getStudioFile"
+      summary: "One file from the connected repository's working tree."
+      description: |
+        `?repo=owner/name&path=<path in the clone>`.
+
+        The path is resolved with the same jail the listing uses, which
+        canonicalises through symlinks -- a link inside the clone pointing
+        outside it is refused, and the refusal never names a server path.
+      responses:
+        "200":
+          description: "path, content, bytes and lines."
+        "400":
+          description: "bad_request -- no repo, no path, outside the clone, or too large."
+        "401":
+          description: "A token code."
+    put:
+      x-forge-auth: "token"
+      tags: ["studio"]
+      operationId: "putStudioFile"
+      summary: "Write one file, and commit it."
+      description: |
+        Body: `{repo, path, content, message?}`.
+
+        SAVE COMMITS; IT DOES NOT MERELY WRITE, and that is not a convenience.
+        `prepareClone` hard-resets a reused clone (`reset --hard`, `clean
+        -fdx`), so an edit written and left uncommitted is gone the next time
+        any session starts. There is deliberately no draft state on the
+        server, because it could not be kept.
+
+        The commit goes through the same `commitAll` the agent's work does and
+        inherits its refusals unchanged: HEAD must be a branch, it must start
+        with `agent/`, it must not be the default branch, and an
+        undeterminable default branch is a refusal rather than a guess.
+
+        `committed: false` with `written: true` is a real and ordinary
+        outcome: saving a file whose text did not change leaves nothing to
+        commit.
+
+        Save does not create files. A path that is not already in the tree is
+        refused rather than invented.
+      responses:
+        "200":
+          description: "path, written, committed, branch, base and commit."
+        "400":
+          description: "bad_request -- no repo/path/content, outside the clone, or no such file."
+        "401":
+          description: "A token code."
+        "409":
+          description: |
+            branch_refused -- HEAD is detached, is the default branch, or is
+            not an `agent/*` branch. The file is still written; only the
+            commit was refused.
+
+  /studio/files:
+    get:
+      x-forge-auth: "token"
+      tags: ["studio"]
+      operationId: "listStudioFiles"
+      summary: "The project's file tree, as flat repository-relative paths."
+      description: |
+        The SAME walk the agent's `list_files` uses, so the tree shows what
+        the agent can see rather than a second opinion about it. `build`,
+        `node_modules` and `.git` are skipped on the server, and
+        `truncated` says so rather than the list silently ending.
+      responses:
+        "200":
+          description: "entries, cloned, truncated."
+        "400":
+          description: "bad_request -- a listing path outside the project."
+        "401":
+          description: "sign_in_required, or a token code."
+
+  /studio/log:
+    get:
+      x-forge-auth: "token"
+      tags: ["studio"]
+      operationId: "getStudioLog"
+      summary: "The last session's log."
+      description: |
+        A SIBLING of the clone, never a file in it, because `commitAll` runs
+        `git add --all` and anything inside the checkout would land in a
+        stranger's pull request. Truncated each run, so this is "the last
+        session" and `live: false` says not to pretend otherwise.
+      responses:
+        "200":
+          description: "The log, and live:false."
+        "400":
+          description: "bad_request."
+        "401":
+          description: "sign_in_required, or a token code."
+
+  /studio/sessions:
+    get:
+      x-forge-auth: "token"
+      tags: ["studio"]
+      operationId: "listStudioSessions"
+      summary: "What this project's sessions have cost, per run."
+      responses:
+        "200":
+          description: "A `sessions` array."
+        "400":
+          description: "bad_request."
+        "401":
+          description: "sign_in_required, or a token code."
+
+  /studio/stream:
+    get:
+      x-forge-auth: "token"
+      tags: ["studio"]
+      operationId: "streamStudioSession"
+      summary: "A running session's log, live, as Server-Sent Events."
+      responses:
+        "200":
+          description: "The event stream."
+        "400":
+          description: "bad_request."
+        "401":
+          description: "sign_in_required, or a token code."
+
+  /studio/session:
+    post:
+      x-forge-auth: "token"
+      tags: ["studio"]
+      operationId: "startStudioSession"
+      summary: "Start a session on one PLAN.md milestone."
+      description: |
+        Answers 202, not 201: the work has been accepted and will take up
+        to ninety minutes. Follow /studio/stream for the log. One session
+        runs at a time across the instance.
+      responses:
+        "202":
+          description: "Accepted, naming the milestone and when it started."
+        "400":
+          description: "bad_request."
+        "401":
+          description: "sign_in_required, or a token code."
+        "409":
+          description: "already_forging -- a session already has the slot."
 
   /openapi.yaml:
     get:
@@ -413,6 +741,47 @@ paths:
           description: "scope_required."
         "501":
           description: "not_configured -- this server has no GitHub connection."
+        "503":
+          description: "queue_full."
+
+  /build/project:
+    post:
+      x-forge-scope: "build"
+      x-forge-auth: "token"
+      tags: ["build"]
+      operationId: "buildProject"
+      summary: "Compile a game or a clone that is already on this server."
+      description: |
+        Body: exactly one of `{slug}` (a forged game you own) or
+        `{repo: "owner/name"}` (your clone of a connected repository), plus an
+        optional `target`.
+
+        NOT THE SAME AS /build/repo, AND THE DIFFERENCE MATTERS. That route
+        takes the `owner/repo` leg, which runs `prepareClone` -- `checkout
+        --detach origin/<default>`, `reset --hard`, `clean -fdx`. Pointed at a
+        clone you have edited, it would destroy the uncommitted edit and then
+        compile the default branch instead of your `agent/*` work, reporting
+        success the whole way. This route builds the tree as it sits, so what
+        compiles is what is on disk.
+
+        OWNERSHIP, not reachability. A game's source is READABLE for anything
+        you can open, including a gallery game you do not own; building writes
+        `dist/<slug>/`, which is the owner's download, so it is refused for a
+        game that is not yours.
+
+        Same queue, same ceiling, same stream and same verdict as every other
+        build.
+      responses:
+        "201":
+          description: "id, position, slug or repo, target, stream and build."
+        "400":
+          description: "bad_request -- not exactly one project, a bad target, or no clone yet."
+        "401":
+          description: "A token code."
+        "403":
+          description: "not_yours -- the game is somebody else's, or nobody's."
+        "404":
+          description: "not_found -- no such game, or not one you may see."
         "503":
           description: "queue_full."
 
@@ -865,6 +1234,7 @@ x-forge-error-codes:
   unsupported_media: "The right bytes under the wrong Content-Type."
   body_too_large: "Over one of the upload ceilings."
   already_forging: "That game is being forged right now."
+  branch_refused: "The repository's HEAD forbids a commit: detached, the default branch, or not an agent/* branch. A Studio save still wrote the file."
   slug_taken: "That name is taken, or its record cannot be read."
   queue_full: "The queue is full. Try again shortly."
   stream_busy: "Too many log streams are open. Try again shortly."

@@ -95,7 +95,7 @@ Which server a command talks to: `--server`, then `$FORGE_SERVER`, then whatever
 ## Making a game
 
 ```
-forge new "<prompt>" [--target <console>] [--visibility <level>]
+forge new "<prompt>" [--target <console>[,<console>...]] [--visibility <level>]
                      [--out <dir>] [--no-download] [--json]
 ```
 
@@ -106,8 +106,19 @@ package to `./dist/` when it goes green.
   builds it.
 - **Ctrl-C stops watching, not forging.** The run belongs to the server. `forge list`
   will show the game when it lands.
-- `--target` is one of `wii`, `gc`, `ps1`, `gba`, `psp`, `genesis`, `n64`, `nds`,
-  `dreamcast`. Defaults to `wii`.
+- `--target` is one or more of `wii`, `gc`, `ps1`, `gba`, `psp`, `genesis`, `n64`,
+  `nds`, `dreamcast`, comma-separated. Defaults to `wii`.
+  - **A game is for the consoles you pick, and several is one forge.**
+    `--target wii,gba,psp` counts as a single run against the daily cap, builds and
+    verifies all three, and downloads three packages — `<slug>-sd.zip`,
+    `<slug>-gba.zip`, `<slug>-psp.zip`.
+  - **It is all or nothing.** A game is `ok` only when *every* console you asked for
+    built and verified; one failure fails the run, and nothing is published. That is
+    deliberate — a game that quietly shipped for two consoles of three would be a
+    download somebody takes to the wrong machine.
+  - Not every template exists on every console. `top-down` does; `platformer` and
+    `pointer-shooter` are Wii/GameCube only. The website greys the combinations that
+    cannot build; here the server refuses them before anything is queued.
 - `--visibility` is `private`, `unlisted` or `public`. **Games are private when they are
   made**; `forge publish` is what changes that.
 
@@ -184,12 +195,30 @@ GitHub app configured says so by name.
 
 ```
 forge list [--mine] [--json]
-forge open <slug>
+forge open <slug> [<dir>] [--browser] [--json]
 forge publish <slug>
 ```
 
-`forge open` checks the game exists, then opens its page. On a machine with no browser —
-a container, an ssh session — it prints the URL, which is the useful thing anyway.
+`forge open` **pulls a game's source** into a local folder — `./<slug>` unless you name
+one — ready for any editor. It writes the same tree the website's "Download source"
+writes: the game's own files plus the shared engine it compiles against, flattened into
+`source/` so `toolchain/build.sh` and `forge build` both work on it anywhere, not only
+inside a checkout.
+
+```
+$ forge open pong-but-the-paddles-are-sharks
+pong-but-the-paddles-are-sharks: 46 files -> /tmp/pong-but-the-paddles-are-sharks
+  20 written for this game, 26 from the shared engine (templates/common).
+  forge build /tmp/pong-but-the-paddles-are-sharks   # or open it in any editor
+```
+
+Most of what lands is the shared engine, identical in every game, so the summary says
+which half is which — somebody looking for what makes *this* game different should not
+start in `sprite.c`.
+
+**This changed in Prompt 47.** It used to open the game's page in a browser; `--browser`
+still does exactly that, and on a machine with no browser — a container, an ssh session —
+it prints the URL, which is the useful thing anyway.
 
 `forge publish` makes a game public, which in this product *is* the gallery. It needs the
 `publish` scope.

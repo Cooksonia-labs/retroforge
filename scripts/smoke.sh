@@ -135,8 +135,14 @@ SMOKE_WORK=""
 smoke_cleanup() {
     [ -n "$SMOKE_WORK" ] && rm -rf "$SMOKE_WORK"
     rm -rf "$REPO_ROOT/games/$SMOKE_SLUG" \
-           "$REPO_ROOT/dist/$SMOKE_SLUG" \
-           "$REPO_ROOT/dist/$SMOKE_SLUG-sd.zip"
+           "$REPO_ROOT/dist/$SMOKE_SLUG"
+    # EVERY package this slug can produce, not just the Wii's. One console per
+    # game meant one `-sd.zip`; since Prompt 46 a wii+gc forge writes `-sd.zip`
+    # AND `-gc.zip`, and the other seven consoles have suffixes of their own.
+    # Removing only the first would leave a zip behind for the next run to
+    # find -- which is exactly how stage 5's gc check came to assert against
+    # the Wii's leftover.
+    rm -f "$REPO_ROOT/dist/$SMOKE_SLUG"-*.zip
     return 0
 }
 trap smoke_cleanup EXIT
@@ -384,10 +390,19 @@ python3 scripts/gen-support.py --check
 # One game, one console: build it, header-check the DOL, package it, and
 # assert the archive's exact contents. Called once per target per game.
 #
-# THE ASSERTION HAPPENS HERE, IMMEDIATELY, and not in a pass at the end,
-# because both targets write the same dist/<name>-sd.zip -- see the note in
-# scripts/package-sd.sh. Checking later would only ever see whichever console
-# was packaged last.
+# THE ASSERTION HAPPENS HERE, IMMEDIATELY, and not in a pass at the end.
+#
+# The original reason was that both targets wrote the same
+# dist/<name>-sd.zip, so checking later would only ever see whichever console
+# was packaged last. Prompt 46 ended that -- the GameCube has its own
+# `-gc.zip` now, and each of the other consoles its own suffix -- so the two
+# no longer collide.
+#
+# It still happens here, for a reason that outlived the first: a per-target
+# assertion deferred to the end has to RECONSTRUCT which file belongs to which
+# console, and that reconstruction is a fourth copy of the console-to-suffix
+# mapping. Asserting in the loop, against the path the packager just printed,
+# needs no mapping at all.
 build_and_package() {
     local dir="$1" title="$2" target="$3"
     local name actual expected boot_rel
@@ -1613,14 +1628,40 @@ STUB
     # and every non-default forge died at packaging.
     local target="$1" expect_root="$2"
 
+    local forge_out
     if [ -n "$agent" ]; then
-        FORGE_CLAUDE_CMD="$agent" \
-            node forge/cli.js "$SMOKE_PROMPT" --target "$target" --force --headless
+        forge_out="$(FORGE_CLAUDE_CMD="$agent" \
+            node forge/cli.js "$SMOKE_PROMPT" --target "$target" --force --headless)"
     else
-        node forge/cli.js "$SMOKE_PROMPT" --target "$target" --force --headless
+        forge_out="$(node forge/cli.js "$SMOKE_PROMPT" --target "$target" --force --headless)"
     fi
+    printf '%s\n' "$forge_out"
 
-    local zip="dist/$SMOKE_SLUG-sd.zip"
+    #
+    # THE ZIP COMES FROM FORGE, NOT FROM A SUFFIX ASSUMED HERE -- the same
+    # correction stage 5 needed, in the stage that was missed when stage 5 got
+    # it. Worth recording as a pair, because fixing one and not the other is
+    # the actual mistake.
+    #
+    # This asserted `dist/$SMOKE_SLUG-sd.zip` for every target. Prompt 46 gave
+    # the GameCube its own `-gc.zip`, so the gc arm died with
+    #
+    #     no dist/smoke-test-one-game-and-a-zip-sd.zip
+    #         -- the forge produced no package for gc
+    #
+    # while forge had just printed `dist/smoke-test-one-game-and-a-zip-gc.zip`
+    # on the line above. The package existed and was correct; only the name
+    # this gate expected was stale.
+    #
+    # forge's last line is the absolute path of what it packaged, so that is
+    # what gets asserted. There are three copies of the console-to-suffix
+    # mapping in this repo already and a gate must not become the fourth --
+    # least of all a gate whose job includes catching those three drifting.
+    local zip
+    zip="$(printf '%s\n' "$forge_out" \
+        | sed -n 's#^.*/\(dist/[^/]*\.zip\)$#\1#p' | tail -1)"
+    [ -n "$zip" ] \
+        || die "forge named no zip for $target -- its final line changed shape"
     [ -f "$zip" ] || die "no $zip -- the forge produced no package for $target"
 
     # Where the build puts the binary differs per console; see toolchain/build.sh.

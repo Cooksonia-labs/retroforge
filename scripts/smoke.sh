@@ -40,18 +40,18 @@
 #                        "PASSED, with N stage(s) skipped" and names each one.
 #     SMOKE_DEEP=1       also run scripts/forge-smoke.sh, which is macOS-only
 #                        (it asserts the Dolphin preview contract)
-#     SMOKE_DEPLOY=1     also check the deployment config (stage 8): both
+#     SMOKE_DEPLOY=1     also check the deployment config (stage 9): both
 #                        compose files parse, the paths are identical on both
 #                        sides of the server's bind mount, and the Caddyfile
 #                        is valid against a real Caddy. Off by default because
 #                        it pulls caddy:2-alpine.
-#     SMOKE_INSTALL=1    also run the installer round trip (stage 10): a FAT32
+#     SMOKE_INSTALL=1    also run the installer round trip (stage 13): a FAT32
 #                        disk image is attached, a package is installed onto
 #                        it, the tree is asserted and the volume is ejected,
 #                        and a Dreamcast image is mounted by the OS's own
 #                        ISO driver. macOS only -- it needs hdiutil. The COPY
-#                        half of stage 10 never skips.
-#     SMOKE_DISC=1       also press a collector disc (stage 9). Off by default
+#                        half of stage 13 never skips.
+#     SMOKE_DISC=1       also press a collector disc (stage 10). Off by default
 #                        because it downloads a disc template on first run,
 #                        and nothing else here reaches the network.
 #     SMOKE_IMPORT=1     also import a repository CLONED from GitHub (stage 5).
@@ -94,6 +94,28 @@ skip() {
     echo "smoke.sh:          $2" >&2
 }
 
+# Why a Docker-dependent stage cannot run, or empty if it can.
+#
+# EVERY STAGE THAT NEEDS DOCKER MUST ASK THIS, rather than testing
+# `command -v docker` for itself, and the reason is a bug this function is
+# named after. SMOKE_DOCKER=skip was added to the four Docker stages that
+# existed when it was written. Stage 7 arrived afterwards and tested only for
+# docker's presence -- so on a runner that HAS docker, which every GitHub
+# runner does, the fast stages-1-4 job ran it anyway and died trying to
+# compile inside a container.
+#
+# A knob that enumerates the stages present when it was written is a knob
+# that misses the next one. One function, asked by all of them, cannot be
+# forgotten by a stage that did not exist yet -- the new stage simply has no
+# other way to decide.
+docker_skip_reason() {
+    if [ "${SMOKE_DOCKER:-}" = skip ]; then
+        printf 'SMOKE_DOCKER=skip was set'
+    elif ! command -v docker >/dev/null 2>&1; then
+        printf 'docker is not on PATH'
+    fi
+}
+
 readonly SMOKE_PROMPT="smoke test one game and a zip"
 readonly SMOKE_SLUG="smoke-test-one-game-and-a-zip"
 
@@ -113,8 +135,14 @@ SMOKE_WORK=""
 smoke_cleanup() {
     [ -n "$SMOKE_WORK" ] && rm -rf "$SMOKE_WORK"
     rm -rf "$REPO_ROOT/games/$SMOKE_SLUG" \
-           "$REPO_ROOT/dist/$SMOKE_SLUG" \
-           "$REPO_ROOT/dist/$SMOKE_SLUG-sd.zip"
+           "$REPO_ROOT/dist/$SMOKE_SLUG"
+    # EVERY package this slug can produce, not just the Wii's. One console per
+    # game meant one `-sd.zip`; since Prompt 46 a wii+gc forge writes `-sd.zip`
+    # AND `-gc.zip`, and the other seven consoles have suffixes of their own.
+    # Removing only the first would leave a zip behind for the next run to
+    # find -- which is exactly how stage 5's gc check came to assert against
+    # the Wii's leftover.
+    rm -f "$REPO_ROOT/dist/$SMOKE_SLUG"-*.zip
     return 0
 }
 trap smoke_cleanup EXIT
@@ -225,7 +253,7 @@ PY
     say "TypeScript ban: $scanned files scanned, no violations"
 }
 
-head1 "1/10  TypeScript ban"
+head1 "1/13  TypeScript ban"
 ts_ban
 
 # ---------------------------------------------------------------------------
@@ -235,7 +263,7 @@ ts_ban
 # so an empty glob fails rather than passing over nothing.
 # ---------------------------------------------------------------------------
 
-head1 "2/10  make test"
+head1 "2/13  make test"
 make test
 
 # ---------------------------------------------------------------------------
@@ -304,7 +332,7 @@ syntax_checks() {
     find . -name '__pycache__' -type d -prune -exec rm -rf {} + 2>/dev/null || true
 }
 
-head1 "3/10  Syntax: JavaScript, shell, Python"
+head1 "3/13  Syntax: JavaScript, shell, Python"
 syntax_checks
 
 # ---------------------------------------------------------------------------
@@ -338,7 +366,7 @@ syntax_checks
 # different thing, none needs Docker, and this is the stage that never skips.
 # ---------------------------------------------------------------------------
 
-head1 "4/10  Config constants, doc references, the API spec, build mounts and the support matrix"
+head1 "4/13  Config constants, doc references, the API spec, build mounts and the support matrix"
 ./scripts/check-config-constants.sh
 ./scripts/check-doc-references.sh
 ./scripts/check-openapi.sh
@@ -362,10 +390,19 @@ python3 scripts/gen-support.py --check
 # One game, one console: build it, header-check the DOL, package it, and
 # assert the archive's exact contents. Called once per target per game.
 #
-# THE ASSERTION HAPPENS HERE, IMMEDIATELY, and not in a pass at the end,
-# because both targets write the same dist/<name>-sd.zip -- see the note in
-# scripts/package-sd.sh. Checking later would only ever see whichever console
-# was packaged last.
+# THE ASSERTION HAPPENS HERE, IMMEDIATELY, and not in a pass at the end.
+#
+# The original reason was that both targets wrote the same
+# dist/<name>-sd.zip, so checking later would only ever see whichever console
+# was packaged last. Prompt 46 ended that -- the GameCube has its own
+# `-gc.zip` now, and each of the other consoles its own suffix -- so the two
+# no longer collide.
+#
+# It still happens here, for a reason that outlived the first: a per-target
+# assertion deferred to the end has to RECONSTRUCT which file belongs to which
+# console, and that reconstruction is a fourth copy of the console-to-suffix
+# mapping. Asserting in the loop, against the path the packager just printed,
+# needs no mapping at all.
 build_and_package() {
     local dir="$1" title="$2" target="$3"
     local name actual expected boot_rel
@@ -388,7 +425,7 @@ build_and_package() {
 
     if [ "$target" = wii ]; then
         ./scripts/make-icon.sh "$dir" "$title"
-        ./scripts/package-sd.sh --target wii "$dir"
+        pkg_out="$(./scripts/package-sd.sh --target wii "$dir")"
         expected="$(printf '%s\n' \
             "apps/$name/boot.dol" \
             "apps/$name/icon.png" \
@@ -397,13 +434,41 @@ build_and_package() {
         # No icon and no meta.xml: both are Homebrew Channel artefacts and a
         # GameCube has no Homebrew Channel. An EXACT set, so one leaking in is
         # a failure rather than a harmless extra.
-        ./scripts/package-sd.sh --target "$target" "$dir"
+        pkg_out="$(./scripts/package-sd.sh --target "$target" "$dir")"
         expected="$(printf '%s\n' \
             "$name/boot.dol" \
             "$name/README.txt" | sort)"
     fi
+    printf '%s\n' "$pkg_out"
 
-    actual="$(unzip -Z1 "dist/$name-sd.zip" | grep -v '/$' | sort)"
+    #
+    # THE ZIP'S NAME COMES FROM THE PACKAGER, NOT FROM A SUFFIX GUESSED HERE.
+    #
+    # This read `dist/$name-sd.zip` for every target. That was true while a
+    # game had exactly one console and every package was `-sd.zip` -- and
+    # Prompt 46 ended it: the GameCube gets its own `dist/<name>-gc.zip`, so a
+    # wii+gc game has two packages and two names.
+    #
+    # The failure that caused is the one worth guarding against, because it
+    # was not a missing file. The gc pass unzipped the WII's leftover
+    # `-sd.zip` from the previous iteration of this very loop and compared the
+    # Homebrew Channel's `apps/` layout against the GameCube's expectation. A
+    # stale artefact answering for a fresh one, with both consoles' real
+    # output on disk and correct.
+    #
+    # So the path is parsed out of package-sd.sh's own final line -- the same
+    # seam forge/exec.js reads it from -- rather than reconstructed. There are
+    # already three copies of the console-to-suffix mapping in this repo; a
+    # fourth living in the gate that is supposed to catch them drifting would
+    # be the worst place for it.
+    zip_path="$(printf '%s\n' "$pkg_out" \
+        | sed -n 's/^package-sd\.sh: \(dist\/[^ ]*\.zip\) for .*/\1/p' | tail -1)"
+    [ -n "$zip_path" ] \
+        || die "package-sd.sh named no zip for $name ($target) -- its final line changed shape"
+    [ -f "$zip_path" ] \
+        || die "package-sd.sh named $zip_path for $name ($target) and it does not exist"
+
+    actual="$(unzip -Z1 "$zip_path" | grep -v '/$' | sort)"
     if [ "$actual" != "$expected" ]; then
         echo "SD zip layout is wrong for $name ($target)." >&2
         diff <(echo "$expected") <(echo "$actual") >&2 || true
@@ -1477,11 +1542,9 @@ toolchain_build() {
     boot_checks
 }
 
-head1 "5/10  Sandbox, then build, package and boot: wii-starter, four templates (wii + gc), the mesh chain, top-down (ps1, gba, psp, genesis, n64, nds, dreamcast)"
-if [ "${SMOKE_DOCKER:-}" = skip ]; then
-    skip "the sandbox check and toolchain build (stage 5)" "SMOKE_DOCKER=skip was set"
-elif ! command -v docker >/dev/null 2>&1; then
-    skip "the sandbox check and toolchain build (stage 5)" "docker is not on PATH"
+head1 "5/13  Sandbox, then build, package and boot: wii-starter, four templates (wii + gc), the mesh chain, top-down (ps1, gba, psp, genesis, n64, nds, dreamcast)"
+if [ -n "$(docker_skip_reason)" ]; then
+    skip "the sandbox check and toolchain build (stage 5)" "$(docker_skip_reason)"
 else
     ./scripts/check-sandbox.sh
     toolchain_build
@@ -1565,14 +1628,40 @@ STUB
     # and every non-default forge died at packaging.
     local target="$1" expect_root="$2"
 
+    local forge_out
     if [ -n "$agent" ]; then
-        FORGE_CLAUDE_CMD="$agent" \
-            node forge/cli.js "$SMOKE_PROMPT" --target "$target" --force --headless
+        forge_out="$(FORGE_CLAUDE_CMD="$agent" \
+            node forge/cli.js "$SMOKE_PROMPT" --target "$target" --force --headless)"
     else
-        node forge/cli.js "$SMOKE_PROMPT" --target "$target" --force --headless
+        forge_out="$(node forge/cli.js "$SMOKE_PROMPT" --target "$target" --force --headless)"
     fi
+    printf '%s\n' "$forge_out"
 
-    local zip="dist/$SMOKE_SLUG-sd.zip"
+    #
+    # THE ZIP COMES FROM FORGE, NOT FROM A SUFFIX ASSUMED HERE -- the same
+    # correction stage 5 needed, in the stage that was missed when stage 5 got
+    # it. Worth recording as a pair, because fixing one and not the other is
+    # the actual mistake.
+    #
+    # This asserted `dist/$SMOKE_SLUG-sd.zip` for every target. Prompt 46 gave
+    # the GameCube its own `-gc.zip`, so the gc arm died with
+    #
+    #     no dist/smoke-test-one-game-and-a-zip-sd.zip
+    #         -- the forge produced no package for gc
+    #
+    # while forge had just printed `dist/smoke-test-one-game-and-a-zip-gc.zip`
+    # on the line above. The package existed and was correct; only the name
+    # this gate expected was stale.
+    #
+    # forge's last line is the absolute path of what it packaged, so that is
+    # what gets asserted. There are three copies of the console-to-suffix
+    # mapping in this repo already and a gate must not become the fourth --
+    # least of all a gate whose job includes catching those three drifting.
+    local zip
+    zip="$(printf '%s\n' "$forge_out" \
+        | sed -n 's#^.*/\(dist/[^/]*\.zip\)$#\1#p' | tail -1)"
+    [ -n "$zip" ] \
+        || die "forge named no zip for $target -- its final line changed shape"
     [ -f "$zip" ] || die "no $zip -- the forge produced no package for $target"
 
     # Where the build puts the binary differs per console; see toolchain/build.sh.
@@ -1605,13 +1694,11 @@ STUB
     say "forged $SMOKE_SLUG for $target and verified $(wc -c <"$zip" | tr -d ' ') bytes"
 }
 
-head1 "6/10  Forge a game for each console and assert its package"
+head1 "6/13  Forge a game for each console and assert its package"
 if [ "${SMOKE_FORGE:-stub}" = "skip" ]; then
     skip "the forge stage (stage 6)" "SMOKE_FORGE=skip was set"
-elif [ "${SMOKE_DOCKER:-}" = skip ]; then
-    skip "the forge stage (stage 6)" "SMOKE_DOCKER=skip was set"
-elif ! command -v docker >/dev/null 2>&1; then
-    skip "the forge stage (stage 6)" "docker is not on PATH"
+elif [ -n "$(docker_skip_reason)" ]; then
+    skip "the forge stage (stage 6)" "$(docker_skip_reason)"
 else
     # Both, and the second is the one that was broken: a default-target forge
     # exercises none of the per-console packaging. The runs are sequential and
@@ -1639,11 +1726,11 @@ fi
 #    `forge import` compiles the result.
 # ---------------------------------------------------------------------------
 
-head1 "7/10  The --local scaffold compiles untouched"
+head1 "7/13  The --local scaffold compiles untouched"
 if [ "${SMOKE_LOCAL:-1}" = "0" ]; then
     skip "the local-scaffold stage (stage 7)" "SMOKE_LOCAL=0 was set"
-elif ! command -v docker >/dev/null 2>&1; then
-    skip "the local-scaffold stage (stage 7)" "docker is not on PATH"
+elif [ -n "$(docker_skip_reason)" ]; then
+    skip "the local-scaffold stage (stage 7)" "$(docker_skip_reason)"
 else
     local_dir="$(mktemp -d)"
     node --input-type=module <<NODE
@@ -1675,7 +1762,7 @@ console.log(\`scaffold: \${out.files.length} files, project \${out.project}\`);
 NODE
     local_project="$(cat "$local_dir/PROJECT")"
     rm -f "$local_dir/PROJECT"
-    ok "the server produced a scaffold for $local_project"
+    say "the server produced a scaffold for $local_project"
 
     # The engine must be a SIBLING of the game, which is what makes the upload
     # buildable at all. Asserted before the build, so a missing one is named
@@ -1684,11 +1771,11 @@ NODE
         || die "the scaffold has no common/ beside the game -- it cannot compile"
     [ -f "$local_dir/$local_project/Makefile" ] \
         || die "the scaffold has no Makefile"
-    ok "the shared engine is beside the game, where the Makefile looks"
+    say "the shared engine is beside the game, where the Makefile looks"
 
     node forge/cli.js import "$local_dir/$local_project" --target wii \
         || die "the untouched --local scaffold did not compile"
-    ok "the untouched scaffold compiles through forge import"
+    say "the untouched scaffold compiles through forge import"
     rm -rf "$local_dir"
 fi
 
@@ -1696,7 +1783,7 @@ fi
 # 8. THE DEEP SEAM TEST, opt-in and macOS-only. See the note on stage 6.
 # ---------------------------------------------------------------------------
 
-head1 "8/10  Deep seam test (opt-in)"
+head1 "8/13  Deep seam test (opt-in)"
 if [ "${SMOKE_DEEP:-0}" = "1" ]; then
     ./scripts/forge-smoke.sh
 else
@@ -1769,14 +1856,12 @@ deploy_config() {
     say "PASS -- the deployment config parses. The done-when needs a real VM."
 }
 
-head1 "9/10  Deployment config (opt-in)"
+head1 "9/13  Deployment config (opt-in)"
 if [ "${SMOKE_DEPLOY:-0}" != "1" ]; then
-    skip "the deployment config check (stage 8)" \
+    skip "the deployment config check (stage 9)" \
          "set SMOKE_DEPLOY=1 to run it -- it needs docker and pulls caddy:2-alpine"
-elif [ "${SMOKE_DOCKER:-}" = skip ]; then
-    skip "the deployment config check (stage 8)" "SMOKE_DOCKER=skip was set"
-elif ! command -v docker >/dev/null 2>&1; then
-    skip "the deployment config check (stage 8)" "docker is not on PATH"
+elif [ -n "$(docker_skip_reason)" ]; then
+    skip "the deployment config check (stage 9)" "$(docker_skip_reason)"
 else
     deploy_config
 fi
@@ -1822,14 +1907,12 @@ PY
     esac
 }
 
-head1 "10/10  Collector disc (opt-in)"
+head1 "10/13  Collector disc (opt-in)"
 if [ "${SMOKE_DISC:-0}" != "1" ]; then
-    skip "the disc build (stage 9)" \
+    skip "the disc build (stage 10)" \
          "set SMOKE_DISC=1 to run it -- it downloads a disc template on first run"
-elif [ "${SMOKE_DOCKER:-}" = skip ]; then
-    skip "the disc build (stage 9)" "SMOKE_DOCKER=skip was set"
-elif ! command -v docker >/dev/null 2>&1; then
-    skip "the disc build (stage 9)" "docker is not on PATH"
+elif [ -n "$(docker_skip_reason)" ]; then
+    skip "the disc build (stage 10)" "$(docker_skip_reason)"
 else
     disc_build
 fi
@@ -1847,7 +1930,7 @@ fi
 # ---------------------------------------------------------------------------
 
 studio_workspace() {
-    say "stage 10: the Studio workspace reads the real plan"
+    say "stage 11: the Studio workspace reads the real plan"
 
     # The parse the page renders, through the module the page imports. Two
     # numbers rather than one: a parser returning nothing would satisfy "no
@@ -1905,11 +1988,12 @@ studio_workspace() {
         process.stderr.write(`${error.message}\n`);
         process.exit(1);
       });
-    ' || die "stage 10: the Studio workspace could not read the real plan"
+    ' || die "stage 11: the Studio workspace could not read the real plan"
 
-    say "stage 10 ok"
+    say "stage 11 ok"
 }
 
+head1 "11/13  The Studio workspace reads the real plan"
 studio_workspace
 
 # ---------------------------------------------------------------------------
@@ -1935,8 +2019,9 @@ studio_workspace
 # ---------------------------------------------------------------------------
 
 done_when_ide() {
-    if ! command -v docker >/dev/null 2>&1; then
-        skip "the IDE done-when (stage 11)" "docker is not on PATH"
+    docker_why="$(docker_skip_reason)"
+    if [ -n "$docker_why" ]; then
+        skip "the IDE done-when (stage 12)" "$docker_why"
         return
     fi
 
@@ -1944,7 +2029,7 @@ done_when_ide() {
 
     local game="games/pong-but-the-paddles-are-sharks"
     if [ ! -d "$game" ]; then
-        skip "the IDE done-when (stage 11)" "no forged game in this checkout"
+        skip "the IDE done-when (stage 12)" "no forged game in this checkout"
         return
     fi
 
@@ -2048,9 +2133,10 @@ done_when_ide() {
     ./toolchain/build.sh "$out" > "$out/.build3.log" 2>&1 \
         || { tail -30 "$out/.build3.log"; die "stage 11: the repaired tree does not compile"; }
 
-    say "stage 11 ok -- exported, compiled, broke, parsed, fixed, compiled"
+    say "stage 12 ok -- exported, compiled, broke, parsed, fixed, compiled"
 }
 
+head1 "12/13  The IDE done-when: export, compile, break, recover"
 done_when_ide
 
 # ---------------------------------------------------------------------------
@@ -2149,13 +2235,13 @@ installer_round_trip() {
     say "installer round trip: a FAT32 card written and ejected, a disc image mounted"
 }
 
-head1 "10/10  Installers: copy always, round trip (opt-in)"
+head1 "13/13  Installers: copy always, round trip (opt-in)"
 installer_evidence
 if [ "${SMOKE_INSTALL:-0}" != "1" ]; then
-    skip "the installer round trip (stage 10)" \
+    skip "the installer round trip (stage 13)" \
          "set SMOKE_INSTALL=1 to run it -- it attaches a FAT32 disk image, macOS only"
 elif [ "$(uname -s)" != "Darwin" ]; then
-    skip "the installer round trip (stage 10)" \
+    skip "the installer round trip (stage 13)" \
          "it needs macOS hdiutil to attach a disk image; this is $(uname -s)"
 else
     installer_round_trip

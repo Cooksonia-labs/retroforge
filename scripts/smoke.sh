@@ -1588,6 +1588,20 @@ head1 "5/13  Sandbox, then build, package and boot: wii-starter, four templates 
 if [ -n "$(docker_skip_reason)" ]; then
     skip "the sandbox check and toolchain build (stage 5)" "$(docker_skip_reason)"
 else
+    # FIRST IN THE DOCKER HALF, because it is the cheapest thing in it by
+    # three orders of magnitude: `docker build --check` resolves fourteen
+    # Dockerfiles' FROM metadata without building a layer -- 6s on the amd64
+    # CI runner, ~40s on an arm64 laptop -- where building the images it is
+    # linting is most of two hours. A guard belongs beside the thing it
+    # asserts about and upstream of the thing it protects.
+    #
+    # ci.yml ALSO runs this, as its own step before the first image build,
+    # and that duplication is deliberate rather than an oversight: in CI the
+    # images are built by the workflow long before smoke.sh starts, so a call
+    # from here could never be the fast signal. Six seconds twice is the
+    # price of the gate existing in both places, and the alternative -- a
+    # skip-if-already-run env var -- is a knob nobody would remember to set.
+    ./scripts/check-dockerfiles.sh
     ./scripts/check-sandbox.sh
     toolchain_build
 fi

@@ -266,6 +266,35 @@ jobs:
           driver-opts: |
             image=moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
 
+      # ---------------------------------------------------------------------
+      # LINT ALL FOURTEEN DOCKERFILES BEFORE BUILDING ANY OF THEM.
+      #
+      # This is the cheap half of the Docker work and it has to come first.
+      # `docker build --check` reads a Dockerfile and resolves its FROM
+      # metadata WITHOUT building a layer -- SIX SECONDS for all fourteen on
+      # this runner, measured here rather than guessed: run 47375886848,
+      # 16:28:50 -> 16:28:56. (It is ~40s on an arm64 laptop, where three of
+      # the images are a cross-platform metadata resolve. The runner is amd64,
+      # so they are not.)
+      #
+      # Against most of two hours to build the twelve images below. Nothing
+      # checked any of them before, so a Dockerfile defect was discoverable
+      # only by building: the Dreamcast box is step twelve and about an hour on
+      # a cold cache, and mupen64plus is step seventeen, so a mistake in the
+      # last of them cost roughly 110 minutes and $0.70 to learn about.
+      #
+      # It needs the builder from the step above, which is why it sits here
+      # and not in the `static` job -- that job's whole invariant is that it
+      # touches Docker nowhere and can run on a bare runner.
+      #
+      # scripts/smoke.sh runs this too, at the top of its own Docker half, so
+      # a local run is covered. In CI that call is far too late to be the fast
+      # signal, since the images are already built by then -- see the comment
+      # at that call site.
+      # ---------------------------------------------------------------------
+      - name: Lint every Dockerfile before building any image
+        run: ./scripts/check-dockerfiles.sh
+
       # smoke.sh does not build the image -- it receives one. Building it here
       # keeps the GitHub Actions layer cache, which a plain `docker build`
       # inside the script would not get.

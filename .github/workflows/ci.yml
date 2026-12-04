@@ -6,14 +6,32 @@ name: CI
 # unfiltered `push:` there was no way for it not to: the two events get
 # different `github.ref` values (`refs/heads/<branch>` and
 # `refs/pull/<n>/merge`), so they land in different concurrency groups and
-# neither cancels the other. Measured on 2026-11-29: one push produced runs
-# 46278782841 and 46278791240, both full builds of twelve container images at
-# roughly ninety minutes each.
+# neither cancels the other. The measured pair is runs 43640728179 (`push`)
+# and 43640735017 (`pull_request`), both on commit 1f75ba8e of
+# prompt-46a-theme, 2026-11-14: identical work step for step -- six toolchain
+# images built, the Dreamcast one failed, the five emulator images and
+# `scripts/smoke.sh` itself skipped -- for 56m02 and 68m42 respectively.
+# 124m44 of runner time for one push, and neither leg reached the gate.
+#
+# (An earlier version of this paragraph cited 46278782841 and 46278791240 as
+# "full builds of twelve container images at roughly ninety minutes each".
+# Both were CANCELLED after about two minutes and neither built anything. A
+# duplicate-run pair is easy to find in `gh run list` and easy to grab the
+# wrong one of, so the IDs above are the ones whose `/jobs` output was read.)
 #
 # That was free while the org's included minutes covered it and stopped being
-# free on 2026-11-14, when they ran out and the overage began billing against
-# a $25/month Actions budget with `prevent_further_usage` set. At ~$0.54 a run
-# the duplicate alone would spend the month's budget in about twenty pushes.
+# free ON THE SAME DAY, which is why that pair is the one worth citing: the
+# org's own billing usage shows 2026-11-14 as the first day with a non-zero
+# billed amount -- 2,011 Actions-Linux minutes, $4.37 covered by the last of
+# the allowance and $7.69 charged -- against a $25/month Actions budget with
+# `prevent_further_usage` set.
+#
+# The arithmetic, with the rate read from that same usage report rather than
+# from GitHub's price list: $0.006 per Actions-Linux minute. A COMPLETE run
+# is longer than either leg above -- 46278988319 took 116m04 -- so one bills
+# 117 minutes, about $0.70, and a duplicated push about $1.40. That exhausts
+# the $25 budget in roughly seventeen pushes, and `prevent_further_usage`
+# then stops the gate for the rest of the month.
 #
 # So `push` is scoped to `main` -- the post-merge gate, where there is no pull
 # request to report on -- and everything else is gated by `pull_request`,
@@ -43,23 +61,60 @@ jobs:
   # or a syntax error cost an hour and a half to learn about -- not because the
   # check is slow, but because it queued behind something unrelated.
   #
-  # Stages 1-4 touch Docker NOWHERE: the first `docker` in scripts/smoke.sh is
-  # at line 528, inside stage 5, which begins at 285. So they can run on a bare
-  # runner, and this job does exactly that via SMOKE_DOCKER=skip.
+  # And confirmed in the wild on 2026-12-04 across three PRs, which is the
+  # number to trust over the 42 seconds above: 1m09, 1m12 and 1m15, reported
+  # while the smoke job on the same commit was still inside its first image.
+  #
+  # Stages 1-4 touch Docker NOWHERE, which is what makes a bare runner enough
+  # and is the invariant this job depends on. Checked by rule rather than by
+  # line number -- the numbers drift with every edit of smoke.sh, and the
+  # earlier version of this comment ("the first `docker` is at line 528,
+  # inside stage 5, which begins at 285") was stale in both figures within a
+  # fortnight. The current form:
+  #
+  #     grep -nE '(^|[^[:alnum:]_#-])docker ' scripts/smoke.sh
+  #
+  # Every executed hit must be at or below the first `docker_skip_reason`
+  # guard, and every stage that shells out to Docker must ask that function
+  # first -- which is the rule smoke.sh's own header states at the definition.
+  # SMOKE_DOCKER=skip is what this job sets to take those branches.
   #
   # NOT a copy of the four stages. It is the same scripts/smoke.sh with the
   # Docker stages skipped, so the fast gate and the full gate cannot drift --
   # the same reason Prompt 24 collapsed CI into one script in the first place.
   #
-  # DELIBERATELY NO `needs:` ON THE SMOKE JOB BELOW, and this is the part that
-  # is easy to get wrong. A job skipped by a conditional reports SUCCESS to
-  # branch protection. So `needs: static` on a job whose context IS required,
+  # THE SMOKE JOB BELOW NOW HAS `needs: static`, AND THE ORDER IN WHICH THAT
+  # BECAME SAFE IS THE WHOLE POINT -- it was deliberately absent until today.
+  #
+  # The trap: A JOB SKIPPED BECAUSE ITS `needs` FAILED REPORTS SUCCESS TO
+  # BRANCH PROTECTION. So `needs: static` on a job whose context IS required,
   # while `static`'s own context is NOT, makes a PR with a TypeScript
-  # violation MERGEABLE: static goes red, smoke is skipped, and the skip
-  # counts as the required check passing. Adding `needs:` is safe only AFTER
-  # this job's context is in the required set, which is a repository-settings
-  # change and not a change to this file. Until then both jobs run in
-  # parallel: this one for speed, the one below for the verdict.
+  # violation MERGEABLE -- static goes red, smoke is skipped, and the skip
+  # satisfies the required check. The red gate would have been the one nobody
+  # was required to read.
+  #
+  # What makes it safe is a repository SETTING rather than anything in this
+  # file, so it cannot be verified by reading the workflow. Read on 2026-12-04
+  # from `repos/Clarke-inc/retroforge/branches/main/protection`:
+  #
+  #     required_status_checks.contexts = [
+  #       "scripts/smoke.sh",
+  #       "smoke.sh stages 1-4"      <-- this job, now required
+  #     ]
+  #     enforce_admins = true
+  #
+  # Both contexts are required, so a red `static` blocks the merge on its own
+  # account and smoke's skip cannot launder it.
+  #
+  # IF EITHER CONTEXT IS EVER DROPPED FROM THAT LIST, DELETE THE `needs:`
+  # BELOW IN THE SAME CHANGE. Removing `smoke.sh stages 1-4` from the required
+  # set without touching this file restores exactly the hole described above,
+  # and nothing in CI would report it -- the PR would simply go green.
+  #
+  # What it buys: a run whose static gate fails now never starts the twelve
+  # container images. At $0.006 a runner-minute and 117 billed minutes for a
+  # complete run, that is about $0.70 of build that a one-second TypeScript
+  # violation used to pay for anyway.
   static:
     name: smoke.sh stages 1-4
     runs-on: ubuntu-24.04
@@ -86,12 +141,17 @@ jobs:
   # its own any more, which is the point -- the gate you run locally and the
   # gate that blocks a merge are the same file, so they cannot drift.
   #
-  # The trade-off, stated rather than hidden: the fast static feedback now
-  # waits behind the toolchain image. smoke.sh runs cheapest-first internally,
-  # so a TypeScript violation still fails in about a second once the image is
-  # warm from cache.
+  # The trade-off Prompt 24 stated rather than hid -- "the fast static feedback
+  # now waits behind the toolchain image" -- is the one the `static` job above
+  # exists to undo, and it no longer applies to this file as written. Stages
+  # 1-4 report in about 45 seconds on their own runner; what this job adds is
+  # everything that needs a compiler.
   smoke:
     name: scripts/smoke.sh
+    # See the long note on the `static` job: this is safe ONLY while
+    # `smoke.sh stages 1-4` is itself a required context, because a job
+    # skipped by a failed `needs` reports SUCCESS to branch protection.
+    needs: static
     # Pinned rather than ubuntu-latest: an OS change landing mid-project is
     # noise we do not need, and everything that matters compiles inside the
     # pinned toolchain image anyway.
@@ -154,7 +214,57 @@ jobs:
           # node must still be reachable -- the second trap above.
           node --version
 
+      # ---------------------------------------------------------------------
+      # PINNING THIS ACTION'S SHA DOES NOT PIN WHAT IT RUNS, which is the hole
+      # the SHA sweep left behind and the reason this one step has a comment.
+      #
+      # setup-buildx-action creates a `docker-container` builder, and that
+      # builder is a CONTAINER: by default `moby/buildkit:buildx-stable-1`, a
+      # mutable tag. So the 40-char pin above fixes the JavaScript that runs
+      # on the runner and leaves the thing that actually executes every
+      # Dockerfile in this file floating. Of the twenty-odd lines of
+      # supply-chain surface here, that container is the one with root on the
+      # builder.
+      #
+      # WHAT `buildx-stable-1` RESOLVED TO ON 2026-12-04 is v0.35.1 exactly:
+      # `moby/buildkit:v0.35.1` and `moby/buildkit:buildx-stable-1` have the
+      # same index digest, and a builder booted on it reports
+      # `BuildKit version: v0.35.1`. So the pin below names the VERSION and
+      # the digest rather than the rolling tag -- same bytes either way, and a
+      # version a human can look up in a changelog.
+      #
+      # This pin changes WHAT IS GUARANTEED and not what runs -- deliberately,
+      # because a hardening change that also bumps BuildKit cannot be told
+      # apart from one that broke it. Re-resolve with
+      #
+      #     docker buildx imagetools inspect moby/buildkit:buildx-stable-1
+      #
+      # and read the TOP-LEVEL `Digest:` line. Bump tag and digest TOGETHER.
+      #
+      # TWO WAYS THIS WENT WRONG WHILE BEING WRITTEN, both worth the lines
+      # because neither is visible in a diff:
+      #
+      #   - `docker manifest inspect --verbose` reports a PER-PLATFORM
+      #     `.Descriptor.digest`. Taking it from there pinned
+      #     sha256:11218eb5..., this tag's **linux/s390x** manifest -- an
+      #     amd64 runner would have been told to boot an s390x builder on
+      #     every run. Caught only by re-resolving the digest and getting
+      #     `manifest verification failed`. A wrong digest is
+      #     indistinguishable from a right one until it runs, so this one was
+      #     verified by USE: a builder created on it, bootstrapped, and a real
+      #     Dockerfile built through it before the line was committed.
+      #   - the claim here first read "not an alias for a release", on the
+      #     strength of comparing against v0.22.0 through v0.27.0 and matching
+      #     none. Every one of those was a GUESSED version number and all of
+      #     them were stale; the live tag was eight minor versions ahead. The
+      #     booted builder's own version banner is what settled it. A negative
+      #     result -- "matches nothing" -- is also what looking in the wrong
+      #     place produces, and deserves more suspicion than a positive one.
+      # ---------------------------------------------------------------------
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: |
+            image=moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
 
       # smoke.sh does not build the image -- it receives one. Building it here
       # keeps the GitHub Actions layer cache, which a plain `docker build`

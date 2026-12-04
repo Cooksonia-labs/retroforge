@@ -271,13 +271,17 @@ jobs:
       #
       # This is the cheap half of the Docker work and it has to come first.
       # `docker build --check` reads a Dockerfile and resolves its FROM
-      # metadata WITHOUT building a layer -- about forty seconds for all
-      # fourteen, against most of two hours to build the twelve images below.
-      # Nothing checked any of them before, so a Dockerfile defect was
-      # discoverable only by building: the Dreamcast box is step twelve and
-      # about an hour on a cold cache, and mupen64plus is step seventeen, so a
-      # mistake in the last of them cost roughly 110 minutes and $0.70 to
-      # learn about.
+      # metadata WITHOUT building a layer -- SIX SECONDS for all fourteen on
+      # this runner, measured here rather than guessed: run 47375886848,
+      # 16:28:50 -> 16:28:56. (It is ~40s on an arm64 laptop, where three of
+      # the images are a cross-platform metadata resolve. The runner is amd64,
+      # so they are not.)
+      #
+      # Against most of two hours to build the twelve images below. Nothing
+      # checked any of them before, so a Dockerfile defect was discoverable
+      # only by building: the Dreamcast box is step twelve and about an hour on
+      # a cold cache, and mupen64plus is step seventeen, so a mistake in the
+      # last of them cost roughly 110 minutes and $0.70 to learn about.
       #
       # It needs the builder from the step above, which is why it sits here
       # and not in the `static` job -- that job's whole invariant is that it

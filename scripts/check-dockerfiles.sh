@@ -10,9 +10,20 @@
 # learn about, and $0.70 of runner time to learn nothing else.
 #
 # `docker build --check` reads the Dockerfile and resolves its FROM metadata
-# WITHOUT building a layer. Measured over all fourteen: about forty seconds
-# total, dominated by registry round-trips. That is the whole argument for the
-# gate -- same information, 165x cheaper, and it runs before the first image.
+# WITHOUT building a layer, so the cost is registry round-trips and nothing
+# else. Two measurements, because they differ by a factor of seven and the
+# second is the one the cost argument rests on:
+#
+#   ~40s   all fourteen, on an arm64 laptop over a home connection. Three of
+#          the images are amd64-only, so their metadata is a cross-platform
+#          resolve from here.
+#   6s     all fourteen, on the amd64 ubuntu-24.04 runner -- measured in CI,
+#          run 47375886848 step 6, 16:28:50 -> 16:28:56. Native arch, and
+#          GitHub's path to Docker Hub.
+#
+# Against the ~110 minutes it takes to reach the last image, that is the whole
+# argument for the gate: the same information, roughly a thousand times
+# cheaper, before the first image is built.
 #
 # THE RULE, NOT THE DEFECT, which is what the EXEMPT table below is for.
 #

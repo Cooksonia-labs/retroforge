@@ -1,0 +1,213 @@
+/*
+ * Every scripts/check-* is actually CALLED by something that can block a merge.
+ *
+ * WHY THIS FILE EXISTS, and it is a measured hole rather than a hypothetical.
+ * scripts/check-cdn-pins.sh was written, reviewed, committed and then sat
+ * there calling nothing: twenty-one of the twenty-two check scripts were
+ * invoked by scripts/smoke.sh and that one was not, so the repository's only
+ * supply-chain gate on its CDN assets had never run in CI or locally. It was
+ * found by reading, which is the wrong mechanism -- nothing failed, and
+ * nothing could have.
+ *
+ * A gate that is not called is indistinguishable from a gate that passes. The
+ * fix for the one script is to wire it; the fix for the CLASS is this test,
+ * so the NEXT check script cannot be born dead.
+ *
+ * THE RULE, NOT THE DEFECT. This does not test that check-cdn-pins.sh
+ * specifically is wired -- that would encode the one failure that already
+ * happened and catch none of its successors. It enumerates the scripts and
+ * requires each to be reachable from a gate.
+ *
+ * THE FILE LIST COMES FROM GIT. `readdirSync` would also see build leftovers,
+ * editor backups and a half-written script that is not committed, so the test
+ * would demand wiring for files CI has never heard of -- and miss nothing in
+ * exchange. `git ls-files` is the set CI checks out.
+ *
+ * WHAT COUNTS AS WIRED is deliberately broader than smoke.sh alone. Most of
+ * these are called from scripts/smoke.sh; check-n64-boot.sh is called from
+ * smoke.sh AND named in ci.yml; a future one might be invoked from the
+ * Makefile or by another check script that smoke.sh calls. All of those are
+ * genuinely reachable from a merge-blocking gate, so all of them count. What
+ * does NOT count is a mention in a .md file, which is how an unwired script
+ * looks wired: check-cdn-pins.sh was referenced by name in CLAUDE.md,
+ * CHANGELOG.md and an HTML comment the entire time it was dead.
+ *
+ * AND THE TALLY IS ASSERTED, not printed. A version of this whose glob matched
+ * nothing would pass every per-script assertion vacuously and report success
+ * -- the exact shape of the bug it is here to prevent. So the count of
+ * discovered scripts has a floor.
+ */
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+/*
+ * Files a gate may be invoked FROM. A check script called by another check
+ * script counts, so every one of these is also a potential caller -- which is
+ * why the caller set is "the gate entry points plus every check script except
+ * the one being tested".
+ */
+const ENTRY_POINTS = [
+    'scripts/smoke.sh',
+    'scripts/verify.sh',
+    '.github/workflows/ci.yml',
+    'Makefile',
+];
+
+function gitLsFiles(pattern) {
+    return execFileSync('git', ['ls-files', pattern], { cwd: repoRoot, encoding: 'utf8' })
+        .split('\n')
+        .filter(Boolean);
+}
+
+function readIfPresent(relative) {
+    try {
+        return readFileSync(join(repoRoot, relative), 'utf8');
+    } catch {
+        return '';
+    }
+}
+
+/*
+ * Comments out, because a MENTION IS NOT A CALL and in this repository the
+ * difference is almost invisible: the gates are heavily commented and the
+ * comments routinely name the scripts they discuss. smoke.sh talks about
+ * check-cdn-pins.sh on two lines before invoking it on a third.
+ *
+ * The first version of this test searched the raw text and therefore PASSED a
+ * mutation that deleted the invocation and left the prose -- which is the
+ * precise defect the file was written to catch, reproduced inside the catcher.
+ * Found by running that mutation rather than by reading this code.
+ *
+ * `#` only when it starts a line or follows whitespace, so a `"#g-dl"` in a
+ * string survives. Erring toward stripping too little would restore the hole;
+ * stripping too much makes a wired script look unwired, which fails loudly and
+ * sends a human to look. That direction is the safe one.
+ */
+function stripComments(text) {
+    return text
+        .split('\n')
+        .map((line) => line.replace(/(^|\s)#.*$/, '$1'))
+        .join('\n');
+}
+
+/*
+ * A call, not a name. Every invocation in this repo is path-prefixed --
+ * `./scripts/check-x.sh`, `python3 scripts/check-x.py` -- and sits at a
+ * command position, while the prose uses the bare basename. Requiring the
+ * path is what separates them.
+ */
+function invokes(text, base) {
+    const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(
+        String.raw`(?:^|[\s;&|(=$"'])(?:\./)?scripts/${escaped}(?:[\s;&|)"']|$)`,
+        'm',
+    ).test(text);
+}
+
+const checkScripts = gitLsFiles('scripts/check-*');
+
+test('git ls-files finds the check scripts at all', () => {
+    /*
+     * The floor, not an exact count: this must not need editing every time a
+     * console is added. Twenty-two existed when this was written, so a result
+     * in single figures means the enumeration broke rather than that somebody
+     * deleted gates.
+     */
+    assert.ok(
+        checkScripts.length >= 15,
+        `expected at least 15 scripts/check-* files, found ${checkScripts.length}: `
+        + `${checkScripts.join(', ') || '(none)'} -- if this is right, the gates were `
+        + 'deleted; if it is not, the enumeration is broken and every assertion below '
+        + 'is vacuous',
+    );
+});
+
+test('every scripts/check-* is invoked by something that can block a merge', () => {
+    const sources = new Map();
+    for (const relative of [...ENTRY_POINTS, ...checkScripts]) {
+        sources.set(relative, stripComments(readIfPresent(relative)));
+    }
+
+    const unwired = [];
+    const wiring = [];
+
+    for (const script of checkScripts) {
+        const base = script.slice('scripts/'.length);
+        const callers = [];
+
+        for (const [relative, text] of sources) {
+            // A script does not wire itself.
+            if (relative === script || !text) continue;
+            if (invokes(text, base)) callers.push(relative);
+        }
+
+        if (callers.length === 0) unwired.push(base);
+        else wiring.push(`${base} <- ${callers.join(', ')}`);
+    }
+
+    assert.deepEqual(
+        unwired,
+        [],
+        'these check scripts are not called by any gate, so they cannot fail and '
+        + `cannot block a merge: ${unwired.join(', ')}\n`
+        + 'Wire each into scripts/smoke.sh (or ci.yml, or another check script that '
+        + 'smoke.sh calls). A mention in a .md file does not count -- that is exactly '
+        + 'how check-cdn-pins.sh looked wired while it was dead.\n'
+        + `For reference, the ones that ARE wired:\n  ${wiring.join('\n  ')}`,
+    );
+});
+
+test('a MENTION does not count as a call -- the control, on real bytes', () => {
+    /*
+     * The test this file would be worthless without, and it is not
+     * hypothetical: the first version of the check above searched raw text and
+     * passed a mutation that deleted smoke.sh's invocation while leaving the
+     * two comment lines that discuss it. A detector that cannot tell prose
+     * from a command reports every documented gate as wired.
+     *
+     * So the distinction is asserted on the actual file rather than on a
+     * fixture. smoke.sh really does contain both forms for check-cdn-pins.sh:
+     * prose naming the bare basename, and one `./scripts/check-cdn-pins.sh`.
+     * Remove the command and this must flip to unwired.
+     */
+    const smoke = readIfPresent('scripts/smoke.sh');
+    assert.ok(smoke.length > 0, 'scripts/smoke.sh was not readable');
+
+    const stripped = stripComments(smoke);
+
+    // A real invocation is detected.
+    assert.ok(
+        invokes(stripped, 'check-cdn-pins.sh'),
+        'scripts/smoke.sh should invoke check-cdn-pins.sh -- if that call moved, '
+        + 'update this control to a script smoke.sh does call',
+    );
+
+    // And with the command removed, the surviving prose must NOT satisfy it.
+    const withoutCall = stripComments(smoke.replace(/^\s*\.\/scripts\/check-cdn-pins\.sh.*$/m, ''));
+    assert.ok(
+        /check-cdn-pins\.sh/.test(smoke.replace(/^\s*\.\/scripts\/check-cdn-pins\.sh.*$/m, '')),
+        'this control assumes smoke.sh mentions check-cdn-pins.sh in prose as well as '
+        + 'calling it; it no longer does, so pick another script for the control',
+    );
+    assert.equal(
+        invokes(withoutCall, 'check-cdn-pins.sh'),
+        false,
+        'removing the invocation left the detector satisfied, so a MENTION counts as a '
+        + 'call and the wiring check above cannot catch an unwired gate -- which is '
+        + 'exactly the bug this whole file exists to prevent',
+    );
+
+    // The entry points must be non-empty, or the loop above is vacuous.
+    const present = ENTRY_POINTS.filter((relative) => readIfPresent(relative).length > 0);
+    assert.ok(
+        present.includes('scripts/smoke.sh'),
+        `readable entry points: ${present.join(', ') || 'none'}`,
+    );
+});

@@ -101,19 +101,77 @@ void artcheck_use(void)
 }
 SOURCE
 
-# Call it from main, right before the template sets up the remote.
+# Call it from main, right after the template sets up its input.
+#
+# THE ANCHOR ROTTED, AND IT ROTTED SILENTLY, which is the whole reason this
+# block is now a list and not a string. The original was the literal
+# `    WPAD_Init();` in main.c. That call moved into
+# templates/common/controls.c behind `controls_init()` at some point in the
+# template's life, and NOTHING NOTICED -- because this script was wired into
+# no gate, so the day it stopped working and the day it was written looked
+# identical from outside. Its first run after being wired into smoke.sh said
+#
+#     check-art-build.sh: no WPAD_Init() to anchor to in main.c
+#
+# and exited 1. The fix for the anchor is below; the fix for the class is
+# test/scripts/every-gate-is-wired.test.js plus the call in smoke.sh, which
+# is what turned a silent rot into a red gate.
+#
+# Candidates in priority order rather than one string, and a failure that
+# PRINTS WHAT MAIN ACTUALLY CALLS -- so the next refactor costs a minute of
+# re-anchoring instead of a reverse-engineering session. Placement only has
+# to satisfy the LINKER: nothing here ever executes the .dol, and the point
+# is that `art_load_png` is referenced so bin2s's data survives --gc-sections.
 python3 - "$GAME_DIR/source/main.c" <<'PY'
+import re
 import sys
 
 path = sys.argv[1]
 source = open(path).read()
-anchor = "    WPAD_Init();"
-if anchor not in source:
-    print("check-art-build.sh: no WPAD_Init() to anchor to in main.c", file=sys.stderr)
-    raise SystemExit(1)
 
-call = ("    { extern void artcheck_use(void); artcheck_use(); }\n\n" + anchor)
-open(path, "w").write(source.replace(anchor, call, 1))
+CALL = "    { extern void artcheck_use(void); artcheck_use(); }\n"
+
+# (regex, where) -- "after" inserts on the line below the match.
+CANDIDATES = [
+    (re.compile(r"^[ \t]*controls_init\(.*\);[ \t]*$", re.M), "after"),
+    (re.compile(r"^[ \t]*WPAD_Init\(\);[ \t]*$", re.M), "before"),
+    (re.compile(r"^[ \t]*if \(GRRLIB_Init\(\) < 0\) \{[ \t]*$", re.M), "skip-block"),
+]
+
+for pattern, where in CANDIDATES:
+    match = pattern.search(source)
+    if not match:
+        continue
+    if where == "after":
+        cut = match.end() + 1
+    elif where == "before":
+        cut = match.start()
+    else:
+        # Past the closing brace of the `if (GRRLIB_Init() < 0) { ... }` block.
+        close = source.find("\n    }\n", match.end())
+        if close == -1:
+            continue
+        cut = close + len("\n    }\n")
+    open(path, "w").write(source[:cut] + CALL + source[cut:])
+    print(f"check-art-build.sh: anchored on {pattern.pattern!r} ({where})")
+    break
+else:
+    print(
+        "check-art-build.sh: could not find anywhere in main.c to call artcheck_use()"
+        " from. The anchors tried were:",
+        file=sys.stderr,
+    )
+    for pattern, _ in CANDIDATES:
+        print(f"    {pattern.pattern}", file=sys.stderr)
+    body = re.search(r"^int main\(.*?^\}", source, re.M | re.S)
+    calls = sorted(set(re.findall(r"^[ \t]*([A-Za-z_][A-Za-z0-9_]*)\(", body.group(0), re.M))) \
+        if body else []
+    print(
+        "  main() calls these at statement level, so pick one and add it above:\n"
+        f"    {', '.join(calls) or '(main() was not found at all)'}",
+        file=sys.stderr,
+    )
+    raise SystemExit(1)
 PY
 
 say "rebuilding with the art embedded"

@@ -1484,10 +1484,38 @@ toolchain_build() {
     # its first pass, so a .bin produced during the build is invisible to it)
     # and a stale one would compile perfectly as the OLD mesh.
     #
-    # It builds the starter a second time, which is a minute. Worth it: this is
-    # the only check in the repository that proves an asset reached a binary.
+    # It builds the starter a second time, which is a minute. Worth it: it is
+    # one of only two checks in the repository that prove an asset reached a
+    # binary -- the other is check-art-build.sh, immediately below, and this
+    # comment claimed to be the only one for as long as that one was dead.
     # ---------------------------------------------------------------------
     ./scripts/check-model-build.sh
+
+    # ---------------------------------------------------------------------
+    # THE SAME PROOF FOR A TEXTURE, AND IT HAD NEVER RUN ANYWHERE.
+    #
+    # check-art-build.sh existed, was documented in docs/ART.md, was discussed
+    # by name in a comment in THIS FILE at line 134 -- and was called by
+    # nothing. A gate that is not invoked is indistinguishable from a gate
+    # that passes, so the seam it covers was uncovered for its whole life:
+    #
+    #     gen-art.py -> data/player.png -> bin2s -> player_png[]
+    #         -> art_load_png() -> GRRLIB_LoadTexturePNG -> a .dol
+    #
+    # Either side of that seam is covered on the host (gen-art.py by
+    # test/forge/gen-art.test.js, the power-of-two predicate by
+    # test/common/test_art.c). Nothing on the host can see whether `bin2s` ran,
+    # whether the generated header is named what art.h claims, or whether
+    # GRRLIB_LoadTexturePNG resolves at link time -- and the alternative to
+    # catching those at build time is a game that boots to a blank screen.
+    #
+    # It compiles a Wii game twice and costs a couple of minutes, which is the
+    # same trade as the line above and the same answer.
+    #
+    # Found by test/scripts/every-gate-is-wired.test.js, added in the same
+    # branch so that the next one cannot happen quietly.
+    # ---------------------------------------------------------------------
+    ./scripts/check-art-build.sh
 
     # The three non-devkitPPC consoles, each from its own tree. Only top-down
     # is ported to any of them; the other two templates need an aiming device

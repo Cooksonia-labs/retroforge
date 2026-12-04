@@ -268,7 +268,54 @@ RUN set -eux; \
         echo "       the layer below. See the note above." >&2; \
         exit 1; \
     fi; \
-    rm -f /tmp/ck.probe /tmp/ck.sha512
+    rm -f /tmp/ck.probe /tmp/ck.sha512; \
+    : '-------------------------------------------------------------------'; \
+    : 'A .wgetrc, BECAUSE dc-chain HAS NO RETRY OR TIMEOUT KNOB AT ALL.'; \
+    : ''; \
+    : 'utils.mk is the whole fetch layer and it is 32 lines. The command'; \
+    : 'is a fixed `wget_cmd = wget -c $(if $(2),-O $(2)) ...` with no'; \
+    : 'options variable, and upstream defines no wget_opts, curl_opts,'; \
+    : 'download_retries or download_timeout anywhere. Its entire download'; \
+    : 'surface is three knobs: download_protocol, force_downloader and'; \
+    : 'gnu_mirror. So there is nothing to pass.'; \
+    : ''; \
+    : 'What works is the hook upstream leaves open by omission: wget_cmd'; \
+    : 'passes no --no-config, so GNU wget reads /etc/wgetrc then'; \
+    : '$HOME/.wgetrc on EVERY fetch, with no change to the command line.'; \
+    : 'That reaches all twelve archives, including the nine on hosts'; \
+    : 'gnu_mirror cannot redirect -- see the fetch loop below.'; \
+    : ''; \
+    : 'connect_timeout IS THE LINE THAT FIXES THE MEASURED FAILURE. wgets'; \
+    : 'default --timeout is 900 SECONDS, so when run 46315925828 could'; \
+    : 'not route to the pinned host it sat for fifteen minutes per'; \
+    : 'attempt before saying so. Thirty seconds turns an unroutable host'; \
+    : 'into a fast, legible failure that the loop below can act on.'; \
+    : ''; \
+    : 'Checked HERE rather than below because an unknown directive makes'; \
+    : 'wget exit 2 on every fetch, and finding that out an hour into the'; \
+    : 'compiler layer is the expensive way to learn it. The probe is'; \
+    : 'deliberately OFFLINE (127.0.0.1:1) so this cheap layer gains no'; \
+    : 'network dependency, and --tries=1 is required or retry_connrefused'; \
+    : 'would make the probe itself retry ten times.'; \
+    : '-------------------------------------------------------------------'; \
+    printf '%s\n' \
+        'tries = 10' \
+        'waitretry = 15' \
+        'retry_connrefused = on' \
+        'dns_timeout = 20' \
+        'connect_timeout = 30' \
+        'read_timeout = 120' \
+        > /root/.wgetrc; \
+    probe="$(wget --tries=1 -O /dev/null http://127.0.0.1:1/ 2>&1 || true)"; \
+    case "${probe}" in \
+        *.wgetrc*) \
+            echo "FATAL: GNU wget rejected /root/.wgetrc:" >&2; \
+            echo "       ${probe}" >&2; \
+            echo "       An unknown directive makes EVERY dc-chain fetch exit 2," >&2; \
+            echo "       so this is checked here rather than in the layer below." >&2; \
+            exit 1 ;; \
+    esac; \
+    echo "/root/.wgetrc accepted by $(wget --version | head -1)"
 
 # ---------------------------------------------------------------------------
 # THE EXPENSIVE LAYER: both cross compilers, from source.
@@ -345,11 +392,59 @@ RUN set -eux; \
 # Pinning the mirror, which the GNU_MIRROR ARG above already does, removes the
 # dice roll over WHICH host; it does nothing about a host that drops a
 # connection midway. These are two different problems and this is the second.
+# AND AN ORDERED FALLBACK, WHICH IS NOT THE DICE ROLL THE RULE ABOVE FORBIDS.
+#
+# ${GNU_MIRROR} is still tried FIRST, ALWAYS, and the pin is unchanged. The
+# fallbacks are an explicit, ordered, reviewable list in this file, consulted
+# only after a NAMED host has demonstrably failed. That is the opposite of
+# ftpmirror.gnu.org choosing per request: the hour-long build still never
+# BEGINS with a dice roll, it begins with mirrors.kernel.org.
+#
+# Measured, and it reframes the bug: mirrors.kernel.org was never down. It
+# answers in 1.6s from the dev machine on the exact IPv6 address run
+# 46315925828 called "Network unreachable", and it is the SLOWEST of six hosts
+# that all serve all three tarballs. So that was one runner's transport, not
+# an outage -- which is why retries alone cannot fix it. Ten tries against a
+# host you cannot route to is ten failures.
+#
+# FETCH IS SEPARATED FROM BUILD so the retry loop costs seconds instead of
+# hours, using upstream's own targets rather than a bolt-on: download.mk:151
+# defines `fetch-sh4: fetch-sh-binutils fetch-sh-gcc fetch-newlib` and
+# `fetch-arm: fetch-arm-binutils fetch-arm-gcc`, and with
+# use_custom_dependencies=1 those pull the four GCC prerequisites too. The
+# `make build build-arm` afterwards downloads nothing.
+#
+# The `tar tf` sweep before each attempt exists because `wget -c` RESUMES:
+# without it, a half-file from a host that died mid-transfer would be appended
+# to by the next mirror and produce a corrupt archive out of two good halves.
+# busybox tar is what this image has, and it was verified to reject truncated
+# and HTML-error-page archives rather than assumed to.
+ARG GNU_MIRROR_FALLBACKS="ftp.gnu.org mirror.csclub.uwaterloo.ca"
+
 RUN set -eux; \
     cd "${KOS_BASE}/utils/dc-chain"; \
-    make build build-arm toolchain_profile=stable makejobs="$(nproc)" \
-        gnu_mirror="${GNU_MIRROR}" force_downloader=wget \
-        use_custom_dependencies=1; \
+    common="toolchain_profile=stable force_downloader=wget use_custom_dependencies=1"; \
+    served=; \
+    for mirror in ${GNU_MIRROR} ${GNU_MIRROR_FALLBACKS}; do \
+        for a in *.tar.xz *.tar.gz *.tar.bz2; do \
+            if [ -e "${a}" ] && ! tar tf "${a}" >/dev/null 2>&1; then \
+                echo "--- discarding unreadable ${a} before retrying" >&2; \
+                rm -f "${a}"; \
+            fi; \
+        done; \
+        echo "+++ fetching toolchain sources from ${mirror}"; \
+        if make fetch-sh4 fetch-arm ${common} gnu_mirror="${mirror}"; then \
+            served="${mirror}"; \
+            break; \
+        fi; \
+        echo "--- ${mirror} did not serve every source; trying the next" >&2; \
+    done; \
+    [ -n "${served}" ] \
+      || { echo "FATAL: no mirror in '${GNU_MIRROR} ${GNU_MIRROR_FALLBACKS}' served" >&2; \
+           echo "       the toolchain sources. Every one was tried in order." >&2; \
+           exit 1; }; \
+    echo "+++ sources came from ${served}; compiling"; \
+    make build build-arm ${common} makejobs="$(nproc)" gnu_mirror="${served}"; \
     rm -rf "${KOS_BASE}/utils/dc-chain/build" \
            "${KOS_BASE}/utils/dc-chain/dl"
 

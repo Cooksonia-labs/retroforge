@@ -64,9 +64,9 @@ jobs:
     name: smoke.sh stages 1-4
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '20'
 
@@ -97,9 +97,9 @@ jobs:
     # pinned toolchain image anyway.
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '20'
 
@@ -154,13 +154,13 @@ jobs:
           # node must still be reachable -- the second trap above.
           node --version
 
-      - uses: docker/setup-buildx-action@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # smoke.sh does not build the image -- it receives one. Building it here
       # keeps the GitHub Actions layer cache, which a plain `docker build`
       # inside the script would not get.
       - name: Build the toolchain image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: toolchain
           load: true
@@ -189,7 +189,7 @@ jobs:
       # rather than relying on a flag passed at build time.
       # ---------------------------------------------------------------------
       - name: Build the PS1 toolchain image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: toolchain
           file: toolchain/Dockerfile.ps1
@@ -200,7 +200,7 @@ jobs:
           provenance: false
 
       - name: Build the GBA toolchain image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: toolchain
           file: toolchain/Dockerfile.gba
@@ -211,7 +211,7 @@ jobs:
           provenance: false
 
       - name: Build the PSP toolchain image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: toolchain
           file: toolchain/Dockerfile.psp
@@ -228,7 +228,7 @@ jobs:
       # native build it looks like -- and saying so here is what keeps the
       # warning from reading as a misconfiguration.
       - name: Build the Mega Drive toolchain image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: toolchain
           file: toolchain/Dockerfile.genesis
@@ -244,7 +244,7 @@ jobs:
       # mips64-elf toolchain .deb by `uname -m`, so it is a native build on
       # the amd64 runner and on an arm64 laptop alike.
       - name: Build the Nintendo 64 toolchain image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: toolchain
           file: toolchain/Dockerfile.n64
@@ -274,7 +274,7 @@ jobs:
       # rather than trusted. The Dockerfile checks it and refuses otherwise.
       # ---------------------------------------------------------------------
       - name: Build the Dreamcast toolchain image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: toolchain
           file: toolchain/Dockerfile.dreamcast
@@ -336,7 +336,7 @@ jobs:
       # skip line in the log is the thing to watch for.
       # ---------------------------------------------------------------------
       - name: Build the headless mGBA image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: toolchain
           file: toolchain/Dockerfile.mgba
@@ -347,7 +347,7 @@ jobs:
           provenance: false
 
       - name: Build the headless PPSSPP image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: toolchain
           file: toolchain/Dockerfile.ppsspp
@@ -358,7 +358,7 @@ jobs:
           provenance: false
 
       - name: Build the headless BlastEm image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: toolchain
           file: toolchain/Dockerfile.blastem
@@ -376,7 +376,7 @@ jobs:
       # the step would make boot_checks() SKIP rather than fail, which is the
       # failure mode this file warns about everywhere else.
       - name: Build the headless mupen64plus image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: toolchain
           file: toolchain/Dockerfile.mupen64plus
@@ -393,7 +393,7 @@ jobs:
       # execution produce no fault. Dropping the step would make boot_checks()
       # SKIP rather than fail.
       - name: Build the headless DeSmuME image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: toolchain
           file: toolchain/Dockerfile.desmume

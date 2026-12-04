@@ -734,9 +734,34 @@ RUN set -eux; \
     : '-d is run back over the result, which is the strongest cheap check'; \
     : 'there is -- a transform that round-trips through its own inverse is'; \
     : 'doing the real thing rather than scribbling.'; \
+    : ''; \
+    : 'EVERY INVOCATION IS GUARDED RATHER THAN LEFT TO set -e, which is'; \
+    : 'the difference between this gate DIAGNOSING the failure and merely'; \
+    : 'inheriting somebody elses message. An unrunnable scramble exits 126'; \
+    : 'with the shells own "cannot execute binary file" and no hint that a'; \
+    : 'cross-compiled util is the likely cause -- measured, not assumed:'; \
+    : 'that is exactly what a foreign-ELF scramble on PATH produced before'; \
+    : 'these guards were added. The point of the layer is that the next'; \
+    : 'person does not have to work it out.'; \
+    : ''; \
+    : 'WHAT IT STILL CANNOT SEE, stated rather than left to be discovered:'; \
+    : 'a wrong transform that is its own INVERSE. Swapping adjacent slices'; \
+    : 'differs from its input, keeps the length and round-trips perfectly,'; \
+    : 'so it passes everything here -- verified against exactly such a'; \
+    : 'build. Only an INDEPENDENT implementation catches that, and there is'; \
+    : 'one: scripts/check-dreamcast.py descrambles in Python and smoke.sh'; \
+    : 'runs it against the real 1ST_READ.BIN. Transcribing that algorithm'; \
+    : 'here would make a second source of truth, for the same reason the'; \
+    : 'environ.sh note above refuses to mirror KOS_CFLAGS. THIS layer'; \
+    : 'proves the tool RUNS; THAT one proves it is RIGHT.'; \
     : '-----------------------------------------------------------------'; \
     sh-elf-objcopy -R .stack -O binary probe.elf probe.bin; \
-    scramble probe.bin probe.scr; \
+    scramble probe.bin probe.scr \
+      || { echo "FATAL: scramble exited $? on the probe's flat image. It is" >&2; \
+           echo "       on PATH -- the loop above proved that -- so this is" >&2; \
+           echo "       a binary that cannot RUN here, which is what a KOS" >&2; \
+           echo "       bump cross-compiling utils/ for SH-4 looks like." >&2; \
+           exit 1; }; \
     test -s probe.scr \
       || { echo "FATAL: scramble produced no output from the probe's flat" >&2; \
            echo "       image. Every guard above proved it EXISTS; this is" >&2; \
@@ -751,7 +776,11 @@ RUN set -eux; \
         echo "       other guard here accepts, and IP.BIN would not boot it." >&2; \
         exit 1; \
     fi; \
-    scramble -d probe.scr probe.rt; \
+    scramble -d probe.scr probe.rt \
+      || { echo "FATAL: scramble -d exited $? on scramble's own output. The" >&2; \
+           echo "       descrambler is the same binary, so this is not a" >&2; \
+           echo "       flag that went away -- the tool is broken." >&2; \
+           exit 1; }; \
     cmp -s probe.bin probe.rt \
       || { echo "FATAL: scramble -d does not invert scramble's own output," >&2; \
            echo "       so whatever this binary does, it is not the" >&2; \

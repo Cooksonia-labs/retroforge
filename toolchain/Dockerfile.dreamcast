@@ -369,25 +369,36 @@ RUN set -eux; \
 # wget 1.25.0 is already installed by the apk line above -- verified, because
 # busybox also provides a `wget` applet and that one is not GNU's.
 #
-# `use_custom_dependencies=1`, WHICH IS THE OTHER HALF OF THE SAME PROBLEM.
+# `use_custom_dependencies=1` IS GONE, AND THE REASON IT EXISTED IS GONE TOO.
 #
-# `force_downloader=wget` only governs the files dc-chain fetches itself. GCC's
-# tarball arrives that way, and then dc-chain runs GCC's OWN script on it:
+# It was added because dc-chain runs GCC's OWN script on the gcc tarball:
 #
 #     cd ./gcc-8.5.0 && ./contrib/download_prerequisites
 #     error: Cannot verify integrity of possibly corrupted file gmp-6.1.0.tar.bz2
 #     make: *** [download.mk:114: gcc-8.5.0/gcc_download.stamp] Error 1
 #
-# forty-three minutes in. That script fetches gmp/mpfr/mpc/isl from
-# gcc.gnu.org/pub/gcc/infrastructure with its own downloader and its own
-# checksums, so every knob set above is invisible to it -- a different host, a
-# different tool, no retries, and a checksum failure is terminal.
+# forty-three minutes in -- about a file whose bytes were perfect. The cause
+# was never the file: GCC 8.5.0's download_prerequisites hard-codes
+# `chksum='sha512sum --check'`, busybox's applet takes no GNU long options,
+# and the message named the consumer rather than the argument. THE COREUTILS
+# LAYER ABOVE FIXES THAT, and it now runs before this one, which is the whole
+# point of its placement.
 #
-# `use_custom_dependencies=1` makes dc-chain fetch those four itself instead,
-# through the same mirror and the same retrying wget. It is upstream's own
-# option and profiles/profile.stable.mk already pins the versions directly
-# under the commented-out line (`arm_gmp_ver=6.1.0` -- the very file that
-# failed), so this changes the ROUTE and not what gets built.
+# So setting `use_custom_dependencies=1` to route around the script was
+# treating the symptom, and it cost something that was not noticed at the
+# time: download.mk:108 reads
+#
+#     gcc_prereqs_script = $(if $(filter 1,$(use_custom_dependencies)),,…)
+#
+# -- with `=1` the `$(if)` takes the EMPTY branch, so download_prerequisites
+# never runs AND NEITHER DOES ITS sha512sum. dc-chain has no checksum logic of
+# its own (`grep -i 'sha\|checksum' download.mk` is empty), so gmp, mpfr, mpc
+# and isl were being fetched with NOTHING verifying their bytes.
+#
+# Dropping the flag restores upstream's own verification, and costs no
+# robustness: download_prerequisites sets `fetch='wget'` (line 50 of the
+# 13.2.0 script), so the /root/.wgetrc above governs its retries and timeouts
+# exactly as it governs dc-chain's. Checksums back, retries kept.
 #
 # Pinning the mirror, which the GNU_MIRROR ARG above already does, removes the
 # dice roll over WHICH host; it does nothing about a host that drops a
@@ -411,7 +422,7 @@ RUN set -eux; \
 # hours, using upstream's own targets rather than a bolt-on: download.mk:151
 # defines `fetch-sh4: fetch-sh-binutils fetch-sh-gcc fetch-newlib` and
 # `fetch-arm: fetch-arm-binutils fetch-arm-gcc`, and with
-# use_custom_dependencies=1 those pull the four GCC prerequisites too. The
+# those also run GCC's download_prerequisites for the four deps. The
 # `make build build-arm` afterwards downloads nothing.
 #
 # The `tar tf` sweep before each attempt exists because `wget -c` RESUMES:
@@ -423,7 +434,7 @@ ARG GNU_MIRROR_FALLBACKS="ftp.gnu.org mirror.csclub.uwaterloo.ca"
 
 RUN set -eux; \
     cd "${KOS_BASE}/utils/dc-chain"; \
-    common="toolchain_profile=stable force_downloader=wget use_custom_dependencies=1"; \
+    common="toolchain_profile=stable force_downloader=wget"; \
     served=; \
     for mirror in ${GNU_MIRROR} ${GNU_MIRROR_FALLBACKS}; do \
         for a in *.tar.xz *.tar.gz *.tar.bz2; do \

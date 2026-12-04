@@ -336,8 +336,16 @@ head1 "3/13  Syntax: JavaScript, shell, Python"
 syntax_checks
 
 # ---------------------------------------------------------------------------
-# 4. THE DOCUMENTED-INVARIANT CHECKS, all four already proven and all four
+# 4. THE DOCUMENTED-INVARIANT CHECKS, all five already proven and all five
 #    with their own silent-zero guards.
+#
+#    That second clause was only true of four of them when check-cdn-pins.sh
+#    arrived, and it is the reason this stage gained a gate rather than just a
+#    line. Its tally was PRINTED and not ENFORCED -- its own closing comment
+#    said as much -- so deleting studio.html's three CodeMirror tags took the
+#    count from 8 to 5 and still exited 0 with "all version- and hash-pinned".
+#    A bare zero check would not have caught that either; five is not zero.
+#    It now carries a per-page FLOOR, the shape check-build-mounts.sh uses.
 #
 #    check-openapi.sh joined in Prompt 37 and belongs HERE rather than in the
 #    JavaScript suite, which is the whole reason it exists as a script: the
@@ -362,15 +370,21 @@ syntax_checks
 # is why it is a separate line: a SUPPORT.md asserting that `platformer`
 # builds for the Dreamcast passes that gate with a clean bill.
 #
-# FOUR GATES NOW, arrived from four branches, all kept: each proves a
+# FIVE GATES NOW, arrived from five branches, all kept: each proves a
 # different thing, none needs Docker, and this is the stage that never skips.
+#
+# check-cdn-pins.sh is the fifth and was the odd one: it had existed since
+# Prompt 47, CLAUDE.md and two HTML pages all called it "the gate", and
+# nothing ever invoked it. Eight SRI-pinned CDN tags were enforced by
+# literally nothing.
 # ---------------------------------------------------------------------------
 
-head1 "4/13  Config constants, doc references, the API spec, build mounts and the support matrix"
+head1 "4/13  Config constants, doc references, the API spec, build mounts, CDN pins and the support matrix"
 ./scripts/check-config-constants.sh
 ./scripts/check-doc-references.sh
 ./scripts/check-openapi.sh
 ./scripts/check-build-mounts.sh
+./scripts/check-cdn-pins.sh
 python3 scripts/gen-support.py --check
 
 # ---------------------------------------------------------------------------

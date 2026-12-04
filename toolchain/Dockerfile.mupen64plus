@@ -83,7 +83,27 @@ RUN set -eux; \
         libsdl2-dev libpng-dev zlib1g-dev libfreetype6-dev libsamplerate0-dev \
         libgl1-mesa-dev libglu1-mesa-dev \
         libgl1-mesa-dri xvfb; \
-    rm -rf /var/lib/apt/lists/*
+    rm -rf /var/lib/apt/lists/*; \
+    : 'ASSERTED IN THE LAYER THAT INSTALLS IT, not in the assertion RUN'; \
+    : 'further down, and the ordering is the whole argument. The build RUN'; \
+    : 'comes between the two: on amd64 a missing nasm kills THAT, so a'; \
+    : 'guard after it could never be the thing that reports the problem.'; \
+    : ''; \
+    : 'The case this exists for is the opposite one. arm64 assembles its'; \
+    : 'dynarec entry stub with gcc gas and never invokes nasm at all, so'; \
+    : 'dropping it from the list above yields a perfect image on this'; \
+    : 'machine and breaks CI in a compile that starts 110 minutes into'; \
+    : 'the run -- the mupen64plus box is step 17, behind the Dreamcast'; \
+    : 'compilers. Here it fails in seconds, on both arches, and is cached'; \
+    : 'at exactly the granularity of the apt list it is checking.'; \
+    nasm -v \
+      || { echo "FATAL: nasm is not installed. It is in the list above for" >&2; \
+           echo "       amd64 alone -- the note at the top of this file says" >&2; \
+           echo "       why -- and THIS ARCH DOES NOT NEED IT, so dropping" >&2; \
+           echo "       it builds a perfect image here and breaks CI an hour" >&2; \
+           echo "       and a half into the run. An arm64 build has no other" >&2; \
+           echo "       way to notice." >&2; \
+           exit 1; }
 
 # ---------------------------------------------------------------------------
 # The build. `m64p_build.sh` drives every component's own
@@ -148,21 +168,6 @@ RUN set -eux; \
         test -e "$f" \
           || { echo "FATAL: '$f' is missing after the mupen64plus build." >&2; exit 1; }; \
     done; \
-    : 'nasm is asserted HERE, beside the files it produces, for the same'; \
-    : 'reason scramble is asserted in the dreamcast box: the build above it'; \
-    : 'succeeded, so an apt-list edit that dropped nasm would not surface'; \
-    : 'until the next cold amd64 build died at Makefile:856 -- which, on a'; \
-    : '73-minute-Dreamcast workflow, is most of two hours away. Checked'; \
-    : 'unconditionally rather than only on x86_64: arm64 never invokes it,'; \
-    : 'but a box that is missing it is misconfigured on both arches, and a'; \
-    : 'guard that only fires where the bug bites is a guard that never'; \
-    : 'fires on the machine anybody edits this file from.'; \
-    command -v nasm >/dev/null \
-      || { echo "FATAL: nasm is not on PATH. The x86_64 dynarec assembles" >&2; \
-           echo "       dyna_start.asm with it, so a cold amd64 build would" >&2; \
-           echo "       die at Makefile:856 with 'nasm: not found'." >&2; \
-           exit 1; }; \
-    nasm -v; \
     mupen64plus --help > /tmp/help.txt 2>&1 || true; \
     for flag in --testshots --gfx --emumode --nospeedlimit; do \
         grep -q -- "$flag" /tmp/help.txt \

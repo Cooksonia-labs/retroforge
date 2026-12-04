@@ -522,9 +522,10 @@ RUN set -eux; \
 # The pieces a template's Makefile names, asserted rather than installed.
 #
 # Makefile.rules is the one that matters most: it is the fragment every KOS
-# program includes, and it is what supplies the link line and the
-# `kos-cc`/`kos-ld` wrappers. Its absence would surface as "no rule to make
-# target" rather than as a missing SDK.
+# program includes, and its pattern rules are what CALL the wrappers -- its
+# `%.o: %.c` runs a bare `kos-cc`. It does not put them on PATH, and nothing
+# in this file does either; see below. Its absence would surface as "no rule
+# to make target" rather than as a missing SDK.
 #
 # THE TOOL LIST IS DERIVED FROM WHAT THE TEMPLATES INVOKE, NOT FROM WHAT A
 # TOOLCHAIN USUALLY HAS, and `scramble` is why the distinction is written down.
@@ -532,8 +533,37 @@ RUN set -eux; \
 # box is complete" -- while the only non-compiler command in
 # templates-dreamcast/*/Makefile was absent. A guard that enumerates the
 # obvious members of a category certifies the whole category; see the install
-# step above for what it cost. Anything a template calls by bare name belongs
-# in this loop, compiler or not.
+# step above for what it cost.
+#
+# BUT THE RULE IS NOT "EVERYTHING A TEMPLATE CALLS BY BARE NAME", and writing
+# it that way would break this build. There are two populations:
+#
+#   - Reachable from the ENV PATH above and /usr/local/bin, with nothing
+#     sourced: `sh-elf-objcopy` and `scramble`, which
+#     templates-dreamcast/top-down/Makefile calls bare at lines 316 and 317.
+#     `sh-elf-nm` belongs here too for a different reason -- no template calls
+#     it; scripts/smoke.sh runs it inside this image to prove config_check.c
+#     linked. These are what this loop can test.
+#
+#   - Supplied by environ.sh at BUILD time: `kos-cc`, which that same Makefile
+#     calls bare at lines 265 and 291. It lives in
+#     ${KOS_BASE}/utils/build_wrappers, which is not a compiler directory and
+#     is on no PATH until environ_base.sh appends it -- and THIS LAYER DOES
+#     NOT SOURCE environ.sh. `command -v kos-cc` here fails on a correct box,
+#     so adding the one tool this rule most obviously names would turn a
+#     working image into a failing build.
+#
+# So the test for membership is "called by bare name AND reachable without
+# environ.sh". The second population can only be exercised where environ.sh is
+# sourced, which in this file is the probe below -- and the probe links through
+# $(KOS_CC), which environ_base.sh sets to ${KOS_CC_BASE}/bin/sh-elf-gcc, so it
+# proves the compiler, the archive and the link line but NOT the wrapper. The
+# probe therefore asserts `kos-cc` explicitly, because sourcing environ.sh runs
+# `kos-cc -dumpversion` only to compute KOS_GCCVER, and a missing wrapper
+# leaves that variable empty rather than failing anything.
+#
+# (arm-eabi-gcc is in the loop for a third reason again. No template calls it;
+# KallistiOS's own AICA sound driver build does, two layers up.)
 # ---------------------------------------------------------------------------
 RUN set -eux; \
     for f in "${KOS_BASE}/Makefile.rules" \
@@ -611,6 +641,20 @@ RUN set -eux; \
 RUN set -eux; \
     mkdir -p /tmp/probe; \
     cd /tmp/probe; \
+    : 'kos-cc, asserted HERE because this is the only layer that sources'; \
+    : 'environ.sh. It is the compiler every template actually invokes and'; \
+    : 'the tool loop above structurally cannot see it -- the wrapper lives'; \
+    : 'in utils/build_wrappers and reaches PATH only when environ_base.sh'; \
+    : 'appends it. Before this, kos-cc was the one thing no template can'; \
+    : 'build without and no layer here checked.'; \
+    bash -lc '. ${KOS_BASE}/environ.sh \
+      && command -v kos-cc >/dev/null \
+      && kos-cc -dumpversion >/dev/null' \
+      || { echo "FATAL: kos-cc is not usable once environ.sh is sourced. It" >&2; \
+           echo "       is the compiler every template invokes, and the tool" >&2; \
+           echo "       loop above cannot see it -- the wrapper is on no PATH" >&2; \
+           echo "       until environ_base.sh appends build_wrappers." >&2; \
+           exit 1; }; \
     printf '%s\n' \
         '#include <kos.h>' \
         'int main(int argc, char **argv) {' \
@@ -669,6 +713,51 @@ RUN set -eux; \
     esac; \
     size="$(wc -c < probe.elf)"; \
     echo "KallistiOS probe OK: ${size}-byte SH-4 ELF (e_machine=42), entry ${entry}"; \
+    : '-----------------------------------------------------------------'; \
+    : 'AND THEN SCRAMBLE, RUN RATHER THAN LOCATED.'; \
+    : ''; \
+    : 'Every guard above this proves scramble is PRESENT -- test -x on the'; \
+    : 'build tree copy, command -v in the loop. Neither executes it. A KOS'; \
+    : 'bump that cross-compiled utils/ for SH-4 would satisfy both: the'; \
+    : 'file exists, is executable, is on PATH, and cannot run on the'; \
+    : 'builder. That ships, and the first symptom is a game build failing'; \
+    : 'with Exec format error an hour into CI -- or worse,'; \
+    : 'check-dreamcast.py failing on a 1ST_READ.BIN of plausible size.'; \
+    : ''; \
+    : 'So this runs the templates own two-step pipeline on the probe, the'; \
+    : 'only Dreamcast binary this layer has. Non-empty is necessary and'; \
+    : 'nowhere near sufficient -- cp passes that. The assertion that bites'; \
+    : 'is that the output DIFFERS from the input, because the failure this'; \
+    : 'catches is a scramble that silently does nothing. Equal length is'; \
+    : 'asserted beside it: scramble permutes 32-byte slices within chunks'; \
+    : 'and copies the sub-32-byte tail through, so it never resizes. And'; \
+    : '-d is run back over the result, which is the strongest cheap check'; \
+    : 'there is -- a transform that round-trips through its own inverse is'; \
+    : 'doing the real thing rather than scribbling.'; \
+    : '-----------------------------------------------------------------'; \
+    sh-elf-objcopy -R .stack -O binary probe.elf probe.bin; \
+    scramble probe.bin probe.scr; \
+    test -s probe.scr \
+      || { echo "FATAL: scramble produced no output from the probe's flat" >&2; \
+           echo "       image. Every guard above proved it EXISTS; this is" >&2; \
+           echo "       the first one that proves it RUNS." >&2; exit 1; }; \
+    [ "$(wc -c < probe.bin)" = "$(wc -c < probe.scr)" ] \
+      || { echo "FATAL: scramble resized the image. It permutes 32-byte" >&2; \
+           echo "       slices and copies the tail, so in and out are equal." >&2; \
+           exit 1; }; \
+    if cmp -s probe.bin probe.scr; then \
+        echo "FATAL: scramble returned its input byte for byte. A file of" >&2; \
+        echo "       the right size under the right name is what every" >&2; \
+        echo "       other guard here accepts, and IP.BIN would not boot it." >&2; \
+        exit 1; \
+    fi; \
+    scramble -d probe.scr probe.rt; \
+    cmp -s probe.bin probe.rt \
+      || { echo "FATAL: scramble -d does not invert scramble's own output," >&2; \
+           echo "       so whatever this binary does, it is not the" >&2; \
+           echo "       Dreamcast's transform." >&2; exit 1; }; \
+    echo "scramble OK: $(wc -c < probe.scr) bytes, differing from the flat"; \
+    echo "             image and descrambling back to it exactly"; \
     cd /; rm -rf /tmp/probe
 
 LABEL org.opencontainers.image.title="retroforge-toolchain-dreamcast"

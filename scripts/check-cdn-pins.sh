@@ -85,6 +85,32 @@ MOVING = re.compile(r"/(?:latest|master|main)/")
 
 problems = []
 checked = 0
+
+# A FLOOR PER PAGE, NOT A ZERO CHECK, and the difference is the whole reason
+# this exists. The tally below was printed and not enforced -- the closing
+# comment said so outright -- and that is weaker than it reads.
+#
+# Measured, not argued: deleting studio.html's three CodeMirror tags takes the
+# tally from 8 to 5 and still exits 0 with "all version- and hash-pinned". So
+# a bare `checked == 0` guard is no use either; five is not zero. The Studio
+# can lose its editor entirely, fall through to the plain <textarea> in
+# public/studio-editor.js, and every check in this repo stays green.
+#
+# What makes that invisible rather than merely untested: `git grep -i
+# codemirror -- test/` returns NOTHING, so studio.html's tags are asserted
+# nowhere else, and the editor's absence is a deliberate graceful degradation
+# rather than an error. game.html's five are at least also covered by
+# test/public/source-view.test.js.
+#
+# Hard-coded counts, the same shape as check-build-mounts.sh's
+# `if [[ "$checks" -lt 12 ]]`: losing an asset fails, and adding one is a
+# deliberate edit to this line rather than a silent drift.
+EXPECTED = {
+    "public/game.html": 5,    # highlight.js core + c, makefile, xml, markdown
+    "public/studio.html": 3,  # CodeMirror css + core + mode/clike
+}
+found = {}
+
 pages = sorted(Path("public").glob("*.html"))
 
 for page in pages:
@@ -100,6 +126,7 @@ for page in pages:
         if not url:
             continue
         checked += 1
+        found[str(page)] = found.get(str(page), 0) + 1
         where = f"{page}: {url.group(0)}"
 
         if "integrity=" not in tag:
@@ -120,6 +147,24 @@ for page in pages:
 if not pages:
     sys.stderr.write("check-cdn-pins.sh: scanned NO html files -- the glob matched nothing\n")
     raise SystemExit(1)
+
+# A tally that FELL is how you learn a page stopped loading what it was pinned
+# for, and it is invisible to every check above: when nothing unpinned is
+# loading, the scan is clean by construction.
+for page, expected in sorted(EXPECTED.items()):
+    if not Path(page).exists():
+        problems.append(f"{page} is gone -- it carried {expected} pinned asset(s)")
+    elif found.get(page, 0) < expected:
+        problems.append(
+            f"{page} carries {found.get(page, 0)} pinnable asset(s), expected at "
+            f"least {expected} -- a tag was dropped, or its host left PINNABLE"
+        )
+
+if checked == 0:
+    problems.append(
+        f"scanned {len(pages)} page(s) and matched NO pinnable asset at all "
+        "-- the tag regex or the host allowlist stopped matching"
+    )
 
 for problem in problems:
     sys.stderr.write(f"check-cdn-pins.sh: {problem}\n")

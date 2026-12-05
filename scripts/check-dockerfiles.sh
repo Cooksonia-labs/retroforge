@@ -77,14 +77,52 @@ set -uo pipefail
 
 cd "$(dirname "$0")/.."
 
-if ! command -v docker >/dev/null 2>&1; then
-    echo "check-dockerfiles.sh: SKIPPED -- docker is not on PATH" >&2
+# A SKIP IS A LIE WHERE DOCKER IS GUARANTEED, which is the whole reason this
+# is two branches and not one `exit 0`.
+#
+# On a laptop with no Docker, skipping is right: there is nothing to lint
+# against and failing would make the repo un-checkable for anyone without
+# Docker Desktop. From scripts/smoke.sh the branch is unreachable anyway,
+# because that call sits inside the `docker_skip_reason` non-skip arm.
+#
+# In CI it is the opposite. ci.yml runs this as an unconditional step on a
+# runner where Docker is always present, so a skip there cannot be a correct
+# outcome -- it means the daemon died, and the step would report SUCCESS for
+# a gate that checked nothing. That the run still goes red (the
+# build-push-action steps below it fail hard on the same daemon) makes it a
+# step that lies rather than a silent green, which is better and is still not
+# good enough to leave: the log would name the wrong cause.
+#
+# So CI=true turns both skips into failures. `CI` is set to `true` by GitHub
+# Actions on every runner, and by most other CI systems; locally it is unset.
+# Override with CHECK_DOCKERFILES_REQUIRE=0 if a CI job ever legitimately has
+# no Docker -- deliberately an opt-OUT, so the safe behaviour is the default.
+require_docker="${CHECK_DOCKERFILES_REQUIRE:-}"
+if [ -z "$require_docker" ]; then
+    case "${CI:-}" in
+        true | 1 | TRUE | True) require_docker=1 ;;
+        *) require_docker=0 ;;
+    esac
+fi
+
+skip_or_die() {
+    if [ "$require_docker" = "1" ]; then
+        echo "check-dockerfiles.sh: FATAL -- $1" >&2
+        echo "       This is CI (CI=${CI:-unset}), where Docker is guaranteed, so a" >&2
+        echo "       skip here would report success for a gate that linted nothing." >&2
+        echo "       Set CHECK_DOCKERFILES_REQUIRE=0 if that is genuinely expected." >&2
+        exit 1
+    fi
+    echo "check-dockerfiles.sh: SKIPPED -- $1" >&2
     exit 0
+}
+
+if ! command -v docker >/dev/null 2>&1; then
+    skip_or_die "docker is not on PATH"
 fi
 
 if ! docker info >/dev/null 2>&1; then
-    echo "check-dockerfiles.sh: SKIPPED -- the docker daemon is not reachable" >&2
-    exit 0
+    skip_or_die "the docker daemon is not reachable"
 fi
 
 # BUILDX_EXPERIMENTAL is what turns `--check` on. Without it the flag is

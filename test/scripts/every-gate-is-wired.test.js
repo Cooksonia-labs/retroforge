@@ -36,6 +36,28 @@
  * nothing would pass every per-script assertion vacuously and report success
  * -- the exact shape of the bug it is here to prevent. So the count of
  * discovered scripts has a floor.
+ *
+ * THE BLIND SPOT, NAMED RATHER THAN IMPLIED AWAY. A path-form reference inside
+ * a HEREDOC is neither a comment nor a call, so the comment stripper leaves it
+ * and `invokes()` counts it. Two exist in the repository today and NEITHER is
+ * a false pass, which is why this is a documented limit and not a bug:
+ *
+ *   - scripts/smoke.sh's python heredoc calls
+ *     `spec_from_file_location("chk", "scripts/check-dreamcast.py")`. That is
+ *     a GENUINE invocation -- it loads and runs the checker -- so counting it
+ *     is correct, and it is the reason `invokes()` must not require a leading
+ *     `./` or an interpreter word.
+ *   - scripts/check-art-build.sh's heredoc emits a C comment naming
+ *     `scripts/check-art-build.sh`. That is a SELF-reference, and the loop
+ *     below skips a script's own file (`relative === script`). Verified by
+ *     mutation rather than by reading: delete smoke.sh's call to it and this
+ *     test still reports it unwired.
+ *
+ * What WOULD slip through is script A's heredoc emitting a path-form
+ * reference to script B -- B would read as wired by A. No such pair exists;
+ * if one is ever added, the fix is to track heredoc ranges in
+ * `stripComments` the way a shell parser would. Writing the gap down beats
+ * pretending to coverage.
  */
 
 import test from 'node:test';

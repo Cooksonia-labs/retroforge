@@ -3,8 +3,8 @@
  * as an assertion rather than an assumption.
  *
  * It is already structurally true and that is exactly why it needs a test. The
- * record is written through `JSON.stringify(record, GAME_JSON_KEYS, 2)`, whose
- * second argument is a key ALLOWLIST -- so a fourteenth field is not rejected
+ * record is written through `JSON.stringify(record, GAME_JSON_REPLACER, 2)`, whose
+ * second argument is a key ALLOWLIST -- so an unlisted field is not rejected
  * at runtime, it is silently unrepresentable. Nothing anywhere says so, and the
  * next person to add a field to that array has no way to know they are also
  * widening the only thing standing between a credential and a committed file.
@@ -27,7 +27,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { GAME_JSON_KEYS, readGameJson, writeGameJson } from '../../forge/game-json.js';
+import {
+    GAME_JSON_KEYS, GAME_JSON_REPLACER, readGameJson, writeGameJson,
+} from '../../forge/game-json.js';
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -36,7 +38,7 @@ const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
  * server-to-server (ghs_) and refresh (ghr_). */
 const TOKEN_PREFIXES = ['gho_', 'ghp_', 'ghu_', 'ghs_', 'ghr_'];
 
-test('the key allowlist is exactly these fourteen fields', () => {
+test('the key allowlist is exactly these fifteen fields', () => {
     /*
      * Pinned by VALUE, not by a regex over the names. The first version of
      * this test screened for /token/ and failed on `tokens` -- which is the
@@ -48,12 +50,49 @@ test('the key allowlist is exactly these fourteen fields', () => {
      * failing test in front of it, which is the point: this array is the only
      * thing standing between a credential and a committed file, and adding to
      * it is otherwise a one-line edit nobody reviews.
+     *
+     * `hardwareTested` joined in Prompt 43. The count was RECOUNTED off the
+     * list rather than incremented.
      */
     assert.deepEqual(GAME_JSON_KEYS, [
         'slug', 'title', 'prompt', 'template', 'targets', 'parent', 'createdAt',
         'status', 'remixCount', 'owner', 'visibility', 'costUsd', 'tokens',
-        'keySource',
+        'keySource', 'hardwareTested',
     ]);
+});
+
+test('the REPLACER is pinned too -- it is the list that reaches the file', () => {
+    /*
+     * ADDED IN PROMPT 43 BECAUSE THAT PROMPT MOVED THE SECURITY BOUNDARY, and
+     * the test above would not have noticed.
+     *
+     * `hardwareTested` holds an object, and `JSON.stringify`'s array replacer
+     * filters nested names at every depth -- so game-json.js grew a second
+     * constant, GAME_JSON_REPLACER, which is what the write actually passes.
+     * GAME_JSON_KEYS is now the SCHEMA; the replacer is the allowlist.
+     *
+     * The test above pins the schema. Had it stayed the only one, the list
+     * that genuinely decides what bytes land in a committed file would have
+     * been unpinned: a one-line `GAME_JSON_REPLACER` edit adding a nested
+     * `githubToken` would reach game.json with every test in this file still
+     * green, which is precisely the one-line-nobody-reviews hole the
+     * assertion above exists to close.
+     *
+     * So both lists are pinned, and their DIFFERENCE is pinned, so a new
+     * nested name cannot be slipped in as a schema change either.
+     */
+    assert.deepEqual(GAME_JSON_REPLACER, [
+        'slug', 'title', 'prompt', 'template', 'targets', 'parent', 'createdAt',
+        'status', 'remixCount', 'owner', 'visibility', 'costUsd', 'tokens',
+        'keySource', 'hardwareTested',
+        // The only nested names the record has, both from hardwareTested.
+        'device', 'date',
+    ]);
+    assert.deepEqual(
+        GAME_JSON_REPLACER.filter((k) => !GAME_JSON_KEYS.includes(k)),
+        ['device', 'date'],
+        'the replacer may exceed the schema only by hardwareTested\'s nested names',
+    );
 });
 
 test('a token handed to writeGameJson never reaches the file', () => {

@@ -45,7 +45,7 @@ const SAMPLE = {
     status: STATUS_OK,
 };
 
-test('the record has exactly the fourteen specified keys, in order', () => {
+test('the record has exactly the fifteen specified keys, in order', () => {
     /*
      * The shape is specified, so it matches the specification rather than
      * helpfully adding things. A failure reason stays in forge-log.md. Two
@@ -70,6 +70,22 @@ test('the record has exactly the fourteen specified keys, in order', () => {
      * fact -- which is the thing forge/lineage.js makes unrepresentable
      * rather than merely discouraged.
      *
+     * FIFTEEN AFTER PROMPT 43, which added `hardwareTested` -- and the count
+     * was RECOUNTED from the list rather than incremented, because a number
+     * in a test's name is the easiest thing in a suite to get one away from
+     * the truth. `GAME_JSON_KEYS.length` is 15; GAME_JSON_REPLACER's is 17,
+     * and the difference is the point of the next paragraph.
+     *
+     * THIS ASSERTION IS WHY THE REPLACER IS A SEPARATE CONSTANT. It requires
+     * GAME_JSON_KEYS to BE the record's top-level keys, so the list reads as
+     * the format's specification. `hardwareTested` is the first field holding
+     * an object, and stringify's array replacer filters nested names too --
+     * so the obvious move, adding `device` and `date` here, would have made
+     * this list 17 entries against a 15-key record and required rewriting
+     * both of these assertions to accommodate it. Bending a test to fit an
+     * implementation is how a specification stops specifying;
+     * forge/game-json.js grew GAME_JSON_REPLACER instead.
+     *
      * The literal list is spelled out a second time on purpose: comparing
      * GAME_JSON_KEYS against itself would pass whatever anyone changed it to,
      * so one side of this has to be written out by hand.
@@ -82,7 +98,7 @@ test('the record has exactly the fourteen specified keys, in order', () => {
     assert.deepEqual(GAME_JSON_KEYS,
         ['slug', 'title', 'prompt', 'template', 'targets', 'parent', 'createdAt',
             'status', 'remixCount', 'owner', 'visibility', 'costUsd', 'tokens',
-            'keySource']);
+            'keySource', 'hardwareTested']);
     assert.ok(raw.endsWith('\n'), 'it is a file people cat; it needs a trailing newline');
 });
 

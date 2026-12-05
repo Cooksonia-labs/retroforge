@@ -89,8 +89,46 @@ export const GAME_JSON = 'game.json';
 export const GAME_JSON_KEYS = [
     'slug', 'title', 'prompt', 'template', 'targets', 'parent', 'createdAt',
     'status', 'remixCount', 'owner', 'visibility', 'costUsd', 'tokens',
-    'keySource',
+    'keySource', 'hardwareTested',
 ];
+
+/*
+ * THE REPLACER IS NOT THE SCHEMA ANY MORE, and splitting them is Prompt 43's
+ * doing rather than a tidy-up.
+ *
+ * GAME_JSON_KEYS stays exactly what two tests assert it is: the record's
+ * TOP-LEVEL keys, in order, so `Object.keys(JSON.parse(raw))` equals it. That
+ * property is what makes the list readable as the format's specification.
+ *
+ * `hardwareTested` is the first field whose value is an OBJECT -- `{device,
+ * date}` -- and `JSON.stringify`'s array replacer filters by key name at
+ * EVERY depth. So the nested names have to be in the list handed to
+ * stringify, and putting them in GAME_JSON_KEYS would have meant the schema
+ * list no longer equalled the record's keys: 17 entries against 15 keys, and
+ * both of those assertions quietly rewritten to accommodate it. Bending a
+ * test to fit an implementation is how a specification stops specifying.
+ *
+ * Hence a separate constant, named for the one job it does.
+ *
+ * WHAT GOES WRONG WITHOUT IT is worse than a dropped field. With only
+ * `hardwareTested` listed, a stamped game serialises as
+ *
+ *     "hardwareTested": {}
+ *
+ * and `readGameJson` hands back a TRUTHY object -- so the gallery renders a
+ * "Hardware verified" badge for a game whose device and date were thrown away
+ * on write. A badge claiming a console test that cannot say which console or
+ * when is a false claim about hardware, which is the one subject here where
+ * that is least acceptable.
+ *
+ * Prompt 46's note below records the same trap for `[{target, status}]`, found
+ * the same way, and its answer was to DERIVE that state at read time instead.
+ * That is not available here: a hardware test is a fact about an event in the
+ * physical world, witnessed once by a person, and there is nothing to derive
+ * it from.
+ */
+export const GAME_JSON_NESTED_KEYS = ['device', 'date'];
+export const GAME_JSON_REPLACER = [...GAME_JSON_KEYS, ...GAME_JSON_NESTED_KEYS];
 
 /*
  * `targets` REPLACED `target` IN PROMPT 46, in place rather than beside it.
@@ -360,6 +398,7 @@ export function writeGameJson({
     dir, slug, title, prompt, template, targets = null, target = TARGET_DEFAULT,
     parent = null, createdAt, status, remixCount = 0, owner = null,
     visibility = null, costUsd = null, tokens = null, keySource = KEY_HOUSE,
+    hardwareTested = null,
 }) {
     if (status !== STATUS_OK && status !== STATUS_FAILED) {
         throw new GameJsonError(
@@ -471,6 +510,50 @@ export function writeGameJson({
         );
     }
 
+    /*
+     * VALIDATED ON THE `status` MODEL, and of all the fields here this is the
+     * one whose bad value is a lie rather than a bug. Everything else in this
+     * record describes something the machine did and can be re-derived; a
+     * hardware stamp describes something a PERSON did, once, in front of a
+     * television, and the gallery turns it into a badge that tells a stranger
+     * this game has run on real hardware. A stamp with a missing device, an
+     * empty device, or a date that is not a date would render that badge just
+     * as happily -- so a malformed stamp is refused at the write rather than
+     * tolerated and displayed.
+     *
+     * Shape is `{device, date}` and nothing else; an unknown key is refused
+     * too, because the recursive replacer would silently drop it and the
+     * caller would never learn that the thing they recorded is not stored.
+     */
+    if (hardwareTested !== null) {
+        const stamp = hardwareTested;
+        if (typeof stamp !== 'object' || Array.isArray(stamp)) {
+            throw new GameJsonError(
+                'hardwareTested must be an object {device, date} or null, got '
+                + JSON.stringify(stamp),
+            );
+        }
+        const extra = Object.keys(stamp).filter((k) => k !== 'device' && k !== 'date');
+        if (extra.length > 0) {
+            throw new GameJsonError(
+                `hardwareTested accepts only device and date, got extra key(s): ${extra.join(', ')}`
+                + ' -- GAME_JSON_KEYS filters nested names recursively, so an unlisted key'
+                + ' would be dropped on write without saying so',
+            );
+        }
+        if (typeof stamp.device !== 'string' || stamp.device.trim() === '') {
+            throw new GameJsonError(
+                'hardwareTested.device must be a non-empty string naming the machine it ran on,'
+                + ` got ${JSON.stringify(stamp.device)}`,
+            );
+        }
+        if (typeof stamp.date !== 'string' || Number.isNaN(Date.parse(stamp.date))) {
+            throw new GameJsonError(
+                `hardwareTested.date must be a parseable date string, got ${JSON.stringify(stamp.date)}`,
+            );
+        }
+    }
+
     const record = {
         slug,
         title,
@@ -493,10 +576,29 @@ export function writeGameJson({
         costUsd: costUsd ?? null,
         keySource,
         tokens: tokens ?? null,
+        /*
+         * Null rather than omitted, like `owner` above -- and here the
+         * self-describing form earns its keep twice over, because "this game
+         * has not been tested on hardware" is a fact a reader of the file
+         * wants stated rather than inferred from an absence.
+         *
+         * IT SURVIVES A REWRITE BECAUSE OF THE DEFAULT, not by accident. Two
+         * callers rewrite an existing record by spreading it --
+         * forge/lineage.js bumping remixCount and server/app.js changing
+         * visibility -- so the old value arrives as a named argument and is
+         * written straight back. A stamp destroyed by somebody publishing
+         * their game would be invisible until a badge quietly vanished, which
+         * is why test/forge/hardware-stamp.test.js exercises both of those
+         * paths rather than only the round trip.
+         */
+        hardwareTested: hardwareTested ?? null,
     };
 
     /* Trailing newline: this is a file people will `cat`. */
-    writeAtomically(dir, GAME_JSON, `${JSON.stringify(record, GAME_JSON_KEYS, 2)}\n`);
+    // GAME_JSON_REPLACER, not GAME_JSON_KEYS -- the nested {device, date} of
+    // `hardwareTested` would be filtered out at depth otherwise, leaving `{}`.
+    // See the note beside those constants.
+    writeAtomically(dir, GAME_JSON, `${JSON.stringify(record, GAME_JSON_REPLACER, 2)}\n`);
     return record;
 }
 

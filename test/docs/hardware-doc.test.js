@@ -34,6 +34,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { TARGETS } from '../../forge/game-json.js';
+import { CHECKLIST } from '../../forge/hardware-verify.js';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const doc = readFileSync(join(repoRoot, 'docs/HARDWARE.md'), 'utf8');
@@ -174,22 +175,36 @@ test('the document states that nothing has been hardware-verified yet', () => {
     );
 });
 
-test('all six checklist points are present, numbered', () => {
+test('the six checklist points come from the MODULE, in its order', () => {
     /*
-     * The checklist IS the acceptance contract -- `forge verify --hardware`
-     * asks these six questions and stamps game.json on the answers, so a
-     * document missing one would describe a weaker test than the badge
-     * claims.
+     * HELD AGAINST forge/hardware-verify.js's CHECKLIST rather than against
+     * six regexes written out here, which is what the first version of this
+     * test did.
+     *
+     * The command and the document print the same six points, so they are two
+     * copies of one fact -- and a hard-coded list in the test would have been
+     * a THIRD, with nothing tying any of them together. Editing the checklist
+     * would then leave the document stale and this test green, which is the
+     * exact failure mode `needs` and `cardLayout` already have guards for.
+     *
+     * The module is the source. The document is the derived copy. Numbering is
+     * asserted too, because the order is mildly load-bearing -- you cannot
+     * power off a console that never booted -- and a reordered document would
+     * teach somebody to run the soak before the thing that crashes.
      */
-    const points = [
-        /1\.\s+\*\*It boots/,
-        /2\.\s+\*\*The title is readable on a real TV/,
-        /3\.\s+\*\*Input feels right/,
-        /4\.\s+\*\*Audio plays/,
-        /5\.\s+\*\*Ten minutes without a crash/,
-        /6\.\s+\*\*It powers off safely/,
-    ];
-    points.forEach((pattern, i) => {
-        assert.match(doc, pattern, `checklist point ${i + 1} is missing from docs/HARDWARE.md`);
+    assert.equal(CHECKLIST.length, 6, 'the checklist should be six points');
+
+    CHECKLIST.forEach((point, i) => {
+        const numbered = new RegExp(
+            String.raw`^${i + 1}\.\s+\*\*${point.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`,
+            'm',
+        );
+        assert.match(
+            doc,
+            numbered,
+            `docs/HARDWARE.md should list "${point.title}" as point ${i + 1}. `
+            + 'The module forge/hardware-verify.js is the source of this list; '
+            + 'update the document to match it.',
+        );
     });
 });

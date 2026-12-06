@@ -4,7 +4,7 @@
  */
 
 import {
-    api, displayTitle, drawShot, initChrome, postJson, remixWords,
+    api, displayTitle, drawShot, hardwareBadge, initChrome, postJson, remixWords,
     stateKind, stateWords, templateWords, toast,
 } from './app.js';
 import { installNote } from './install.js';
@@ -112,6 +112,41 @@ function showLineage(game) {
         original.textContent = ' — the last one is the original.';
         lineage.append(original);
     }
+}
+
+/*
+ * Whether this game has been run on a real console, in the facts list.
+ *
+ * WHY THE DETAIL PAGE AND NOT JUST THE GALLERY. The gallery card carries a
+ * "Hardware verified" badge, and `makeCard` is what the gallery and the forge
+ * page both build -- so a stamped game announces itself in two places and then
+ * said nothing at all on the one page devoted to it. Somebody following a
+ * direct link to a game, which is what the QR code below exists to produce,
+ * saw no evidence either way.
+ *
+ * THE DECISION IS `hardwareBadge`'s, imported rather than repeated. It holds
+ * two guards -- a stamp can serialise as a truthy, EMPTY `{}` -- and a second
+ * copy of that reasoning here would be the thing that drifts.
+ *
+ * SAID AS TEXT RATHER THAN AS A HOVER, and it is the badge's OWN sentence.
+ * Putting the machine and the date in a `title` is right for a card in a grid
+ * and wrong for the page you opened to read the details: a claim about
+ * hardware should be checkable without a pointing device. Rendering
+ * `badge.title` rather than reformatting `hardwareTested` keeps the card's
+ * hover text and this row as one string from one source -- the first draft of
+ * this read `.device` straight off the record, which `hardwareBadge` TRIMS, so
+ * a device stored with stray spaces would have been shown two ways.
+ *
+ * AND THE UNSTAMPED CASE IS STATED, not left blank. Every other row here says
+ * "Not recorded" rather than rendering nothing, and an empty hardware row is
+ * worse than most: a reader cannot tell "never tested" from "this page forgot
+ * to say". CLAUDE.md's launch rule turns on nobody mistaking the first for a
+ * pass.
+ */
+function showHardware(game) {
+    const row = $('g-hardware');
+    const badge = hardwareBadge(game.hardwareTested);
+    row.textContent = badge ? badge.title : 'Not tested on real hardware yet.';
 }
 
 /*
@@ -422,6 +457,7 @@ function render(game) {
     $('g-template').textContent = game.template ? templateWords(game.template) : 'Not recorded';
     $('g-controls').textContent = game.controls ?? 'Not recorded for this game.';
     $('g-prompt').textContent = game.prompt ? `“${game.prompt}”` : 'Not recorded';
+    showHardware(game);
     renderVisibility(game);
 
     /*

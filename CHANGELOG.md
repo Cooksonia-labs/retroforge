@@ -2,6 +2,30 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 43, continued — the walk executed, and the page that said nothing
+
+- **The stamp path was run end to end for the first time, and the badge was
+  seen.** Everything Prompt 43 shipped had been read rather than executed.
+  Driven over a real pty with `expect` against throwaway records: the non-TTY
+  invocation refuses and writes nothing, six passes write
+  `hardwareTested {device, date}` and leave every other field intact, a single
+  `no` exits 1 and leaves the record `null`, the API carries the field, and the
+  gallery renders exactly one badge across three cards. The throwaway records
+  were deleted; **zero games are stamped**, which is still what `CLAUDE.md` and
+  `docs/HARDWARE.md` say.
+- **A stamped game announced itself everywhere except its own page.**
+  `hardwareBadge` reaches the gallery and the forge page through `makeCard`,
+  and `public/game.js` never called it -- so following a direct link to a
+  verified game, which is exactly what that page's QR code produces, showed no
+  evidence either way. The facts list now carries a **Real hardware** row. It
+  renders the badge's OWN sentence rather than reformatting the record,
+  because `hardwareBadge` trims the device and a second rendering would
+  disagree with the card's hover text; and the unstamped case is stated rather
+  than left blank, since a reader cannot tell "never tested" from "this page
+  forgot to say". No new test: the decision half is already covered, the DOM
+  half is view -- the repo's pure/view split -- and `element-ids` was
+  mutation-checked to confirm it does guard the new id.
+
 ## Prompt 43 — real-hardware proof
 
 - **The one field in `game.json` that is a claim about the physical world,

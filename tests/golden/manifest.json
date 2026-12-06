@@ -1,0 +1,128 @@
+{
+  "_why": [
+    "Golden games: known-good game source, PINNED AT A COMMIT, rebuilt against",
+    "today's shared layer and toolchain. Prompt 42's first gate -- a toolchain",
+    "or templates/common change that breaks old game code can never land",
+    "silently.",
+    "",
+    "A REF, NOT A COPY, and that is the whole design. The obvious shape for this",
+    "file is eleven frozen directories under tests/golden/ holding about 22,000",
+    "lines of duplicated source. That costs the same as this and is worth less,",
+    "for two reasons:",
+    "",
+    "  1. A byte-copy of today's template CATCHES NOTHING TODAY. It passes",
+    "     because it is identical to what smoke.sh stage 5 already builds, and",
+    "     only starts earning its keep once the templates drift away from it. A",
+    "     ref is genuinely OLD code the moment it is written down -- which is",
+    "     exactly what 'a tweak that breaks OLD games' means.",
+    "  2. Nobody updates a committed copy. It rots into 22,000 lines of source",
+    "     that no longer resembles anything, and the gate quietly becomes a test",
+    "     of a museum piece.",
+    "",
+    "WHAT IS PINNED AND WHAT IS LIVE is the mechanism, so it is worth stating",
+    "exactly. Each entry materialises `<path>` as of `<ref>` and stages it into",
+    "games/<name>/, where the tree's Makefile resolves the SHARED layer through",
+    "`../../templates` -- live, from the working tree. So the game's own glue",
+    "(main.c, draw.c, gfx.c, pad.c, config.h) is frozen and templates/common is",
+    "current. A change to the shared layer that breaks a caller fails here.",
+    "",
+    "It has to be staged into games/ rather than built in place: a template's",
+    "Makefile looks for the shared tree at `../templates` or `../../templates`",
+    "and nowhere else, so a game under tests/golden/ cannot build at all. The",
+    "same constraint scripts/check-art-build.sh records in its own header.",
+    "",
+    "NEEDS fetch-depth: 0 IN CI. actions/checkout defaults to depth 1, where",
+    "`git archive <old-ref>` exits 128 with 'not a valid object name' -- proven",
+    "against a --depth 1 clone rather than assumed. ci.yml sets it on the smoke",
+    "job and scripts/check-golden.sh refuses with that advice if a ref is",
+    "unreachable, rather than skipping.",
+    "",
+    "ELEVEN ENTRIES, NOT EIGHTEEN, and the prompt asked for 'two per active",
+    "target'. Only templates/ has more than one game: platformer,",
+    "pointer-shooter, stealth-3d and top-down, all devkitPPC. The other seven",
+    "trees hold top-down and nothing else -- CLAUDE.md says so and `ls` agrees",
+    "-- so a second golden for those consoles would mean WRITING A NEW GAME,",
+    "which is a different piece of work from a regression gate. Wii and",
+    "GameCube get two each; the rest get the one that exists. When a second",
+    "game is ported to a console, add it here."
+  ],
+  "golden": [
+    {
+      "name": "golden-wii-top-down",
+      "target": "wii",
+      "path": "templates/top-down",
+      "ref": "67475916344b",
+      "why": "the flagship template on the default console"
+    },
+    {
+      "name": "golden-wii-platformer",
+      "target": "wii",
+      "path": "templates/platformer",
+      "ref": "c2a7d5b24b6e",
+      "why": "a second genre, and the oldest pin here -- 2026-10-29"
+    },
+    {
+      "name": "golden-gc-top-down",
+      "target": "gc",
+      "path": "templates/top-down",
+      "ref": "67475916344b",
+      "why": "the same source as the Wii entry, through the other devkitPPC target -- build.sh's target stamp is what keeps the two binaries different"
+    },
+    {
+      "name": "golden-gc-platformer",
+      "target": "gc",
+      "path": "templates/platformer",
+      "ref": "c2a7d5b24b6e",
+      "why": "second genre on the GameCube"
+    },
+    {
+      "name": "golden-ps1-top-down",
+      "target": "ps1",
+      "path": "templates-ps1/top-down",
+      "ref": "e3438ed5ebd6",
+      "why": "PSn00bSDK through CMake, and the one tree whose build system is not Make"
+    },
+    {
+      "name": "golden-gba-top-down",
+      "target": "gba",
+      "path": "templates-gba/top-down",
+      "ref": "b5b60d8cd3f3",
+      "why": "devkitARM + libtonc; verify.sh reaches the [boot] tier here"
+    },
+    {
+      "name": "golden-psp-top-down",
+      "target": "psp",
+      "path": "templates-psp/top-down",
+      "ref": "7291a24ad037",
+      "why": "PSPSDK, amd64-only image under QEMU on an arm64 laptop"
+    },
+    {
+      "name": "golden-genesis-top-down",
+      "target": "genesis",
+      "path": "templates-genesis/top-down",
+      "ref": "ca16e6d07c2a",
+      "why": "SGDK, and the tree with the INVERTED config.h staging -- the one most likely to break on a shared-layer change"
+    },
+    {
+      "name": "golden-n64-top-down",
+      "target": "n64",
+      "path": "templates-n64/top-down",
+      "ref": "7291a24ad037",
+      "why": "libdragon; a LOAD gate only, since no emulator here can boot it"
+    },
+    {
+      "name": "golden-nds-top-down",
+      "target": "nds",
+      "path": "templates-nds/top-down",
+      "ref": "7291a24ad037",
+      "why": "libnds out of the GBA's image, which is the one image serving two consoles"
+    },
+    {
+      "name": "golden-dreamcast-top-down",
+      "target": "dreamcast",
+      "path": "templates-dreamcast/top-down",
+      "ref": "7291a24ad037",
+      "why": "KallistiOS, and the strongest byte oracle in the repo -- check-dreamcast.py descrambles and cross-checks"
+    }
+  ]
+}

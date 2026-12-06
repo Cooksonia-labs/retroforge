@@ -286,15 +286,17 @@ export async function verifyHardware({
         write('');
         write(`  STAMPED: ${stamped.hardwareTested.device} on ${stamped.hardwareTested.date}`);
         /*
-         * WHAT IT SAYS IS WHAT IS TRUE AT THIS MOMENT: the record is written.
-         * The first draft said "the gallery will show a Hardware verified
-         * badge for this game" -- which was a promise the product did not yet
-         * keep, since the badge lands in a later commit on this branch. A
-         * command that tells somebody their work is visible somewhere it is
-         * not is the same class of error as an install sentence for the wrong
-         * console. It names the file instead, which is checkable.
+         * BOTH HALVES, and the order they arrived in is why this comment
+         * exists. An earlier commit on this branch printed the gallery
+         * sentence before the badge was built -- a command telling somebody
+         * their work is visible somewhere it is not, which is the same class
+         * of error as an install sentence for the wrong console. It said only
+         * the file until public/app.js could keep the promise. It now can:
+         * `hardwareBadge` renders from the stamp's own fields.
          */
         write(`  Written to games/${slug}/game.json.`);
+        write('  The gallery shows a "Hardware verified" badge for this game,');
+        write('  with the machine and the date on hover.');
         write('');
         return { stamped: true, failed: [], record: stamped };
     } finally {

@@ -311,6 +311,32 @@ export function drawShot(canvas, game, hud = true) {
 /* ------------------------------------------------------------------ */
 
 /** One gallery card. Everything is set with textContent. */
+/*
+ * THE ONLY CLAIM ON A CARD ABOUT THE PHYSICAL WORLD, so it is a pure function
+ * and tested as one -- the node-building around it is view.
+ *
+ * BOTH FIELDS REQUIRED, and that is the whole reason this is not
+ * `if (game.hardwareTested)`. forge/game-json.js's note records how a stamp
+ * can serialise as a truthy, EMPTY `{}` -- the nested keys filtered out at
+ * depth by an array replacer -- and `readGameJson` hands that back as an
+ * object. A presence check would render "Hardware verified" for a game whose
+ * device and date were thrown away on write, which is a false claim about
+ * hardware and the exact failure the schema work on this branch exists to
+ * prevent. Two guards, neither trusting the other.
+ *
+ * The title carries the device and the date so the badge is CHECKABLE by
+ * hovering it: a reader can see which machine, and when. A badge driven by a
+ * boolean would be unfalsifiable from the front end.
+ */
+export function hardwareBadge(stamp) {
+    if (!stamp || typeof stamp !== 'object') return null;
+    const device = typeof stamp.device === 'string' ? stamp.device.trim() : '';
+    const date = typeof stamp.date === 'string' ? stamp.date.trim() : '';
+    /* "verified on something, at some point" is not what the badge says. */
+    if (device === '' || date === '') return null;
+    return { text: 'Hardware verified', title: `Ran on ${device} on ${date}` };
+}
+
 export function makeCard(game) {
     const a = document.createElement('a');
     a.className = 'card';
@@ -379,6 +405,29 @@ export function makeCard(game) {
         remixes.className = 'remixes';
         remixes.textContent = remixWords(game.remixCount);
         sub.append(remixes);
+    }
+
+    /*
+     * THE ONLY CLAIM ON THIS CARD ABOUT THE PHYSICAL WORLD, which is why it
+     * is rendered from the stamp's own fields rather than from its presence.
+     *
+     * `title` carries the device and the date, so the badge is checkable by
+     * hovering it: a reader can see WHICH machine and WHEN. A badge driven by
+     * a boolean would be unfalsifiable from here, and game-json.js's note
+     * explains how a stamp can serialise as a truthy `{}` with both fields
+     * thrown away -- exactly the case this guard refuses to render.
+     *
+     * Both fields required. A stamp missing either is not displayed at all,
+     * because "verified on something, at some point" is not what the badge
+     * says.
+     */
+    const badge = hardwareBadge(game.hardwareTested);
+    if (badge) {
+        const verified = document.createElement('span');
+        verified.className = 'badge verified';
+        verified.textContent = badge.text;
+        verified.title = badge.title;
+        sub.append(verified);
     }
 
     meta.append(h3, sub);

@@ -2,6 +2,44 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 43 — real-hardware proof
+
+- **The one field in `game.json` that is a claim about the physical world,
+  and the trap it walked into.** `hardwareTested {device, date}` is the first
+  value here that is an OBJECT, and `JSON.stringify`'s array replacer filters
+  key names at EVERY depth -- so a list naming only `hardwareTested`
+  serialises a stamp as `{}`, which `readGameJson` hands back as TRUTHY. The
+  badge would have rendered for a game whose device and date were discarded on
+  write. The obvious fix, adding the nested names to `GAME_JSON_KEYS`, breaks
+  that list's own invariant -- two tests assert it EQUALS the record's
+  top-level keys, which is what makes it readable as the format's spec -- so
+  the schema and the replacer are now separate constants. That also moved a
+  security boundary: `no-tokens-in-game-json`'s allowlist assertion guards
+  "the only thing standing between a credential and a committed file", and
+  after the split the list that decides what reaches the file was the
+  unpinned one. Both are pinned now, and so is their difference.
+- **`forge verify --hardware <slug>` is the only writer, and it cannot be
+  automated on purpose.** It walks the six-point checklist -- boots, title
+  readable on a real TV, input feels right, audio plays, ten minutes without
+  a crash, safe power-off -- and stamps only on a clean sweep. A single no
+  writes NOTHING and names the point, because the gallery's badge has no
+  gradations: a stored "four of six" would be displayed by its only consumer
+  as a full verification. There is deliberately no `--yes` and a non-TTY is
+  refused, since no flag can mean "I watched the game run"; `--hardware`
+  itself is mandatory so the command never guesses it meant the artifact
+  check that `scripts/verify.sh` already does. The checklist lives in the
+  module as data and `docs/HARDWARE.md` is held against it -- titles and
+  numbering -- so the command and the document cannot drift.
+- **`docs/HARDWARE.md` says what nothing here has done.** All nine consoles,
+  each with the device, the mod or flashcart, and a rough cost band; the "what
+  you need" column is `public/install.js`'s own `needs` string, held by a test,
+  because a buying guide must not contradict the button somebody clicked. Two
+  honesty clauses are ASSERTED rather than trusted: that nothing built here
+  has ever run on a real console, and that no price was checked against a live
+  listing. The launch rule is in `CLAUDE.md` -- the Wii's three templates
+  stamped before the site goes public -- and it is the only gate there that is
+  blocked on a person by construction. Zero games are stamped today.
+
 ## Prompt 45 — conception to SD card, memory stick or disc
 
 - **Three installers, and no per-console code in any of them.**

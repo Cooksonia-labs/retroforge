@@ -259,6 +259,13 @@ read_field() { python3 -c "import json,sys;print(json.load(open(sys.argv[1]))[sy
 # added `keySource`, so this list was wrong in a name as well as a count --
 # invisibly, because nothing had run it since.
 #
+# A FOURTH TIME, FOUND IN SECONDS BY THE CROSS-CHECK DESCRIBED BELOW, which is
+# the whole argument for it. Prompt 43 added `hardwareTested` to
+# GAME_JSON_KEYS and did not touch this file -- fifteen keys against fourteen
+# names -- and `make test` went red the moment the two were held against each
+# other. Under the old arrangement that would have waited for the next person
+# to set SMOKE_DEEP=1 on a Mac.
+#
 # THE HAND-WRITTEN LIST STAYS. The argument above is right: a pin that reads
 # GAME_JSON_KEYS agrees with whatever anybody changed it to, which is not a
 # pin. What was wrong was that its staleness could only be discovered by
@@ -275,7 +282,7 @@ python3 - "$game_json" <<'PY'
 import json, sys
 want = ["slug", "title", "prompt", "template", "targets", "parent", "createdAt",
         "status", "remixCount", "owner", "visibility", "costUsd", "tokens",
-        "keySource"]
+        "keySource", "hardwareTested"]
 got = list(json.load(open(sys.argv[1])).keys())
 if got != want:
     sys.exit(f"game.json keys are {got}, expected {want}")

@@ -1361,12 +1361,52 @@ MUT
 # images are built on demand and a developer may not have them, but a gate that
 # quietly does nothing is the one failure mode worth more than the check.
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# A BOOT CHECK THAT CANNOT FAIL, PROVEN AGAINST AN EMPTY FILE.
+#
+# Every BYTE oracle in this file already gets a mutant and a "checker proved to
+# bite" line. The five EMULATOR gates got nothing -- and that is exactly how
+# check-psp-boot.sh spent seven prompts unable to fail: it tested
+# ppsspp-headless's exit status and nothing else, under a comment asserting
+# that PPSSPP "exits non-zero when it cannot boot the file at all". Measured in
+# Prompt 42, it does not: 150 KB of /dev/urandom, a zero-byte file and a
+# truncated EBOOT all exit 0 and print nothing, so all three passed as booting
+# PSP games.
+#
+# AN EMPTY FILE IS THE CONTROL BECAUSE IT NEEDS NO PER-CONSOLE KNOWLEDGE. The
+# alternative is five bespoke mutations, each requiring somebody to know what
+# that emulator finds unacceptable -- which is the knowledge that was missing
+# in the first place. "Nothing is a ROM on any console" is a rule, and this
+# encodes the rule rather than the one defect that was found.
+#
+# The file is named with the right extension because some of these dispatch on
+# it, and it goes in a scratch directory because the gates mount the artifact's
+# own directory into a container.
+# ---------------------------------------------------------------------------
+boot_check_bites() {
+    local label="$1" script="$2" name="$3"
+    local dir rc
+
+    dir="$(mktemp -d "${TMPDIR:-/tmp}/retroforge-bite.XXXXXX")"
+    : > "$dir/$name"
+
+    rc=0
+    "$script" "$dir/$name" >/dev/null 2>&1 || rc=$?
+    rm -rf "$dir"
+
+    [ "$rc" -ne 0 ] || die "$label accepted an EMPTY $name and exited 0, so it cannot
+    fail. A gate that is not able to reject nothing is not able to reject
+    anything -- see the note above boot_check_bites()."
+    say "$label: proved to bite (an empty $name is refused)"
+}
+
 boot_checks() {
     local img
 
     img="${RETROFORGE_IMAGE_MGBA:-retroforge/mgba:dev}"
     if docker image inspect "$img" >/dev/null 2>&1; then
         ./scripts/check-gba-boot.sh "dist/top-down/gba/top-down.gba"
+        boot_check_bites "the GBA boot check" "./scripts/check-gba-boot.sh" "empty.gba"
     else
         skip "the GBA boot check" "$img is not built (docker build -f toolchain/Dockerfile.mgba -t $img toolchain)"
     fi
@@ -1374,6 +1414,7 @@ boot_checks() {
     img="${RETROFORGE_IMAGE_PPSSPP:-retroforge/ppsspp:dev}"
     if docker image inspect "$img" >/dev/null 2>&1; then
         ./scripts/check-psp-boot.sh "dist/top-down/psp/EBOOT.PBP"
+        boot_check_bites "the PSP boot check" "./scripts/check-psp-boot.sh" "EBOOT.PBP"
     else
         skip "the PSP boot check" "$img is not built (docker build -f toolchain/Dockerfile.ppsspp -t $img toolchain)"
     fi
@@ -1381,6 +1422,7 @@ boot_checks() {
     img="${RETROFORGE_IMAGE_BLASTEM:-retroforge/blastem:dev}"
     if docker image inspect "$img" >/dev/null 2>&1; then
         ./scripts/check-genesis-boot.sh "dist/top-down/genesis/top-down.gen"
+        boot_check_bites "the Genesis boot check" "./scripts/check-genesis-boot.sh" "empty.gen"
     else
         skip "the Genesis boot check" "$img is not built (docker build -f toolchain/Dockerfile.blastem -t $img toolchain)"
     fi
@@ -1388,6 +1430,7 @@ boot_checks() {
     img="${RETROFORGE_IMAGE_MUPEN64PLUS:-retroforge/mupen64plus:dev}"
     if docker image inspect "$img" >/dev/null 2>&1; then
         ./scripts/check-n64-boot.sh "dist/top-down/n64/top-down.z64"
+        boot_check_bites "the N64 load check" "./scripts/check-n64-boot.sh" "empty.z64"
     else
         skip "the N64 load check" "$img is not built (docker build -f toolchain/Dockerfile.mupen64plus -t $img toolchain)"
     fi
@@ -1395,6 +1438,7 @@ boot_checks() {
     img="${RETROFORGE_IMAGE_DESMUME:-retroforge/desmume:dev}"
     if docker image inspect "$img" >/dev/null 2>&1; then
         ./scripts/check-nds-boot.sh "dist/top-down/nds/top-down.nds"
+        boot_check_bites "the NDS run check" "./scripts/check-nds-boot.sh" "empty.nds"
     else
         skip "the NDS run check" "$img is not built (docker build -f toolchain/Dockerfile.desmume -t $img toolchain)"
     fi
@@ -1770,7 +1814,7 @@ STUB
     say "forged $SMOKE_SLUG for $target and verified $(wc -c <"$zip" | tr -d ' ') bytes"
 }
 
-head1 "6/13  Forge a game for each console and assert its package"
+head1 "6/13  Forge a game for the two devkitPPC consoles and assert its package"
 if [ "${SMOKE_FORGE:-stub}" = "skip" ]; then
     skip "the forge stage (stage 6)" "SMOKE_FORGE=skip was set"
 elif [ -n "$(docker_skip_reason)" ]; then
@@ -1779,6 +1823,12 @@ else
     # Both, and the second is the one that was broken: a default-target forge
     # exercises none of the per-console packaging. The runs are sequential and
     # share a slug, so each is asserted before the next overwrites the zip.
+    # TWO CONSOLES, NOT NINE, AND THE BANNER NOW SAYS SO. It read "Forge a
+    # game for each console" while forging these two, which is the over-claim
+    # Prompt 46 found the expensive version of: six of nine consoles could not
+    # be forged at all and nothing noticed, because every gate that touched
+    # them built a TEMPLATE. A banner claiming nine while exercising two is how
+    # that goes unnoticed for another forty prompts.
     forge_one_game wii "apps/$SMOKE_SLUG"
     forge_one_game gc "$SMOKE_SLUG"
 fi

@@ -106,6 +106,23 @@ Nine rules that are not guesses:
     `check-gba-boot.sh` names in mgba-perf, where a zero exit passes a file the
     core could not run. It still cannot say what was on screen — headless
     BlastEm rasterises into a malloc'd buffer with no way out.
+    - **AND IT IS NOT A BLANKNESS CHECK. Measured in Prompt 42, because that
+      prompt needed one and reached for this.** A real forged game with every
+      draw entry point in its Mega Drive layer made a no-op — `draw_clear`,
+      `draw_rect`, `draw_frame`, `draw_disc`, `draw_veil`, `draw_glyph_cell`,
+      with `draw_init` and `draw_flush` intact so the VDP is still configured
+      and the frame still presented — is a **genuinely blank screen** and still
+      logs **84,328 bytes over 600 frames (140/frame) against the 24,000-byte
+      floor**. It passes with 3.5x headroom. Neutering `draw_rect` alone moves
+      107,001 to 106,142, which is 0.8%.
+
+      What the log mostly holds is SGDK's own per-frame bookkeeping plus the
+      sprite-table and scroll writes `draw_flush` performs whether or not
+      anything was put in the buffer. So the 20x gap this floor sits in is
+      between **running and stopped**, not between **drawing and not
+      drawing** — which is what it was built for and all it should ever be
+      read as. **No gate here can detect a black screen on any of the nine
+      consoles, and this one is not the exception.**
   - **Not `-l`, which looked like the better oracle.** BlastEm documents it as
     "Log 68K code addresses", and the recompiler that writes those is x86-only,
     so on this arm64 machine the interpreter runs and the log is empty. An

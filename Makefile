@@ -424,7 +424,7 @@ JS_TESTS     := $(FORGE_TESTS) $(SERVER_TESTS) $(PUBLIC_TESTS) $(CLI_TESTS) \
 
 # "test" is also a directory name, so without .PHONY make would decide the
 # target is already up to date and do nothing.
-.PHONY: all test test-c test-js clean
+.PHONY: all test test-c test-js verify verify-golden clean
 
 all: test
 
@@ -718,6 +718,35 @@ test-js:
 	fi
 	@echo "JavaScript test files: $(words $(JS_TESTS))"
 	node --test $(JS_TESTS)
+
+# ---------------------------------------------------------------------------
+# `make verify` -- promised in CLAUDE.md since Prompt 3 and absent until now.
+#
+# The repo-discipline block quoted in CLAUDE.md says CI "runs the build on
+# every push (later smoke.sh and `make verify`)", and `grep -i verify Makefile`
+# returned nothing for forty-odd prompts. scripts/verify.sh arrived in Prompt
+# 41 and scripts/check-golden.sh in Prompt 42; neither had a Make entry point,
+# so the sentence described a target that did not exist.
+#
+# Two, because they answer different questions: `verify` is one game on one
+# console, which is what somebody debugging reaches for; `verify-golden` is the
+# pinned corpus, which is what a gate runs.
+#
+# Deliberately NOT part of `make test`. Both need Docker and a built artifact,
+# and `test` is the host-only suite CI runs with no images and no node_modules
+# -- folding them in would turn the fast gate into the slow one.
+# ---------------------------------------------------------------------------
+verify:
+	@if [ -z "$(GAME)" ] || [ -z "$(TARGET)" ]; then \
+	    echo "usage: make verify GAME=games/<slug> TARGET=<console>"; \
+	    echo "       consoles: wii gc ps1 gba psp genesis n64 nds dreamcast"; \
+	    echo "       build it first: ./toolchain/build.sh --target <console> <game-dir>"; \
+	    exit 2; \
+	fi
+	./scripts/verify.sh "$(GAME)" "$(TARGET)"
+
+verify-golden:
+	./scripts/check-golden.sh
 
 clean:
 	rm -rf $(BUILD_DIR)

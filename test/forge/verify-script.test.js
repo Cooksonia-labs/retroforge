@@ -221,6 +221,60 @@ test('the floor is enforced AFTER every downgrade that can lower the tier', () =
         + 'tier, so it would pass a downgraded run -- which is the hole it exists to close');
 });
 
+test('`auto` resolves BEFORE a skip can lower the tier', () => {
+    /*
+     * THE WHOLE POINT OF `auto`, and positional for the same reason the floor
+     * comparison is.
+     *
+     * `auto` means "the best tier this console can reach", which this script
+     * already knows -- its emulator `case` assigns boot/load/bytes. Resolved
+     * one line too late, after the two `tier="bytes"` downgrades, it would
+     * require only what the run happened to achieve. That is not a weaker
+     * floor, it is NO floor: every run would satisfy it, and every caller
+     * passing `auto` would believe it had one.
+     *
+     * Asserted as "best_tier is captured before the last downgrade", so the
+     * line order is what the test reads rather than a paraphrase of it.
+     */
+    const capture = source.indexOf('best_tier="$tier"');
+    const resolve = source.indexOf('require_tier="$best_tier"');
+    const lastDowngrade = source.lastIndexOf('tier="bytes"');
+
+    assert.ok(capture > 0, 'best_tier is not captured at all, so `auto` has no table to read');
+    assert.ok(resolve > capture, '`auto` is resolved before the best tier is known');
+    assert.ok(resolve < lastDowngrade,
+        '`auto` resolves AFTER a skip can lower the tier, so it requires only what '
+        + 'the run achieved -- which is no floor at all, for every caller that uses it');
+});
+
+test('`auto` is the form callers use, so it must not read as a typo', () => {
+    /*
+     * `auto` exists so that no caller carries a copy of the nine-console tier
+     * table -- there are already four per-console lists in this repository and
+     * the one place that should not need a fifth is the script that owns the
+     * tiers. If the validator refused it, every one of those callers would die
+     * on a message about an invalid value.
+     *
+     * Run rather than scanned, and paired with the refusal of a real typo so
+     * that a validator which accepted everything could not satisfy it.
+     */
+    const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
+    const run = (tier) => spawnSync('./scripts/verify.sh', ['templates', 'wii'], {
+        cwd: repoRoot,
+        encoding: 'utf8',
+        env: { ...process.env, RETROFORGE_REQUIRE_TIER: tier },
+    });
+
+    /* `auto` gets PAST validation and dies on the artifact, like an unset
+     * floor does -- which is how you can tell it was accepted. */
+    assert.match(run('auto').stderr, /nothing to verify/);
+
+    /* And the control. */
+    const bad = run('autmo');
+    assert.equal(bad.status, 1);
+    assert.match(bad.stderr, /must be auto, bytes, load or boot, got "autmo"/);
+});
+
 test('an unset floor changes nothing, and an unknown one is refused', () => {
     /*
      * Run rather than scanned, because this is the one branch reachable with
@@ -240,7 +294,7 @@ test('an unset floor changes nothing, and an unknown one is refused', () => {
 
     const bad = run('screenshot');
     assert.equal(bad.status, 1);
-    assert.match(bad.stderr, /must be bytes, load or boot, got "screenshot"/);
+    assert.match(bad.stderr, /must be auto, bytes, load or boot, got "screenshot"/);
 
     /*
      * And the control: with the variable empty the script gets PAST that

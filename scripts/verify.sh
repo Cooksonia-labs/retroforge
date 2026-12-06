@@ -112,8 +112,9 @@ tier_rank() {
     esac
 }
 
-if [[ -n "$require_tier" ]] && [[ "$(tier_rank "$require_tier")" == 0 ]]; then
-    die "RETROFORGE_REQUIRE_TIER must be bytes, load or boot, got \"$require_tier\""
+if [[ -n "$require_tier" ]] && [[ "$require_tier" != auto ]] \
+    && [[ "$(tier_rank "$require_tier")" == 0 ]]; then
+    die "RETROFORGE_REQUIRE_TIER must be auto, bytes, load or boot, got \"$require_tier\""
 fi
 
 # pwd -P and basename, exactly as toolchain/build.sh derives them, so the
@@ -246,6 +247,27 @@ case "$target" in
         say "$target has no emulator gate -- evidence stops at the bytes"
         ;;
 esac
+
+# ---------------------------------------------------------------------------
+# THE BEST THIS CONSOLE CAN DO, captured before anything can lower it.
+#
+# `auto` is what almost every automated caller wants and it exists so that none
+# of them has to carry a copy of the nine-console tier table. The table is
+# already HERE -- the `case` above assigned `boot`, `load` or left `bytes` --
+# and a caller spelling it out again would be the fifth copy of a
+# per-console list in this repository, in the one place whose job is to be the
+# authority on it.
+#
+# Read at this exact point for the same reason the floor is checked at the very
+# end: one line further down, the skip branches rewrite `tier`, and `auto`
+# would then require only what the run happened to achieve, which is no floor
+# at all.
+# ---------------------------------------------------------------------------
+best_tier="$tier"
+
+if [[ "$require_tier" == auto ]]; then
+    require_tier="$best_tier"
+fi
 
 if [[ -n "$boot_check" ]]; then
     if ! command -v docker >/dev/null 2>&1; then

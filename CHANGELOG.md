@@ -64,6 +64,37 @@ Three lines per prompt, newest first.
   stamped before the site goes public -- and it is the only gate there that is
   blocked on a person by construction. Zero games are stamped today.
 
+## Prompt 41 — the verifier
+
+- **One console now sees the PICTURE, and CLAUDE.md's standing sentence had to
+  be corrected rather than extended.** It read "no gate here sees the PICTURE,
+  on any console" from Prompt 31; `retroforge/mgba` now also carries the SDL
+  frontend, `scripts/capture-frames.sh` runs it under Xvfb and takes its
+  window with `xwd`, and `templates-gba/top-down` measures as a 240x160 frame
+  with 5 distinct colours and 10.85% coverage -- byte-identical across two
+  captures five seconds apart, 93.06% of whose pixels change when an A press
+  is injected. The three findings that cost the time: `mgba-perf` is a
+  benchmark tool with no frame output of any kind, the SDL frontend has no
+  screenshot key either, and `xdotool key --window` silently does nothing
+  because SDL ignores XSendEvent -- whose honest reading was "this game
+  ignores input", which was false.
+- **`scripts/check-screenshot.py` is the arithmetic, and coverage rather than
+  the colour count is what carries it.** SameBoy's own probe frame has TWO
+  distinct colours and is still nothing -- thirty pixels of 23,040 -- so the
+  floor is on the share of pixels away from the modal colour, at 1%, picked
+  out of the gap between 0.13% and 6.88% the way the Mega Drive's event-bytes
+  floor was picked out of a 20x one. Stdlib netpbm, BMP and PNG, because
+  there is no PIL and no numpy here; 16 bits a sample turned out to be the
+  common case rather than the exotic one. Exit 1 means the frame is blank and
+  2 means the capture could not be read, because those need different people.
+- **`make verify` exists, thirty-eight prompts after CLAUDE.md promised it,
+  and `ok` on a `bytes` row still means nobody has seen the thing run.**
+  `scripts/verify-all.sh` puts every live template x console cell through
+  `verify.sh` and writes `VERIFY.md`; each console declares the tier it OWES
+  and earning less when the check RAN is a failure, which is what stops a
+  gate quietly losing its sight. `--picture` is opt-in so the eleven pinned
+  games in `check-golden.sh` do not each grow an emulator run.
+
 ## Prompt 45 — conception to SD card, memory stick or disc
 
 - **Three installers, and no per-console code in any of them.**

@@ -308,3 +308,70 @@ test('a MENTION does not count as a call -- the control, on real bytes', () => {
         `readable entry points: ${present.join(', ') || 'none'}`,
     );
 });
+
+/*
+ * Shell functions in the gate entry points, and the hole this closes is one
+ * level up from the one above.
+ *
+ * `invokes()` is satisfied by a path-form call ANYWHERE in an entry point --
+ * including inside a shell function that nothing ever calls. So a check
+ * script can be invoked from a dead function and the wiring test above passes
+ * while the gate never runs, which is precisely the failure
+ * check-cdn-pins.sh demonstrated, reached by a different route.
+ *
+ * FOUND BY PROBE, NOT BY READING. Prompt 41 wrapped the frame oracle's
+ * controls in a function -- the first function in stage 4, where every other
+ * entry is a bare `./scripts/x.sh` line -- and deleting the single line that
+ * CALLS it left the wiring test green. Every one of smoke.sh's functions is
+ * reachable today, so nothing is broken; this is here so that stays true, and
+ * because wiring a gate is the first moment it can fail.
+ */
+test('every shell function in a gate entry point is actually called', () => {
+    const shellEntryPoints = ENTRY_POINTS.filter((p) => p.endsWith('.sh'));
+    assert.ok(
+        shellEntryPoints.length > 0,
+        'no shell entry points were found, so this test checks nothing',
+    );
+
+    let examined = 0;
+    for (const relative of shellEntryPoints) {
+        const text = readIfPresent(relative);
+        if (!text) continue;
+        const stripped = stripComments(text);
+
+        const defined = [...stripped.matchAll(/^([a-z_][a-z0-9_]*)\(\)\s*\{/gm)]
+            .map((m) => m[1]);
+        assert.ok(
+            defined.length > 0,
+            `${relative} defines no functions, which is unexpected enough to be `
+            + 'a sign this parse has broken rather than a fact about the file',
+        );
+
+        for (const fn of defined) {
+            /*
+             * A call is the name at a command position and NOT followed by
+             * `(`, which is what separates `screenshot_oracle_controls` from
+             * `screenshot_oracle_controls() {`.
+             */
+            const called = new RegExp(
+                String.raw`(?:^|[\s;&|(])${fn}(?![\w(])`,
+                'm',
+            ).test(stripped);
+            assert.ok(
+                called,
+                `${relative} defines ${fn}() and never calls it. Everything `
+                + 'inside it is dead, so any check script invoked from there '
+                + 'satisfies the wiring test above while never running -- '
+                + 'which is indistinguishable from a gate that passes.',
+            );
+            examined += 1;
+        }
+    }
+
+    assert.ok(
+        examined >= 20,
+        `only ${examined} functions were examined across ${shellEntryPoints.length} `
+        + 'entry points; smoke.sh alone defines far more than that, so the scan '
+        + 'is broken and this test is passing over nothing',
+    );
+});

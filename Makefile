@@ -424,7 +424,7 @@ JS_TESTS     := $(FORGE_TESTS) $(SERVER_TESTS) $(PUBLIC_TESTS) $(CLI_TESTS) \
 
 # "test" is also a directory name, so without .PHONY make would decide the
 # target is already up to date and do nothing.
-.PHONY: all test test-c test-js verify verify-golden clean
+.PHONY: all test test-c test-js verify verify-one verify-golden clean
 
 all: test
 
@@ -736,11 +736,29 @@ test-js:
 # and `test` is the host-only suite CI runs with no images and no node_modules
 # -- folding them in would turn the fast gate into the slow one.
 # ---------------------------------------------------------------------------
+# `verify` IS THE MATRIX, BECAUSE THE PROMPT PACK SAYS WHAT THE NAME MEANS.
+#
+# Prompt 41: "Then `make verify`: every template x every active target, results
+# written to VERIFY.md as a table (target, template, pass/fail, evidence path),
+# non-zero exit on any red." Two branches arrived at a `make verify` within a
+# day of each other -- this one and Prompt 42's -- and both cited CLAUDE.md's
+# Prompt 3 promise. The pack is the authority on which one owns the bare name,
+# so the one-game wrapper became `verify-one` and kept everything else.
+#
+# Three targets now, answering three different questions:
+#
+#   verify         every live template x console cell -> VERIFY.md
+#   verify-one     one game on one console, for somebody debugging
+#   verify-golden  the pinned corpus, which is what a gate runs
 verify:
+	./scripts/verify-all.sh
+
+verify-one:
 	@if [ -z "$(GAME)" ] || [ -z "$(TARGET)" ]; then \
-	    echo "usage: make verify GAME=games/<slug> TARGET=<console>"; \
+	    echo "usage: make verify-one GAME=games/<slug> TARGET=<console>"; \
 	    echo "       consoles: wii gc ps1 gba psp genesis n64 nds dreamcast"; \
 	    echo "       build it first: ./toolchain/build.sh --target <console> <game-dir>"; \
+	    echo "       for the whole matrix instead: make verify"; \
 	    exit 2; \
 	fi
 	./scripts/verify.sh "$(GAME)" "$(TARGET)"

@@ -17,13 +17,23 @@
 # injected input event. check-gba-boot.sh and check-psp-boot.sh each name that
 # file in their own headers as the thing that would absorb them.
 #
-# THIS IS THE DISPATCHER HALF ONLY. There is no screenshot here, no pixel
-# variance and no input injection, because CLAUDE.md's measured finding is
-# that NO gate in this repo sees the picture on any console: Dolphin's
+# IT WAS THE DISPATCHER HALF ONLY UNTIL PROMPT 41, and this paragraph used to
+# say there was no screenshot here "because NO gate in this repo sees the
+# picture on any console". That is now true of eight consoles and false of the
+# ninth. `--picture` on a `gba` run drives mGBA's SDL frontend under Xvfb,
+# takes its window with xwd and hands the frames to
+# scripts/check-screenshot.py -- not blank, and changed by an injected input.
+#
+# The other eight still cannot, each for its own measured reason: Dolphin's
 # emulated machine never starts, DuckStation refuses a BIOS it has not
-# allowlisted, the Dreamcast has no headless emulator wired up, and the N64
-# cannot be run at all. Prompt 41 adds that evidence INSIDE the arms below
-# without changing a single caller.
+# allowlisted, no Dreamcast emulator is wired up, the N64 cannot be run at
+# all, BlastEm dies in its own UI font rasteriser when run windowed, PPSSPP
+# never reaches the comparison its screenshot flag sets up, and DeSmuME
+# renders a modern libnds ROM blank -- as it does devkitPro's own example.
+# CLAUDE.md has the detail for each.
+#
+# It still adds that evidence INSIDE the arms below without changing a single
+# caller: the frame is opt-in.
 #
 # IT TRANSCRIBES, IT DOES NOT RE-AUTHOR. Every check here is a script that
 # already exists and is already proven in smoke.sh. A gate with two
@@ -36,6 +46,8 @@
 # WARN where not supported, never silently pass", and that applies to every
 # console today rather than a few. Three tiers, printed on every pass:
 #
+#   picture an emulator ran it AND a frame was read off it: not blank, and
+#           changed by an injected input. gba only, and only with --picture
 #   boot    an emulator ran it. gba, psp, genesis, nds. Liveness, not output
 #   load    an emulator parsed and accepted it but cannot run it. n64 only
 #   bytes   no emulator available; the artifact is parsed or cross-checked
@@ -79,7 +91,30 @@ cd "$REPO_ROOT"
 
 say() { echo "verify.sh: $*"; }
 die() { echo "verify.sh: $*" >&2; exit 1; }
-usage() { echo "usage: verify.sh <game-dir> <target>" >&2; exit 2; }
+usage() { echo "usage: verify.sh [--picture] <game-dir> <target>" >&2; exit 2; }
+
+# ---------------------------------------------------------------------------
+# --picture IS OPT-IN, AND THE DEFAULT IS EXACTLY WHAT IT WAS.
+#
+# Taking a frame costs an emulator run under a virtual X server, and this
+# script has several callers who do not want one: scripts/check-golden.sh
+# rebuilds ELEVEN pinned games through it, forge/run.js reaches it for every
+# forge, and forge/import.js shares its oracle table. Making all of them pay
+# for a capture would add minutes to a CI budget measured in dollars.
+#
+# So `make verify` asks for pictures and nobody else has to. The FLOOR above
+# still applies to every caller, because an emulator gate that quietly stops
+# seeing anything is worth catching whether or not a frame was wanted.
+# ---------------------------------------------------------------------------
+want_picture=0
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --picture) want_picture=1; shift ;;
+        --)        shift; break ;;
+        -*)        usage ;;
+        *)         break ;;
+    esac
+done
 
 [[ $# -eq 2 ]] || usage
 
@@ -101,20 +136,29 @@ target="$2"
 require_tier="${RETROFORGE_REQUIRE_TIER:-}"
 
 # Ordered weakest to strongest; `tier_rank` is the comparison and the list is
-# the documentation. bytes < load < boot: load means an emulator accepted the
-# artifact, boot means one executed it.
+# the documentation. bytes < load < boot < picture: load means an emulator
+# accepted the artifact, boot means one executed it, and picture means a frame
+# came off it that was not blank and that an injected input changed.
+#
+# `picture` IS PROMPT 41's AND IT IS THE RANK THIS FUNCTION EXISTED FOR. The
+# comment above the validation below predicted it -- "a value this script
+# cannot possibly reach, `RETROFORGE_REQUIRE_TIER=screenshot`, which is what
+# somebody will try once Prompt 41 lands". It is spelled `picture` rather than
+# `screenshot` because a screenshot is the artifact and the picture is the
+# claim: the tier means somebody can SEE the game, not that a file was written.
 tier_rank() {
     case "$1" in
-        bytes) printf '1' ;;
-        load)  printf '2' ;;
-        boot)  printf '3' ;;
-        *)     printf '0' ;;
+        bytes)   printf '1' ;;
+        load)    printf '2' ;;
+        boot)    printf '3' ;;
+        picture) printf '4' ;;
+        *)       printf '0' ;;
     esac
 }
 
 if [[ -n "$require_tier" ]] && [[ "$require_tier" != auto ]] \
     && [[ "$(tier_rank "$require_tier")" == 0 ]]; then
-    die "RETROFORGE_REQUIRE_TIER must be auto, bytes, load or boot, got \"$require_tier\""
+    die "RETROFORGE_REQUIRE_TIER must be auto, bytes, load, boot or picture, got \"$require_tier\""
 fi
 
 # pwd -P and basename, exactly as toolchain/build.sh derives them, so the
@@ -199,12 +243,25 @@ checks=$((checks + 1))
 boot_check=""
 boot_image=""
 boot_dockerfile=""
+# Set only for a console whose boot check takes --shot-dir AND only when a
+# picture was asked for. Empty means the cheap path, which is every caller but
+# `make verify`.
+boot_shots=""
+# What this console could reach if the capture runs, which is NOT what it has
+# reached. Read into best_tier below so `auto` demands it; the REPORTED tier
+# opens at `boot` and is promoted only once a frame has been judged.
+can_reach="$tier"
 case "$target" in
     gba)
         boot_check="scripts/check-gba-boot.sh"
         boot_image="${RETROFORGE_IMAGE_MGBA:-retroforge/mgba:dev}"
         boot_dockerfile="toolchain/Dockerfile.mgba"
         tier="boot"
+        can_reach="boot"
+        if [[ "$want_picture" -eq 1 ]]; then
+            boot_shots="build/verify/$target"
+            can_reach="picture"
+        fi
         ;;
     psp)
         boot_check="scripts/check-psp-boot.sh"
@@ -263,7 +320,11 @@ esac
 # would then require only what the run happened to achieve, which is no floor
 # at all.
 # ---------------------------------------------------------------------------
-best_tier="$tier"
+# `can_reach` rather than `tier`, because --picture raises what is available
+# without raising what has been earned yet. Under `auto` that makes a capture
+# that silently did not run a FAILURE instead of a quieter success line, which
+# is the whole point of asking for one.
+best_tier="$can_reach"
 
 if [[ "$require_tier" == auto ]]; then
     require_tier="$best_tier"
@@ -274,7 +335,23 @@ if [[ -n "$boot_check" ]]; then
         say "SKIPPED the $target ${tier} check -- docker is not on PATH"
         tier="bytes"
     elif docker image inspect "$boot_image" >/dev/null 2>&1; then
-        "./$boot_check" "$artifact"
+        if [[ -n "$boot_shots" ]]; then
+            # The frames and their logs are KEPT rather than cleaned up: they
+            # are the evidence VERIFY.md points at, and a table citing files
+            # nobody can open is a table nobody can check. build/ is
+            # gitignored, so none of it is ever committed.
+            mkdir -p "$boot_shots"
+            "./$boot_check" --shot-dir "$boot_shots" "$artifact"
+            # Reached only if that exited 0, under `set -e`. The boot check
+            # runs the frame and input checks itself and fails on either, so
+            # arriving here is the picture tier having been EARNED. Set after
+            # the call and never in the arm above: the first version claimed
+            # it up front, which meant clearing boot_shots left this line
+            # reporting a frame nobody had taken.
+            tier="picture"
+        else
+            "./$boot_check" "$artifact"
+        fi
         checks=$((checks + 1))
     else
         say "SKIPPED the $target ${tier} check -- $boot_image is not built"
@@ -311,6 +388,7 @@ fi
 # "verified" over a headless boot are different claims, and a caller that
 # records one as the other is the failure this wording exists to prevent.
 case "$tier" in
+    picture) evidence="an emulator ran it AND a frame was read off it: not blank, and changed by an injected input" ;;
     boot)  evidence="an emulator ran it for its boot window (liveness, not output)" ;;
     load)  evidence="an emulator parsed and accepted it; it cannot be run here" ;;
     bytes) evidence="the artifact was parsed; no emulator saw it" ;;

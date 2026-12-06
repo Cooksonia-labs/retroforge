@@ -50,9 +50,168 @@ readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
 
 die() { echo "check-gba-boot.sh: $*" >&2; exit 1; }
 
+# ---------------------------------------------------------------------------
+# --shot-dir IS OPTIONAL AND THE DEFAULT IS THE OLD BEHAVIOUR, deliberately.
+#
+# scripts/smoke.sh and scripts/verify.sh both already call this with a bare
+# path, and Prompt 41's own note in verify.sh is that the new evidence goes in
+# "without changing a single caller". So without the flag this script is
+# exactly what it was: a liveness gate. With it, it also takes frames off the
+# emulator and judges them, and says which of the two it did.
+# ---------------------------------------------------------------------------
+shot_dir=""
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --shot-dir)
+            [[ $# -ge 2 ]] || die "--shot-dir needs a directory"
+            shot_dir="$2"
+            shift 2
+            ;;
+        --) shift; break ;;
+        -*) die "unknown option: $1" ;;
+        *)  break ;;
+    esac
+done
+
 [[ $# -ge 1 ]] || {
-    echo "usage: check-gba-boot.sh <file.gba> [...]" >&2
+    echo "usage: check-gba-boot.sh [--shot-dir <dir>] <file.gba> [...]" >&2
     exit 2
+}
+
+if [[ -n "$shot_dir" ]]; then
+    mkdir -p "$shot_dir" || die "cannot create $shot_dir"
+    # ABSOLUTISED HERE, AT THE BOUNDARY, because `docker -v` resolves a
+    # RELATIVE source as a NAMED VOLUME rather than a host directory and says
+    # so in a message about invalid characters:
+    #
+    #     "build/verify/gba/top-down" includes invalid characters for a local
+    #     volume name
+    #
+    # which reads as a bad path rather than as a missing leading slash. Fixed
+    # for every caller rather than in the one that was passing a relative
+    # path, since any of them could.
+    shot_dir="$(cd "$shot_dir" && pwd -P)"
+    command -v python3 >/dev/null 2>&1 \
+        || die "--shot-dir needs python3 on the host for scripts/check-screenshot.py"
+fi
+
+# ---------------------------------------------------------------------------
+# THE PICTURE TIER. Prompt 41's three checks, of which the first is already
+# answered by the liveness gate below: the emulator ran without crashing.
+#
+#   (2) the frame is not blank          check-screenshot.py <idle-a>
+#   (3) an injected input changes it    check-screenshot.py --differs
+#
+# THE CONTROL IS AN INVERTED ASSERTION AND THAT IS THE POINT. Between the two
+# idle frames the harness injected nothing, so `--differs` is REQUIRED TO FAIL
+# there -- its exit 1 is this function's pass. If the two idle frames differ,
+# the screen was animating on its own and a later difference cannot be pinned
+# on the input, so this WARNs and claims no input evidence rather than passing.
+# Prompt 41's own words: skip with a WARN where not supported, never silently
+# pass. Measured on templates-gba/top-down: the two idle frames are
+# byte-identical five seconds apart, and the frame after one keypress differs
+# in 93.06% of its pixels.
+#
+# EXIT 1 AND EXIT 2 ARE NOT THE SAME ANSWER. 1 means the checker read the
+# frames and they do not differ; 2 means it could not read them at all. Only
+# the first is a control passing -- treating 2 as "no change" would turn a
+# broken capture into a clean control.
+#
+# THE KEYS, AND WHY THERE ARE SEVERAL. mGBA's SDL frontend binds x to the
+# GBA's A button, Return to Start and the arrows to the D-pad. The top-down
+# template boots to a TITLE SCREEN, where a direction does nothing at all: a
+# harness injecting Right alone measured zero changed pixels and the honest
+# reading of that would have been "this game ignores input", which is false.
+# So the list leads with the confirm button.
+# ---------------------------------------------------------------------------
+readonly SHOT_KEYS="${RETROFORGE_SHOT_KEYS:-x,Return,Right}"
+
+picture_check() {
+    local rom="$1" rom_name="$2" dest="$3"
+    local work rc n changed
+
+    work="$(mktemp -d)"
+    # Copied rather than mounted read-only: mGBA writes a save file beside the
+    # cartridge, which is the same reason check-nds-boot.sh copies its ROM.
+    cp "$rom" "$work/" || { rm -rf "$work"; echo "GBA picture FAILED for $rom: cannot stage it"; return 1; }
+
+    set +e
+    docker run --rm \
+        "${RETROFORGE_SANDBOX[@]}" \
+        "${RETROFORGE_NO_NETWORK[@]}" \
+        -v "${REPO_ROOT}/scripts/capture-frames.sh":/capture-frames.sh:ro \
+        -v "$work":/work \
+        -v "$dest":/out \
+        --user "$(id -u):$(id -g)" \
+        "$image" sh /capture-frames.sh \
+            --window mGBA --screen 480x320 --settle 5 --idle 4 \
+            --out /out --keys "$SHOT_KEYS" \
+            -- mgba-sdl "/work/$rom_name" >"$dest/capture-driver.log" 2>&1
+    rc=$?
+    set -e
+    rm -rf "$work"
+
+    if [[ "$rc" -ne 0 ]]; then
+        echo "GBA picture FAILED for $rom: the capture did not complete (exit $rc)"
+        sed 's/^/    /' "$dest/capture-driver.log" | head -20
+        return 1
+    fi
+
+    # (2) Is there a picture at all?
+    if ! python3 "${REPO_ROOT}/scripts/check-screenshot.py" "$dest/idle-a.ppm"; then
+        echo "GBA picture FAILED for $rom: the emulator ran and drew nothing"
+        return 1
+    fi
+
+    # The control, inverted: these two must NOT differ.
+    set +e
+    python3 "${REPO_ROOT}/scripts/check-screenshot.py" --differs \
+        "$dest/idle-a.ppm" "$dest/idle-b.ppm" >/dev/null 2>&1
+    rc=$?
+    set -e
+    if [[ "$rc" -eq 2 ]]; then
+        echo "GBA picture FAILED for $rom: the two idle frames could not be compared"
+        return 1
+    fi
+    if [[ "$rc" -eq 0 ]]; then
+        echo "GBA picture WARN for $rom: the screen is animating with no input," \
+             "so no injected input can be told apart from the animation." \
+             "Frame evidence stands; input evidence is NOT claimed."
+        return 0
+    fi
+
+    # (3) Did any injected input move it?
+    changed=""
+    for n in 1 2 3 4 5 6 7 8; do
+        [[ -f "$dest/after-$n.ppm" ]] || break
+        set +e
+        python3 "${REPO_ROOT}/scripts/check-screenshot.py" --differs \
+            "$dest/idle-a.ppm" "$dest/after-$n.ppm" >/dev/null 2>&1
+        rc=$?
+        set -e
+        [[ "$rc" -eq 2 ]] && {
+            echo "GBA picture FAILED for $rom: after-$n.ppm could not be compared"
+            return 1
+        }
+        if [[ "$rc" -eq 0 ]]; then
+            changed="$n"
+            break
+        fi
+    done
+
+    if [[ -z "$changed" ]]; then
+        echo "GBA picture FAILED for $rom: the screen held still and no injected" \
+             "input ($SHOT_KEYS) changed it"
+        return 1
+    fi
+
+    local key_n=1 key=""
+    IFS=',' read -r -a _keys <<<"$SHOT_KEYS"
+    key="${_keys[$((changed - 1))]:-?}"
+    echo "GBA picture OK: $rom - a frame with content, held still across two" \
+         "captures, and changed by an injected '$key'"
+    echo "    evidence: $dest"
+    return 0
 }
 
 frames="${RETROFORGE_BOOT_FRAMES:-$DEFAULT_FRAMES}"
@@ -144,6 +303,15 @@ for rom in "$@"; do
         # progress updates onto it, which is what the message used to do and
         # which reads as corrupted output.
         echo "GBA boot OK: $rom - $(grep -m1 "^$frames frames" "$clean")"
+
+        # The picture tier, only when asked for, and only once liveness has
+        # passed: a capture off an emulator that did not run is not evidence
+        # about anything, and the failure would read as a blank game.
+        if [[ -n "$shot_dir" ]]; then
+            dest="$shot_dir/$(basename "${rom%.*}")"
+            mkdir -p "$dest"
+            picture_check "$rom" "$rom_file" "$dest" || failed=1
+        fi
     fi
     rm -f "$log" "$clean"
 done

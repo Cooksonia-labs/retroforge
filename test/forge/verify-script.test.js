@@ -196,6 +196,14 @@ test('the ranking orders bytes < load < boot, so the floor is a floor', () => {
     );
     assert.ok(ranks.bytes < ranks.load, 'load must outrank bytes');
     assert.ok(ranks.load < ranks.boot, 'boot must outrank load');
+    /*
+     * And picture above boot: a frame that is not blank and that an
+     * injected input changed is strictly more than liveness. Ranked
+     * below boot it would mean `REQUIRE_TIER=picture` was satisfied by a
+     * run that saw nothing, which is the overclaim the tiers exist to
+     * prevent.
+     */
+    assert.ok(ranks.boot < ranks.picture, 'picture must outrank boot');
 });
 
 test('the floor is enforced AFTER every downgrade that can lower the tier', () => {
@@ -236,7 +244,16 @@ test('`auto` resolves BEFORE a skip can lower the tier', () => {
      * Asserted as "best_tier is captured before the last downgrade", so the
      * line order is what the test reads rather than a paraphrase of it.
      */
-    const capture = source.indexOf('best_tier="$tier"');
+    /*
+     * `best_tier="$can_reach"` since Prompt 41, not `best_tier="$tier"`.
+     * `--picture` raises what a console CAN reach without raising what it has
+     * earned, so the two had to become separate variables: the reported tier
+     * opens at `boot` and is promoted only after a frame has been judged,
+     * while `auto` must demand the picture or a capture that silently did not
+     * run would pass. Matched on the assignment rather than the right-hand
+     * side so the positional claim survives the next rename.
+     */
+    const capture = source.search(/^best_tier=/m);
     const resolve = source.indexOf('require_tier="$best_tier"');
     const lastDowngrade = source.lastIndexOf('tier="bytes"');
 
@@ -272,7 +289,7 @@ test('`auto` is the form callers use, so it must not read as a typo', () => {
     /* And the control. */
     const bad = run('autmo');
     assert.equal(bad.status, 1);
-    assert.match(bad.stderr, /must be auto, bytes, load or boot, got "autmo"/);
+    assert.match(bad.stderr, /must be auto, bytes, load, boot or picture, got "autmo"/);
 });
 
 test('an unset floor changes nothing, and an unknown one is refused', () => {
@@ -294,7 +311,7 @@ test('an unset floor changes nothing, and an unknown one is refused', () => {
 
     const bad = run('screenshot');
     assert.equal(bad.status, 1);
-    assert.match(bad.stderr, /must be auto, bytes, load or boot, got "screenshot"/);
+    assert.match(bad.stderr, /must be auto, bytes, load, boot or picture, got "screenshot"/);
 
     /*
      * And the control: with the variable empty the script gets PAST that
@@ -304,4 +321,82 @@ test('an unset floor changes nothing, and an unknown one is refused', () => {
     const unset = run('');
     assert.equal(unset.status, 1);
     assert.match(unset.stderr, /nothing to verify/);
+});
+
+/* ---------------------------------------------------------------------------
+ * --picture -- Prompt 41's frame evidence, layered onto Prompt 42's floor.
+ *
+ * TWO BRANCHES FOUND THE SAME HOLE AND FIXED IT TWICE. Prompt 42 added
+ * RETROFORGE_REQUIRE_TIER after measuring that verify.sh "exits 0 after
+ * silently degrading its own evidence"; Prompt 41 had added a per-console
+ * table of the tier each console OWES, compared for EQUALITY. Only one
+ * survived, and it was not the table: a floor is what a caller needs, and
+ * Prompt 42's argument against equality is correct -- "an exact match would
+ * also fail the day a console gains an emulator, turning good news into a red
+ * gate", which is exactly what the GBA gaining a picture would have done.
+ *
+ * So the table is gone and `picture` is simply the fourth rank. These tests
+ * cover the part that is genuinely new: that asking for a frame raises what
+ * `auto` demands, and that the tier is not claimed before one is taken.
+ * ------------------------------------------------------------------------ */
+
+test('--picture raises what the console can reach, and only where it can', () => {
+    const armed = [...source.matchAll(/^\s+can_reach="([a-z]+)"/gm)].map((m) => m[1]);
+    assert.ok(
+        armed.includes('picture'),
+        'no arm can reach the picture tier, so --picture is a flag that does '
+        + 'nothing and the capture machinery is dead code',
+    );
+
+    /*
+     * The raise must be CONDITIONAL on the flag. Unconditional, every caller
+     * of this script would be held to a frame -- including
+     * scripts/check-golden.sh's eleven pinned games and forge/run.js on every
+     * forge, which is the cost the flag exists to avoid.
+     */
+    const raise = source.search(/^\s+can_reach="picture"/m);
+    const guard = source.search(/^\s+if \[\[ "\$want_picture" -eq 1 \]\]; then/m);
+    assert.ok(guard !== -1, 'nothing tests want_picture, so the flag is ignored');
+    assert.ok(
+        guard < raise,
+        'can_reach is raised to picture outside the want_picture guard, so '
+        + 'every caller now owes a frame whether it asked for one or not',
+    );
+});
+
+test('a frame is never claimed before one has been taken', () => {
+    /*
+     * FOUND BY PROBE, NOT BY READING. The first version set tier="picture" in
+     * the arm, so clearing boot_shots left the final line reporting a frame
+     * nobody had captured. The tier now opens at `boot` and is promoted after
+     * the boot check returns -- which under `set -e` means it passed.
+     */
+    const invocation = source.search(/"\.\/\$boot_check"\s+--shot-dir/);
+    assert.ok(
+        invocation !== -1,
+        'verify.sh never INVOKES the boot check with --shot-dir. A comment '
+        + 'naming the flag is not a call -- a mutation removing the real one '
+        + 'survived this test until it required the call shape',
+    );
+
+    const promotion = source.search(/^\s+tier="picture"/m);
+    assert.ok(promotion !== -1, 'nothing promotes the tier, so a capture is never credited');
+    assert.ok(
+        promotion > invocation,
+        'the picture tier is claimed before the capture is invoked, so a run '
+        + 'that took no frame would still report one',
+    );
+});
+
+test('frames land under build/, which is gitignored', () => {
+    const dirs = [...source.matchAll(/^\s+boot_shots="([^"]+)"/gm)].map((m) => m[1]);
+    assert.ok(dirs.length > 0, 'no arm sets boot_shots, so no frame has anywhere to go');
+    for (const dir of dirs) {
+        assert.match(
+            dir, /^build\//,
+            `boot_shots is "${dir}"; captured frames are generated evidence and `
+            + 'belong under build/ -- CLAUDE.md: "nothing generated is ever '
+            + 'committed"',
+        );
+    }
 });

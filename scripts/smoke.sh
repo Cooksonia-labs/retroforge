@@ -379,13 +379,112 @@ syntax_checks
 # literally nothing.
 # ---------------------------------------------------------------------------
 
-head1 "4/13  Config constants, doc references, the API spec, build mounts, CDN pins and the support matrix"
+# ---------------------------------------------------------------------------
+# THE FRAME ORACLE'S OWN CONTROLS, and they are HERE rather than in stage 5
+# with the byte oracles' because they need no Docker and no emulator.
+#
+# check-screenshot.py is what Prompt 41's "the screenshot is not blank" check
+# reduces to, so every picture-tier pass in VERIFY.md rests on it. The byte
+# oracles prove themselves by mutating a real artifact (stage 5); this one
+# synthesises its frames, because a blank frame is trivial to construct
+# exactly and a real capture has no independent answer to compare against.
+#
+# BOTH HALVES RUN, which the byte-oracle controls get for free and this does
+# not. They sit immediately after a real artifact passed, so "the checker
+# rejects a mutant" is already paired with "the checker accepts the real
+# thing". Run on its own, a negative control alone is satisfied by a checker
+# that refuses EVERYTHING -- so the positive frame is asserted first, and the
+# failure message says which half went wrong.
+# ---------------------------------------------------------------------------
+screenshot_oracle_controls() {
+    local work rc
+    work="$(mktemp -d)"
+
+    python3 - "$work" <<'FRAMES'
+import sys, pathlib
+out = pathlib.Path(sys.argv[1])
+
+def ppm(name, pixels, w, h):
+    body = bytearray()
+    for p in pixels:
+        body += bytes(p)
+    (out / name).write_bytes(b"P6\n%d %d\n255\n" % (w, h) + bytes(body))
+
+W = H = 64
+BLACK, WHITE = (0, 0, 0), (255, 255, 255)
+
+# A quarter of the frame lit: two colours, 25% coverage.
+ppm("content.ppm", [WHITE if i < W * H // 4 else BLACK for i in range(W * H)], W, H)
+# Nothing drawn at all.
+ppm("flat.ppm", [BLACK] * (W * H), W, H)
+# Content, moved -- what an injected input should look like.
+ppm("moved.ppm", [WHITE if i < W * H // 2 else BLACK for i in range(W * H)], W, H)
+FRAMES
+
+    rc=0
+    python3 scripts/check-screenshot.py "$work/content.ppm" >/dev/null || rc=$?
+    [ "$rc" -eq 0 ] || {
+        rm -rf "$work"
+        echo "check-screenshot.py REFUSED a frame with a quarter of its pixels" >&2
+        echo "lit. It rejects everything, so the negative control below would" >&2
+        echo "pass for the wrong reason and no console can ever reach the" >&2
+        echo "picture tier. Fix the checker." >&2
+        exit 1
+    }
+
+    rc=0
+    python3 scripts/check-screenshot.py "$work/flat.ppm" >/dev/null 2>&1 || rc=$?
+    [ "$rc" -eq 1 ] || {
+        rm -rf "$work"
+        echo "check-screenshot.py returned $rc for a single-colour frame," >&2
+        echo "where 1 means blank. Every picture-tier pass in VERIFY.md" >&2
+        echo "therefore proves nothing: an emulator that drew nothing reads" >&2
+        echo "the same as one running a game. Fix the checker." >&2
+        exit 1
+    }
+
+    # The third check is the one that keeps the INPUT evidence honest: a frame
+    # compared against itself must not count as a change, or "the injected
+    # button did something" is true of every run including the ones where
+    # nothing was injected.
+    rc=0
+    python3 scripts/check-screenshot.py --differs \
+        "$work/content.ppm" "$work/moved.ppm" >/dev/null || rc=$?
+    [ "$rc" -eq 0 ] || {
+        rm -rf "$work"
+        echo "check-screenshot.py --differs cannot see a quarter of the frame" >&2
+        echo "changing, so no injected input will ever register." >&2
+        exit 1
+    }
+
+    rc=0
+    python3 scripts/check-screenshot.py --differs \
+        "$work/content.ppm" "$work/content.ppm" >/dev/null 2>&1 || rc=$?
+    rm -rf "$work"
+    [ "$rc" -eq 1 ] || {
+        echo "check-screenshot.py --differs returned $rc comparing a frame" >&2
+        echo "with ITSELF. It cannot distinguish an injected input from" >&2
+        echo "nothing at all, so check (3) is vacuous. Fix the checker." >&2
+        exit 1
+    }
+
+    say "frame oracle proved to bite: content accepted, flat frame refused, a frame against itself is not a change"
+}
+
+head1 "4/13  Config constants, doc references, the API spec, build mounts, CDN pins, the support matrix and the frame oracle"
 ./scripts/check-config-constants.sh
 ./scripts/check-doc-references.sh
 ./scripts/check-openapi.sh
 ./scripts/check-build-mounts.sh
 ./scripts/check-cdn-pins.sh
 python3 scripts/gen-support.py --check
+# The ROWS of VERIFY.md against the live matrix, which needs no Docker and no
+# emulator. The RESULTS are a record of a real `make verify` and are not
+# derivable here, so this checks coverage rather than content: a tenth console,
+# or a genre template ported into a new tree, goes red in this 45-second stage
+# instead of being quietly absent from the evidence table.
+./scripts/verify-all.sh --check
+screenshot_oracle_controls
 
 # ---------------------------------------------------------------------------
 # 5. THE SANDBOX, THEN THE TOOLCHAIN BUILD -- wii-starter and all three

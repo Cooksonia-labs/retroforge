@@ -139,8 +139,130 @@ RUN set -eux; \
       || { echo "FATAL: mgba-perf did not report running 60 frames; the core is not emulating." >&2; exit 1; }; \
     rm -rf /tmp/guard
 
+# ---------------------------------------------------------------------------
+# PROMPT 41: A SECOND FRONTEND, BECAUSE mgba-perf CANNOT SHOW A PICTURE.
+#
+# Everything above is untouched and stays untouched. mgba-perf is the liveness
+# gate, it is proven, and its cmake line turns off the frontends, the codecs
+# and the archive formats for a stated reason -- "removing the reasons this
+# build could fail for something unrelated to emulating a GBA". That reasoning
+# is still right, so rather than reopen it, the SDL frontend is built SEPARATELY
+# and nothing in the perf path changes. A failure here cannot reach it.
+#
+# WHY A SECOND CLONE RATHER THAN REUSING THE FIRST. The block above ends with
+# `rm -rf /tmp/mgba`, deliberately. Keeping the tree alive for a later step
+# would mean editing a proven layer; a `--depth 1` clone of a small repository
+# costs seconds and the same commit pin is re-verified. Dockerfile.sameboy's
+# rule applies -- "this image must not need the other image to prove itself" --
+# and the cheapest way to honour it here was not to share state.
+#
+# AND THE NEW PACKAGES GO AFTER THE COMPILER WORK, NOT ON THE TOP apt LINE.
+# That line precedes the core build, and editing it pays for that build again
+# on every rebuild. The Dreamcast image learned this the expensive way: a
+# `coreutils` added to the wrong layer cost an hour of cached compiler builds.
+#
+# WHAT mgba-perf COULD NOT DO, measured on this image before any of this was
+# written: it is the GBA *benchmark* tool, `-N` is a null video renderer, and
+# `mgba-perf --help` offers no frame output of any kind. Its only screenshot
+# machinery is SAVESTATE_SCREENSHOT, a flag on save-state save/load -- and the
+# SDL frontend has no standalone screenshot key either, which is why the frame
+# is taken off the X server with xwd rather than asked of the emulator.
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        libsdl2-dev libpng-dev zlib1g-dev \
+        xvfb x11-apps xauth xdotool netpbm procps; \
+    rm -rf /var/lib/apt/lists/*
+
+RUN set -eux; \
+    git clone --depth 1 --branch "${MGBA_TAG}" \
+        https://github.com/mgba-emu/mgba.git /tmp/mgba-sdl; \
+    cd /tmp/mgba-sdl; \
+    actual="$(git rev-parse HEAD)"; \
+    [ "$actual" = "${MGBA_COMMIT}" ] \
+      || { echo "FATAL: ${MGBA_TAG} is ${actual}, expected ${MGBA_COMMIT}." >&2; exit 1; }; \
+    cmake -S . -B build -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DBUILD_PERF=OFF \
+        -DBUILD_STATIC=ON \
+        -DBUILD_SHARED=OFF \
+        -DBUILD_QT=OFF \
+        -DBUILD_SDL=ON \
+        -DBUILD_GL=OFF \
+        -DBUILD_GLES2=OFF \
+        -DUSE_ZLIB=ON \
+        -DUSE_PNG=ON \
+        -DUSE_MINIZIP=OFF \
+        -DUSE_LIBZIP=OFF \
+        -DUSE_FFMPEG=OFF \
+        -DUSE_SQLITE3=OFF \
+        -DUSE_ELF=OFF \
+        -DUSE_EDITLINE=OFF \
+        -DUSE_EPOXY=OFF \
+        -DUSE_LZMA=OFF \
+        -DUSE_DISCORD_RPC=OFF; \
+    cmake --build build; \
+    install -m 0755 build/sdl/mgba /usr/local/bin/mgba-sdl; \
+    rm -rf /tmp/mgba-sdl
+
+# ---------------------------------------------------------------------------
+# The capture guard, and it is careful about what it claims.
+#
+# It proves the image can drive the emulator under a virtual X server and take
+# the emulator's OWN window off it: a window named mGBA appears, and the frame
+# that comes back is a well-formed netpbm of exactly 240x160 -- the GBA's
+# native resolution, on a 480x320 screen, so a capture of the root window or
+# of the wrong window cannot pass.
+#
+# AND THAT THE EMULATOR'S PIXELS ARRIVED, which is the part that keeps this
+# from being the PPSSPP trap Dockerfile.sameboy names -- "a screenshot flag
+# that exists, is accepted, and never writes a usable frame". An Xvfb root
+# window is BLACK; a mean sample value above zero therefore says the bytes in
+# this frame came from the emulator's framebuffer rather than from an empty
+# display. If a future mGBA renders a blank GBA screen as true black this
+# guard fails, a human looks, and that is the safe direction.
+#
+# WHAT IT DOES NOT CLAIM: that any game drew anything. The guard ROM is the
+# same branch-to-itself cartridge the perf guard uses and it draws nothing --
+# measured, it captures as one uniform colour. Whether a real frame carries
+# content is scripts/check-screenshot.py's question, asked on the host against
+# a real template, in smoke.sh.
+# ---------------------------------------------------------------------------
+RUN set -eux; \
+    mkdir -p /tmp/shotguard; \
+    cd /tmp/shotguard; \
+    printf '\376\377\377\352' > probe.gba; \
+    dd if=/dev/zero bs=1 count=4092 >> probe.gba 2>/dev/null; \
+    printf '\226' | dd of=probe.gba bs=1 seek=178 conv=notrunc 2>/dev/null; \
+    export DISPLAY=:99 HOME=/tmp SDL_AUDIODRIVER=dummy; \
+    Xvfb :99 -screen 0 480x320x24 >/tmp/xvfb.log 2>&1 & \
+    sleep 2; \
+    mgba-sdl /tmp/shotguard/probe.gba >/tmp/mgba-sdl.log 2>&1 & \
+    sleep 4; \
+    xdotool search --name mGBA >/dev/null \
+      || { echo "FATAL: mgba-sdl opened no window named mGBA under Xvfb." >&2; \
+           sed -n '1,20p' /tmp/mgba-sdl.log >&2; exit 1; }; \
+    xwd -name mGBA -display :99 | xwdtopnm > frame.ppm 2>/dev/null; \
+    [ -s frame.ppm ] \
+      || { echo "FATAL: xwd/xwdtopnm produced no frame from the mGBA window." >&2; exit 1; }; \
+    geom="$(pamfile frame.ppm)"; \
+    echo "$geom"; \
+    echo "$geom" | grep -q '240 by 160' \
+      || { echo "FATAL: the frame is not 240x160, so what was captured is not" >&2; \
+           echo "       the emulator's own window: $geom" >&2; exit 1; }; \
+    mean="$(pamsumm -mean -brief frame.ppm)"; \
+    echo "mean sample value: $mean"; \
+    [ "$(printf '%.0f' "$mean")" -gt 0 ] \
+      || { echo "FATAL: the captured frame is uniformly black, which is what an" >&2; \
+           echo "       EMPTY X display looks like -- the emulator's pixels did" >&2; \
+           echo "       not reach the capture." >&2; exit 1; }; \
+    echo "mGBA capture guard OK: a 240x160 frame came off the emulator's own window"; \
+    pkill Xvfb || true; \
+    cd /; rm -rf /tmp/shotguard
+
 LABEL org.opencontainers.image.title="retroforge-mgba"
-LABEL org.opencontainers.image.description="Headless mGBA (mgba-perf) for booting Retro Forge's Game Boy Advance ROMs"
+LABEL org.opencontainers.image.description="Headless mGBA for Retro Forge's Game Boy Advance ROMs: mgba-perf for liveness, mgba-sdl under Xvfb for a frame"
 
 WORKDIR /rom
 

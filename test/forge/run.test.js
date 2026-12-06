@@ -53,6 +53,9 @@ function fakeRepo() {
 function harness({
     repoRoot,
     builds = [true],
+    /* Prompt 42's second gate. Same shape as `builds`, defaulting to a pass
+     * so every test predating the gate still describes a successful forge. */
+    verifies = [true],
     claudeBehaviour = null,
     gitAfter = null,
     dirtyBefore = [],
@@ -62,6 +65,7 @@ function harness({
     const calls = {
         claude: [],
         builds: [],
+        verifies: [],
         icon: [],
         package: [],
         gitStatus: 0,
@@ -138,6 +142,28 @@ function harness({
                     ? `linking ... ${SLUG}.elf\noutput ... ${SLUG}.dol\n-> dist/${SLUG}/boot.dol`
                     : 'main.c:142:5: error: expected \';\' before \'}\' token',
                 artifactPath: ok ? `dist/${SLUG}/boot.dol` : null,
+            };
+        },
+
+        /*
+         * Prompt 42's second gate. `verifies` is a list like `builds` -- one
+         * entry per call, the last repeating -- so a test can make the
+         * compiler succeed and the VERIFIER fail, which is the whole point of
+         * the gate and is a state the pipeline could not previously be in.
+         *
+         * Defaults to passing at [bytes], the weakest real tier, so every
+         * test written before this gate existed still describes a successful
+         * forge.
+         */
+        runVerify: ({ gameDir, target }) => {
+            const ok = verifies[Math.min(calls.verifies.length, verifies.length - 1)];
+            calls.verifies.push({ gameDir, target, ok });
+            return {
+                ok,
+                tier: ok ? 'bytes' : null,
+                output: ok
+                    ? `verify.sh: ${SLUG} (${target}): VERIFIED [bytes] -- the artifact was parsed`
+                    : `verify.sh: nothing to verify: dist/${SLUG}/boot.dol does not exist`,
             };
         },
 
@@ -943,6 +969,82 @@ test('an agent error is recorded but does not fail the run on its own', () => {
     assert.ok(said.some((l) => /reported an error/.test(l)), JSON.stringify(said));
     assert.match(readFileSync(join(repoRoot, 'games', SLUG, 'forge-log.md'), 'utf8'),
         /is_error.*true/);
+});
+
+/* ---- Prompt 42's second gate: compiling is not the bar ---- */
+
+test('a game that COMPILES but does not VERIFY is auto-marked failed', () => {
+    /*
+     * Prompt 42's done-when, and a state the pipeline could not previously be
+     * in: every console's build returns zero and the verifier refuses the
+     * artifact. Before this gate that was a `status: "ok"` game -- the
+     * compiler was happy, so forge was.
+     *
+     * The prompt's words are "a game that boots black", and that is NOT what
+     * is detected here and must not be claimed: verify.sh's best tier on the
+     * Wii is [bytes] -- the artifact parsed, nothing watched it run. What this
+     * asserts is that `ok` now means "passed its console's strongest
+     * available check" rather than "it compiled", which is a real tightening
+     * and an honest one. forge/exec.js's verifyGame header has the tier table.
+     *
+     * Written with harness() + assert.throws rather than run(), because a
+     * terminal failure PROPAGATES out of forge() -- the shape every other
+     * unrepairable case in this file uses.
+     */
+    const repoRoot = fakeRepo();
+    const { deps, calls } = harness({ repoRoot, builds: [true], verifies: [false] });
+
+    assert.throws(
+        () => forge({ prompt: DONE_WHEN, repoRoot, options: {}, deps }),
+        (error) => {
+            assert.ok(error instanceof ForgeError);
+            assert.match(error.message, /compiled but did not VERIFY/);
+            assert.match(error.message, /Compiling is not the bar/);
+            /* The reproduction command, so the first thing they can do is see
+             * it for themselves. "the user is told so" is half the done-when. */
+            assert.match(error.message, /\.\/scripts\/verify\.sh /);
+            /* And the verifier's OWN output, not a paraphrase of it. */
+            assert.match(error.message, /nothing to verify/);
+            return true;
+        },
+    );
+
+    /* The build SUCCEEDED -- this is not a compile failure wearing a new hat. */
+    assert.equal(calls.builds.length, 1);
+    assert.equal(calls.builds[0].ok, true);
+    /* And the verifier was consulted, once, for the one console. */
+    assert.equal(calls.verifies.length, 1);
+    assert.equal(calls.verifies[0].target, 'wii');
+
+    /*
+     * A VERIFY FAILURE DOES NOT BURN A REPAIR ATTEMPT, deliberately, and this
+     * is the assertion that pins it. A failed compile hands the agent output
+     * with line numbers and is worth another attempt; a failed verify is a
+     * header mismatch or a liveness timeout the agent cannot read. So the
+     * verifier runs after the repair loop has succeeded, and one claude call
+     * is all this run gets.
+     */
+    assert.equal(calls.claude.length, 1, 'the agent was not asked to repair a verify failure');
+
+    const record = JSON.parse(readFileSync(join(repoRoot, 'games', SLUG, 'game.json'), 'utf8'));
+    assert.equal(record.status, 'failed', 'and game.json says so, automatically');
+});
+
+test('a run that verifies IS ok, and every console is checked', () => {
+    /*
+     * The positive control. Without it every assertion above would pass on a
+     * pipeline that had simply stopped marking anything ok -- which is the
+     * failure mode a new gate most easily introduces.
+     */
+    const repoRoot = fakeRepo();
+    const { deps, calls } = harness({ repoRoot, builds: [true], verifies: [true] });
+
+    const result = forge({ prompt: DONE_WHEN, repoRoot, options: {}, deps });
+
+    assert.equal(result.ok, true);
+    assert.equal(calls.verifies.length, 1, 'the verifier ran');
+    const record = JSON.parse(readFileSync(join(repoRoot, 'games', SLUG, 'game.json'), 'utf8'));
+    assert.equal(record.status, 'ok');
 });
 
 test('a successful run records every field accurately', () => {

@@ -44,7 +44,7 @@ function fakeRepo() {
 }
 
 function harness({ repoRoot, builds = [true], writesDescription = true, gitAfter = null }) {
-    const calls = { claude: [], builds: [], icon: [], package: [] };
+    const calls = { claude: [], builds: [], verifies: [], icon: [], package: [] };
     let tick = 0;
     return {
         calls,
@@ -71,6 +71,14 @@ function harness({ repoRoot, builds = [true], writesDescription = true, gitAfter
                 const ok = builds[Math.min(calls.builds.length, builds.length - 1)];
                 calls.builds.push({ gameDir, ok });
                 return { ok, output: ok ? 'built' : 'error: nope', artifactPath: ok ? 'x' : null };
+            },
+            /* Prompt 42's second gate: `ok` waits on the verifier now, so a
+             * pipeline harness that omits this throws. Always passes here --
+             * remix's subject is lineage, not verification, and the gate
+             * itself is exercised in test/forge/run.test.js. */
+            runVerify: ({ gameDir, target }) => {
+                calls.verifies.push({ gameDir, target });
+                return { ok: true, tier: 'bytes', output: 'VERIFIED [bytes]' };
             },
             runIcon: ({ title }) => {
                 calls.icon.push({ title });

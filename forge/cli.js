@@ -75,6 +75,7 @@ import { verifyHardware } from './hardware-verify.js';
 import { createLog } from './log.js';
 import {
     buildGame,
+    verifyGame,
     gitStatusPaths,
     runClaudeGate,
     runClaudeReadOnly,
@@ -691,6 +692,10 @@ function makeDeps({ headless }) {
          * own `run_build` tool on the SDK path.
          */
         runBuild: ({ gameDir, target }) => buildGame({ gameDir, repoRoot: REPO_ROOT, target }),
+        /* Prompt 42's second gate -- `ok` now waits on the verifier, not
+         * just the compiler. See forge/exec.js's verifyGame header for what
+         * its tiers do and do not prove. */
+        runVerify: ({ gameDir, target }) => verifyGame({ gameDir, repoRoot: REPO_ROOT, target }),
 
         /*
          * The reviewer, read-only on BOTH agent paths. It reads PNGs, which

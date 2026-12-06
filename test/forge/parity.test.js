@@ -129,6 +129,11 @@ function sharedDeps(repoRoot, calls) {
                 artifactPath: `dist/${SLUG}/boot.dol`,
             };
         },
+        /* Prompt 42's second gate -- see the note in remix.test.js. */
+        runVerify: ({ gameDir, target }) => {
+            calls.verifies.push(gameDir);
+            return { ok: true, tier: 'bytes', output: `VERIFIED [bytes] ${target}` };
+        },
         runIcon: ({ title }) => {
             calls.icon.push(title);
             return { argv: ['./scripts/make-icon.sh'], ok: true, output: 'icon ok' };
@@ -149,7 +154,7 @@ function sharedDeps(repoRoot, calls) {
 /** One forge run over the headless path, against a fake `claude` on disk. */
 function forgeHeadless({ body } = {}) {
     const repoRoot = fakeRepo();
-    const calls = { builds: [], icon: [], package: [] };
+    const calls = { builds: [], verifies: [], icon: [], package: [] };
     const claudeCmd = fakeClaudeBinary(repoRoot, { body });
 
     const result = forge({
@@ -173,7 +178,7 @@ function forgeHeadless({ body } = {}) {
 /** The same run over the Agent SDK path, against the fake SDK in a child. */
 function forgeViaSdk({ body = EDIT_BODY } = {}) {
     const repoRoot = fakeRepo();
-    const calls = { builds: [], icon: [], package: [] };
+    const calls = { builds: [], verifies: [], icon: [], package: [] };
 
     const result = forge({
         prompt: PROMPT,

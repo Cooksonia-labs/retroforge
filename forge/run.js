@@ -564,6 +564,69 @@ function runLoop({ prepared, prompt, repoRoot, options, deps, say, startedAt, sp
             say(targets.length > 1
                 ? `forge: built for ${targets.join(', ')} on attempt ${builds}`
                 : `forge: built on attempt ${builds}`);
+
+            /*
+             * PROMPT 42's SECOND GATE: compiling is not the bar.
+             *
+             * Every console built, which until now was the whole of `ok`.
+             * That says the compiler was happy and nothing else -- a .dol
+             * with a wrong entry point, a .gba whose header does not
+             * checksum, a .nds no emulator will mount all compile perfectly.
+             * So every target's artifact now goes through the same
+             * scripts/verify.sh a golden game and an imported project get,
+             * and a failure throws, which leaves `status` FAILED in the
+             * caller's `finally`.
+             *
+             * IT RUNS AFTER THE REPAIR LOOP HAS SUCCEEDED, not inside it, and
+             * that placement is the decision worth defending. A failed build
+             * hands the agent compiler output with line numbers and is worth
+             * another attempt; a failed verify is a liveness timeout or a
+             * header mismatch that the agent cannot read and usually cannot
+             * fix. forge/exec.js's verifyGame header has the full argument.
+             *
+             * WHAT IT DOES NOT PROVE is a picture. verify.sh's best tier on
+             * four consoles is [bytes] -- the artifact parsed, nothing
+             * watched it run -- and the only gate here that can see a frame
+             * is SameBoy, whose template does not build. So this tightens
+             * `ok` from "it compiled" to "it passed its console's strongest
+             * available check", which is real and is not the same as "it is
+             * not a black screen".
+             */
+            const verdicts = new Map();
+            const unverified = [];
+            for (const one of targets) {
+                const verdict = deps.runVerify({
+                    gameDir: gameTreePathFor(gameDir, one, targets),
+                    repoRoot,
+                    target: one,
+                });
+                verdicts.set(one, verdict);
+                if (!verdict.ok) {
+                    unverified.push(one);
+                } else {
+                    say(`forge: verified ${one} [${verdict.tier ?? 'no tier reported'}]`);
+                }
+            }
+
+            if (unverified.length > 0) {
+                /*
+                 * The tail of the first failure, because that is the only
+                 * verifier output anyone gets and a game marked failed with
+                 * no reason is the complaint this gate would otherwise
+                 * generate.
+                 */
+                const first = verdicts.get(unverified[0]);
+                lastBuildOutput = first.output ?? lastBuildOutput;
+                throw new ForgeError(
+                    `the game compiled but did not VERIFY on `
+                    + `${unverified.join(', ')}. Compiling is not the bar -- an `
+                    + 'artifact can build cleanly and still be one no console or '
+                    + 'emulator will accept, so this run is recorded as failed.\n\n'
+                    + `${(first.output ?? '').trim().split('\n').slice(-12).join('\n')}\n\n`
+                    + 'Run it yourself with:\n'
+                    + `    ./scripts/verify.sh ${gameDirRelative} ${unverified[0]}`,
+                );
+            }
             break;
         }
 

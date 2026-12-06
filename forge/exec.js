@@ -622,6 +622,67 @@ export function buildGame({
     return { ...result, artifactPath: found ? found[1] : null };
 }
 
+/*
+ * scripts/verify.sh over a built game -- Prompt 42's second gate.
+ *
+ * COMPILING IS NOT THE BAR. forge used to mark a run `ok` the moment every
+ * console's build returned zero, which says the compiler was happy and
+ * nothing else: a .dol whose entry point is wrong, a .gba whose header does
+ * not checksum, a .nds no emulator will mount all compile perfectly. So the
+ * status now waits on the same verifier a golden game and an imported project
+ * get.
+ *
+ * WHAT IT CAN AND CANNOT PROVE, because the prompt's words for this are "a
+ * game that boots black" and that is NOT what this establishes on eight of
+ * the nine consoles. verify.sh reports a TIER, and the tiers mean different
+ * things:
+ *
+ *     bytes   the artifact was parsed by its own oracle. wii, gc, ps1,
+ *             dreamcast -- nothing watched it run.
+ *     load    an emulator parsed and accepted it. n64, which no emulator
+ *             here can actually execute.
+ *     boot    an emulator RAN it for a boot window. gba, psp, genesis, nds
+ *             -- liveness, not output.
+ *
+ * None of those is a picture. The one gate in this repository that can see a
+ * frame is SameBoy, and the Game Boy template does not build (no soft-float
+ * for the sm83). So "boots black" is detectable nowhere today, and this
+ * function does not claim otherwise -- it claims the artifact passed its
+ * console's strongest available check, which is a real tightening of `ok` and
+ * an honest description of one.
+ *
+ * NO REPAIR ATTEMPT, deliberately. A failed BUILD feeds the agent its
+ * compiler output and lets it try again; a failed verify marks the game
+ * failed and stops. The prompt asks for exactly that -- "a FAILED forge,
+ * automatically, and the user is told so" -- and the repair loop's budget is
+ * better spent on errors that come with a line number than on a liveness
+ * timeout the agent cannot read.
+ */
+export function verifyGame({
+    gameDir, repoRoot, target, env = process.env,
+    timeoutMs = DEFAULT_BUILD_TIMEOUT_MS,
+}) {
+    const result = runScript({
+        command: './scripts/verify.sh',
+        args: [gameDir, target],
+        cwd: repoRoot,
+        timeoutMs,
+        env,
+    });
+
+    /*
+     * The tier is read out of verify.sh's own verdict line rather than
+     * inferred from the console, because the tier a console reaches is a
+     * property of what is installed and can DEGRADE -- an emulator image
+     * missing from a machine turns a [boot] into a [bytes] with a zero exit
+     * either way. Reporting the tier is what lets a caller notice that.
+     */
+    const tier = /VERIFIED \[([a-z]+)\]/.exec(result.output ?? '')?.[1] ?? null;
+
+    return { ok: result.ok, tier, output: result.output };
+}
+
+
 /**
  * `git status --porcelain`, as a list of paths.
  *

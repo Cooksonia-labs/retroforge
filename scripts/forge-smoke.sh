@@ -239,7 +239,7 @@ read_field() { python3 -c "import json,sys;print(json.load(open(sys.argv[1]))[sy
 [[ "$(read_field "$game_json" slug)" = "$SLUG" ]] || die "slug is wrong"
 [[ "$(read_field "$game_json" prompt)" = "$PROMPT" ]] || die "prompt is wrong"
 [[ "$(read_field "$game_json" parent)" = "None" ]] || die "parent should be null for a forge"
-# Exactly the eleven specified keys, in order.
+# Exactly the specified keys, in order.
 #
 # This list has gone stale once already: it still said seven after Prompt 23
 # added remixCount, and nothing noticed because this whole stage is opt-in
@@ -254,13 +254,28 @@ read_field() { python3 -c "import json,sys;print(json.load(open(sys.argv[1]))[sy
 # the first run of it in Prompt 30 failed with "expected 11, got 13". "A pin
 # nobody runs is not a pin" was already written three lines up.
 #
+# AND A THIRD TIME, which is where Prompt 42 stops patching the number and
+# fixes the mechanism. Prompt 46 replaced `target` with `targets` and Prompt 44
+# added `keySource`, so this list was wrong in a name as well as a count --
+# invisibly, because nothing had run it since.
+#
+# THE HAND-WRITTEN LIST STAYS. The argument above is right: a pin that reads
+# GAME_JSON_KEYS agrees with whatever anybody changed it to, which is not a
+# pin. What was wrong was that its staleness could only be discovered by
+# somebody opting in to this stage. So the list is now held against
+# forge/game-json.js by test/forge/game-json.test.js -- a test that runs in CI
+# on every push -- which parses these names straight out of this file. The
+# independent copy keeps doing its job and its drift is visible within a
+# minute instead of three prompts later.
+#
 # Transcribed from GAME_JSON_KEYS in forge/game-json.js by reading that array,
-# not by copying the 13 names out of the failure message -- a corrected count
-# that was never recounted is the same bug with a different number.
+# not by copying names out of a failure message -- a corrected count that was
+# never recounted is the same bug with a different number.
 python3 - "$game_json" <<'PY'
 import json, sys
-want = ["slug", "title", "prompt", "template", "target", "parent", "createdAt",
-        "status", "remixCount", "owner", "visibility", "costUsd", "tokens"]
+want = ["slug", "title", "prompt", "template", "targets", "parent", "createdAt",
+        "status", "remixCount", "owner", "visibility", "costUsd", "tokens",
+        "keySource"]
 got = list(json.load(open(sys.argv[1])).keys())
 if got != want:
     sys.exit(f"game.json keys are {got}, expected {want}")

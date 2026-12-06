@@ -2,8 +2,11 @@
 #
 # check-psp-boot.sh <EBOOT.PBP> [...]
 #
-# Boots a PSP EBOOT in headless PPSSPP and fails unless it runs, saves a frame,
-# and that frame is not blank.
+# Boots a PSP EBOOT in headless PPSSPP and fails unless it runs for its whole
+# window without the emulator falling over. Liveness, NOT the picture -- the
+# correction below says why, and this synopsis used to contradict it by
+# claiming the frame was saved and checked for blankness. The body never did
+# either. A gate's first two lines are what a reader quotes.
 #
 #     ./scripts/check-psp-boot.sh dist/top-down/psp/EBOOT.PBP
 #

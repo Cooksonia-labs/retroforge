@@ -28,13 +28,30 @@
 # the game boots and keeps running -- and the claim that the PSP was the one
 # console where "something was drawn" is withdrawn from the docs that made it.
 #
-# A WAY TO GET IT BACK, for whoever wants it: at this tag you could pass a
-# deliberately BLANK reference image with --max-mse and require the comparison
-# to FAIL, which would prove the frame is not blank. That is an inverted
-# assertion with its own failure modes -- a wrong-sized reference also
-# "fails" -- so it is noted rather than done. The straightforward route is
-# repinning to a commit that has --screenshot-save, which costs a full rebuild
-# of a 1,015-object project and swaps a release for a moving target.
+# A WAY TO GET IT BACK WAS SUGGESTED HERE AND IT DOES NOT WORK. MEASURED IN
+# PROMPT 42, so that nobody re-costs it a third time.
+#
+# The idea was: pass a deliberately BLANK reference with --max-mse and require
+# the comparison to FAIL, which would prove the frame is not blank. The
+# objection recorded against it was that a wrong-sized reference also "fails",
+# which is true and is not the reason it is impossible.
+#
+# The reason is that the comparison runs when the TEST ENDS, and these tests
+# do not end -- an arcade loop never calls sceKernelExitGame, so every run is
+# stopped by --timeout. Three runs against this image, all 8s against the real
+# top-down EBOOT:
+#
+#   --screenshot=<a real 480x272 black png> --max-mse=0 -v   exit 0, "TIMEOUT"
+#   --screenshot=/rom/absent.png            --max-mse=0 -v   exit 0, "TIMEOUT"
+#   (no --screenshot at all)                                 exit 0, "TIMEOUT"
+#
+# Byte-identical. A reference that does not exist produces no complaint, which
+# is how you can tell the flag is never consulted on this path. There is no
+# comparison to invert.
+#
+# So the only route remains repinning to a commit that has --screenshot-save,
+# which costs a full rebuild of a 1,015-object project and swaps a release for
+# a moving target. Still Prompt 41's call to make.
 #
 # Either way it is Prompt 41's territory: scripts/verify.sh is the generalised
 # screenshot-and-pixel-variance harness across all five emulators.
@@ -102,10 +119,37 @@ for pbp in "$@"; do
     checked=$((checked + 1))
 
     #
-    # TWO CHECKS. PPSSPP headless exits non-zero when it cannot boot the file
-    # at all, which is what makes a clobbered EBOOT fail here rather than pass
-    # quietly -- and `--timeout` is what turns a hang into a failure instead of
-    # a gate that never returns.
+    # BOTH THE STATUS AND THE `TIMEOUT` LINE, AND THE STATUS ALONE WAS A GATE
+    # THAT COULD NOT FAIL.
+    #
+    # This block used to test `$status -ne 0` and nothing else, under a comment
+    # claiming "PPSSPP headless exits non-zero when it cannot boot the file at
+    # all, which is what makes a clobbered EBOOT fail here rather than pass
+    # quietly". That claim is false. Measured in this image, four inputs:
+    #
+    #   the real EBOOT.PBP                exit 0, prints "TIMEOUT"
+    #   150 KB of /dev/urandom            exit 0, prints NOTHING
+    #   a zero-byte file                  exit 0, prints NOTHING
+    #   the real EBOOT cut to 40 KB       exit 0, prints NOTHING
+    #
+    # So the gate passed all four. An empty file was a booting PSP game as far
+    # as this script was concerned, and had been since Prompt 39.
+    #
+    # `TIMEOUT` IS PPSSPP SAYING THE PROGRAM WAS STILL RUNNING when the window
+    # closed, which is the thing worth asserting and is the same assertion
+    # check-nds-boot.sh makes by requiring `timeout`'s exit status 124: for an
+    # arcade loop that never calls sceKernelExitGame, still-running is the only
+    # outcome that means it did not fault. A file the emulator cannot load
+    # returns instantly and says nothing, which is now the failure it looks
+    # like.
+    #
+    # AND IT IS WHY THE INVERTED-SCREENSHOT IDEA IN THIS FILE'S HEADER CANNOT
+    # WORK, which the same probes settled. The comparison `--screenshot` sets
+    # up runs when the test ENDS, and these tests end by timing out -- a run
+    # with `--screenshot=/rom/absent.png --max-mse=0` prints exactly
+    # "TIMEOUT" and exits 0, byte-identical to a run with a real reference. The
+    # flag is never consulted on this path, so there is no comparison to invert.
+    # Recorded here rather than left as a suggestion somebody re-costs later.
     #
     # The log is kept for the failure path only. There is no frame to inspect;
     # see the correction at the top of this file.
@@ -114,8 +158,15 @@ for pbp in "$@"; do
         echo "PSP boot FAILED for $pbp: ppsspp-headless exited $status"
         sed 's/^/    /' "$log" | head -20
         failed=1
+    elif ! grep -q 'TIMEOUT' "$log"; then
+        echo "PSP boot FAILED for $pbp: ppsspp-headless exited 0 without reaching the"
+        echo "    ${seconds}s window -- it printed no TIMEOUT, which is what it prints"
+        echo "    when a program is still running. An EBOOT it cannot load returns"
+        echo "    immediately and silently, and that is indistinguishable from this."
+        sed 's/^/    /' "$log" | head -20
+        failed=1
     else
-        echo "PSP boot OK: $pbp - booted and ran for up to ${seconds}s without faulting"
+        echo "PSP boot OK: $pbp - still running when the ${seconds}s window closed"
     fi
 
     rm -f "$log"

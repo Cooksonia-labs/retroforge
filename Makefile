@@ -402,8 +402,25 @@ MCP_TESTS    := $(wildcard $(TEST_DIR)/mcp/*.test.js)
 # The other seven do not, because tools.js and everything under it is plain
 # Node on purpose -- the alternative was declaring tool schemas in zod and
 # having this package's whole suite skip on exactly the machine CI uses.
+DOCS_TESTS   := $(wildcard $(TEST_DIR)/docs/*.test.js)
+# docs/ got its first test in Prompt 43, and the reason it needs its own glob
+# is the reason this comment exists: docs/HARDWARE.md tells somebody what
+# HARDWARE TO BUY, and it repeats public/install.js's `needs` string per
+# console. Two copies of one fact with nothing between them is how a document
+# keeps recommending the wrong adapter after the website is corrected. There
+# is no gate on prose otherwise -- typecheck, lint and the suite all pass
+# while a sentence lies.
+#
+# THE FIRST VERSION OF THAT TEST NEVER RAN, which is why the guard below
+# matters more than the glob. The file was written, it passed, and it was in a
+# directory that appeared in no variable on this line -- so `make test`
+# collected it nowhere and the suite reported success having never opened it.
+# A test that is not collected is indistinguishable from a test that passes,
+# which is exactly what test/scripts/every-gate-is-wired.test.js says about
+# check scripts one prompt earlier. Same bug, different noun; see the
+# JS_TEST_DIRS assertion in that same test file for the guard on the class.
 JS_TESTS     := $(FORGE_TESTS) $(SERVER_TESTS) $(PUBLIC_TESTS) $(CLI_TESTS) \
-                $(SCRIPT_TESTS) $(MCP_TESTS)
+                $(SCRIPT_TESTS) $(MCP_TESTS) $(DOCS_TESTS)
 
 # "test" is also a directory name, so without .PHONY make would decide the
 # target is already up to date and do nothing.
@@ -695,6 +712,9 @@ test-js:
 	fi
 	@if [ -z "$(MCP_TESTS)" ]; then \
 	    echo "no mcp tests were found -- is $(TEST_DIR)/mcp/ empty?"; exit 1; \
+	fi
+	@if [ -z "$(DOCS_TESTS)" ]; then \
+	    echo "no docs tests were found -- is $(TEST_DIR)/docs/ empty?"; exit 1; \
 	fi
 	@echo "JavaScript test files: $(words $(JS_TESTS))"
 	node --test $(JS_TESTS)

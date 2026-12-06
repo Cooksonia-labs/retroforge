@@ -346,6 +346,14 @@ test('reconcile preserves every other field of the record', () => {
          * before Prompt 37 is a run on the house key, because there was no
          * other kind. */
         keySource: 'house',
+        /* And the same again for Prompt 43: a record written before it has
+         * never been run on a console, which `null` states rather than
+         * implies. The sharp version of this -- a game that HAS been stamped
+         * keeping its stamp through exactly this rewrite -- is in
+         * test/forge/hardware-stamp.test.js, for the reason the BYOK case
+         * below is separate from this one: the default is the dangerous
+         * value, so only a populated field proves the carry-over works. */
+        hardwareTested: null,
     });
 });
 

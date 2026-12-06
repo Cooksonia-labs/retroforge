@@ -71,6 +71,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { verifyHardware } from './hardware-verify.js';
 import { createLog } from './log.js';
 import {
     buildGame,
@@ -111,6 +112,9 @@ const USAGE = `usage:
   node forge/cli.js remix <parent-slug> "<change>"    forge a variant of one
   node forge/cli.js list                              what has been forged
   node forge/cli.js recount                           recheck every remix count
+  node forge/cli.js verify --hardware <slug>          walk the six-point
+                                                      on-device checklist and
+                                                      stamp the game
   node forge/cli.js review <slug> [shot.png ...]      look at a game and say
                                                       whether it matches
   node forge/cli.js task <owner/repo> "<change>"      do one task in a
@@ -252,7 +256,9 @@ const USAGE = `usage:
  * programs called `forge` on one PATH would be an ambiguity nobody can see.
  * package.json gives this one no `bin` on purpose. See docs/CLI.md.
  */
-const SUBCOMMANDS = ['remix', 'list', 'recount', 'review', 'task', 'import', 'studio', 'perf'];
+const SUBCOMMANDS = [
+    'remix', 'list', 'recount', 'review', 'task', 'import', 'studio', 'perf', 'verify',
+];
 
 function parseArgs(argv) {
     const options = {
@@ -285,6 +291,9 @@ function parseArgs(argv) {
         owner: null,
         keySource: null,
         visibility: null,
+        /* verify only. False means the flag was not passed, which verify
+         * refuses rather than interpreting. */
+        hardware: false,
         /*
          * Null, not 'wii', and the difference matters one layer down.
          *
@@ -429,6 +438,16 @@ function parseArgs(argv) {
             case '--headless':
                 options.headless = true;
                 break;
+            /*
+             * verify only, and REQUIRED there rather than a mode -- see the
+             * validation below. `forge verify <slug>` with no flag is refused
+             * instead of guessing, because the obvious guess would be the
+             * artifact check that scripts/verify.sh already does, and the two
+             * answer completely different questions.
+             */
+            case '--hardware':
+                options.hardware = true;
+                break;
             case '-h':
             case '--help':
                 options.help = true;
@@ -452,6 +471,38 @@ function parseArgs(argv) {
         if (first === 'list' || first === 'recount') {
             if (rest.length > 0) {
                 throw new ForgeError(`${first} takes no arguments, got ${rest.length}`);
+            }
+            return options;
+        }
+
+        if (first === 'verify') {
+            /*
+             * One slug, and --hardware is MANDATORY rather than a mode.
+             *
+             * `forge verify <slug>` reads like it should check the game, and
+             * the thing it would most plausibly mean -- parse the artifact,
+             * boot it in an emulator -- is scripts/verify.sh's job and takes
+             * a target rather than a slug. Two commands one letter apart
+             * doing different checks is bad enough without one of them
+             * guessing which was meant, so the flag has to be typed.
+             */
+            if (rest.length !== 1) {
+                throw new ForgeError(
+                    'verify takes one game slug:\n'
+                    + '  node forge/cli.js verify --hardware <slug>',
+                );
+            }
+            [options.slug] = rest;
+            if (!options.hardware) {
+                throw new ForgeError(
+                    'verify needs --hardware:\n'
+                    + '  node forge/cli.js verify --hardware <slug>\n\n'
+                    + 'It walks the six-point on-device checklist with you and stamps\n'
+                    + 'game.json when every point passes. See docs/HARDWARE.md.\n\n'
+                    + 'For the ARTIFACT check -- headers, bytes, an emulator boot -- the\n'
+                    + 'command is ./scripts/verify.sh <game-dir> <target>, which is a\n'
+                    + 'different question and needs no person in the room.',
+                );
             }
             return options;
         }
@@ -820,6 +871,32 @@ function reviewCommand(options) {
  * store a count in, because that is the one outcome a person might want to go
  * and fix by hand.
  */
+/*
+ * `verify --hardware <slug>`. The thin half: everything that decides anything
+ * is in forge/hardware-verify.js, which takes its streams and its clock as
+ * arguments so the walk is testable without a terminal.
+ *
+ * It returns a non-zero exit when the game did NOT pass, which is what makes
+ * the command usable from a script that is tallying consoles -- and the
+ * distinction that matters is 1 (walked it, something failed) against 2 (could
+ * not walk it at all). A caller that treated every non-zero as "broken" would
+ * be told the same thing by a missing slug and by a game that crashes on real
+ * hardware.
+ */
+async function verifyCommand(options) {
+    const { stamped, failed } = await verifyHardware({
+        repoRoot: REPO_ROOT,
+        slug: options.slug,
+    });
+    if (stamped) {
+        return 0;
+    }
+    process.stderr.write(
+        `forge: ${options.slug} did not pass: ${failed.join(', ')}\n`,
+    );
+    return 1;
+}
+
 function recountCommand() {
     const { written, skipped } = reconcileRemixCounts({ repoRoot: REPO_ROOT });
 
@@ -1131,6 +1208,11 @@ function main() {
     }
     if (options.command === 'perf') {
         return perfCommand(options);
+    }
+
+    if (options.command === 'verify') {
+        /* Async for the same reason `task` is: it reads from a terminal. */
+        return verifyCommand(options);
     }
 
     if (options.command === 'studio') {

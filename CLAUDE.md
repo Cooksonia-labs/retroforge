@@ -811,6 +811,43 @@ model runs for each. The honest-reporting rule applies here harder than anywhere
 that has not been run end to end is listed as unproven, by name, rather than
 described in the present tense.
 
+## LAUNCH RULE: the flagship's three templates are hardware-verified first
+
+**BELOW the first `---`, like the blocks above it, and for their reason.**
+`forge/instructions.js` sends every forge agent the lead plus *Language rules*
+and *Hard rules* and nothing else, and `test/forge/instructions.test.js` caps
+that lead at 6,000 bytes. An agent writing a Wii game cannot act on a launch
+gate and is charged for every byte of it.
+
+**The site does not go public until the Wii's three templates — pointer-shooter,
+platformer and top-down — have each run on a real Wii and been stamped.**
+Prompt 43's rule, and it is a gate rather than an aspiration for the same
+reason the compute-modes rule above is one: a product that has never been run
+on the hardware it targets is a claim, not a tested thing.
+
+**Why the flagship and not all nine.** The Wii is the default target, the three
+templates are written for it, and its softmod is free and reversible — so it
+is the cheapest honest proof that the whole chain works end to end, from a
+prompt to a thing that plays on a television. Nine consoles' worth of
+flashcarts is a different project. The other eight are verified as hardware
+turns up, and `docs/HARDWARE.md` has the cheapest path for each.
+
+**How a stamp happens, and the one thing a session cannot do.**
+`node forge/cli.js verify --hardware <slug>` walks the six-point on-device
+checklist and writes `hardwareTested {device, date}` when every point passes;
+the gallery renders a "Hardware verified" badge from those two fields.
+Nothing in this repository can produce that stamp on its own — it refuses a
+non-TTY outright and has no `--yes`, because no flag can mean "I watched the
+game run". **So this rule is blocked on Linden by construction**, which is
+exactly what `docs/followups/` is for, and it is the only launch gate here
+with that property.
+
+**Current state, stated rather than implied: ZERO games are stamped.** The
+command exists, the badge renders, the document covers all nine consoles, and
+nothing has run on real hardware — see `docs/HARDWARE.md`'s own opening
+paragraph, which a test keeps honest. Do not describe any console as
+hardware-verified until a record says so.
+
 ## Reference
 
 - `PLATFORM_PLAN.md` — what the product is and why.

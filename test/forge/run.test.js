@@ -1000,6 +1000,17 @@ test('a successful run records every field accurately', () => {
          * day and the instance's month.
          */
         keySource: 'house',
+        /*
+         * Prompt 43, and `null` is the only value a forge run may ever write
+         * here. A hardware stamp is a person's report of a game running on a
+         * real console, and nothing in this pipeline can witness that -- so
+         * the forge path must not be able to produce one even by accident.
+         * This assertion is what says so: a run that somehow stamped itself
+         * would be claiming a hardware test that never happened, and the
+         * gallery would show the badge. `forge verify --hardware` is the only
+         * writer.
+         */
+        hardwareTested: null,
     });
     assert.equal(result.ok, true);
 });

@@ -280,6 +280,14 @@ textarea::placeholder{color:var(--ink-soft);opacity:.75}
 .badge{font:600 .72rem var(--disp);color:var(--badge-ink);background:var(--badge-bg);
   border:1px solid var(--badge-line);border-radius:6px;padding:2px 8px;white-space:nowrap}
 .badge.mute{color:var(--ink-soft);background:var(--raised);border-color:var(--line)}
+/* The hardware badge, on the repo's existing POSITIVE family rather than on
+   tokens of its own. The first draft invented --accent/--accent-ink with
+   hex fallbacks, which passed the token audit precisely because the
+   fallbacks hid that nothing defined them -- so the badge would have been
+   the one chip on the page that ignored the theme. --ok-ink/--ok-bg/--ok-line
+   are declared in all three theme blocks and already carry .state.ok and
+   .stage.done, which is the same meaning: this went well. */
+.badge.verified{color:var(--ok-ink);background:var(--ok-bg);border-color:var(--ok-line)}
 .remixes{margin-left:auto;white-space:nowrap}
 .empty{padding:40px 16px;text-align:center;color:var(--ink-soft);border:1px dashed var(--line);border-radius:12px}
 

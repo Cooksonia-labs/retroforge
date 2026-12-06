@@ -186,6 +186,81 @@ test('every scripts/check-* is invoked by something that can block a merge', () 
     );
 });
 
+test('every test/<dir>/ holding a *.test.js is collected by make test', () => {
+    /*
+     * THE SAME BUG AS THIS FILE'S SUBJECT, WITH A DIFFERENT NOUN, and it bit
+     * one prompt after the file was written.
+     *
+     * `make test` runs `node --test $(JS_TESTS)`, and JS_TESTS is a hand-kept
+     * list of per-directory wildcards -- FORGE_TESTS, SERVER_TESTS and so on.
+     * A new directory under test/ is therefore collected by NOTHING until
+     * somebody adds a variable for it. Prompt 43 added test/docs/, its test
+     * passed locally when run directly, and the full suite reported success
+     * having never opened the file: 2377 tests, none of them that one.
+     *
+     * A test that is not collected is indistinguishable from a test that
+     * passes -- the sentence this whole file exists for, applied to itself.
+     *
+     * Keyed on the DIRECTORY rather than on each file, because that is where
+     * the wiring lives: within a listed directory the wildcard picks up new
+     * files automatically, so the per-file version would be noise. And the
+     * Makefile is read as text rather than by running make, since `make -n`
+     * would need the C toolchain targets to resolve.
+     *
+     * IT SEES ONLY WHAT GIT SEES, which is deliberate and worth knowing
+     * before trusting a green run. `git ls-files` lists TRACKED files, so a
+     * brand-new test directory is invisible here until it is staged -- and
+     * while it is invisible this assertion passes. That is the right boundary
+     * (CI checks out tracked files and nothing else, so an unstaged directory
+     * cannot break CI either) and it cost real time to notice: a mutation
+     * deleting DOCS_TESTS from the JS_TESTS line passed, twice, because the
+     * directory it was about had not been `git add`ed yet. The guard was
+     * sound; the probe was blind.
+     */
+    const makefile = readIfPresent('Makefile');
+    assert.ok(makefile.length > 0, 'Makefile was not readable');
+
+    const jsTests = /^JS_TESTS\s*:=([\s\S]*?)(?=^\S|\n\n)/m.exec(makefile);
+    assert.ok(jsTests, 'could not find the JS_TESTS assignment in the Makefile');
+    const collected = jsTests[1];
+
+    const dirs = [...new Set(
+        gitLsFiles('test/*/*.test.js').map((p) => p.split('/')[1]),
+    )].sort();
+
+    assert.ok(
+        dirs.length >= 5,
+        `expected several test/<dir>/ directories, found ${dirs.length} -- the`
+        + ' enumeration has broken and this assertion proves nothing',
+    );
+
+    const uncollected = dirs.filter((dir) => {
+        /*
+         * A directory counts as collected when some variable on the JS_TESTS
+         * line expands from it. The variables are named after the directory
+         * but not uniformly -- `scripts/` is SCRIPT_TESTS, singular -- so the
+         * match is made against the WILDCARD each variable is defined by,
+         * which names the directory exactly.
+         */
+        const defined = new RegExp(
+            String.raw`^(\w+)\s*:=\s*\$\(wildcard \$\(TEST_DIR\)/${dir}/\*\.test\.js\)`,
+            'm',
+        ).exec(makefile);
+        if (!defined) return true;
+        return !new RegExp(String.raw`\$\(${defined[1]}\)`).test(collected);
+    });
+
+    assert.deepEqual(
+        uncollected,
+        [],
+        `these directories hold *.test.js files that \`make test\` never runs: `
+        + `${uncollected.join(', ')}\n`
+        + 'Add `NAME_TESTS := $(wildcard $(TEST_DIR)/<dir>/*.test.js)` to the Makefile, '
+        + 'put $(NAME_TESTS) on the JS_TESTS line, and give it an empty-glob guard '
+        + 'beside the others in the test-js recipe.',
+    );
+});
+
 test('a MENTION does not count as a call -- the control, on real bytes', () => {
     /*
      * The test this file would be worthless without, and it is not

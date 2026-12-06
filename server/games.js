@@ -588,6 +588,19 @@ export function gameSummary({
         download: hasZip ? linkFor(base, `/downloads/${pkg}`) : null,
         discDownload: hasDisc ? linkFor(base, `/downloads/${discFile}`) : null,
         /*
+         * RECORD ONLY, with no job fallback, and that is the whole point of
+         * the field. A job is a build this machine is running; a hardware
+         * stamp is a person's report of a game on a real console. There is no
+         * sense in which a job could supply one, and a `?? job?.…` here would
+         * be an invitation for something to start.
+         *
+         * Passed through as the OBJECT rather than as a boolean, so the page
+         * can say which machine and when. A bare `hardwareVerified: true`
+         * would make the badge unfalsifiable from the front end -- see
+         * forge/game-json.js on why `{}` is the dangerous shape.
+         */
+        hardwareTested: record?.hardwareTested ?? null,
+        /*
          * Record first then job, like the four above, and for the sharpest
          * version of that reason: these two decide who may SEE the row.
          * Reading only the record would make every game public for the whole

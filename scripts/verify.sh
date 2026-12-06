@@ -43,6 +43,26 @@
 # A `wii` pass must be unreadable as "it booted". That is the whole reason the
 # tier is printed rather than just an exit code.
 #
+# AND SINCE PROMPT 42 A CALLER CAN DEMAND A FLOOR: `RETROFORGE_REQUIRE_TIER`.
+#
+# The tier is not only reported, it DEGRADES -- the emulator block below drops
+# to `bytes` when docker is missing or the image is unbuilt, and then exits 0.
+# That is the right default for a developer running this by hand, and it is
+# wrong for every automated caller: a gate reading the exit code alone stops
+# asking its question the moment an image build fails upstream, and reports
+# success for the rest of its life. This repository has gone quiet that way
+# before.
+#
+#     RETROFORGE_REQUIRE_TIER=boot ./scripts/verify.sh games/a-game gba
+#
+# refuses a run that reached only `bytes`. It is a FLOOR and not an equality:
+# `bytes` is satisfied by a boot, because the claim "at least this much
+# evidence" is what a caller actually needs. An exact match would also fail the
+# day a console gains an emulator, turning good news into a red gate.
+#
+# Unset means the historical behaviour, unchanged, because the honest default
+# for a human at a keyboard is to say what it got rather than to refuse.
+#
 # WHAT IS NOT HERE, ON PURPOSE: the negative controls. smoke.sh mutates a copy
 # of each artifact and requires the checker to reject it -- "checker proved to
 # bite". That is a property of the CHECKER, not of the game, so it belongs in
@@ -67,6 +87,35 @@ game_arg="$1"
 target="$2"
 
 [[ -d "$game_arg" ]] || die "no such game directory: $game_arg"
+
+# ---------------------------------------------------------------------------
+# THE TIER FLOOR, and it is validated HERE rather than where it is used.
+#
+# A misspelled floor must fail the run, not be ignored by it. Checked against
+# the same three names the `case` at the bottom prints, so a value this script
+# cannot possibly reach -- `RETROFORGE_REQUIRE_TIER=screenshot`, which is what
+# somebody will try once Prompt 41 lands -- is refused at the top with the
+# legal set named, instead of comparing unequal forever and failing every
+# golden game with a message about the game.
+# ---------------------------------------------------------------------------
+require_tier="${RETROFORGE_REQUIRE_TIER:-}"
+
+# Ordered weakest to strongest; `tier_rank` is the comparison and the list is
+# the documentation. bytes < load < boot: load means an emulator accepted the
+# artifact, boot means one executed it.
+tier_rank() {
+    case "$1" in
+        bytes) printf '1' ;;
+        load)  printf '2' ;;
+        boot)  printf '3' ;;
+        *)     printf '0' ;;
+    esac
+}
+
+if [[ -n "$require_tier" ]] && [[ "$require_tier" != auto ]] \
+    && [[ "$(tier_rank "$require_tier")" == 0 ]]; then
+    die "RETROFORGE_REQUIRE_TIER must be auto, bytes, load or boot, got \"$require_tier\""
+fi
 
 # pwd -P and basename, exactly as toolchain/build.sh derives them, so the
 # artifact paths below are the ones the build really wrote rather than a
@@ -199,6 +248,27 @@ case "$target" in
         ;;
 esac
 
+# ---------------------------------------------------------------------------
+# THE BEST THIS CONSOLE CAN DO, captured before anything can lower it.
+#
+# `auto` is what almost every automated caller wants and it exists so that none
+# of them has to carry a copy of the nine-console tier table. The table is
+# already HERE -- the `case` above assigned `boot`, `load` or left `bytes` --
+# and a caller spelling it out again would be the fifth copy of a
+# per-console list in this repository, in the one place whose job is to be the
+# authority on it.
+#
+# Read at this exact point for the same reason the floor is checked at the very
+# end: one line further down, the skip branches rewrite `tier`, and `auto`
+# would then require only what the run happened to achieve, which is no floor
+# at all.
+# ---------------------------------------------------------------------------
+best_tier="$tier"
+
+if [[ "$require_tier" == auto ]]; then
+    require_tier="$best_tier"
+fi
+
 if [[ -n "$boot_check" ]]; then
     if ! command -v docker >/dev/null 2>&1; then
         say "SKIPPED the $target ${tier} check -- docker is not on PATH"
@@ -218,6 +288,24 @@ fi
 # guard in this repo is written to avoid.
 # ---------------------------------------------------------------------------
 [[ "$checks" -gt 0 ]] || die "verified nothing for $game_name ($target)"
+
+# ---------------------------------------------------------------------------
+# THE FLOOR, checked after every skip above has had its chance to lower the
+# tier -- which is the only place it can be checked, since a downgrade is
+# decided by what was on the machine rather than by anything on the command
+# line.
+#
+# The message names the DOWNGRADE rather than the artifact, because that is
+# what went wrong: the game is very likely fine and the emulator image is
+# missing, and a caller told "the game failed" would go and read the game.
+# ---------------------------------------------------------------------------
+if [[ -n "$require_tier" ]] \
+    && [[ "$(tier_rank "$tier")" -lt "$(tier_rank "$require_tier")" ]]; then
+    die "$game_name ($target): asked for at least [$require_tier] evidence and
+    only reached [$tier]. The artifact passed every check that RAN -- what
+    failed is the amount of checking available, so look above for the SKIPPED
+    line naming the emulator image that is missing rather than at the game."
+fi
 
 # The tier is the point of the last line. "verified" over a byte check and
 # "verified" over a headless boot are different claims, and a caller that

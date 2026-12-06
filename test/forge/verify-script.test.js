@@ -24,6 +24,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -156,4 +157,151 @@ test('every console that can be run has a boot arm, and the rest say so', () => 
         assert.ok(armed.includes(target) || source.includes(`${target}|`),
             `${target} has no emulator and verify.sh does not say so`);
     }
+});
+
+/* ---------------------------------------------------------------------------
+ * RETROFORGE_REQUIRE_TIER -- the floor Prompt 42 needs, and the one assertion
+ * in this file that is about WHERE a line sits rather than what it says.
+ * ------------------------------------------------------------------------ */
+
+test('the tier ranking covers exactly the tiers verify.sh can print', () => {
+    /*
+     * Two lists in one file, and they are allowed to drift silently: a tier
+     * missing from `tier_rank` ranks 0, which is also what an invalid value
+     * ranks -- so the day a fourth tier is added (Prompt 41's screenshot
+     * evidence is the obvious one) and only the printing `case` learns about
+     * it, EVERY run naming that tier would be refused as a typo.
+     *
+     * Parsed out of both rather than hand-listed here, so this test cannot be
+     * the third copy of the same fact.
+     */
+    const ranked = [...source.matchAll(/^\s{8}(\w+)\)\s+printf '\d'/gm)].map((m) => m[1]);
+    const printed = [...source.matchAll(/^\s{4}(\w+)\)\s+evidence=/gm)].map((m) => m[1]);
+
+    assert.ok(printed.length >= 3,
+        `only parsed ${printed.length} tiers out of the evidence case -- the scan `
+        + 'is broken, which looks exactly like a script with no tiers');
+    assert.deepEqual(ranked.sort(), printed.sort());
+});
+
+test('the ranking orders bytes < load < boot, so the floor is a floor', () => {
+    /*
+     * The direction is the whole semantic. Reversed, `REQUIRE_TIER=bytes`
+     * would refuse a run that booted -- the strongest evidence available
+     * rejected for being too strong -- and every golden game on a developer
+     * machine with every image built would fail.
+     */
+    const ranks = Object.fromEntries(
+        [...source.matchAll(/^\s{8}(\w+)\)\s+printf '(\d)'/gm)].map((m) => [m[1], Number(m[2])]),
+    );
+    assert.ok(ranks.bytes < ranks.load, 'load must outrank bytes');
+    assert.ok(ranks.load < ranks.boot, 'boot must outrank load');
+});
+
+test('the floor is enforced AFTER every downgrade that can lower the tier', () => {
+    /*
+     * THE LOAD-BEARING ONE, and it is a position check because the defect is
+     * positional. `tier="bytes"` is assigned by the two skip branches -- no
+     * docker, and an unbuilt image -- and those are the entire reason the
+     * floor exists. A floor compared before them reads the tier the `case`
+     * OPTIMISTICALLY set and passes every time, which is indistinguishable
+     * from no floor at all and would be invisible on a machine where the
+     * images are present.
+     *
+     * Asserted as "the last downgrade comes before the comparison" rather
+     * than by line number, which drifts with every edit of the header.
+     */
+    const lastDowngrade = source.lastIndexOf('tier="bytes"');
+    const comparison = source.indexOf('tier_rank "$tier"');
+
+    assert.ok(lastDowngrade > 0, 'no tier downgrade found -- has the skip branch changed?');
+    assert.ok(comparison > 0, 'the floor comparison is gone');
+    assert.ok(comparison > lastDowngrade,
+        'the RETROFORGE_REQUIRE_TIER comparison runs BEFORE a skip can lower the '
+        + 'tier, so it would pass a downgraded run -- which is the hole it exists to close');
+});
+
+test('`auto` resolves BEFORE a skip can lower the tier', () => {
+    /*
+     * THE WHOLE POINT OF `auto`, and positional for the same reason the floor
+     * comparison is.
+     *
+     * `auto` means "the best tier this console can reach", which this script
+     * already knows -- its emulator `case` assigns boot/load/bytes. Resolved
+     * one line too late, after the two `tier="bytes"` downgrades, it would
+     * require only what the run happened to achieve. That is not a weaker
+     * floor, it is NO floor: every run would satisfy it, and every caller
+     * passing `auto` would believe it had one.
+     *
+     * Asserted as "best_tier is captured before the last downgrade", so the
+     * line order is what the test reads rather than a paraphrase of it.
+     */
+    const capture = source.indexOf('best_tier="$tier"');
+    const resolve = source.indexOf('require_tier="$best_tier"');
+    const lastDowngrade = source.lastIndexOf('tier="bytes"');
+
+    assert.ok(capture > 0, 'best_tier is not captured at all, so `auto` has no table to read');
+    assert.ok(resolve > capture, '`auto` is resolved before the best tier is known');
+    assert.ok(resolve < lastDowngrade,
+        '`auto` resolves AFTER a skip can lower the tier, so it requires only what '
+        + 'the run achieved -- which is no floor at all, for every caller that uses it');
+});
+
+test('`auto` is the form callers use, so it must not read as a typo', () => {
+    /*
+     * `auto` exists so that no caller carries a copy of the nine-console tier
+     * table -- there are already four per-console lists in this repository and
+     * the one place that should not need a fifth is the script that owns the
+     * tiers. If the validator refused it, every one of those callers would die
+     * on a message about an invalid value.
+     *
+     * Run rather than scanned, and paired with the refusal of a real typo so
+     * that a validator which accepted everything could not satisfy it.
+     */
+    const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
+    const run = (tier) => spawnSync('./scripts/verify.sh', ['templates', 'wii'], {
+        cwd: repoRoot,
+        encoding: 'utf8',
+        env: { ...process.env, RETROFORGE_REQUIRE_TIER: tier },
+    });
+
+    /* `auto` gets PAST validation and dies on the artifact, like an unset
+     * floor does -- which is how you can tell it was accepted. */
+    assert.match(run('auto').stderr, /nothing to verify/);
+
+    /* And the control. */
+    const bad = run('autmo');
+    assert.equal(bad.status, 1);
+    assert.match(bad.stderr, /must be auto, bytes, load or boot, got "autmo"/);
+});
+
+test('an unset floor changes nothing, and an unknown one is refused', () => {
+    /*
+     * Run rather than scanned, because this is the one branch reachable with
+     * no artifact and no emulator image: the validation sits above the
+     * artifact check on purpose, so a typo is reported as a typo instead of
+     * as a missing file for a game that was never the problem.
+     *
+     * `templates` is passed only because the script needs an existing
+     * directory to get that far; nothing in it is read.
+     */
+    const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
+    const run = (tier) => spawnSync('./scripts/verify.sh', ['templates', 'wii'], {
+        cwd: repoRoot,
+        encoding: 'utf8',
+        env: { ...process.env, RETROFORGE_REQUIRE_TIER: tier },
+    });
+
+    const bad = run('screenshot');
+    assert.equal(bad.status, 1);
+    assert.match(bad.stderr, /must be auto, bytes, load or boot, got "screenshot"/);
+
+    /*
+     * And the control: with the variable empty the script gets PAST that
+     * check and dies on the artifact instead. Without this half, a validator
+     * that refused everything would look identical.
+     */
+    const unset = run('');
+    assert.equal(unset.status, 1);
+    assert.match(unset.stderr, /nothing to verify/);
 });

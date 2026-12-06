@@ -131,7 +131,15 @@ ENV HOME=/tmp
 # CLAUDE.md's original-content-only rule is a legal boundary rather than a
 # style preference. A real GBDK ROM carries them because its crt0 writes them,
 # exactly as devkitARM writes the GBA's -- that is the toolchain's business,
-# not this repository's. scripts/check-gb.py makes the same call and says so.
+# not this repository's. scripts/check-gba.py makes the same call and says so
+# in its own docstring, for the GBA's 156-byte version of the same bitmap --
+# and it catches an ALL-ZERO logo area, which means no crt0 header was linked
+# at all and needs none of Nintendo's bytes to detect.
+#
+# (This line used to name `scripts/check-gb.py`, which has never existed: the
+# Game Boy is blocked on soft-float and so was never given a byte oracle. A
+# citation to a file nobody can open reads as corroboration and provides
+# none.)
 #
 # SO THE DIFFERENTIAL IS BETWEEN TWO MODELS, NOT TWO CARTRIDGES. The same ROM
 # is run as a DMG and as a CGB, and the two boot ROMs draw different things.

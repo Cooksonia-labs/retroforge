@@ -102,6 +102,42 @@ test('the record has exactly the fifteen specified keys, in order', () => {
     assert.ok(raw.endsWith('\n'), 'it is a file people cat; it needs a trailing newline');
 });
 
+test('forge-smoke.sh\'s hand-written key pin has not gone stale again', () => {
+    /*
+     * A FOURTH COPY OF THE SCHEMA, and it stays hand-written on purpose. Its
+     * own comment makes the argument and the argument is right: a pin that
+     * reads GAME_JSON_KEYS agrees with whatever anybody changed it to, which
+     * is not a pin.
+     *
+     * What was wrong is that nothing could SEE it drift. That stage is
+     * macOS-only and opt-in behind SMOKE_DEEP=1, so its list has gone stale
+     * three times -- seven keys after Prompt 23 added remixCount, eleven after
+     * costUsd and tokens arrived, and then wrong in a NAME as well as a count
+     * once Prompt 46 replaced `target` with `targets` and Prompt 44 added
+     * `keySource`. Each time it was discovered by somebody finally running the
+     * stage, prompts later; its own comment predicted the second one exactly
+     * and did not prevent the third.
+     *
+     * So the independent copy keeps doing its job and this -- which runs in CI
+     * on every push -- is what makes its drift visible in under a minute. The
+     * names are parsed out of the shell script rather than restated here,
+     * because restating them would make this the FIFTH copy.
+     */
+    const smoke = readFileSync(new URL('../../scripts/forge-smoke.sh', import.meta.url), 'utf8');
+
+    const block = /^want = \[([\s\S]*?)\]$/m.exec(smoke);
+    assert.ok(block,
+        'the `want = [...]` key list is gone from scripts/forge-smoke.sh -- if the '
+        + 'pin was deliberately removed, delete this test in the same change rather '
+        + 'than leaving it unable to find what it guards');
+
+    const pinned = [...block[1].matchAll(/"([a-zA-Z]+)"/g)].map((m) => m[1]);
+    assert.ok(pinned.length > 3,
+        `parsed ${pinned.length} names out of the pin -- the scan is broken, which `
+        + 'looks exactly like a script with no pin');
+    assert.deepEqual(pinned, GAME_JSON_KEYS);
+});
+
 test('forge and the server agree on what the three visibility levels are', () => {
     /*
      * The list is duplicated because forge/ must not import from server/, so

@@ -42,6 +42,32 @@
 # (vdp.c:524) with no way to get the picture out, so a game that writes
 # plausible-looking nonsense to the VDP passes. Checking the PICTURE is Prompt
 # 41's job.
+#
+# AND IT IS NOT A BLANKNESS CHECK, WHICH IS WORTH STATING IN NUMBERS BECAUSE
+# THE OPPOSITE IS EASY TO ASSUME. Prompt 42 needed "a game that compiles and
+# boots blank must fail" and reached for this gate as the one proxy in the
+# repository that might deliver it. It does not. Measured against a real forged
+# nine-console game, 600 frames each:
+#
+#   the game as forged                            107,001 bytes   178/frame
+#   with draw_rect() made a no-op                 106,142 bytes   177/frame
+#   with ALL SIX draw entry points no-ops          84,328 bytes   140/frame
+#   --- the floor this script enforces             24,000 bytes    40/frame
+#   a ROM that only branches to itself              4,836 bytes     8/frame
+#
+# The third row is a GENUINELY BLANK SCREEN -- draw_clear, draw_rect,
+# draw_frame, draw_disc, draw_veil and draw_glyph_cell all returning
+# immediately, with draw_init and draw_flush left intact so the VDP is still
+# configured and the frame still presented. It passes this gate with 3.5x the
+# required headroom, because what the event log mostly contains is SGDK's own
+# per-frame bookkeeping, the sprite table and the scroll writes that
+# draw_flush performs whether or not anything was put in the buffer.
+#
+# So the 20x gap this floor sits in is between RUNNING and STOPPED, not between
+# DRAWING and NOT DRAWING. That is still the strongest signal any console here
+# gives -- it is the only one that can fail a ROM which boots and then does
+# nothing -- and it must not be read as more. A frame dump is the only thing
+# that answers the blankness question, and nothing in this repository has one.
 # ---------------------------------------------------------------------------
 set -euo pipefail
 

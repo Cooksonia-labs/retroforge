@@ -176,7 +176,29 @@ while IFS=$'\t' read -r name target path ref; do
     fi
 
     # 4. VERIFY the artifact with the same script a forged game gets.
-    if ! "$REPO_ROOT/scripts/verify.sh" "$game" "$target" \
+    #
+    # RETROFORGE_REQUIRE_TIER=auto, AND WITHOUT IT THIS STEP STOPS ASKING ITS
+    # QUESTION THE FIRST TIME A CI IMAGE BUILD FAILS.
+    #
+    # verify.sh reports three tiers of evidence and DEGRADES silently: when
+    # docker is absent or an emulator image is not built, it says SKIPPED, drops
+    # the tier to `bytes` and exits 0. So the exit code alone cannot tell "mGBA
+    # ran this ROM for 600 frames" from "nobody ran it" -- and this gate would
+    # pass eleven goldens on header parses alone while printing
+    # `VERIFIED [bytes]` eleven times into a 116-minute log, where nobody is
+    # reading.
+    #
+    # `auto` means "the best tier this console can reach", which verify.sh
+    # already knows: its own `case` assigns boot/load/bytes before any skip can
+    # lower it. Deliberately not a per-entry `tier` field in the manifest, and
+    # deliberately not a table here -- the tier a console can reach is a fact
+    # about the console, and this repository has paid repeatedly for
+    # per-console lists kept in more than one place.
+    #
+    # It costs nothing on the four consoles with no emulator: `auto` resolves
+    # to `bytes` for wii, gc, ps1 and dreamcast, which is what they already
+    # got. Measured on all three tiers rather than reasoned about.
+    if ! RETROFORGE_REQUIRE_TIER=auto "$REPO_ROOT/scripts/verify.sh" "$game" "$target" \
             > "$scratch/verify.log" 2>&1; then
         say "FAILED to verify $name -- the last 12 lines:"
         tail -12 "$scratch/verify.log" | sed 's/^/    /'

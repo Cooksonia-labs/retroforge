@@ -158,6 +158,18 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # FULL HISTORY, for scripts/check-golden.sh. Prompt 42's golden games
+          # are pinned at commits and materialised with `git archive <ref>`,
+          # and actions/checkout defaults to fetch-depth 1 -- where that exits
+          # 128 with "fatal: not a valid object name". Proven against a
+          # `git clone --depth 1` rather than assumed.
+          #
+          # The `static` job above deliberately does NOT set this: it runs with
+          # SMOKE_DOCKER=skip, which skips the whole Docker half of smoke.sh
+          # including the golden gate, so it has no use for the history and no
+          # reason to pay for it. The pack is small either way.
+          fetch-depth: 0
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:

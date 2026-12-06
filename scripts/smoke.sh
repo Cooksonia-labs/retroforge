@@ -1517,6 +1517,26 @@ toolchain_build() {
     # ---------------------------------------------------------------------
     ./scripts/check-art-build.sh
 
+    # ---------------------------------------------------------------------
+    # THE GOLDEN GAMES -- Prompt 42's first gate.
+    #
+    # Eleven games' source, PINNED AT A COMMIT, rebuilt against today's
+    # shared layer and toolchain and then verify.sh'd. A change under
+    # toolchain/, templates/ or templates/common/ that breaks OLD game code
+    # cannot land silently.
+    #
+    # Here rather than earlier because the images are warm by now: a golden
+    # build is 2-5 seconds against a built toolchain and most of an hour
+    # against a cold one. It is the same reason check-model-build.sh and
+    # check-art-build.sh sit in this stage.
+    #
+    # NOT a copy of the templates. The gate materialises each entry with
+    # `git archive <ref>`, which is why ci.yml sets fetch-depth: 0 -- a
+    # shallow checkout cannot see an old commit and the script refuses rather
+    # than skipping. tests/golden/manifest.json has the whole argument.
+    # ---------------------------------------------------------------------
+    ./scripts/check-golden.sh
+
     # The three non-devkitPPC consoles, each from its own tree. Only top-down
     # is ported to any of them; the other two templates need an aiming device
     # these pads do not have, or simply have not been ported yet.

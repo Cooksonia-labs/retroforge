@@ -32,7 +32,7 @@ logic out of `templates/top-down/source` against its own `config.h`.
 | `wii` | devkitPPC + libogc | `retroforge/toolchain` | `templates/` | `boot.dol` | none — Dolphin cannot be driven here |
 | `gc` | the same | the same | the same | `boot.dol` | none |
 | `ps1` | PSn00bSDK (CMake) | `retroforge/toolchain-ps1` | `templates-ps1/` | `.bin`/`.cue` | DuckStation, not yet wired |
-| `gba` | devkitARM + libtonc | `retroforge/toolchain-gba` | `templates-gba/` | `.gba` | **mGBA, headless — liveness** |
+| `gba` | devkitARM + libtonc | `retroforge/toolchain-gba` | `templates-gba/` | `.gba` | **mGBA — liveness, and a PICTURE under Xvfb** |
 | `psp` | pspdev/PSPSDK | `retroforge/toolchain-psp` | `templates-psp/` | `EBOOT.PBP` | **PPSSPP, headless — liveness** |
 | `genesis` | SGDK | `retroforge/toolchain-genesis` | `templates-genesis/` | `.gen` | **BlastEm, headless — liveness AND VDP activity** |
 | `n64` | libdragon | `retroforge/toolchain-n64` | `templates-n64/` | `.z64` | **mupen64plus — LOAD only; no emulator here can boot it** |
@@ -88,16 +88,50 @@ Nine rules that are not guesses:
     their value assertions because those also catch a careless retune, which a
     marker cannot. Any future console that shares a resolution with an
     existing one needs the marker too.
-- **No gate here sees the PICTURE, on any console.** Four of the nine can be
-  RUN -- mGBA boots a `.gba` for 600 frames, PPSSPP boots an `EBOOT.PBP` under
-  a timeout, BlastEm boots a `.gen` for 600 frames, DeSmuME executes a `.nds`
-  for ten seconds -- and that is liveness, not output. The Dreamcast has NO
-  emulator wired up at all, and that is budget rather than a blocker: Flycast
-  is a large SDL/OpenGL build and lxdream, which does have `-H` and `-t`, was
-  last released in 2011. Neither has been attempted, so nothing is claimed
-  about either. PPSSPP's `--screenshot-save` exists only on its master branch;
-  the pinned release's `--screenshot` sets a comparison reference and cannot
-  write a frame out. A screenshot harness is Prompt 41's.
+- **ONE gate now sees the PICTURE, and it is the GBA's. The other eight still
+  do not.** This line read "no gate here sees the PICTURE, on any console"
+  from Prompt 31 until Prompt 41, and the correction is narrow on purpose.
+  Four of the nine can be RUN -- mGBA boots a `.gba` for 600 frames, PPSSPP
+  boots an `EBOOT.PBP` under a timeout, BlastEm boots a `.gen` for 600 frames,
+  DeSmuME executes a `.nds` for ten seconds -- and for three of those four
+  that is still liveness, not output.
+  - **What the GBA gets, measured.** `retroforge/mgba` carries the SDL
+    frontend alongside `mgba-perf`, and `scripts/capture-frames.sh` runs it
+    under Xvfb and takes its window with `xwd`. `templates-gba/top-down`
+    captures as a 240x160 frame with 5 distinct colours and 10.85% coverage,
+    byte-identical across two captures five seconds apart, 93.06% of whose
+    pixels change when an A press is injected.
+    `scripts/check-screenshot.py` is the arithmetic and
+    `./scripts/verify.sh --picture <dir> gba` is how to ask.
+  - **`--picture` IS OPT-IN and the default is unchanged**, because
+    `check-golden.sh` puts eleven pinned games through `verify.sh` and
+    `forge/run.js` reaches it on every forge. `make verify` is the one caller
+    that asks; `picture` is simply rank 4 above `boot` in `tier_rank`, so
+    `RETROFORGE_REQUIRE_TIER=auto` demands it exactly when one was requested.
+  - **`xdotool key --window` DOES NOT WORK AND LOOKS LIKE IT DOES** -- it
+    sends XSendEvent and SDL ignores synthetic events, so twenty presses
+    changed nothing and the honest reading was "this game ignores input".
+    Plain `xdotool key` is XTEST and needs `windowfocus --sync`, there being
+    no window manager. And the SETTLE must be generous: the xclock control
+    came back with ONE colour at two seconds and 199 at four, so a capture
+    taken too early is indistinguishable from a game that draws nothing.
+  - **BlastEm CANNOT be driven windowed, so the Mega Drive did not follow.**
+    Measured twice with xvfb, x11-apps, xdotool, netpbm, fontconfig,
+    fonts-dejavu-core and a software Mesa all installed: it installs no GL
+    shader data (`Failed to open shader file default.v.glsl`) and, once a font
+    is available, crashes in its own bundled UI font rasteriser
+    (`nuklear_ui/nuklear.h:10506: nk_tt__rasterize_sorted_edges: Assertion
+    'z->ey >= scan_y_top' failed`). Patching an emulator is refused on the
+    N64's ground: a judge modified until the thing it judges passes has
+    stopped being a judge.
+  - The Dreamcast has NO emulator wired up at all, and that is budget rather
+    than a blocker: Flycast is a large SDL/OpenGL build and lxdream, which
+    does have `-H` and `-t`, was last released in 2011. Neither has been
+    attempted, so nothing is claimed about either. PPSSPP's
+    `--screenshot-save` exists only on its master branch; the pinned
+    release's `--screenshot` sets a comparison reference and cannot write a
+    frame out -- and the inverted assertion its header proposed cannot work
+    either, for the reason `check-psp-boot.sh` now records.
   - **The Mega Drive's gate gets one step closer, and it is not a
     screenshot.** BlastEm's `-e` writes a log of HARDWARE EVENTS from its VDP,
     PSG and YM models, so the gate can tell a game that kept driving the video

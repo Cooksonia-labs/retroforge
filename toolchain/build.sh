@@ -65,8 +65,10 @@ readonly DEFAULT_IMAGE_PSP="retroforge/toolchain-psp:dev"
 readonly DEFAULT_IMAGE_GENESIS="retroforge/toolchain-genesis:dev"
 readonly DEFAULT_IMAGE_N64="retroforge/toolchain-n64:dev"
 
-readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+readonly SCRIPT_DIR
+REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
+readonly REPO_ROOT
 # Set once the target is known and validated -- see the per-toolchain note
 # above. Not `readonly` at declaration because $target is parsed below it.
 IMAGE=""

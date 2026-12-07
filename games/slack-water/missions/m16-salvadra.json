@@ -1,0 +1,656 @@
+{
+ "id": "m16-salvadra",
+ "chapter": 16,
+ "kind": "hub",
+ "title": "Salvadra",
+ "codename": "Operation Slack Water — 16 of 21",
+ "setting": "Salvadra old town · 20:30 · clear",
+ "briefing": [
+  "Salvadra: lime-washed lanes, music from the cafés, and the Marrow Line's money in every one of them.",
+  "Walk the old town. Talk to the people who know where the rifles go, and find which room Dima Rusk sleeps in."
+ ],
+ "outro": "Rusk is two streets away. Tomorrow night he pays Voss's man at the night market.",
+ "start_facing": -90,
+ "ambient": 0.1,
+ "moonlight": 0.22,
+ "atmosphere": {
+  "sky": "warm_night",
+  "rain": 0.0,
+  "fog": 0.004,
+  "ground": "cobble",
+  "wall": "whitewash",
+  "floor": "tile",
+  "horizon": "town"
+ },
+ "gear": {
+  "pellets": 0,
+  "noisemakers": 0
+ },
+ "rules": {
+  "hub": true,
+  "max_alarms": 99
+ },
+ "map": [
+  "##############################################",
+  "#p,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,#######,,,,,,,,,,,,,,,,,,,,,,,,,,#######,,#",
+  "#,,#.....#,,,,,,,,,,,,,,,,,,,,,,,,,,#.....#,,#",
+  "#,,#.....d,,,,,,,,,,cc,,,,,,,,,,,,,,d.....#,,#",
+  "#,,#.....#,,,,,,,,,,cc,,,,,,,,,,,,,,#.....#,,#",
+  "#,,#######,,,,,,,,,,,,,,,,,,,,,,,,,,#######,,#",
+  "#,,,,,,,,,,,,,,,,,,,,|,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,cc,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,cc,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#==========,,,,,,,,,,,,,,,,,,,,,,,,==========#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,X#",
+  "##############################################"
+ ],
+ "lights": [
+  {
+   "cell": [
+    5,
+    2
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    22,
+    2
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    39,
+    2
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    6,
+    4
+   ],
+   "range": 6.5,
+   "strength": 0.9,
+   "color": "#ffe2bf"
+  },
+  {
+   "cell": [
+    39,
+    6
+   ],
+   "range": 6.5,
+   "strength": 0.9,
+   "color": "#ffe2bf"
+  },
+  {
+   "cell": [
+    5,
+    12
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    38,
+    12
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  }
+ ],
+ "guards": [
+  {
+   "name": "A waiter",
+   "route": [
+    [
+     16,
+     3
+    ],
+    [
+     31,
+     3
+    ]
+   ],
+   "wait": 3.0,
+   "civilian": true,
+   "look": "man_blue_tee"
+  },
+  {
+   "name": "A couple",
+   "route": [
+    [
+     12,
+     8
+    ],
+    [
+     30,
+     8
+    ]
+   ],
+   "wait": 4.0,
+   "civilian": true,
+   "look": "man_hoodie"
+  },
+  {
+   "name": "A grandmother",
+   "route": [
+    [
+     9,
+     11
+    ],
+    [
+     34,
+     11
+    ]
+   ],
+   "wait": 5.0,
+   "civilian": true,
+   "look": "man_striped_polo"
+  },
+  {
+   "name": "A boy",
+   "route": [
+    [
+     31,
+     3
+    ],
+    [
+     30,
+     8
+    ]
+   ],
+   "wait": 3.0,
+   "civilian": true,
+   "look": "woman_hoodie"
+  },
+  {
+   "name": "A guitarist",
+   "route": [
+    [
+     12,
+     8
+    ],
+    [
+     9,
+     11
+    ]
+   ],
+   "wait": 4.0,
+   "civilian": true,
+   "look": "dock_worker"
+  },
+  {
+   "name": "A tourist",
+   "route": [
+    [
+     16,
+     3
+    ],
+    [
+     34,
+     11
+    ]
+   ],
+   "wait": 5.0,
+   "civilian": true,
+   "look": "man_fishing_vest"
+  },
+  {
+   "name": "A fisherman",
+   "route": [
+    [
+     30,
+     8
+    ],
+    [
+     9,
+     11
+    ]
+   ],
+   "wait": 3.0,
+   "civilian": true,
+   "look": "man_grey_shirt"
+  },
+  {
+   "name": "A girl",
+   "route": [
+    [
+     31,
+     3
+    ],
+    [
+     12,
+     8
+    ]
+   ],
+   "wait": 4.0,
+   "civilian": true,
+   "look": "woman_pink_blouse"
+  },
+  {
+   "name": "A street cleaner",
+   "route": [
+    [
+     9,
+     11
+    ],
+    [
+     16,
+     3
+    ]
+   ],
+   "wait": 5.0,
+   "civilian": true,
+   "look": "man_white_tee"
+  },
+  {
+   "name": "A priest",
+   "route": [
+    [
+     34,
+     11
+    ],
+    [
+     12,
+     8
+    ]
+   ],
+   "wait": 3.0,
+   "civilian": true,
+   "look": "woman_brown_jacket"
+  }
+ ],
+ "cameras": [],
+ "objectives": [
+  {
+   "id": "daniel",
+   "type": "talk",
+   "who": "Daniel Okafor",
+   "text": "Daniel is upstairs at Café Arros",
+   "verb": "Talk to Daniel",
+   "facing": 180,
+   "cell": [
+    6,
+    5
+   ],
+   "scenes": [
+    {
+     "stage": "mission",
+     "time": "Café Arros, upstairs · 21:30",
+     "weather": "clear",
+     "cast": [
+      "Tomas Hale",
+      "Daniel Okafor"
+     ],
+     "beats": [
+      {
+       "who": "Daniel Okafor",
+       "line": "Benny has a phone. I could call her. Just to say I'm not dead.",
+       "do": "talk_nervous",
+       "shot": "medium"
+      },
+      {
+       "who": "Tomas Hale",
+       "line": "Sallow has the Lantern Office watched. Every call that goes there, Brask hears.",
+       "do": "talk",
+       "shot": "close"
+      },
+      {
+       "who": "Daniel Okafor",
+       "line": "She gave your wife's address away for me. She should at least know it worked.",
+       "do": "talk_sad",
+       "shot": "close"
+      },
+      {
+       "who": "choice",
+       "line": "Daniel is holding Benny's phone.",
+       "do": "idle",
+       "shot": "auto",
+       "options": [
+        {
+         "text": "\"Call her. She should hear it from you.\"",
+         "set": "daniel_called"
+        },
+        {
+         "text": "\"Not yet. If Sallow hears you're alive, he'll use her to find you.\"",
+         "set": "daniel_waits"
+        }
+       ]
+      },
+      {
+       "who": "Daniel Okafor",
+       "line": "Mum? Mum, it's me. No -- no, I'm all right. I'm all right.",
+       "do": "phone",
+       "shot": "close",
+       "if": "daniel_called"
+      },
+      {
+       "who": "Daniel Okafor",
+       "line": "Okay. Not yet. But when we're home, I'm the one who tells her.",
+       "do": "talk_sad",
+       "shot": "close",
+       "if": "daniel_waits"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "mira",
+   "type": "talk",
+   "who": "Mira Castell",
+   "text": "Meet Mira Castell in the plaza",
+   "verb": "Talk to Mira",
+   "facing": 0,
+   "cell": [
+    19,
+    10
+   ],
+   "scenes": [
+    {
+     "stage": "mission",
+     "time": "Rua das Flores · 20:40",
+     "weather": "clear",
+     "cast": [
+      "Tomas Hale",
+      "Mira Castell"
+     ],
+     "beats": [
+      {
+       "who": "Mira Castell",
+       "line": "The trucks load at the old customs quay at night and go up to the rail yard at Varga.",
+       "do": "talk",
+       "shot": "medium"
+      },
+      {
+       "who": "Mira Castell",
+       "line": "From Varga a train takes them over the pass to the border, and then to whoever is losing a war this year.",
+       "do": "talk",
+       "shot": "close"
+      },
+      {
+       "who": "Tomas Hale",
+       "line": "You've seen the trucks?",
+       "do": "listen",
+       "shot": "close"
+      },
+      {
+       "who": "Mira Castell",
+       "line": "I have seen everything, and printed half of it. Ask Tome on the harbour wall. He counts them.",
+       "do": "talk",
+       "shot": "two"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "register",
+   "type": "collect",
+   "text": "Check the Hotel Miramar's register",
+   "verb": "Read the register",
+   "note": "Room 9 -- D. Rusk -- arrived Tuesday -- 'a quiet room, away from the stairs'",
+   "note_from": "Hotel Miramar",
+   "cell": [
+    39,
+    5
+   ]
+  },
+  {
+   "id": "tome",
+   "type": "talk",
+   "who": "Tome Ruas",
+   "text": "Find the fisherman who counts the trucks, on the harbour wall",
+   "verb": "Talk to Tome",
+   "facing": 0,
+   "cell": [
+    32,
+    14
+   ],
+   "scenes": [
+    {
+     "stage": "mission",
+     "time": "The harbour wall · 21:00",
+     "weather": "clear",
+     "cast": [
+      "Tomas Hale",
+      "Tome Ruas"
+     ],
+     "beats": [
+      {
+       "who": "Tome Ruas",
+       "line": "Eleven trucks last Friday. Long crates. Too heavy for fish, too careful for furniture.",
+       "do": "talk",
+       "shot": "medium"
+      },
+      {
+       "who": "Tomas Hale",
+       "line": "Where do they go?",
+       "do": "talk",
+       "shot": "close"
+      },
+      {
+       "who": "Tome Ruas",
+       "line": "Up the hill road. To the trains. Everything goes to the trains.",
+       "do": "thoughtful",
+       "shot": "close"
+      },
+      {
+       "who": "Tome Ruas",
+       "line": "My son drives one. He doesn't ask. Nobody here asks. That is how you keep a son.",
+       "do": "talk_sad",
+       "shot": "two"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "exit",
+   "type": "extract",
+   "requires": [
+    "daniel",
+    "mira",
+    "register",
+    "tome"
+   ],
+   "text": "Back to Café Arros by the harbour steps (east)",
+   "cell": [
+    44,
+    14
+   ]
+  }
+ ],
+ "pickups": [],
+ "radio": [],
+ "cutscenes": {
+  "intro": [
+   {
+    "stage": "cafe",
+    "time": "Café Arros · 19:00",
+    "weather": "clear",
+    "cast": [
+     "Tomas Hale",
+     "Daniel Okafor",
+     "Benny Arros"
+    ],
+    "beats": [
+     {
+      "who": "caption",
+      "line": "Salvadra.",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 3.0
+     },
+     {
+      "who": "Benny Arros",
+      "line": "You came out of the sea with nothing and a policeman's badge. I don't want to know which of you is the policeman.",
+      "do": "talk",
+      "shot": "medium",
+      "mood": "warm"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Neither of us, now.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Benny Arros",
+      "line": "Good. Upstairs. There is soup. There is a shower that works if you are kind to it.",
+      "do": "talk",
+      "shot": "close",
+      "mood": "warm"
+     },
+     {
+      "who": "Daniel Okafor",
+      "line": "Why are you helping us?",
+      "do": "talk_nervous",
+      "shot": "close"
+     },
+     {
+      "who": "Benny Arros",
+      "line": "Because the ship you came on killed my nephew's village. Not the ship. What was in it.",
+      "do": "talk_sad",
+      "shot": "close"
+     },
+     {
+      "who": "Benny Arros",
+      "line": null,
+      "do": "thoughtful",
+      "shot": "wide",
+      "hold": 2.0
+     }
+    ]
+   },
+   {
+    "stage": "oldtown",
+    "time": "Rua das Flores · 20:20",
+    "weather": "clear",
+    "cast": [
+     "Tomas Hale",
+     "Mira Castell"
+    ],
+    "beats": [
+     {
+      "who": "Mira Castell",
+      "line": "The Corvina. Benny says you were on her. Nobody is ever on her twice.",
+      "do": "talk",
+      "shot": "medium"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Who are you?",
+      "do": "listen",
+      "shot": "close"
+     },
+     {
+      "who": "Mira Castell",
+      "line": "Mira Castell. I write about Halden Voss for a paper nobody reads, and he has me followed for it, so he reads it.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Voss.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Mira Castell",
+      "line": "He owns the Marrow Line. The ships, the trucks, the train over the Varga pass. And a little island where nobody can hear anything.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Mira Castell",
+      "line": "Your harbour commissioner isn't the top of anything, Mr Hale. He's a customer.",
+      "do": "talk",
+      "shot": "two"
+     }
+    ]
+   }
+  ],
+  "outro": [
+   {
+    "stage": "oldtown",
+    "time": "Rua das Flores · 23:10",
+    "weather": "clear",
+    "cast": [
+     "Tomas Hale",
+     "Mira Castell",
+     "Daniel Okafor"
+    ],
+    "beats": [
+     {
+      "who": "Mira Castell",
+      "line": "Rusk is at the Miramar, room nine. Tomorrow night he pays Voss's man at the night market.",
+      "do": "talk",
+      "shot": "medium"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Then tomorrow night I'll be at the night market.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Daniel Okafor",
+      "line": "My mother's voice. She sounded a hundred years old.",
+      "do": "talk_sad",
+      "shot": "close",
+      "if": "daniel_called"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "She'll get younger.",
+      "do": "talk",
+      "shot": "close",
+      "if": "daniel_called"
+     },
+     {
+      "who": "Daniel Okafor",
+      "line": "She still thinks I'm in a cell. Every night I don't call, she thinks it.",
+      "do": "talk_sad",
+      "shot": "close",
+      "if": "daniel_waits"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Every night you don't call, Sallow doesn't know where you are.",
+      "do": "talk",
+      "shot": "close",
+      "if": "daniel_waits"
+     },
+     {
+      "who": "Mira Castell",
+      "line": "Rusk knows your face, Mr Hale. When he sees you, he will run.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Good. I used to be fast.",
+      "do": "shrug",
+      "shot": "two"
+     }
+    ]
+   }
+  ]
+ }
+}

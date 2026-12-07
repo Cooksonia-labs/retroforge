@@ -27,7 +27,20 @@ test('there are Godot templates to check', () => {
 });
 
 for (const TEMPLATE of TEMPLATES) {
-    test(`${TEMPLATE}: the web preset keeps threads off and tests/ out of the build`, () => {
+    /* A template is a browser game unless its project.godot says, in so many
+     * words, that it is DESKTOP ONLY -- the cinematic one is, because 2K-
+     * textured motion-captured people are too heavy for a page. Saying so is
+     * the only way out of the web checks, so the web build cannot be dropped
+     * by accident. */
+    const desktopOnly = /DESKTOP ONLY/.test(read(`${TEMPLATE}/project.godot`));
+
+    test(`${TEMPLATE}: is a browser game, or says it is desktop-only and has no Web preset`, () => {
+        const preset = read(`${TEMPLATE}/export_presets.cfg`);
+        assert.equal(/^platform="Web"$/m.test(preset), !desktopOnly);
+        if (desktopOnly) assert.match(preset, /^platform="Linux"$/m, 'a desktop-only game still exports for desktops');
+    });
+
+    test(`${TEMPLATE}: the web preset keeps threads off and tests/ out of the build`, { skip: desktopOnly }, () => {
         const preset = read(`${TEMPLATE}/export_presets.cfg`);
         assert.match(preset, /^platform="Web"$/m);
         assert.match(preset, /^variant\/thread_support=false$/m);
@@ -36,7 +49,7 @@ for (const TEMPLATE of TEMPLATES) {
         }
     });
 
-    test(`${TEMPLATE}: the browser gets the Compatibility renderer`, () => {
+    test(`${TEMPLATE}: the browser gets the Compatibility renderer`, { skip: desktopOnly }, () => {
         const project = read(`${TEMPLATE}/project.godot`);
         const web = /^renderer\/rendering_method\.web="gl_compatibility"$/m.test(project);
         const all = /^renderer\/rendering_method="gl_compatibility"$/m.test(project);

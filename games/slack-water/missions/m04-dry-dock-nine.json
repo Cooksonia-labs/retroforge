@@ -1,0 +1,407 @@
+{
+ "id": "m04-dry-dock-nine",
+ "chapter": 4,
+ "kind": "stealth",
+ "title": "Dry Dock Nine",
+ "codename": "Operation Slack Water — 4 of 21",
+ "setting": "Dry dock 9, the old shipyard · 03:10 · rain",
+ "briefing": [
+  "Every door in dry dock nine is locked: Rusk doesn't trust the people he pays. Pick them.",
+  "The crane log is kept on paper in the dock office, south of the yard. Paper can't be wiped."
+ ],
+ "outro": "The log names the operator who loaded every unscanned container.",
+ "start_facing": 0,
+ "ambient": 0.05,
+ "moonlight": 0.1,
+ "atmosphere": {
+  "sky": "night",
+  "rain": 0.8
+ },
+ "gear": {
+  "pellets": 6,
+  "noisemakers": 2
+ },
+ "rules": {
+  "max_alarms": 3
+ },
+ "map": [
+  "##########################################",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,p,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,#########D#####,,,,,,,,#######D######,#",
+  "#,,#.............#,,,,,,,,#............#,#",
+  "#,,#..s.s........#,,,TT,,,#............#,#",
+  "#,,#..s.s........D,,,,,,,,D........k...#,#",
+  "#,,#.............#,,,,,,,,#.....k......#,#",
+  "#,,#######d#######,,,,,,,,#####d########,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,ccc,,,,,,,,,,===========,,,,,,,,,,ccc,#",
+  "#,,ccc,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,ccc,#",
+  "#,,,,,,,,,,,#######D###########,,,,,,,,,,#",
+  "#,,,,,,,,,,,#.................#,,,,,,,,,,#",
+  "#,,,,,,,,,,,#..k..............#,,,,,,,,,,#",
+  "#,,,,,,,,,,,#.........k.......D,,,,,,,,,,#",
+  "#,,TT,,,,,,,#.................#,,,,,,,,,,#",
+  "#,,,,,,,,,,,###################,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,X,#",
+  "##########################################"
+ ],
+ "lights": [
+  {
+   "cell": [
+    8,
+    2
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    32,
+    2
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    9,
+    5
+   ],
+   "range": 6.5,
+   "strength": 0.9,
+   "color": "#ffe2bf"
+  },
+  {
+   "cell": [
+    35,
+    5
+   ],
+   "range": 6.5,
+   "strength": 0.9,
+   "color": "#ffe2bf"
+  },
+  {
+   "cell": [
+    22,
+    10
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    5,
+    15
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    22,
+    15
+   ],
+   "range": 6.5,
+   "strength": 0.9,
+   "color": "#ffe2bf"
+  }
+ ],
+ "guards": [
+  {
+   "name": "Rourke",
+   "route": [
+    [
+     15,
+     3
+    ],
+    [
+     36,
+     3
+    ]
+   ],
+   "wait": 2.5,
+   "flashlight": true
+  },
+  {
+   "name": "Imrie",
+   "route": [
+    [
+     13,
+     6
+    ]
+   ],
+   "facing": 180
+  },
+  {
+   "name": "Pask",
+   "route": [
+    [
+     29,
+     6
+    ]
+   ],
+   "facing": 90
+  },
+  {
+   "name": "Lund",
+   "route": [
+    [
+     6,
+     11
+    ],
+    [
+     35,
+     11
+    ]
+   ],
+   "wait": 2.0
+  },
+  {
+   "name": "Cottar",
+   "route": [
+    [
+     18,
+     16
+    ]
+   ],
+   "facing": -90
+  },
+  {
+   "name": "Vane",
+   "route": [
+    [
+     34,
+     17
+    ]
+   ],
+   "facing": 90
+  }
+ ],
+ "cameras": [],
+ "objectives": [
+  {
+   "id": "log",
+   "type": "collect",
+   "text": "Take the crane loading log from the dock office",
+   "verb": "Take the log",
+   "cell": [
+    26,
+    16
+   ]
+  },
+  {
+   "id": "exit",
+   "type": "extract",
+   "requires": [
+    "log"
+   ],
+   "text": "Leave by the slipway (south-east)",
+   "cell": [
+    39,
+    20
+   ]
+  }
+ ],
+ "pickups": [
+  {
+   "cell": [
+    39,
+    16
+   ],
+   "type": "pellets",
+   "amount": 3
+  }
+ ],
+ "radio": [
+  {
+   "at": "start",
+   "from": "Iris Okafor",
+   "text": "Locked doors everywhere. A lock takes time -- pick it where nobody's looking."
+  },
+  {
+   "at": "log",
+   "from": "Iris Okafor",
+   "text": "You have the book. Slipway's south-east."
+  }
+ ],
+ "cutscenes": {
+  "intro": [
+   {
+    "stage": "mission",
+    "time": "Dry dock 9 · 03:10",
+    "weather": "rain",
+    "cast": [
+     "Tomas Hale"
+    ],
+    "beats": [
+     {
+      "who": "caption",
+      "line": "Dry dock 9 · the old shipyard · 03:10",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 3.0
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Everything here is locked. Rusk doesn't trust the people he pays.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Then he's smarter than he looks.",
+      "do": "crouch",
+      "shot": "close"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "The crane log is paper. Paper can't be wiped. Bring me the book.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     }
+    ]
+   }
+  ],
+  "outro": [
+   {
+    "stage": "dock",
+    "time": "Slipway · 04:02",
+    "weather": "rain",
+    "cast": [
+     "Tomas Hale"
+    ],
+    "beats": [
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "documents",
+      "shot": "close",
+      "hold": 2.5
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Tomas? Read me the operator.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "grieve",
+      "shot": "close",
+      "hold": 2.5
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Tomas.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "It's my brother.",
+      "do": "talk_sad",
+      "shot": "close"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "I'm sorry.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Don't tell Nadia. Let me.",
+      "do": "talk_sad",
+      "shot": "medium"
+     }
+    ]
+   },
+   {
+    "stage": "apartment",
+    "time": "Fenwick Street · 05:15",
+    "weather": "clear",
+    "cast": [
+     "Tomas Hale",
+     "Nadia Hale"
+    ],
+    "beats": [
+     {
+      "who": "Nadia Hale",
+      "line": "You didn't call.",
+      "do": "talk",
+      "shot": "medium"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Luca loaded them. All of them.",
+      "do": "talk_sad",
+      "shot": "close"
+     },
+     {
+      "who": "Nadia Hale",
+      "line": null,
+      "do": "listen_sad",
+      "shot": "close",
+      "hold": 2.0
+     },
+     {
+      "who": "Nadia Hale",
+      "line": "He might not know what was in them.",
+      "do": "talk_sad",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "He knows. He's known for months. He's been paying off that car with it.",
+      "do": "talk_angry",
+      "shot": "close"
+     },
+     {
+      "who": "Nadia Hale",
+      "line": "If I testify, they'll ask me who loaded the crane.",
+      "do": "talk_nervous",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Then don't testify.",
+      "do": "talk_angry",
+      "shot": "close"
+     },
+     {
+      "who": "Nadia Hale",
+      "line": "You don't mean that.",
+      "do": "deny",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "grieve",
+      "shot": "two",
+      "hold": 2.0
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "No. I don't.",
+      "do": "talk_sad",
+      "shot": "close"
+     }
+    ]
+   }
+  ]
+ }
+}

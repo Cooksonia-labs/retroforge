@@ -18,6 +18,7 @@
  * is absent.
  */
 
+import { securityHeaders } from './headers.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -31,7 +32,7 @@ import {
 } from './games.js';
 import { VISIBILITY_LEVELS, readGameJson, writeGameJson } from '../forge/game-json.js';
 import { loadMutations } from '../forge/mutations.js';
-import { STORY_LENGTH_PRESETS, STORY_TEMPLATES, StoryError, storyShape } from '../forge/story.js';
+import { DEFAULT_STORY_TEMPLATE, STORY_LENGTH_PRESETS, STORY_TEMPLATES, StoryError, storyShape } from '../forge/story.js';
 import { registerAdminRoutes } from './admin.js';
 import { createAuth } from './auth.js';
 import { registerCreateRoutes } from './create.js';
@@ -203,6 +204,7 @@ export async function createApp({
      * `viewer()` and answer 200 to a revoked token; see server/v1.js for why
      * that is right for the website and wrong for a public API.
      */
+    app.use(securityHeaders());
     app.use(createV1Rewriter());
     app.use(createV1BearerGuard({ principal: authn.principal }));
 
@@ -436,10 +438,15 @@ export async function createApp({
      * account; the make-a-game page calls it as the length is picked.
      */
     app.get('/api/story/shape', (req, res) => {
-        const template = typeof req.query.template === 'string' ? req.query.template : 'stealth';
+        const template = typeof req.query.template === 'string' ? req.query.template : DEFAULT_STORY_TEMPLATE;
         const hours = Number(req.query.hours);
         try {
-            res.json({ ...storyShape({ hours, template }), presets: STORY_LENGTH_PRESETS, templates: Object.keys(STORY_TEMPLATES) });
+            res.json({
+                ...storyShape({ hours, template }),
+                presets: STORY_LENGTH_PRESETS,
+                templates: Object.keys(STORY_TEMPLATES),
+                labels: Object.fromEntries(Object.entries(STORY_TEMPLATES).map(([k, v]) => [k, v.label])),
+            });
         } catch (cause) {
             if (!(cause instanceof StoryError)) throw cause;
             fail(res, 400, cause.message, { code: API_CODES.BAD_REQUEST });

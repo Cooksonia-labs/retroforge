@@ -67,8 +67,10 @@ readonly DEFAULT_SECONDS=10
 
 readonly DEFAULT_IMAGE_PPSSPP="retroforge/ppsspp:dev"
 
-readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+readonly SCRIPT_DIR
+REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
+readonly REPO_ROOT
 
 # shellcheck source=toolchain/sandbox.sh
 . "${REPO_ROOT}/toolchain/sandbox.sh"

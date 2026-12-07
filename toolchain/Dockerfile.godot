@@ -1,0 +1,66 @@
+# Quovel build box — Godot 4 web export ("play in your browser").
+#
+# WHY GODOT. Godot is MIT-licensed, so the engine can live in this repository
+# and its builds can be handed to anyone. Unreal Engine's source and tools may
+# only be shared with other Unreal licensees, which rules it out for a public
+# repo and a product that hands strangers a build. Godot 4 also exports to the
+# web (WebAssembly + WebGL 2.0), which is what lets a forged game be PLAYED on
+# its own page with nothing installed.
+#
+# WHAT IS PINNED. The official release assets for 4.7.2-stable, each checked
+# against the SHA-512 in that release's own SHA512-SUMS.txt (read 2026-12-06).
+# A mismatch fails the build: an engine binary is code this box executes.
+#
+# NATIVE ON BOTH ARCHES. Godot publishes linux.x86_64 and linux.arm64 editors,
+# so this picks by `uname -m` like Dockerfile.n64 -- no QEMU, no --platform.
+#
+# ONLY WHAT A QUOVEL GAME SHIPS TO IS KEPT. The templates archive is ~1.3 GB
+# because it carries every platform. Kept: the single-threaded web pair
+# (~20 MB) -- single-threaded on purpose, so it needs no cross-origin
+# isolation headers and runs from any static host and inside the game page's
+# iframe -- and the Linux, Windows and macOS desktop templates (~480 MB),
+# which `build-godot.sh --desktop` uses for the downloadable builds. Godot
+# checks that BOTH the debug and release template of a platform exist even
+# for a release export, so both are kept.
+FROM debian:bookworm-slim
+
+ARG GODOT_VERSION=4.7.2
+ARG GODOT_SHA512_X86_64=9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65
+ARG GODOT_SHA512_ARM64=dd59918da086bd49bde2f5450b5e567ff8650cbde9abbd7b8f4ca1197ff8c609baa38834666d032deafb47099078d7822279e2a0e06e5665745468f26533e7e2
+ARG TEMPLATES_SHA512=ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl unzip \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN set -eu; \
+    case "$(uname -m)" in \
+        x86_64)  asset=linux.x86_64; sum="$GODOT_SHA512_X86_64" ;; \
+        aarch64) asset=linux.arm64;  sum="$GODOT_SHA512_ARM64" ;; \
+        *) echo "no Godot build for $(uname -m)" >&2; exit 1 ;; \
+    esac; \
+    base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"; \
+    curl -fsSL -o /tmp/godot.zip "$base/Godot_v${GODOT_VERSION}-stable_${asset}.zip"; \
+    echo "$sum  /tmp/godot.zip" | sha512sum -c -; \
+    unzip -q /tmp/godot.zip -d /tmp/godot; \
+    install -m 0755 "/tmp/godot/Godot_v${GODOT_VERSION}-stable_${asset}" /usr/local/bin/godot; \
+    rm -rf /tmp/godot /tmp/godot.zip; \
+    curl -fsSL -o /tmp/templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"; \
+    echo "$TEMPLATES_SHA512  /tmp/templates.tpz" | sha512sum -c -; \
+    mkdir -p "/opt/godot/export_templates/${GODOT_VERSION}.stable"; \
+    unzip -q -j /tmp/templates.tpz \
+        templates/web_nothreads_release.zip \
+        templates/web_nothreads_debug.zip \
+        templates/linux_release.x86_64 \
+        templates/linux_debug.x86_64 \
+        templates/windows_release_x86_64.exe \
+        templates/windows_debug_x86_64.exe \
+        templates/macos.zip \
+        templates/version.txt \
+        -d "/opt/godot/export_templates/${GODOT_VERSION}.stable"; \
+    rm -f /tmp/templates.tpz; \
+    godot --headless --version
+
+ENV GODOT_TEMPLATES_DIR=/opt/godot/export_templates
+
+LABEL org.opencontainers.image.description="Godot 4 web-export build box for Quovel's play-in-your-browser games"

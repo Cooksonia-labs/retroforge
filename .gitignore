@@ -178,3 +178,13 @@ state
 
 # Python bytecode
 __pycache__/
+
+# Godot's import cache, written by `godot --import` inside a game directory.
+.godot/
+# ...and the sidecar files the same import writes beside each asset and script.
+# build-godot.sh imports before every export, and nothing references them by
+# uid, so they are regenerated rather than versioned.
+templates-godot/**/*.import
+templates-godot/**/*.uid
+games/**/*.import
+games/**/*.uid

@@ -212,6 +212,51 @@ const FAIL_WHY = {
  * that" (server/queue.js). A remix makes a NEW game from this one, destroys
  * nothing, and Prompt 23's lineage already draws the relationship.
  */
+/*
+ * The gaps the AI filled (choices.md, lifted by the server). Shown so the
+ * person can see what was decided on their behalf and ask for a change in the
+ * remix box right below. Text only: these are lines a model wrote.
+ */
+/* The Godot web build, when there is one: play it without installing anything. */
+function showBrowserPlay(url) {
+    const box = $('g-play-box');
+    if (!url) {
+        box.hidden = true;
+        return;
+    }
+    $('g-play').src = url;
+    $('g-play-full').href = url;
+    box.hidden = false;
+}
+
+function showDesktop(downloads) {
+    const list = $('g-desktop');
+    list.replaceChildren();
+    const items = Array.isArray(downloads) ? downloads : [];
+    for (const item of items) {
+        const a = document.createElement('a');
+        a.className = 'btn';
+        a.href = item.url;
+        a.download = '';
+        const mb = Math.max(1, Math.round((item.bytes ?? 0) / 1e6));
+        a.textContent = `Download for ${item.label} (${mb} MB)`;
+        list.append(a, ' ');
+    }
+    $('g-desktop-box').hidden = items.length === 0;
+}
+
+function showChoices(choices) {
+    const list = $('g-choices');
+    list.replaceChildren();
+    const items = Array.isArray(choices) ? choices : [];
+    for (const choice of items) {
+        const li = document.createElement('li');
+        li.textContent = choice;
+        list.append(li);
+    }
+    $('g-choices-box').hidden = items.length === 0;
+}
+
 async function showFailure(game) {
     const panel = $('g-failed');
     panel.hidden = false;
@@ -450,6 +495,9 @@ function render(game) {
      * 76 columns, another not at all -- so honouring their newlines would
      * break one of them mid-sentence on every screen width.
      */
+    showChoices(game.choices);
+    showBrowserPlay(game.browserPlay);
+    showDesktop(game.desktopDownloads);
     $('g-desc').textContent = game.description
         ?? game.longDescription
         ?? 'This one has no description. The games that did not finish building never got one.';

@@ -190,6 +190,30 @@
         </div>
       </div>
 
+      <!-- A Godot web build, playable right here (toolchain/build-godot.sh,
+           served by server/files.js at /play/<slug>/). Hidden unless the
+           server reports one. -->
+      <section class="playbox" id="g-play-box" hidden aria-labelledby="g-play-h">
+        <div class="sechead"><h2 id="g-play-h">Play it here</h2>
+          <a id="g-play-full" href="#" target="_blank" rel="noopener">open full screen ↗</a></div>
+        <div class="playframe">
+          <iframe id="g-play" title="Play the game in your browser" loading="lazy"
+                  allow="autoplay; fullscreen; gamepad; pointer-lock"></iframe>
+        </div>
+        <p class="note">Click inside the game to start; it shows its own controls on
+          its title screen. P pauses. On a phone, open it full screen and turn the
+          phone sideways.</p>
+      </section>
+
+      <section class="playbox" id="g-desktop-box" hidden aria-labelledby="g-desktop-h">
+        <div class="sechead"><h2 id="g-desktop-h">Download to your computer</h2></div>
+        <p class="note">The full version, with every light and shadow. Unzip it and
+          open the game inside. These builds are not signed by a registered
+          developer, so the first launch asks once: on a Mac, right-click the app
+          and choose Open; on Windows, choose More info, then Run anyway.</p>
+        <div class="dlrow" id="g-desktop"></div>
+      </section>
+
       <div class="tabs" role="tablist" aria-label="Game and source">
         <button class="tab" type="button" role="tab" id="tab-about"
                 aria-controls="pane-about" aria-selected="true">About this game</button>
@@ -217,6 +241,13 @@
         <p class="note">Point a phone camera at the code. The address is underneath if
           you would rather type or copy it.</p>
         <div id="g-qr" hidden></div>
+
+        <section id="g-choices-box" hidden>
+          <h2 style="margin-top:28px">What the AI decided for you</h2>
+          <p class="note">Your idea didn't say these, so the AI chose them. Want something
+            different? Describe the change below.</p>
+          <ul class="choices" id="g-choices"></ul>
+        </section>
 
         <h2 style="margin-top:28px">Make your own version</h2>
         <p class="note" id="g-remixnote">Describe one change. You get a new game of your own;

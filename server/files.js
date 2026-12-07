@@ -24,6 +24,10 @@ import {
     NDS_SUFFIX,
     DREAMCAST_SUFFIX,
     DREAMCAST_ISO_SUFFIX,
+    BROWSER_PLAY_FILE,
+    DESKTOP_PLATFORMS,
+    browserPlayDir,
+    desktopZip,
     distDir,
     downloadTarget,
     isValidSlug,
@@ -89,6 +93,49 @@ export function registerFileRoutes({ app, repoRoot, queue, viewer, mayReach, fai
      * Both artifacts go through the one resolver so that discipline exists
      * once rather than in two copies that can drift apart.
      */
+    /*
+     * GET /play/<slug>/<file> -- the Godot web build of a game, so it can be
+     * played in the browser with nothing installed.
+     *
+     * The same discipline as /downloads and the preview route: the slug is
+     * validated, the file name must be a plain name (no slashes, no leading
+     * dot), visibility is checked BEFORE any byte is read, and sendFile is
+     * confined by a root. Godot's single-threaded web export needs no
+     * cross-origin isolation headers, which is why the template exports with
+     * thread support off.
+     */
+    app.get('/play/:slug/:file', (req, res) => {
+        const { slug, file } = req.params;
+        if (!isValidSlug(slug) || !BROWSER_PLAY_FILE.test(file) || !mayReach(slug, req)) {
+            fail(res, 404, 'nothing to play here', { code: API_CODES.NOT_FOUND });
+            return;
+        }
+        res.sendFile(file, { root: browserPlayDir(repoRoot, slug), dotfiles: 'deny' }, (cause) => {
+            if (cause && !res.headersSent) {
+                fail(res, 404, 'nothing to play here', { slug, code: API_CODES.NOT_FOUND });
+            }
+        });
+    });
+
+    /*
+     * GET /desktop/<slug>/<platform> -- the Windows, Mac or Linux download of
+     * a Godot game (dist/<slug>-<platform>.zip). The same reach rule as
+     * /play and /downloads: a private game's build is not a stranger's.
+     */
+    app.get('/desktop/:slug/:platform', (req, res) => {
+        const { slug, platform } = req.params;
+        const known = DESKTOP_PLATFORMS.some((p) => p.platform === platform);
+        if (!isValidSlug(slug) || !known || !mayReach(slug, req)) {
+            fail(res, 404, 'no such download', { code: API_CODES.NOT_FOUND });
+            return;
+        }
+        res.download(desktopZip(repoRoot, slug, platform), `${slug}-${platform}.zip`, (cause) => {
+            if (cause && !res.headersSent) {
+                fail(res, 404, 'no such download', { slug, code: API_CODES.NOT_FOUND });
+            }
+        });
+    });
+
     app.get('/downloads/:file', (req, res) => {
         const target = downloadTarget(req.params.file);
         if (!target) {

@@ -22,7 +22,7 @@
  *      the bytes the client sent.
  */
 
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
@@ -38,6 +38,32 @@ import { LEGACY_BASE, linkFor } from './v1.js';
 
 export const FORGE_LOG = 'forge-log.md';
 export const DESCRIPTION = 'description.md';
+/** The gaps the agent filled, one bullet each -- see forge/instructions.js. */
+export const CHOICES = 'choices.md';
+export const MAX_CHOICES = 10;
+
+/*
+ * choices.md, as a list of plain sentences. Bullets only (`- ` or `* `), at
+ * most ten, each trimmed to 200 characters: it is model output shown on a
+ * page, so the shape is enforced here rather than trusted.
+ */
+export function readChoices(dir) {
+    const path = join(dir, CHOICES);
+    if (!existsSync(path)) {
+        return [];
+    }
+    let text;
+    try {
+        text = readFileSync(path, 'utf8');
+    } catch {
+        return [];
+    }
+    return text.split('\n')
+        .map((line) => line.match(/^\s*[-*]\s+(.+?)\s*$/)?.[1] ?? null)
+        .filter(Boolean)
+        .slice(0, MAX_CHOICES)
+        .map((line) => (line.length > 200 ? `${line.slice(0, 199)}…` : line));
+}
 export const META_XML = 'meta.xml';
 export const DOWNLOAD_SUFFIX = '-sd.zip';
 /*
@@ -347,6 +373,50 @@ export function dreamcastName(slug) {
  */
 export function packageName(slug, target) {
     return `${slug}${PACKAGE_SUFFIX_BY_TARGET[target] ?? DOWNLOAD_SUFFIX}`;
+}
+
+/*
+ * THE GODOT WEB BUILD. toolchain/build-godot.sh exports a game made from
+ * templates-godot/ into dist/<slug>/godot/ -- an index.html, its .js loader,
+ * the engine .wasm and the game .pck -- which the browser can run directly.
+ * /play/<slug>/<file> serves those files; nothing else is reachable there.
+ */
+export const BROWSER_PLAY_DIR = 'godot';
+export const BROWSER_PLAY_FILE = /^(?!\.)[A-Za-z0-9_.-]{1,80}$/;
+
+export function browserPlayDir(repoRoot, slug) {
+    return join(distDir(repoRoot), slug, BROWSER_PLAY_DIR);
+}
+
+/*
+ * Desktop downloads of a Godot game: dist/<slug>-<platform>.zip, written by
+ * scripts/package-godot.sh after `build-godot.sh --desktop`. Listed only when
+ * the file is there, in the order a visitor is most likely to need them.
+ */
+export const DESKTOP_PLATFORMS = Object.freeze([
+    { platform: 'windows', label: 'Windows' },
+    { platform: 'macos', label: 'Mac' },
+    { platform: 'linux', label: 'Linux' },
+]);
+
+export function desktopZip(repoRoot, slug, platform) {
+    return join(distDir(repoRoot), `${slug}-${platform}.zip`);
+}
+
+export function desktopDownloads(repoRoot, slug, base = '') {
+    if (!isValidSlug(slug)) return [];
+    const out = [];
+    for (const { platform, label } of DESKTOP_PLATFORMS) {
+        const file = desktopZip(repoRoot, slug, platform);
+        if (existsSync(file)) {
+            out.push({ platform, label, url: linkFor(base, `/desktop/${slug}/${platform}`), bytes: statSync(file).size });
+        }
+    }
+    return out;
+}
+
+export function hasBrowserPlay(repoRoot, slug) {
+    return isValidSlug(slug) && existsSync(join(browserPlayDir(repoRoot, slug), 'index.html'));
 }
 
 export function distDir(repoRoot) {
@@ -883,6 +953,9 @@ export function readGameDetail({
             shortDescription: null,
             longDescription: null,
             description: null,
+            choices: [],
+            browserPlay: null,
+            desktopDownloads: [],
             hasLog: false,
             stream,
         };
@@ -954,6 +1027,12 @@ export function readGameDetail({
         controls: controlsFor(repoRoot, record?.template ?? null),
         screenshots: listScreenshots(repoRoot, slug, base),
         description: description === null ? null : description.trim(),
+        choices: readChoices(dir),
+        /* Present only when a Godot web build exists: the game page embeds it. */
+        browserPlay: hasBrowserPlay(repoRoot, slug)
+            ? linkFor(base, `/play/${slug}/index.html`)
+            : null,
+        desktopDownloads: desktopDownloads(repoRoot, slug, base),
         /* So a client knows whether the stream will have anything in it. */
         hasLog: existsSync(join(dir, FORGE_LOG)),
         stream,

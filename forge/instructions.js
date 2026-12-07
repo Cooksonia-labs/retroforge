@@ -286,11 +286,15 @@ The two that cost a run if you forget them:
 
 ## When you are done
 
-Two things, in this order.
+Three things, in this order.
 
 1. **Write \`./description.md\`** -- one paragraph, player-facing, three to six
    sentences, as your system prompt describes. The run **fails** without it.
-2. Say in one or two sentences what you changed and which files you touched.
+2. **Write \`./choices.md\`** -- the gaps you filled. One bullet per decision
+   the request did not make for you (\`- The keeper has three lives.\`), plain
+   words, no file names, at most ten. The game page shows these to the person
+   as "what the AI decided for you" so they can ask for any of them to change.
+3. Say in one or two sentences what you changed and which files you touched.
    Nothing else reads that reply; it goes into \`forge-log.md\` for the person
    who typed the prompt.
 `;
@@ -411,7 +415,9 @@ two that cost a run:
 
 1. **Write \`./description.md\`** -- one paragraph, player-facing, describing
    the game as it is NOW, not as its parent was. The run fails without it.
-2. Say in one or two sentences what you changed. It goes into
+2. **Update \`./choices.md\`** -- the gaps you filled, one plain bullet each,
+   at most ten. Keep the parent's choices this request did not change.
+3. Say in one or two sentences what you changed. It goes into
    \`forge-log.md\`.
 `;
 

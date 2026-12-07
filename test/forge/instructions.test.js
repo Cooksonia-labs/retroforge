@@ -361,5 +361,5 @@ test('the lead sent to every forge agent carries no platform tooling', () => {
 
     /* Not vacuous: the lead must still contain the things it is FOR. */
     assert.match(lead, /console-neutral/);
-    assert.match(lead, /Retro Forge/);
+    assert.match(lead, /Quovel/);
 });

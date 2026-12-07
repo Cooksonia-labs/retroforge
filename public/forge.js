@@ -740,6 +740,17 @@ function storyHours() {
     return Number(document.querySelector('input[name="hours"]:checked')?.value ?? 5);
 }
 
+function storyTemplate() {
+    return document.querySelector('input[name="storyTemplate"]:checked')?.value ?? 'cinematic';
+}
+
+/* Where a story of each kind actually plays. The cinematic one does NOT run in
+ * a browser, and saying so here is the only place a reader finds that out. */
+const STORY_WHERE = {
+    cinematic: 'A cinematic story is told in cutscenes with realistic people and downloads for Windows, Mac and Linux; it is too heavy for a browser.',
+    stealth: 'A stylised story plays in the browser and downloads for Windows, Mac and Linux. It has radio lines, not cutscenes.',
+};
+
 /* Single-quote for a shell, so a premise with an apostrophe still pastes. */
 function shellQuote(text) {
     return `'${String(text).replace(/'/g, `'\\''`)}'`;
@@ -756,8 +767,9 @@ const STORY_EXAMPLE = 'a harbour pilot turned spy exposes the man selling the po
 
 function drawStoryCommand() {
     const premise = els.prompt.value.trim() || STORY_EXAMPLE;
-    $('storyCmd').textContent = `node forge/story-cli.js plan --hours ${storyHours()} \\\n`
+    $('storyCmd').textContent = `node forge/story-cli.js plan --hours ${storyHours()} --template ${storyTemplate()} \\\n`
         + `  --premise ${shellQuote(premise)} \\\n  --out games/${storySlug(premise)}`;
+    $('storyWhere').textContent = STORY_WHERE[storyTemplate()] ?? '';
 }
 
 async function drawStory() {
@@ -765,7 +777,7 @@ async function drawStory() {
     const token = (shapeToken += 1);
     const box = $('storyPlan');
     try {
-        const shape = await api(`/api/story/shape?hours=${storyHours()}`);
+        const shape = await api(`/api/story/shape?hours=${storyHours()}&template=${encodeURIComponent(storyTemplate())}`);
         if (token !== shapeToken) { return; }
         box.replaceChildren();
         const head = document.createElement('p');
@@ -811,7 +823,7 @@ function setMode(story) {
 
 $('modeGame').addEventListener('change', () => setMode(false));
 $('modeStory').addEventListener('change', () => setMode(true));
-for (const radio of document.querySelectorAll('input[name="hours"]')) {
+for (const radio of document.querySelectorAll('input[name="hours"], input[name="storyTemplate"]')) {
     radio.addEventListener('change', drawStory);
 }
 els.prompt.addEventListener('input', () => {

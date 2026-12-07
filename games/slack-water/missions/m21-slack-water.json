@@ -1,0 +1,573 @@
+{
+ "id": "m21-slack-water",
+ "chapter": 21,
+ "kind": "stealth",
+ "title": "Slack Water",
+ "codename": "Operation Slack Water — 21 of 21",
+ "setting": "Harbour Authority tower, the top floor · 04:20 · storm",
+ "briefing": [
+  "Sallow is alone at the top of his tower with the archive and a can of petrol. Every guard he has left is on these floors.",
+  "One alarm and he lights it. Take him down, copy the archive, and leave by the roof."
+ ],
+ "outro": "04:50. Slack water.",
+ "start_facing": 0,
+ "ambient": 0.05,
+ "moonlight": 0.0,
+ "atmosphere": {
+  "sky": "storm",
+  "rain": 0.0,
+  "wall": "plaster",
+  "floor": "boards"
+ },
+ "gear": {
+  "pellets": 7,
+  "noisemakers": 3
+ },
+ "rules": {
+  "max_alarms": 1
+ },
+ "map": [
+  "#############################################",
+  "#P............##................##..s.s.s...#",
+  "#.k.k.........##..k.k.......k...##..........#",
+  "#.k.k.........d...k.k.......k...d...........#",
+  "#.............##................##..s.s.s...#",
+  "#.......k.....##..k.k.......k...##..........#",
+  "####d############d################d##########",
+  "#........|.........|.........|.........|....#",
+  "#........|.........|.........|.........|....#",
+  "#........|.........|.........|.........|....#",
+  "#...........................................#",
+  "####d#######################d###########d####",
+  "#.........#..........s.s.s...#..............#",
+  "#.........D..........s.s.s...D..............#",
+  "#.........#...................#.............#",
+  "#.........#..................#..............#",
+  "###########d####################d########X###"
+ ],
+ "lights": [
+  {
+   "cell": [
+    7,
+    1
+   ],
+   "range": 5.5,
+   "strength": 1.0,
+   "color": "#d8ecff",
+   "type": "spot"
+  },
+  {
+   "cell": [
+    23,
+    1
+   ],
+   "range": 5.5,
+   "strength": 1.0,
+   "color": "#d8ecff",
+   "type": "spot"
+  },
+  {
+   "cell": [
+    7,
+    14
+   ],
+   "range": 5.5,
+   "strength": 1.0,
+   "color": "#d8ecff",
+   "type": "spot"
+  },
+  {
+   "cell": [
+    38,
+    14
+   ],
+   "range": 5.5,
+   "strength": 1.0,
+   "color": "#d8ecff",
+   "type": "spot"
+  }
+ ],
+ "guards": [
+  {
+   "name": "Ashby",
+   "route": [
+    [
+     9,
+     3
+    ],
+    [
+     25,
+     3
+    ]
+   ],
+   "wait": 2.0,
+   "look": "security_beret"
+  },
+  {
+   "name": "Varley",
+   "route": [
+    [
+     43,
+     2
+    ],
+    [
+     37,
+     3
+    ]
+   ],
+   "wait": 2.0,
+   "look": "security_beret"
+  },
+  {
+   "name": "Rennick",
+   "route": [
+    [
+     3,
+     8
+    ],
+    [
+     14,
+     8
+    ]
+   ],
+   "wait": 2.0,
+   "flashlight": true,
+   "look": "security_beret"
+  },
+  {
+   "name": "Tull",
+   "route": [
+    [
+     24,
+     8
+    ],
+    [
+     34,
+     8
+    ]
+   ],
+   "wait": 2.5,
+   "look": "guard_black"
+  },
+  {
+   "name": "Dacre",
+   "route": [
+    [
+     3,
+     13
+    ],
+    [
+     15,
+     13
+    ]
+   ],
+   "wait": 2.0,
+   "look": "security_beret"
+  },
+  {
+   "name": "Victor Sallow",
+   "route": [
+    [
+     35,
+     13
+    ]
+   ],
+   "facing": 0,
+   "look": "man_grey_vest"
+  }
+ ],
+ "cameras": [
+  {
+   "cell": [
+    1,
+    5
+   ],
+   "facing": -45,
+   "sweep": 60
+  },
+  {
+   "cell": [
+    42,
+    5
+   ],
+   "facing": 45,
+   "sweep": 60
+  },
+  {
+   "cell": [
+    43,
+    5
+   ],
+   "facing": -90,
+   "sweep": 70
+  },
+  {
+   "cell": [
+    1,
+    10
+   ],
+   "facing": 0,
+   "sweep": 70
+  },
+  {
+   "cell": [
+    16,
+    15
+   ],
+   "facing": 0,
+   "sweep": 60
+  }
+ ],
+ "objectives": [
+  {
+   "id": "sallow",
+   "type": "knockout",
+   "target": "Victor Sallow",
+   "text": "Take down Victor Sallow in his office"
+  },
+  {
+   "id": "archive",
+   "type": "hack",
+   "text": "Copy the harbour archive before it burns",
+   "verb": "Copy the archive",
+   "cell": [
+    39,
+    13
+   ]
+  },
+  {
+   "id": "exit",
+   "type": "extract",
+   "requires": [
+    "sallow",
+    "archive"
+   ],
+   "text": "Leave by the roof stairs",
+   "cell": [
+    41,
+    16
+   ]
+  }
+ ],
+ "pickups": [
+  {
+   "cell": [
+    22,
+    14
+   ],
+   "type": "medkit",
+   "amount": 1
+  }
+ ],
+ "radio": [
+  {
+   "at": "start",
+   "from": "Iris Okafor",
+   "text": "One alarm, Tomas. That's all you have."
+  },
+  {
+   "at": "sallow",
+   "from": "Iris Okafor",
+   "text": "He's down. The archive. Then come home."
+  }
+ ],
+ "cutscenes": {
+  "intro": [
+   {
+    "stage": "rooftop",
+    "time": "Harbour Authority tower · 04:20",
+    "weather": "storm",
+    "cast": [
+     "Tomas Hale"
+    ],
+    "beats": [
+     {
+      "who": "caption",
+      "line": "Harbour Authority tower · the top floor · 04:20",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 3.0
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Every guard he has left is on those floors. One alarm and he lights it.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "One alarm.",
+      "do": "crouch",
+      "shot": "close"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Tomas. For what it's worth, from me. Go and finish it.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "crouch",
+      "shot": "wide",
+      "hold": 2.0
+     }
+    ]
+   }
+  ],
+  "outro": [
+   {
+    "stage": "office",
+    "time": "Sallow's office · 04:49",
+    "weather": "storm",
+    "cast": [
+     "Tomas Hale",
+     "Victor Sallow"
+    ],
+    "beats": [
+     {
+      "who": "Victor Sallow",
+      "line": "You'd be the husband.",
+      "do": "talk",
+      "shot": "medium"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "I'd be the husband.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Victor Sallow",
+      "line": "This city was dying when I took it. No ships, no work, no future. I gave it twenty more years.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "You sold it.",
+      "do": "talk_angry",
+      "shot": "close"
+     },
+     {
+      "who": "Victor Sallow",
+      "line": "I rented it. Briefly. To people who pay. Your wife never understood what keeps the lights on.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "You turned them off. To get to her.",
+      "do": "talk_angry",
+      "shot": "close"
+     },
+     {
+      "who": "Victor Sallow",
+      "line": "I asked for her evidence, Mr Hale. What Brask's men did on those stairs was not a thing I asked for.",
+      "do": "deny",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "That's the only thing you've said tonight I believe. It doesn't help.",
+      "do": "talk_sad",
+      "shot": "close"
+     },
+     {
+      "who": "Victor Sallow",
+      "line": null,
+      "do": "nervous",
+      "shot": "two",
+      "hold": 2.0
+     },
+     {
+      "who": "Victor Sallow",
+      "line": null,
+      "do": "nervous",
+      "shot": "close",
+      "hold": 1.5
+     },
+     {
+      "who": "choice",
+      "line": "Sallow is standing by the open window. The archive is safe. Calloway is on the stairs.",
+      "do": "idle",
+      "shot": "auto",
+      "options": [
+       {
+        "text": "\"Calloway's on the stairs, Victor. Walk down to her.\"",
+        "set": "mercy"
+       },
+       {
+        "text": "\"It's a long way down. Slack water. Nothing's pulling.\"",
+        "set": "revenge"
+       }
+      ]
+     },
+     {
+      "who": "Victor Sallow",
+      "line": "You could have, you know. Nobody would have blamed you.",
+      "do": "talk",
+      "shot": "close",
+      "if": "mercy"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "I would.",
+      "do": "talk_sad",
+      "shot": "close",
+      "if": "mercy"
+     },
+     {
+      "who": "caption",
+      "line": "04:50. Slack water.",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 3.0,
+      "if": "mercy"
+     },
+     {
+      "who": "Victor Sallow",
+      "line": null,
+      "do": "nervous",
+      "shot": "close",
+      "hold": 2.0,
+      "if": "revenge"
+     },
+     {
+      "who": "caption",
+      "line": "04:50.",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 2.5,
+      "if": "revenge"
+     }
+    ]
+   },
+   {
+    "stage": "corridor",
+    "time": "Harbour Authority tower, the stairwell · 05:05",
+    "weather": "storm",
+    "cast": [
+     "Tomas Hale",
+     "Ruth Calloway"
+    ],
+    "beats": [
+     {
+      "who": "Ruth Calloway",
+      "line": "He's in the car. He asked for his lawyer and a glass of water. In that order.",
+      "do": "talk",
+      "shot": "medium",
+      "if": "mercy"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Brask?",
+      "do": "talk",
+      "shot": "close",
+      "if": "mercy"
+     },
+     {
+      "who": "Ruth Calloway",
+      "line": "Talking. Twelve hours and he hasn't stopped. You did that.",
+      "do": "talk",
+      "shot": "close",
+      "if": "mercy"
+     },
+     {
+      "who": "Ruth Calloway",
+      "line": "He went out of the window, Mr Hale. That's what I'll write. He jumped.",
+      "do": "talk",
+      "shot": "medium",
+      "if": "revenge"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Ruth --",
+      "do": "talk_sad",
+      "shot": "close",
+      "if": "revenge"
+     },
+     {
+      "who": "Ruth Calloway",
+      "line": "That's what I'll write. Don't ever make me say it to anyone else.",
+      "do": "talk_sad",
+      "shot": "close",
+      "if": "revenge"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "grieve",
+      "shot": "wide",
+      "hold": 2.5
+     }
+    ]
+   },
+   {
+    "stage": "pier",
+    "time": "Harrow quay · 05:30",
+    "weather": "dawn",
+    "cast": [
+     "Tomas Hale",
+     "Luca Hale",
+     "Ruth Calloway"
+    ],
+    "beats": [
+     {
+      "who": "Ruth Calloway",
+      "line": "Luca Hale. You don't have to say anything. But it may harm your defence if you do not mention...",
+      "do": "talk",
+      "shot": "medium"
+     },
+     {
+      "who": "Luca Hale",
+      "line": "I know. I'm coming.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Luca Hale",
+      "line": "Tom.",
+      "do": "talk_sad",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "grieve",
+      "shot": "close",
+      "hold": 2.0
+     },
+     {
+      "who": "Luca Hale",
+      "line": "She was right about you. You don't stop being my brother.",
+      "do": "talk_sad",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "No. I don't.",
+      "do": "talk_sad",
+      "shot": "two"
+     },
+     {
+      "who": "Ruth Calloway",
+      "line": "I'll look after him, Mr Hale. As much as anybody can.",
+      "do": "talk",
+      "shot": "medium"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "grieve",
+      "shot": "wide",
+      "hold": 3.0
+     }
+    ]
+   }
+  ]
+ }
+}

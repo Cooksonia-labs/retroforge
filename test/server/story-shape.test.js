@@ -42,7 +42,11 @@ test('GET /api/story/shape answers with missions, acts and the schedule', { skip
     assert.equal(body.acts.length, 3);
     assert.equal(body.schedule.length, 15);
     assert.deepEqual(body.presets, [0.5, 1, 2, 5, 10]);
-    assert.ok(body.templates.includes('stealth'));
+    assert.ok(body.templates.includes('stealth') && body.templates.includes('cinematic'));
+    assert.equal(body.template, 'cinematic', 'the default is the cinematic template');
+    assert.match(body.labels.cinematic, /Cinematic/);
+    const plain = await (await fetch(`${base}/api/story/shape?hours=5&template=stealth`)).json();
+    assert.equal(plain.cutsceneMinutes, 0);
 
     const v1 = await fetch(`${base}/api/v1/story/shape?hours=1`);
     assert.equal(v1.status, 200);

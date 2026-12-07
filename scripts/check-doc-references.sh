@@ -19,8 +19,10 @@
 #
 set -euo pipefail
 
-readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+readonly SCRIPT_DIR
+REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
+readonly REPO_ROOT
 
 cd "$REPO_ROOT"
 
@@ -82,10 +84,11 @@ cd "$REPO_ROOT"
 # COMPUTE.md was first added, which is how the gap above was found at all. A
 # tally that stays the same is how you learn a new file is not being scanned --
 # the pass said nothing about it either way.
-readonly DOCS="$(ls templates*/README.md templates*/CUSTOMIZING.md \
-                   templates*/*/README.md \
-                   docs/COMPUTE.md \
-                   docs/followups/*.md 2>/dev/null | tr '\n' ' ')"
+DOCS="$(ls templates*/README.md templates*/CUSTOMIZING.md \
+            templates*/*/README.md \
+            docs/COMPUTE.md \
+            docs/followups/*.md 2>/dev/null | tr '\n' ' ')"
+readonly DOCS
 
 status=0
 paths=0

@@ -1,0 +1,422 @@
+{
+ "id": "m15-open-water",
+ "chapter": 15,
+ "kind": "set-piece",
+ "title": "Open Water",
+ "codename": "Operation Slack Water — 15 of 21",
+ "setting": "The freighter Corvina, off the cape in a gale · 03:10 · storm",
+ "briefing": [
+  "The gale has the Corvina by the throat. Daniel is locked in the aft hold behind two of Voss's men.",
+  "Get him out. The moment you do, the forward hatch goes: you will have about two minutes to reach the lifeboat. Fight if you have to."
+ ],
+ "outro": "Lifeboat two, a black sea, and the Corvina's lights going under.",
+ "start_facing": -90,
+ "ambient": 0.04,
+ "moonlight": 0.06,
+ "atmosphere": {
+  "sky": "sea_storm",
+  "rain": 1.0,
+  "ground": "deck",
+  "wall": "steel",
+  "floor": "deck",
+  "water": true,
+  "horizon": "sea",
+  "fog": 0.02
+ },
+ "gear": {
+  "pellets": 6,
+  "noisemakers": 2,
+  "rounds": 12
+ },
+ "rules": {
+  "combat": true,
+  "max_alarms": 2,
+  "escape_seconds": 150,
+  "escape_after": "daniel",
+  "sinking": 9.0,
+  "escape_text": "SHE'S GOING DOWN -- GET TO THE LIFEBOAT",
+  "escape_fail": "The Corvina went under with you inside her."
+ },
+ "map": [
+  "==============================================",
+  "=p,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,=",
+  "=,,cc,,cc,,cc,,,,,,,,,cc,,cc,,cc,,,,,,,,,,,,,=",
+  "=,,cc,,cc,,cc,,,,,,,,,cc,,cc,,cc,,,,,,,,,,,,,=",
+  "=,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,X=",
+  "=,,cc,,cc,,cc,,,,,,,,,cc,,cc,,cc,,,,,,,,,,,,,=",
+  "=,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,=",
+  "#####d########################d###############",
+  "#.........#....................#.............#",
+  "#.........d....s.s.s.s.........D.............#",
+  "#.........#....s.s.s.s.........#.............#",
+  "#.........#....................#.............#",
+  "##############################################"
+ ],
+ "lights": [
+  {
+   "cell": [
+    16,
+    4
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    35,
+    4
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    21,
+    8
+   ],
+   "range": 5.5,
+   "strength": 1.0,
+   "color": "#d8ecff",
+   "type": "spot"
+  },
+  {
+   "cell": [
+    37,
+    11
+   ],
+   "range": 5.5,
+   "strength": 1.0,
+   "color": "#d8ecff",
+   "type": "spot"
+  }
+ ],
+ "guards": [
+  {
+   "name": "Deckhand Ravn",
+   "route": [
+    [
+     17,
+     2
+    ],
+    [
+     37,
+     2
+    ]
+   ],
+   "wait": 2.0,
+   "flashlight": true,
+   "look": "deckhand"
+  },
+  {
+   "name": "Deckhand Pell",
+   "route": [
+    [
+     10,
+     6
+    ],
+    [
+     33,
+     6
+    ]
+   ],
+   "wait": 2.0,
+   "look": "deckhand"
+  },
+  {
+   "name": "Voss's man Kade",
+   "route": [
+    [
+     4,
+     9
+    ]
+   ],
+   "facing": 90,
+   "look": "mercenary"
+  },
+  {
+   "name": "Voss's man Brin",
+   "route": [
+    [
+     26,
+     10
+    ]
+   ],
+   "facing": 270,
+   "flashlight": true,
+   "look": "mercenary"
+  }
+ ],
+ "cameras": [],
+ "objectives": [
+  {
+   "id": "daniel",
+   "type": "collect",
+   "text": "Get Daniel out of the aft hold",
+   "verb": "Cut Daniel loose",
+   "cell": [
+    38,
+    9
+   ]
+  },
+  {
+   "id": "exit",
+   "type": "extract",
+   "requires": [
+    "daniel"
+   ],
+   "text": "Get to lifeboat two (starboard, aft) before she goes under",
+   "cell": [
+    44,
+    4
+   ]
+  }
+ ],
+ "pickups": [
+  {
+   "cell": [
+    21,
+    11
+   ],
+   "type": "pellets",
+   "amount": 3
+  },
+  {
+   "cell": [
+    5,
+    11
+   ],
+   "type": "medkit",
+   "amount": 1
+  }
+ ],
+ "radio": [
+  {
+   "at": "daniel",
+   "from": "Iris Okafor",
+   "text": "Tomas -- Tomas, is that you -- the signal --",
+   "mood": "afraid"
+  }
+ ],
+ "cutscenes": {
+  "intro": [
+   {
+    "stage": "ship_hold",
+    "time": "The Corvina, forward hold · two nights out",
+    "weather": "storm",
+    "cast": [
+     "Tomas Hale"
+    ],
+    "beats": [
+     {
+      "who": "caption",
+      "line": "Two nights at sea.",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 3.0
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "crouch",
+      "shot": "wide",
+      "hold": 2.0
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Tomas -- if you can hear this -- I can't --",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true,
+      "mood": "afraid"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Iris? Iris.",
+      "do": "phone",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "phone",
+      "shot": "close",
+      "hold": 2.0
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Nothing. Just the sea.",
+      "do": "talk_sad",
+      "shot": "close",
+      "mood": "whisper"
+     }
+    ]
+   },
+   {
+    "stage": "ship_deck",
+    "time": "The bridge wing · 03:05",
+    "weather": "storm",
+    "cast": [
+     "Captain Orlen"
+    ],
+    "beats": [
+     {
+      "who": "Halden Voss",
+      "line": "Captain. My cargo?",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Captain Orlen",
+      "line": "Lashed and dry. The boy too. Two days to Salvadra if this lets up.",
+      "do": "phone",
+      "shot": "medium"
+     },
+     {
+      "who": "Halden Voss",
+      "line": "If the boy becomes a difficulty, the sea is very large, Captain.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Captain Orlen",
+      "line": null,
+      "do": "phone",
+      "shot": "close",
+      "hold": 2.5
+     },
+     {
+      "who": "Captain Orlen",
+      "line": "I've buried men at sea, Mr Voss. I've never thrown one in.",
+      "do": "talk",
+      "shot": "close",
+      "mood": "angry"
+     },
+     {
+      "who": "Halden Voss",
+      "line": "There's a first time for most things. Good night.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Captain Orlen",
+      "line": null,
+      "do": "thoughtful",
+      "shot": "wide",
+      "hold": 2.0
+     }
+    ]
+   }
+  ],
+  "outro": [
+   {
+    "stage": "ship_deck",
+    "time": "The bridge wing · 03:40",
+    "weather": "storm",
+    "cast": [
+     "Captain Orlen"
+    ],
+    "beats": [
+     {
+      "who": "caption",
+      "line": "The Corvina has a minute left.",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 3.0
+     },
+     {
+      "who": "Captain Orlen",
+      "line": "Lifeboat two's away. Two men in her. The boy and the one from the hold.",
+      "do": "look_around",
+      "shot": "medium"
+     },
+     {
+      "who": "Captain Orlen",
+      "line": null,
+      "do": "thoughtful",
+      "shot": "close",
+      "hold": 2.0
+     },
+     {
+      "who": "Captain Orlen",
+      "line": "No light on them. Let them go. The sea can have the rest of it.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Captain Orlen",
+      "line": null,
+      "do": "look_around",
+      "shot": "wide",
+      "hold": 3.0
+     }
+    ]
+   },
+   {
+    "stage": "pier",
+    "time": "A beach below Salvadra · dawn",
+    "weather": "dawn",
+    "cast": [
+     "Tomas Hale",
+     "Daniel Okafor"
+    ],
+    "beats": [
+     {
+      "who": "caption",
+      "line": "Salvadra. Three hundred miles south.",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 4.0
+     },
+     {
+      "who": "Daniel Okafor",
+      "line": "Where are we?",
+      "do": "talk_nervous",
+      "shot": "medium"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Somewhere that sells rifles.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Daniel Okafor",
+      "line": "You came for me. You don't even know me.",
+      "do": "talk_sad",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "I know your mother.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Daniel Okafor",
+      "line": "Is that a good thing?",
+      "do": "listen",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "look_around",
+      "shot": "close",
+      "hold": 2.0
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Ask me when we're home.",
+      "do": "talk_sad",
+      "shot": "two"
+     }
+    ]
+   }
+  ]
+ }
+}

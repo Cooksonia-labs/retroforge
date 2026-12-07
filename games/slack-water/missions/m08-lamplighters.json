@@ -1,0 +1,448 @@
+{
+ "id": "m08-lamplighters",
+ "chapter": 8,
+ "kind": "stealth",
+ "title": "Lamplighters",
+ "codename": "Operation Slack Water — 8 of 21",
+ "setting": "Calder rail sidings · 01:15 · rain",
+ "briefing": [
+  "The sidings are lit like a stage. There is no dark way to siding three -- so make one.",
+  "You have more pellets tonight. Every lamp you break makes a noise and brings someone to look. Break the right ones."
+ ],
+ "outro": "Rifles, crated as pump housings, waiting for a night train.",
+ "start_facing": 0,
+ "ambient": 0.04,
+ "moonlight": 0.06,
+ "atmosphere": {
+  "sky": "night",
+  "rain": 0.8
+ },
+ "gear": {
+  "pellets": 12,
+  "noisemakers": 2
+ },
+ "rules": {
+  "max_alarms": 2
+ },
+ "map": [
+  "############################################",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,p,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,====================,,,,,==============,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,=========,,,,,,,,,,,,,,,,,,=========,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,========,,,,,,,ccc,,,,,,ccc,,,,,=======,#",
+  "#,,,,,,,,,,,,,,,,,ccc,,,,,,ccc,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,TT,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,TT,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,X,,#",
+  "############################################"
+ ],
+ "lights": [
+  {
+   "cell": [
+    6,
+    2
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    15,
+    2
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    27,
+    2
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    38,
+    2
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    8,
+    6
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    18,
+    6
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    30,
+    6
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    4,
+    10
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    16,
+    10
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    29,
+    10
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    40,
+    10
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    8,
+    15
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    35,
+    15
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  }
+ ],
+ "guards": [
+  {
+   "name": "Ewart",
+   "route": [
+    [
+     12,
+     3
+    ],
+    [
+     36,
+     3
+    ]
+   ],
+   "wait": 2.5
+  },
+  {
+   "name": "Gorse",
+   "route": [
+    [
+     4,
+     7
+    ],
+    [
+     37,
+     7
+    ]
+   ],
+   "wait": 2.5,
+   "flashlight": true
+  },
+  {
+   "name": "Rhind",
+   "route": [
+    [
+     10,
+     11
+    ],
+    [
+     34,
+     11
+    ]
+   ],
+   "wait": 2.0
+  },
+  {
+   "name": "Taff",
+   "route": [
+    [
+     23,
+     15
+    ]
+   ],
+   "facing": 0
+  },
+  {
+   "name": "Wyle",
+   "route": [
+    [
+     8,
+     17
+    ],
+    [
+     35,
+     17
+    ]
+   ],
+   "wait": 3.0,
+   "flashlight": true
+  }
+ ],
+ "cameras": [],
+ "objectives": [
+  {
+   "id": "seal",
+   "type": "collect",
+   "text": "Take the seal from the Marrow Line container on siding three",
+   "verb": "Cut the seal",
+   "cell": [
+    24,
+    14
+   ]
+  },
+  {
+   "id": "exit",
+   "type": "extract",
+   "requires": [
+    "seal"
+   ],
+   "text": "Leave by the culvert (south-east)",
+   "cell": [
+    40,
+    18
+   ]
+  }
+ ],
+ "pickups": [
+  {
+   "cell": [
+    19,
+    17
+   ],
+   "type": "pellets",
+   "amount": 3
+  }
+ ],
+ "radio": [
+  {
+   "at": "start",
+   "from": "Iris Okafor",
+   "text": "No dark route. Shoot your way to one -- lamps, not people."
+  },
+  {
+   "at": "seal",
+   "from": "Iris Okafor",
+   "text": "Got the seal. Culvert, south-east."
+  }
+ ],
+ "cutscenes": {
+  "intro": [
+   {
+    "stage": "mission",
+    "time": "Calder rail sidings · 01:15",
+    "weather": "rain",
+    "cast": [
+     "Tomas Hale"
+    ],
+    "beats": [
+     {
+      "who": "caption",
+      "line": "Calder rail sidings · 01:15",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 3.0
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "They lit this yard like a football pitch. There's no dark route to siding three.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Then I'll make one.",
+      "do": "crouch",
+      "shot": "close"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Every lamp you break makes noise. Break the right ones.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     }
+    ]
+   }
+  ],
+  "outro": [
+   {
+    "stage": "rooftop",
+    "time": "A water tower above the sidings · 02:40",
+    "weather": "rain",
+    "cast": [
+     "Tomas Hale"
+    ],
+    "beats": [
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "crouch",
+      "shot": "wide",
+      "hold": 2.0
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "What's in the crate?",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Rifles. Packed as pump housings. Hundreds of them.",
+      "do": "crouch",
+      "shot": "close"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Then this isn't smuggling any more. It's a war somewhere else, shipped from here.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     }
+    ]
+   },
+   {
+    "stage": "rooftop",
+    "time": "The same water tower · 04:49",
+    "weather": "rain",
+    "cast": [
+     "Tomas Hale",
+     "Nadia Hale"
+    ],
+    "beats": [
+     {
+      "who": "caption",
+      "line": "04:49. One minute to slack water.",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 3.0
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "You're early.",
+      "do": "phone",
+      "shot": "close"
+     },
+     {
+      "who": "Nadia Hale",
+      "line": "You're late. It's raining on your side too, I can hear it.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "It's always raining on my side.",
+      "do": "phone",
+      "shot": "close"
+     },
+     {
+      "who": "Nadia Hale",
+      "line": "Iris brought me a chocolate bar and a crossword. I think she likes me.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Everybody likes you. That's the problem with you.",
+      "do": "phone",
+      "shot": "close"
+     },
+     {
+      "who": "Nadia Hale",
+      "line": "Come and see me tomorrow. Bring a better crossword.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Tomorrow.",
+      "do": "phone",
+      "shot": "close"
+     },
+     {
+      "who": "Nadia Hale",
+      "line": "Tom. Whatever happens with Luca. He's still yours. You don't get to stop being his brother.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "phone",
+      "shot": "close",
+      "hold": 2.0
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Goodnight, Nadia.",
+      "do": "phone",
+      "shot": "wide"
+     }
+    ]
+   }
+  ]
+ }
+}

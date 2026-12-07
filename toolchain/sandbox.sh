@@ -49,6 +49,18 @@
 # Tested by scripts/check-sandbox.sh, which asserts the EFFECT of these flags
 # inside a real container rather than grepping for their presence here.
 
+# SC2034: read by the twelve scripts that source this file, never in it --
+#         toolchain/build.sh, build-godot.sh, and every scripts/check-*-boot.sh.
+#         Nothing can see across the source boundary to find those uses.
+#         (Do not start a comment line with the tool's own name: a line whose
+#         first word is that name is parsed as a directive, and SC1072 then
+#         fails the whole FILE to parse -- which every script sourcing this one
+#         reports as SC1094.)
+# SC2054: the commas belong to the --tmpfs OPTION STRING
+#         (/tmp:rw,nosuid,nodev,size=512m), not to the array. Taking the
+#         "fix" and separating them with spaces would hand docker four
+#         arguments instead of one and quietly drop nosuid and nodev.
+# shellcheck disable=SC2034,SC2054
 RETROFORGE_SANDBOX=(
     --memory "${RETROFORGE_BUILD_MEM:-2g}"
     --memory-swap "${RETROFORGE_BUILD_MEM:-2g}"
@@ -63,6 +75,9 @@ RETROFORGE_SANDBOX=(
 # Separate, because exactly one caller must NOT have it: scripts/deploy-wii.sh
 # pushes a .dol to a real console over TCP, so a network-less container would
 # break the one thing that script exists to do. Every other container gets it.
+# SC2034: sourced, like the array above. scripts/deploy-wii.sh is the one
+#         caller that deliberately does NOT use it.
+# shellcheck disable=SC2034
 RETROFORGE_NO_NETWORK=(
     --network none
 )

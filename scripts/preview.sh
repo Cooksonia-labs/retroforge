@@ -97,8 +97,6 @@ readonly DOLPHIN="${DOLPHIN_BIN:-/Applications/Dolphin.app/Contents/MacOS/Dolphi
 # How long to let a SIGTERM land before insisting.
 readonly KILL_GRACE=2
 
-readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
 
 die()   { echo "preview.sh: $*" >&2; exit 1; }
 usage() { echo "preview.sh: $*" >&2; echo "usage: preview.sh <dol> [out-dir]" >&2; exit 2; }

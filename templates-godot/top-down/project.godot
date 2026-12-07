@@ -1,0 +1,25 @@
+; Quovel -- Godot template: top-down.
+; Engine: Godot 4.7 (MIT licence), Compatibility renderer so the Web export
+; runs on WebGL 2.0. Do not change the renderer: Forward+ and Mobile do not
+; run in a browser.
+
+config_version=5
+
+[application]
+
+config/name="Quovel Game"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+
+[display]
+
+window/size/viewport_width=960
+window/size/viewport_height=540
+window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.984, 0.98, 0.969, 1)

@@ -1,0 +1,17 @@
+{
+  "slug": "slack-water",
+  "title": "Slack Water (demo)",
+  "prompt": "A long stealth story: a night-shift operative exposing the harbour commissioner who is selling his port to arms smugglers follows the guns across the sea, and learns the truth will cost him everyone he loves.",
+  "template": "cinematic-stealth",
+  "targets": [],
+  "parent": null,
+  "createdAt": "2026-12-07T20:55:00Z",
+  "status": "ok",
+  "remixCount": 0,
+  "owner": null,
+  "visibility": "public",
+  "costUsd": null,
+  "tokens": null,
+  "keySource": null,
+  "hardwareTested": null
+}

@@ -343,6 +343,36 @@ paths:
         "200":
           description: "A `mutations` array."
 
+  /story/shape:
+    get:
+      x-forge-auth: "none"
+      tags: ["forge"]
+      operationId: "storyShape"
+      summary: "What a story of a given length becomes, before anything is planned."
+      description: |
+        Story mode plans a long game as a campaign of missions and builds it
+        one mission per studio session. This is the arithmetic half: how many
+        missions an `hours`-long story is, in which acts, what new idea each
+        mission introduces and how hard it is. Read-only, free, no account.
+      parameters:
+        - name: "hours"
+          in: "query"
+          required: true
+          description: "How long the story plays, 0.5 to 20."
+          schema:
+            type: "number"
+        - name: "template"
+          in: "query"
+          required: false
+          description: "The template the story is built on. Only `stealth` today."
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "`missions`, `acts` [{n, name, from, to}], `schedule` [{n, act, introduces, maxAlarms, guards, cameras, minutes}], `summary`, `presets`, `templates`."
+        "400":
+          description: "bad_request -- a length outside 0.5 to 20 hours, or a template story mode cannot do."
+
   /studio/projects:
     get:
       x-forge-auth: "token"

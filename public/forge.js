@@ -7,7 +7,7 @@
  */
 
 import {
-    api, initChrome, makeCard, postJson, templateWords, toast,
+    api, initChrome, makeCard, postJson, toast,
 } from './app.js';
 import { wireInstallToCard } from './install-card-view.js';
 import { DEFAULT_TARGET, TARGETS, installNote, templateSupports } from './install.js';
@@ -549,30 +549,28 @@ els.prompt.addEventListener('input', updateCount);
 updateCount();
 
 /*
- * Say which kind of game this will be BEFORE it is forged. The server runs
- * the same keyword matcher forge does (GET /api/match), so the sentence here
- * cannot disagree with the template the run picks. When nothing matches, it
- * says so plainly instead of the log being the only place that admits the
- * top-down default was a guess.
+ * Say which kind of game this will be, as far as the page can honestly know.
+ *
+ * THIS USED TO ASK GET /api/match, AND THAT ROUTE IS NOT IN THE REPOSITORY.
+ * 11f02d3 left it out on purpose -- nothing called it, and
+ * test/server/v1.test.js's parity check fails on a route that is mounted and
+ * undeclared. The fetch survived here because its catch fell back to this
+ * exact sentence, so a visitor saw the right words while every entry into
+ * step 2 fired a 404 at a server that has no such endpoint. A catch that
+ * hides a dead call is worse than no catch: the browser console was the only
+ * place it showed.
+ *
+ * So the page now says only what it can prove. An explicit pick is echoed
+ * back; "Let the forge choose" says the forge will choose, which is what
+ * happens. Guessing the template here would mean reimplementing forge's
+ * keyword matcher in the front end, and two copies would disagree -- which
+ * is the thing the route existed to prevent.
  */
-let matchToken = 0;
-async function describeKind() {
+function describeKind() {
     const note = $('kindNote');
-    if (els.template.value) {
-        note.textContent = `You picked: ${els.template.selectedOptions[0].textContent}.`;
-        return;
-    }
-    const token = (matchToken += 1);
-    try {
-        const match = await api(`/api/match?prompt=${encodeURIComponent(els.prompt.value.trim())}`);
-        if (token !== matchToken) { return; }
-        const kind = templateWords(match.template).toLowerCase();
-        note.textContent = match.matched
-            ? `Your idea sounds like a ${kind} game, so that's what we'll make.`
-            : `Your idea didn't match a kind, so we'll make a ${kind} game. Change it if that's wrong.`;
-    } catch {
-        note.textContent = "We'll pick the kind that fits your idea best.";
-    }
+    note.textContent = els.template.value
+        ? `You picked: ${els.template.selectedOptions[0].textContent}.`
+        : "We'll pick the kind that fits your idea best.";
 }
 els.template.addEventListener('change', describeKind);
 

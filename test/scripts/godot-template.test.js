@@ -82,6 +82,40 @@ for (const TEMPLATE of TEMPLATES) {
             assert.ok(path[1].startsWith('build/'), `exports go under build/ (gitignored): ${path[1]}`);
         }
     });
+
+    /*
+     * Every [preset.N] is followed by ITS OWN [preset.N.options]. Godot pairs
+     * them by number, so an off-by-one -- what removing a Web preset.0 and
+     * renumbering only the headers left in the cinematic template -- silently
+     * hands each platform the NEXT platform's options: Windows got Linux's,
+     * the Mac got Windows', and the Mac's own bundle id and signing went
+     * nowhere. Nothing fails; the build is just wrong.
+     */
+    test(`${TEMPLATE}: each export preset's options carry its own number`, () => {
+        const preset = read(`${TEMPLATE}/export_presets.cfg`);
+        const headers = [...preset.matchAll(/^\[preset\.(\d+)(\.options)?\]$/gm)].map((m) => m[0]);
+        for (let i = 0; i < headers.length; i += 2) {
+            const n = headers[i].match(/\d+/)[0];
+            assert.equal(headers[i], `[preset.${n}]`, `section ${i} is a preset`);
+            assert.equal(headers[i + 1], `[preset.${n}.options]`, `[preset.${n}] is followed by its own options`);
+        }
+    });
+
+    /* A "... Demo" preset is the same platform with the "demo" feature tag,
+     * which is what makes the game honour campaign.json's "demo" block. */
+    test(`${TEMPLATE}: a Demo preset is its platform's twin, tagged demo`, () => {
+        const preset = read(`${TEMPLATE}/export_presets.cfg`);
+        const sections = preset.split(/^(?=\[preset\.\d+\]$)/m).filter((x) => x.startsWith('[preset.'));
+        const named = new Map(sections.map((x) => [x.match(/^name="([^"]*)"$/m)[1], x]));
+        for (const [name, body] of named) {
+            if (!name.endsWith(' Demo')) continue;
+            const base = named.get(name.slice(0, -' Demo'.length));
+            assert.ok(base, `${name} has a full-game twin`);
+            assert.match(body, /^custom_features="demo"$/m, `${name} carries the demo tag`);
+            assert.equal(body.match(/^platform="([^"]*)"$/m)[1], base.match(/^platform="([^"]*)"$/m)[1]);
+            assert.doesNotMatch(base, /^custom_features="demo"$/m, `the full ${name.slice(0, -5)} build is not a demo`);
+        }
+    });
 }
 
 test('build-godot.sh plays the self-test before it exports, and clears old builds first', () => {
@@ -94,6 +128,15 @@ test('build-godot.sh plays the self-test before it exports, and clears old build
     assert.ok(exporting > selftest, 'the self-test runs BEFORE the export');
     assert.match(script, /set -e/, 'a failing self-test stops the export');
     assert.match(script, /check-godot-desktop\.py/, '--desktop builds are checked');
+});
+
+test('build-godot.sh --demo exports the Demo presets, and refuses a game with no demo block', () => {
+    const script = read('toolchain/build-godot.sh');
+    assert.match(script, /--demo\) demo=1/);
+    assert.match(script, /--demo is a desktop build/, '--demo without --desktop is refused');
+    assert.match(script, /no \\"demo\\" block in missions\/campaign\.json/, 'a game with no demo block is refused');
+    assert.match(script, /--export-release "Linux\$QUOVEL_SUFFIX"/, 'the Demo twin is the preset exported');
+    assert.match(script, /selftest\.gd -- --demo/, 'the demo cut is self-tested before it is exported');
 });
 
 test('the top-down self-test plays every ending', () => {

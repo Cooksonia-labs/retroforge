@@ -308,7 +308,7 @@ A failure at step 1 after a clean Dolphin run usually means an SD card the
 console will not read (it must be FAT32) or a `.dol` that was copied but not
 renamed to `boot.dol`.
 
-## Driving Retro Forge from somewhere else
+## Driving Quovel from somewhere else
 
 This README is about building by hand, in a checkout. Two clients drive a Retro
 Forge **server** instead, and neither needs Docker or a toolchain:

@@ -1,4 +1,4 @@
-# CLAUDE.md — Retro Forge
+# CLAUDE.md — Quovel
 
 **Mission:** an IDE for classic consoles with an AI pair — prompt in, a
 playable game out, and the generated source is ALWAYS visible, editable and

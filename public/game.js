@@ -459,7 +459,7 @@ function render(game) {
      * nature and there is no wording that covers three. */
     const note = installNote(game.target);
 
-    document.title = `${displayTitle(game)} — Retro Forge`;
+    document.title = `${displayTitle(game)} — Quovel`;
     $('g-title').textContent = displayTitle(game);
     /*
      * EVERY console in the Console row, because that row is the answer to

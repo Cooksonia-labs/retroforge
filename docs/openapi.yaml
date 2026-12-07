@@ -1,4 +1,4 @@
-# Retro Forge's public API.
+# Quovel's public API.
 #
 # HAND-WRITTEN AND COMMITTED, not generated. /docs renders from this file --
 # GET /api/v1/openapi.json serves it parsed -- so this document is the thing
@@ -23,7 +23,7 @@
 openapi: "3.1.0"
 
 info:
-  title: "Retro Forge API"
+  title: "Quovel API"
   version: "1.0.0"
   summary: "Describe a game in a sentence; get one compiled for a real console."
   description: |

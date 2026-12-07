@@ -1,4 +1,4 @@
-# Retro Forge emulator box — mupen64plus, headless, for booting N64 ROMs.
+# Quovel emulator box — mupen64plus, headless, for booting N64 ROMs.
 #
 # ---------------------------------------------------------------------------
 # WHY NOT ares, WHICH PROMPT 40 NAMED.
@@ -190,7 +190,7 @@ ENV GALLIUM_DRIVER=llvmpipe
 ENV HOME=/tmp
 
 LABEL org.opencontainers.image.title="retroforge-mupen64plus"
-LABEL org.opencontainers.image.description="Headless mupen64plus for booting Retro Forge's Nintendo 64 ROMs"
+LABEL org.opencontainers.image.description="Headless mupen64plus for booting Quovel's Nintendo 64 ROMs"
 
 WORKDIR /rom
 

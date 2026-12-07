@@ -83,6 +83,6 @@ __attribute__((externally_visible)) const ROMHeader rom_header = {
     0x00000000,
     0x00000000,
     "            ",
-    "BUILT WITH RETRO FORGE                  ",
+    "BUILT WITH QUOVEL                       ",
     "JUE             ",
 };

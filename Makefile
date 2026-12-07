@@ -1,4 +1,4 @@
-# Retro Forge -- host-side tests.
+# Quovel -- host-side tests.
 #
 # These run on your machine with nothing but a C compiler: no Docker, no
 # devkitPro, no Wii, no emulator. They cover the parts of the shared engine

@@ -60,8 +60,8 @@ export function unfurlDescription(detail) {
 
     if (!source) {
         return detail.status === 'ok'
-            ? 'A game made with Retro Forge — download it and play it on real hardware.'
-            : 'A game made with Retro Forge. This one did not finish building.';
+            ? 'A game made with Quovel — download it and play it on real hardware.'
+            : 'A game made with Quovel. This one did not finish building.';
     }
 
     const flat = String(source).replace(/\s+/g, ' ').trim();
@@ -79,7 +79,7 @@ export function unfurlDescription(detail) {
  * @param {{html: string, detail: object, canonical: string}} input
  */
 export function injectUnfurl({ html, detail, canonical }) {
-    const title = `${detail.title ?? detail.slug} — Retro Forge`;
+    const title = `${detail.title ?? detail.slug} — Quovel`;
     const description = unfurlDescription(detail);
 
     return html

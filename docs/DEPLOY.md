@@ -1,4 +1,4 @@
-# Putting Retro Forge on one VPS
+# Putting Quovel on one VPS
 
 Written for somebody who can use a shell and has a domain, but has not seen
 this repo before. Every command here was run; the ones that were run against a
@@ -208,7 +208,7 @@ assuming — a Caddy config that rewrote paths once dropped them silently:
 
 ```
 GET /game.html?slug=pong-but-the-paddles-are-sharks  through Caddy
-  og:title content="pong-but-the-paddles-are-sharks — Retro Forge"
+  og:title content="pong-but-the-paddles-are-sharks — Quovel"
 ```
 
 ## 9. Limits and spending

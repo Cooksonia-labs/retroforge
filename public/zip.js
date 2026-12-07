@@ -126,7 +126,7 @@ export function readEntries(bytes) {
         || centralSize === ZIP64_MARK_32
         || centralStart === ZIP64_MARK_32) {
         throw new ZipError(
-            'that archive is ZIP64, which this does not read. A Retro Forge '
+            'that archive is ZIP64, which this does not read. A Quovel '
             + 'package is a few megabytes; something else produced this file.',
         );
     }

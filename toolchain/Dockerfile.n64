@@ -1,4 +1,4 @@
-# Retro Forge build box — Nintendo 64 target (libdragon).
+# Quovel build box — Nintendo 64 target (libdragon).
 #
 # Named by SDK family and not by console, the rule toolchain/Dockerfile.ps1
 # states: one image per toolchain, however many consoles that toolchain serves.
@@ -174,7 +174,7 @@ RUN set -eux; \
     cd /; rm -rf /tmp/probe
 
 LABEL org.opencontainers.image.title="retroforge-toolchain-n64"
-LABEL org.opencontainers.image.description="libdragon build box for Retro Forge's Nintendo 64 target"
+LABEL org.opencontainers.image.description="libdragon build box for Quovel's Nintendo 64 target"
 
 # /game, matching toolchain/Dockerfile and the GBA, PSP, Genesis and Game Boy
 # boxes, because toolchain/build.sh mounts the game directory there for every

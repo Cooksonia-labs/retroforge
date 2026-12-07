@@ -79,7 +79,7 @@ export function bearerValue(header) {
 export function refusalText(code) {
     switch (code) {
         case PAT_CODES.MALFORMED:
-            return 'that is not a Retro Forge access token. A token starts with '
+            return 'that is not a Quovel access token. A token starts with '
                 + '"rf_pat_". Run `forge login` to get one.';
         case PAT_CODES.UNKNOWN:
             return 'that access token is not one this server issued. Run '

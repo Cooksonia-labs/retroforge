@@ -95,7 +95,7 @@ export function createClient({
              * the commonest cause by a distance is talking to the wrong one.
              */
             throw new CliError(
-                `could not reach a Retro Forge at ${base}. Is it running? `
+                `could not reach a Quovel at ${base}. Is it running? `
                 + `(${redact(cause.message)})`,
             );
         }
@@ -187,7 +187,7 @@ export function createClient({
                 });
             } catch (cause) {
                 throw new CliError(
-                    `could not reach a Retro Forge at ${base}. Is it running? `
+                    `could not reach a Quovel at ${base}. Is it running? `
                     + `(${redact(cause.message)})`,
                 );
             }

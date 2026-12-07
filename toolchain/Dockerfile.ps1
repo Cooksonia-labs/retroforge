@@ -1,4 +1,4 @@
-# Retro Forge build box — PlayStation 1 (PSn00bSDK + GCC mipsel-none-elf).
+# Quovel build box — PlayStation 1 (PSn00bSDK + GCC mipsel-none-elf).
 #
 # The SECOND build box in this repo. toolchain/Dockerfile serves the Wii and
 # the GameCube from one devkitPPC install, because those two share a compiler,
@@ -165,7 +165,7 @@ RUN set -eux; \
 WORKDIR /work
 
 LABEL org.opencontainers.image.title="retroforge-toolchain-ps1" \
-      org.opencontainers.image.description="PSn00bSDK + GCC mipsel-none-elf build box for the Retro Forge PlayStation 1 target" \
+      org.opencontainers.image.description="PSn00bSDK + GCC mipsel-none-elf build box for the Quovel PlayStation 1 target" \
       org.opencontainers.image.source="https://github.com/Clarke-inc/retroforge"
 
 CMD ["cmake", "--version"]

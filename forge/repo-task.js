@@ -129,7 +129,7 @@ export function pullRequestBody({ task, fullName, branch, log, cost = null, turn
     const header = [
         `**Task:** \`${oneLine(task)}\``,
         '',
-        `Opened by [Retro Forge](https://github.com/Clarke-inc/retroforge)'s agent on `
+        `Opened by [Quovel](https://github.com/Clarke-inc/retroforge)'s agent on `
         + `\`${branch}\` in \`${fullName}\`.`,
         cost !== null || turns !== null
             ? `Session: ${turns ?? '?'} turn(s)${cost !== null ? `, $${cost.toFixed(2)}` : ''}.`
@@ -137,7 +137,7 @@ export function pullRequestBody({ task, fullName, branch, log, cost = null, turn
         '',
         '**Nothing here has been reviewed by a human.** The agent was given the '
         + 'task above and write access to a checkout; it has no git tools, so '
-        + 'every commit on this branch was made by Retro Forge after the session '
+        + 'every commit on this branch was made by Quovel after the session '
         + 'ended, and it never touches the default branch.',
         '',
         '---',
@@ -451,7 +451,7 @@ function taskInstructions({ task, fullName, base, branch }) {
         `- Read before you write. This is somebody's real project and ${base} is `
         + 'their default branch; a human will review your work as a pull request.',
         '- You have read_file, write_file and list_files, scoped to this checkout.',
-        '- There is no build step and no git. Retro Forge commits and opens the '
+        '- There is no build step and no git. Quovel commits and opens the '
         + 'pull request after you finish; you cannot and need not run git.',
         '- Make the smallest change that does the task. Do not reformat files you '
         + 'were not asked to touch, and do not add dependencies.',
@@ -466,7 +466,7 @@ function commitMessage({ task }) {
      * one in somebody else's history on their behalf is not ours to decide.
      */
     return `${oneLine(task).slice(0, 72)}\n\n`
-        + 'Made by the Retro Forge agent from the task above.\n'
+        + 'Made by the Quovel agent from the task above.\n'
         + 'Not reviewed by a human. See the pull request description for the '
         + 'session log.\n';
 }
@@ -512,7 +512,7 @@ function defaultRunAgent({ cwd, repoRoot, instructions }) {
         instructions,
         repoRoot,
         /* No read roots: a task in a user's repository has no business reading
-         * Retro Forge's own templates. */
+         * Quovel's own templates. */
         readRoots: [],
         buildBudget: 0,
         workerPath: REPO_WORKER_PATH,

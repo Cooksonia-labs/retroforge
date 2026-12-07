@@ -132,7 +132,7 @@ async function main() {
         instructions: askInstructions({ path, from, to, selection, prompt }),
         repoRoot,
         /* No read roots: an edit in a user's repository has no business
-         * reading Retro Forge's own templates. repo-task.js says the same. */
+         * reading Quovel's own templates. repo-task.js says the same. */
         readRoots: [],
         buildBudget: 0,
         maxUsd: ASK_MAX_USD,

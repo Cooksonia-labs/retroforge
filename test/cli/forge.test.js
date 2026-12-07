@@ -90,7 +90,7 @@ test('the binary runs at all -- the invokedDirectly guard lets main() through', 
 test('a bare `forge` prints the usage and exits 0', () => {
     const { code, stdout } = forge([]);
     assert.equal(code, 0);
-    assert.match(stdout, /forge -- Retro Forge from your terminal/);
+    assert.match(stdout, /forge -- Quovel from your terminal/);
 });
 
 test('--version prints one line and nothing else', () => {
@@ -199,7 +199,7 @@ test('a server that is not listening is named, and that is exit 1 not 2', () => 
 
     const { code, stderr } = forge(['whoami'], { HOME });
     assert.equal(code, 1, stderr);
-    assert.match(stderr, /could not reach a Retro Forge at http:\/\/127\.0\.0\.1:9/);
+    assert.match(stderr, /could not reach a Quovel at http:\/\/127\.0\.0\.1:9/);
 });
 
 /* --------------------------------------------------------- it reads its config */
@@ -246,7 +246,7 @@ test('--help after a subcommand explains instead of doing anything', () => {
      * does. */
     const { code, stdout } = forge(['new', 'a game', '--help']);
     assert.equal(code, 0);
-    assert.match(stdout, /forge -- Retro Forge/);
+    assert.match(stdout, /forge -- Quovel/);
 });
 
 test('EVERY subcommand is dispatched -- none is listed and unwired', () => {

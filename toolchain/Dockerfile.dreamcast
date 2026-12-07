@@ -1,4 +1,4 @@
-# Retro Forge build box — Sega Dreamcast target (KallistiOS).
+# Quovel build box — Sega Dreamcast target (KallistiOS).
 #
 # Named by SDK family and not by console, the rule toolchain/Dockerfile.ps1
 # states: one image per toolchain, however many consoles that toolchain
@@ -801,7 +801,7 @@ RUN set -eux; \
     cd /; rm -rf /tmp/probe
 
 LABEL org.opencontainers.image.title="retroforge-toolchain-dreamcast"
-LABEL org.opencontainers.image.description="KallistiOS build box for Retro Forge's Sega Dreamcast target"
+LABEL org.opencontainers.image.description="KallistiOS build box for Quovel's Sega Dreamcast target"
 
 # /game, matching toolchain/Dockerfile and the GBA, PSP, Genesis, Game Boy and
 # N64 boxes, because toolchain/build.sh mounts the game directory there for

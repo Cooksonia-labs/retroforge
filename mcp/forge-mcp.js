@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /*
- * forge-mcp.js -- the bin. An MCP server that puts Retro Forge in front of
+ * forge-mcp.js -- the bin. An MCP server that puts Quovel in front of
  * Claude Code, or any other MCP client.
  *
  * THE LOOP THIS EXISTS FOR. Somebody in Claude Code says "make my roguelike
  * idea run on a real Wii". Claude Code is good at planning and writing a
- * game locally and has no cross-compiler; Retro Forge has nine of them and
+ * game locally and has no cross-compiler; Quovel has nine of them and
  * is not where the person is sitting. These six tools are the seam:
  * forge_game starts a run, get_build_log watches it, download_package
  * brings the artifact back, publish_to_gallery -- after asking -- puts it in
@@ -69,7 +69,7 @@ import { banner, connectStdio, createServer } from './server.js';
  */
 export const VERSION = '0.0.0';
 
-export const USAGE = `retroforge-mcp -- Retro Forge as MCP tools.
+export const USAGE = `retroforge-mcp -- Quovel as MCP tools.
 
 Not typed by hand. An MCP client spawns this and speaks JSON-RPC over stdio:
 
@@ -79,7 +79,7 @@ Not typed by hand. An MCP client spawns this and speaks JSON-RPC over stdio:
 Environment:
     FORGE_TOKEN    a personal access token (rf_pat_...). Falls back to the
                    entry in ~/.forge/config.json that \`forge login\` wrote.
-    FORGE_SERVER   which Retro Forge to talk to. Falls back to the config's
+    FORGE_SERVER   which Quovel to talk to. Falls back to the config's
                    remembered default, then ${DEFAULT_SERVER}.
 
 Tools:

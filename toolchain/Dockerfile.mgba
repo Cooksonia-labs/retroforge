@@ -1,4 +1,4 @@
-# Retro Forge emulator box — mGBA, headless, for booting Game Boy Advance ROMs.
+# Quovel emulator box — mGBA, headless, for booting Game Boy Advance ROMs.
 #
 # ---------------------------------------------------------------------------
 # THIS IS NOT A TOOLCHAIN, AND IT STILL LIVES HERE.
@@ -262,7 +262,7 @@ RUN set -eux; \
     cd /; rm -rf /tmp/shotguard
 
 LABEL org.opencontainers.image.title="retroforge-mgba"
-LABEL org.opencontainers.image.description="Headless mGBA for Retro Forge's Game Boy Advance ROMs: mgba-perf for liveness, mgba-sdl under Xvfb for a frame"
+LABEL org.opencontainers.image.description="Headless mGBA for Quovel's Game Boy Advance ROMs: mgba-perf for liveness, mgba-sdl under Xvfb for a frame"
 
 WORKDIR /rom
 

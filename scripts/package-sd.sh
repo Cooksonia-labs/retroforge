@@ -232,7 +232,7 @@ elif [[ "$target" == ps1 ]]; then
     # hardware, and it says what a stock console will do rather than leaving
     # them to find out by burning a disc.
     cat >"$app_dir/README.txt" <<EOF
-$game_name -- a PlayStation 1 game made with Retro Forge.
+$game_name -- a PlayStation 1 game made with Quovel.
 
 TO PLAY IT
 
@@ -260,7 +260,7 @@ elif [[ "$target" == gba ]]; then
     mkdir -p "$app_dir"
     cp -f "$REPO_ROOT/$gba_rel" "$app_dir/$game_name.gba"
     cat >"$app_dir/README.txt" <<EOF
-$game_name -- a Game Boy Advance game made with Retro Forge.
+$game_name -- a Game Boy Advance game made with Quovel.
 
 TO PLAY IT
 
@@ -282,7 +282,7 @@ elif [[ "$target" == genesis ]]; then
     mkdir -p "$app_dir"
     cp -f "$REPO_ROOT/$gen_rel" "$app_dir/$game_name.gen"
     cat >"$app_dir/README.txt" <<EOF
-$game_name -- a Sega Mega Drive / Genesis game made with Retro Forge.
+$game_name -- a Sega Mega Drive / Genesis game made with Quovel.
 
 TO PLAY IT
 
@@ -312,7 +312,7 @@ elif [[ "$target" == n64 ]]; then
     mkdir -p "$app_dir"
     cp -f "$REPO_ROOT/$z64_rel" "$app_dir/$game_name.z64"
     cat >"$app_dir/README.txt" <<EOF
-$game_name -- a Nintendo 64 game made with Retro Forge.
+$game_name -- a Nintendo 64 game made with Quovel.
 
 TO PLAY IT
 
@@ -349,7 +349,7 @@ elif [[ "$target" == dreamcast ]]; then
     cp -f "$REPO_ROOT/$dc_bin_rel" "$app_dir/1ST_READ.BIN"
     cp -f "$REPO_ROOT/$dc_elf_rel" "$app_dir/$game_name.elf"
     cat >"$app_dir/README.txt" <<EOF
-$game_name -- a Sega Dreamcast game made with Retro Forge.
+$game_name -- a Sega Dreamcast game made with Quovel.
 
 TO PLAY IT
 
@@ -395,7 +395,7 @@ elif [[ "$target" == nds ]]; then
     mkdir -p "$app_dir"
     cp -f "$REPO_ROOT/$nds_rel" "$app_dir/$game_name.nds"
     cat >"$app_dir/README.txt" <<EOF
-$game_name -- a Nintendo DS game made with Retro Forge.
+$game_name -- a Nintendo DS game made with Quovel.
 
 TO PLAY IT
 
@@ -440,7 +440,7 @@ elif [[ "$target" == psp ]]; then
     mkdir -p "$app_dir"
     cp -f "$REPO_ROOT/$pbp_rel" "$app_dir/EBOOT.PBP"
     cat >"$app_dir/README.txt" <<EOF
-$game_name -- a PSP game made with Retro Forge.
+$game_name -- a PSP game made with Quovel.
 
 TO PLAY IT
 
@@ -470,7 +470,7 @@ else
     # card in a drawer in a year has no page to read, and "boot.dol" on its own
     # does not say which machine it is for or what loads it.
     cat >"$app_dir/README.txt" <<EOF
-$game_name -- a GameCube game made with Retro Forge.
+$game_name -- a GameCube game made with Quovel.
 
 Put this folder on a FAT32 SD card, put the card in an SD Gecko (a memory
 card slot adapter) or an SD2SP2 (serial port 2), and launch boot.dol from

@@ -60,7 +60,7 @@ endif
 # screen in capitals and this one is a menu entry.
 #---------------------------------------------------------------------------------
 export GAME_TITLE     := Scrap Runner
-export GAME_SUBTITLE1 := made with Retro Forge
+export GAME_SUBTITLE1 := made with Quovel
 export GAME_SUBTITLE2 := original content only
 
 # ds_rules, not gba_rules, and it brings more than a different extension: its

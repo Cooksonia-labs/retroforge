@@ -56,7 +56,7 @@ const runRepoWorker = ({ root, clone, script }) => runClaudeViaSdk({
     instructions: 'add a LICENSE file',
     repoRoot: root,
     /* No read roots: a task in a user's repository has no business reading
-     * Retro Forge's own templates. */
+     * Quovel's own templates. */
     readRoots: [],
     buildBudget: 4,
     systemPromptPath: SYSTEM_PROMPT_PATH,

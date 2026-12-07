@@ -280,7 +280,7 @@ test('a server that is not there is named, with the URL that was tried', async (
         out: () => {},
         fetchImpl: impl,
         wait: async () => {},
-    }), /could not reach a Retro Forge at http:\/\/127\.0\.0\.1:3000/);
+    }), /could not reach a Quovel at http:\/\/127\.0\.0\.1:3000/);
 });
 
 test('the CLI identifies itself, so a token gets a readable label', async () => {

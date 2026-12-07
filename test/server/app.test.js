@@ -390,12 +390,12 @@ test('a game with no disc is told how to press one', { skip: !expressAvailable }
 
 test('public/ is served, and an unknown page is a plain 404', { skip: !expressAvailable }, async () => {
     const repoRoot = scratch();
-    writeFileSync(join(repoRoot, 'public', 'index.html'), '<h1>Retro Forge</h1>\n');
+    writeFileSync(join(repoRoot, 'public', 'index.html'), '<h1>Quovel</h1>\n');
     const http = await serve(repoRoot, fakeQueue());
 
     const home = await http.get('/');
     assert.equal(home.status, 200);
-    assert.match(await home.text(), /Retro Forge/);
+    assert.match(await home.text(), /Quovel/);
 
     const missing = await http.get('/nowhere');
     assert.equal(missing.status, 404);

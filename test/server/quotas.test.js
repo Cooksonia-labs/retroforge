@@ -210,11 +210,11 @@ function alicesSecret() {
     mkdirSync(join(repoRoot, 'games', 'alices-secret', 'preview'), { recursive: true });
     writeFileSync(join(repoRoot, 'games', 'alices-secret', 'preview', 'shot-1.png'), 'PNG');
     writeFileSync(join(repoRoot, 'public', 'game.html'),
-        '<title>Retro Forge</title>\n'
-        + '<meta property="og:title" content="Retro Forge">\n'
+        '<title>Quovel</title>\n'
+        + '<meta property="og:title" content="Quovel">\n'
         + '<meta name="description" content="generic">\n'
         + '<meta property="og:type" content="website">\n'
-        + '<meta property="og:site_name" content="Retro Forge">\n');
+        + '<meta property="og:site_name" content="Quovel">\n');
     return repoRoot;
 }
 

@@ -174,7 +174,7 @@ test('the config file is used when $FORGE_TOKEN is absent or blank', () => {
 test('a token is matched to the SERVER it was minted for', () => {
     /*
      * The config is keyed by origin because one machine routinely talks to
-     * a local Retro Forge and a deployed one. Handing a deployed server the
+     * a local Quovel and a deployed one. Handing a deployed server the
      * local token would fail with a confusing `token_unknown` rather than
      * the clear refusal below.
      */

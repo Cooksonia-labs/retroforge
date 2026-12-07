@@ -285,7 +285,7 @@ export async function studioSession({
             instructions,
             repoRoot: root,
             /* No read roots: a session in a user's repository has no business
-             * reading Retro Forge's own templates -- and on a studio session in
+             * reading Quovel's own templates -- and on a studio session in
              * THIS repository, the templates are already in the checkout. */
             readRoots: [],
             buildBudget,

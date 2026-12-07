@@ -24,11 +24,11 @@ test('a nested block mapping', () => {
     assert.deepEqual(parseYaml([
         'openapi: 3.1.0',
         'info:',
-        '  title: Retro Forge',
+        '  title: Quovel',
         '  version: 1',
     ].join('\n')), {
         openapi: '3.1.0',
-        info: { title: 'Retro Forge', version: 1 },
+        info: { title: 'Quovel', version: 1 },
     });
 });
 

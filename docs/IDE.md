@@ -1,6 +1,6 @@
 # The IDE — your code, visible and editable
 
-Retro Forge's mission line has said since Prompt 1 that "the generated source is
+Quovel's mission line has said since Prompt 1 that "the generated source is
 ALWAYS visible, editable and rebuildable by the user; never a black box." Until
 Prompt 47 it was a black box: a game page showed a title, a log and a download,
 and the C it compiled was reachable nowhere.

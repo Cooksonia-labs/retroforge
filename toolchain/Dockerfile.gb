@@ -1,4 +1,4 @@
-# Retro Forge build box — Game Boy / Game Boy Color target (GBDK-2020).
+# Quovel build box — Game Boy / Game Boy Color target (GBDK-2020).
 #
 # Named by SDK family and not by console, the rule toolchain/Dockerfile.ps1
 # states: one image per toolchain, however many consoles that toolchain serves.
@@ -122,7 +122,7 @@ RUN set -eux; \
     cd /; rm -rf /tmp/probe
 
 LABEL org.opencontainers.image.title="retroforge-toolchain-gb"
-LABEL org.opencontainers.image.description="GBDK-2020 build box for Retro Forge's Game Boy / Game Boy Color target"
+LABEL org.opencontainers.image.description="GBDK-2020 build box for Quovel's Game Boy / Game Boy Color target"
 
 # /game, matching toolchain/Dockerfile and the GBA, PSP and Genesis boxes,
 # because toolchain/build.sh mounts the game directory there for every

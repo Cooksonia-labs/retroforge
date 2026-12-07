@@ -15,7 +15,7 @@
 # See docs/DEPLOY.md.
 
 [Unit]
-Description=Retro Forge (server + Caddy)
+Description=Quovel (server + Caddy)
 Documentation=https://github.com/Clarke-inc/retroforge/blob/main/docs/DEPLOY.md
 # Docker must be up first: everything here is a compose call, and a build also
 # needs the daemon at request time for its own `docker run`.

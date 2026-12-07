@@ -152,7 +152,7 @@ test('a failed build is not dressed up as a ready one', () => {
 
 test('this repository\'s own root REFUSES, and the strip says why and what it looked for', () => {
     /*
-     * Not an edge case: Retro Forge's root makefile is a host test harness,
+     * Not an edge case: Quovel's root makefile is a host test harness,
      * so detectToolchain refuses on it, and CLAUDE.md predicts exactly this.
      * On the machine this was written on it is the state most often on
      * screen, which is why it is designed first.

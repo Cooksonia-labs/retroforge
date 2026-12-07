@@ -218,7 +218,7 @@ test('meta.xml descriptions stop describing the template', () => {
     assert.ok(!meta.includes('D-pad runs and 2 jumps'), 'the template blurb survived');
     assert.ok(meta.includes(DONE_WHEN), 'the prompt is nowhere in meta.xml');
     assert.match(meta, /<release_date>20261013152000<\/release_date>/, 'the injected clock');
-    assert.match(meta, /<coder>Retro Forge<\/coder>/);
+    assert.match(meta, /<coder>Quovel<\/coder>/);
 });
 
 test('a prompt full of XML metacharacters produces a parseable meta.xml', () => {

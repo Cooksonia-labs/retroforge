@@ -135,7 +135,7 @@ async function main() {
          * The game contract writes description.md into the agent's write root.
          * Here that root is a CLONE of somebody's repository, and
          * forge/repo-task.js commits with `git add --all` -- so a successful
-         * done() would put a Retro Forge description.md into their pull
+         * done() would put a Quovel description.md into their pull
          * request. A live run against a real repository surfaced it, and only
          * because the stub's description was too short to pass the word count:
          * the bug was one longer sentence away from shipping.

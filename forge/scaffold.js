@@ -405,7 +405,7 @@ export function applyRename({
     shortDescription,
     longDescription,
     sharedDir = null,
-    coder = 'Retro Forge',
+    coder = 'Quovel',
     now = new Date(),
 }) {
     const makefile = join(dir, 'Makefile');

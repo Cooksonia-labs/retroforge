@@ -692,7 +692,7 @@ test('an unreachable server names the URL that was tried', async () => {
     const result = await call('forge_game', { prompt: 'p' }, ctx);
 
     assert.equal(result.isError, true);
-    assert.match(textOf(result), /could not reach a Retro Forge at http:\/\/forge.test/);
+    assert.match(textOf(result), /could not reach a Quovel at http:\/\/forge.test/);
 });
 
 test('a bug in a handler is NOT dressed up as a refusal', async () => {
@@ -700,7 +700,7 @@ test('a bug in a handler is NOT dressed up as a refusal', async () => {
      * An error this package did not raise deliberately keeps its stack and
      * is re-thrown. A TypeError turned into `isError` would make a defect
      * here look like the server saying no -- and a model would report to
-     * the person that Retro Forge refused something it never saw.
+     * the person that Quovel refused something it never saw.
      */
     const broken = { ...toolNamed('list_templates'), run: async () => { throw new TypeError('bug'); } };
     const { ctx } = harness({});

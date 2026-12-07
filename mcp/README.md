@@ -1,23 +1,23 @@
 # retroforge-mcp
 
-Retro Forge as MCP tools. Forge a game for a classic console, watch it compile, pull back
+Quovel as MCP tools. Forge a game for a classic console, watch it compile, pull back
 the artifact — from Claude Code, or any Model Context Protocol client.
 
 ```bash
 claude mcp add --scope user --transport stdio retro-forge -- npx -y retroforge-mcp
 ```
 
-[Retro Forge](https://github.com/Clarke-inc/retroforge) is an IDE for classic consoles
+[Quovel](https://github.com/Clarke-inc/retroforge) is an IDE for classic consoles
 with an AI pair: a prompt in, a playable game out, and the generated C always visible and
 rebuildable. It builds for nine machines — Wii, GameCube, PlayStation, Game Boy Advance,
 PSP, Mega Drive, Nintendo 64, Nintendo DS and Dreamcast.
 
 The loop this closes: Claude Code is good at planning and writing a game and has no
-cross-compiler. Retro Forge has nine of them, and is not where you are sitting.
+cross-compiler. Quovel has nine of them, and is not where you are sitting.
 
 ## Setup
 
-You need a Retro Forge server and a personal access token from it. Get the token with the
+You need a Quovel server and a personal access token from it. Get the token with the
 `forge` CLI — a device-code flow needs a browser, so this server cannot mint one:
 
 ```bash

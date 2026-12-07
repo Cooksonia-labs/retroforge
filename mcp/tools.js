@@ -109,7 +109,7 @@ const listTemplates = {
     scope: null,
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     description:
-        'Lists the game templates Retro Forge can start from and the nine '
+        'Lists the game templates Quovel can start from and the nine '
         + 'consoles it can build for. Returns each template with what the '
         + 'player actually does in it, and a flag for whether it exists on '
         + 'every console or only on the Wii and GameCube. Answers offline '
@@ -419,7 +419,7 @@ const buildRepo = {
     needs: 'start a build',
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     description:
-        'Compiles a GitHub repository you have connected to Retro Forge, in '
+        'Compiles a GitHub repository you have connected to Quovel, in '
         + 'the server\'s toolchain container. Takes "owner/name" and builds '
         + 'its DEFAULT BRANCH -- the API accepts no branch, tag or '
         + 'subdirectory, so there is no way to build anything else. Returns a '
@@ -446,7 +446,7 @@ const buildRepo = {
         if (!isFullName(repo)) {
             throw new McpServerError(
                 `"${repo}" is not a repository. It looks like "owner/name" -- `
-                + 'and it has to be one connected on the Retro Forge website.',
+                + 'and it has to be one connected on the Quovel website.',
             );
         }
 

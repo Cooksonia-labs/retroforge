@@ -332,9 +332,14 @@ async function loadWorkspace() {
             + 'the agent a task, or run `forge studio <owner/repo>` from a terminal; '
             + 'its clone appears here.');
         wsPick.hidden = true;
+        /* No project means every panel below would be an empty box: hide
+         * them rather than draw a file list, a plan and a log with nothing
+         * in any of them. */
+        el('ws-body').hidden = true;
         return;
     }
 
+    el('ws-body').hidden = false;
     wsPick.hidden = false;
     projectSelect.replaceChildren();
     for (const project of projects) {

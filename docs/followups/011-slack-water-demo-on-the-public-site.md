@@ -36,8 +36,14 @@ found and the download button does not appear.
 1. Decide where the public site actually runs, and say so — ideally by adding a
    line to `docs/DEPLOY.md`, so the next session does not have to ask again.
 2. Merge this branch's chain into `main` (see the PR bodies for the order).
-3. On the serving checkout, pull `main`, then put the four things above at the
-   paths in the table. They can be copied from this Mac, or rebuilt there with:
+3. Get the three zips. **The easiest route is the `Demo downloads` workflow**
+   (`.github/workflows/demo-build.yml`): run it from the Actions tab and
+   download the `demo-downloads` artifact. It prints each zip's `sha256` so you
+   can tell that what lands on the server is what came out of the run.
+   `workflow_dispatch` only lists a workflow once it is on the default branch,
+   so this becomes available after the merge in step 2.
+
+   They can also be rebuilt on any machine with Docker and ~10 GB free:
 
    ```
    python3 games/slack-water/tools/fetch_assets.py        # ~3 GB, once
@@ -45,9 +51,13 @@ found and the download button does not appear.
    ./scripts/package-godot.sh games/slack-water
    ```
 
-   The build needs Docker and about 10 GB free. It needs no local Godot: the
-   engine and its export templates are inside `retroforge/toolchain-godot`.
-4. Check it the same way this branch was checked:
+   No local Godot is needed — the engine and its export templates are inside
+   `retroforge/toolchain-godot`. **It will not work on the development Mac**:
+   8 GB of RAM with Docker's VM at 3.8 GB, and the self-test is killed at
+   exit 137. That is what the workflow exists for.
+
+4. Put the four things at the paths in the table above, on the serving checkout.
+5. Check it the same way this branch was checked:
 
    ```
    curl -s localhost:<port>/api/games/slack-water | python3 -m json.tool

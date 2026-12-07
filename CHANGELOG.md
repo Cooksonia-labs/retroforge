@@ -25,11 +25,21 @@ Three lines per prompt, newest first.
   and how-it-works, a styled 404, and no sideways scroll on phones. Display text
   only: `RETROFORGE_*`, package names and image tags are unchanged.
 - **The review's fixes:** failures now say why in plain words (`failureReason`
-  from the log's "Why it failed" line, `public/failure.js`); `GET /api/match`
-  says before a run when an idea matched no kind; a job that died before
-  scaffolding no longer shows "queued" forever; Studio and Account stop showing
-  env-var names to visitors; the forge agent fills the gaps a request leaves and
-  lists them in `choices.md`, which the game page shows.
+  from the log's "Why it failed" line, `public/failure.js`); a job that died
+  before scaffolding no longer shows "queued" forever (`pendingStatus`); Studio
+  and Account stop showing env-var names to visitors; the forge agent fills the
+  gaps a request leaves and lists them in `choices.md`, which the game page
+  shows.
+  - **`GET /api/match` is NOT part of this**, though an earlier draft of this
+    entry said it was. `11f02d3` left it out on purpose — nothing calls it, and
+    `test/server/v1.test.js`'s parity check fails on a route that is mounted
+    and undeclared. The wizard's step 2 keeps Prompt 49's story mode instead.
+  - **This entry landed ahead of the work it describes**, in `3eb1310`, while
+    only the Godot track below was actually on `main`: the rename, the
+    redesign, the 404 page, `public/failure.js`, `pendingStatus` and the forge
+    half of `choices.md` all arrived later, on `prompt-48-quovel-redesign`.
+    Recorded because the handoff's own pre-flight check reads this heading to
+    decide whether Prompt 48 is done.
 - **Godot web track:** `templates-godot/top-down` with a headless self-test
   that plays it before every export, `toolchain/Dockerfile.godot` (4.7.2,
   checksum-pinned), `build-godot.sh`, `check-godot.py`, `package-godot.sh`, and

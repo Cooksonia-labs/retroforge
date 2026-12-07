@@ -3,26 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Retro Forge — describe a game, get a real console game</title>
-<meta name="description" content="Describe a game. Retro Forge writes and compiles real code for the Wii, GameCube, PlayStation, Game Boy Advance, PSP, Mega Drive, Nintendo 64, Nintendo DS and Dreamcast, and hands you a package for the console you picked.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,600;0,700;1,400&family=Press+Start+2P&display=swap">
+<title>Quovel — describe a game, get a real console game</title>
+<meta name="description" content="Describe a game. Quovel writes and compiles real code for the Wii, GameCube, PlayStation, Game Boy Advance, PSP, Mega Drive, Nintendo 64, Nintendo DS and Dreamcast, and hands you a package for the console you picked.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<!-- Two, because the band colour differs by theme and a browser picks the
-     matching one; app.css's --band in each case. -->
-<meta name="theme-color" content="#eae7df" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0f0d12" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#FBFAF7">
 <!-- Unfurl tags. A game page's are REPLACED per game by the server before
      this file is sent (server/app.js) -- a scraper does not run the fetch
      that sets document.title, so static tags alone would unfurl every game
      as the same card. These are the fallback. -->
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Retro Forge">
-<meta property="og:title" content="Retro Forge — describe a game, get a real console game">
-<meta property="og:description" content="Describe a game. Retro Forge writes and compiles real code for the Wii, GameCube, PlayStation, Game Boy Advance, PSP, Mega Drive, Nintendo 64, Nintendo DS and Dreamcast, and hands you a package for the console you picked.">
+<meta property="og:site_name" content="Quovel">
+<meta property="og:title" content="Quovel — describe a game, get a real console game">
+<meta property="og:description" content="Describe a game. Quovel writes and compiles real code for the Wii, GameCube, PlayStation, Game Boy Advance, PSP, Mega Drive, Nintendo 64, Nintendo DS and Dreamcast, and hands you a package for the console you picked.">
 <meta property="og:image" content="favicon.svg">
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="Retro Forge — describe a game, get a real console game">
-<meta name="twitter:description" content="Describe a game. Retro Forge writes and compiles real code for the Wii, GameCube, PlayStation, Game Boy Advance, PSP, Mega Drive, Nintendo 64, Nintendo DS and Dreamcast, and hands you a package for the console you picked.">
+<meta name="twitter:title" content="Quovel — describe a game, get a real console game">
+<meta name="twitter:description" content="Describe a game. Quovel writes and compiles real code for the Wii, GameCube, PlayStation, Game Boy Advance, PSP, Mega Drive, Nintendo 64, Nintendo DS and Dreamcast, and hands you a package for the console you picked.">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -30,188 +27,202 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="site">
   <div class="shell">
-    <a class="logo" href="index.html" aria-label="Retro Forge home"><svg class="mark" viewBox="0 0 14 16" aria-hidden="true"><rect x="2" y="0" width="10" height="4"/><rect x="0" y="4" width="14" height="11"/><rect class="o" x="4" y="1" width="6" height="1"/><rect class="o" x="4" y="3" width="6" height="1"/><rect class="o" x="2" y="6" width="10" height="7"/><rect x="3" y="7" width="8" height="3"/><rect x="3" y="11" width="6" height="1"/><rect x="2" y="15" width="2" height="1"/><rect x="6" y="15" width="2" height="1"/><rect x="10" y="15" width="2" height="1"/></svg><b>RETRO&nbsp;<span>FORGE</span></b></a>
+    <a class="logo" href="index.html" aria-label="Quovel home"><b>quovel</b><i aria-hidden="true"></i></a>
     <nav id="nav" aria-label="Site">
-      <a href="index.html" aria-current="page">Make a game</a>
-      <a href="gallery.html">Gallery</a>
-      <a href="studio.html">Studio</a>
-      <a href="docs.html">API</a>
-      <a href="about.html">About</a>
+      <a href="index.html" aria-current="page">make a game</a>
+      <a href="gallery.html">gallery</a>
+      <details class="more">
+        <summary>more</summary>
+        <div class="menu">
+          <a href="studio.html"><b>studio</b><span>Bigger projects from your own GitHub repo</span></a>
+          <a href="docs.html"><b>for developers</b><span>The API, the terminal command and MCP</span></a>
+          <a href="about.html"><b>how it works</b><span>What you need for each console</span></a>
+        </div>
+      </details>
     </nav>
-    <div class="headctl">
-      <button class="chip" id="themeBtn" type="button" aria-label="Switch between light and dark">Light mode</button>
-    </div>
+    <div class="headctl"></div>
   </div>
 </header>
 
 <main id="main">
-  <div class="hero">
-    <div class="shell">
-      <div style="min-width:0">
+  <form class="wizard" id="forgeForm" novalidate>
+    <ol class="stepper" aria-label="Progress">
+      <li class="now" id="s1"><span>[1] describe</span></li>
+      <li id="s2"><span>[2] console</span></li>
+      <li id="s3"><span>[3] build</span></li>
+    </ol>
 
-        <!-- Shown once, to somebody who has never been here. -->
-        <section class="intro" id="intro" hidden aria-labelledby="intro-h">
-          <h2 id="intro-h">New here? It takes about twenty seconds to explain.</h2>
-          <ol>
-            <li><b>Pick what it runs on.</b> Wii, GameCube, PlayStation, Game Boy Advance,
-              PSP, Mega Drive, Nintendo 64, Nintendo DS or Dreamcast.</li>
-            <li><b>Describe your game.</b> One sentence is enough.</li>
-            <li><b>Download it and play on real hardware.</b> Unzip onto an SD card.
-              Which slot it goes in depends on the console.</li>
-          </ol>
-          <p class="close">
-            <button class="btn small" type="button" data-dismiss>Got it — let me type</button>
-            <span>You won't see this again.</span>
-          </p>
-        </section>
+    <!-- STEP 1. One sentence. -->
+    <section id="step1" aria-labelledby="h1-describe">
+      <h1 id="h1-describe">Describe your game.</h1>
+      <p class="lede">One sentence is enough. We write the code, compile it for a real
+        console, and hand you the file to play.</p>
 
-        <h1>Describe a game. Get a real console game.</h1>
-        <p class="lede">The forge writes and compiles real code, then hands you a package that
-          runs on an actual console.</p>
+      <!-- One game, or a whole story. Prompt 49's story mode plans a long game
+           as a campaign of missions; it shares this one prompt field and swaps
+           the controls below for the story ones. Classes are .kinds/.kind, NOT
+           .modes/.mode -- the account page owns those.
 
-        <form class="deck" id="forgeForm">
-          <!-- One game, or a whole story. Prompt 49's story mode plans a long
-               game as a campaign of missions; it shares this one prompt field
-               and swaps the controls below for the story ones. Classes are
-               .kinds/.kind, NOT .modes/.mode -- the account page owns those. -->
-          <div class="kinds" role="radiogroup" aria-label="What are you making?">
-            <label class="kind"><input type="radio" name="mode" value="game" id="modeGame" checked>
-              <b>One game</b><span>A complete game, made in minutes</span></label>
-            <label class="kind"><input type="radio" name="mode" value="story" id="modeStory">
-              <b>A story</b><span>A long game — planned, then built a mission at a time</span></label>
-          </div>
-
-          <label class="fieldlab" for="prompt" id="promptLabel">Your game idea</label>
-          <input id="prompt" name="prompt" type="text" maxlength="120" autocomplete="off"
-                 placeholder="pong but the paddles are sharks">
-          <div class="row" id="gameRow">
-            <select id="template" aria-label="Which kind of game">
-              <option value="">Let the forge choose</option>
-              <option value="pointer-shooter">Pointer shooter — aim and shoot</option>
-              <option value="platformer">Platformer — run and jump</option>
-              <option value="top-down">Top-down — move and collect</option>
-            </select>
-            <!-- The options are filled in by forge.js from install.js's
-                 TARGETS, the same way gallery.js fills the template filter and
-                 for the same reason: five literal <option>s here meant a new
-                 console was forgeable through the API and unselectable in the
-                 UI, with nothing going red. This one is the no-script fallback
-                 and what a screen reader announces before the module runs.
-
-                 Each option's text carries the hardware constraint, not just
-                 the console's name -- somebody choosing a console should know
-                 before they wait twenty minutes that a PlayStation will not
-                 run this on a stock machine. That copy lives in install.js's
-                 pickerLabel, beside the install note it has to agree with. -->
-            <select id="target" multiple size="4"
-                    aria-label="Which consoles to build for — pick one or more">
-              <option value="wii" selected>Wii — SD card, Homebrew Channel</option>
-            </select>
-            <select id="visibility" aria-label="Who can see this game">
-              <option value="private" selected>Private — only you</option>
-              <option value="unlisted">Unlisted — anyone with the link</option>
-              <option value="public">Public — shown in the gallery</option>
-            </select>
-            <button class="btn" id="go" type="submit">Forge it</button>
-          </div>
-          <p class="meta" style="margin:0" id="runs-on">Runs on: Wii · free ·
-            nothing to install · you can change who sees it later</p>
-
-          <!-- Story mode. The shape comes from GET /api/story/shape, which is
-               forge/story.js's own arithmetic, so this preview and the planner
-               cannot disagree about what "five hours" means. Planning is not
-               queued from here yet, and the copy says so rather than offering
-               a button that would pretend. -->
-          <div id="storybox" hidden>
-            <fieldset class="lengths">
-              <legend class="fieldlab">how long should it play?</legend>
-              <label><input type="radio" name="hours" value="0.5"><span>30 min</span></label>
-              <label><input type="radio" name="hours" value="1"><span>1 hour</span></label>
-              <label><input type="radio" name="hours" value="2"><span>2 hours</span></label>
-              <label><input type="radio" name="hours" value="5" checked><span>5 hours</span></label>
-              <label><input type="radio" name="hours" value="10"><span>10 hours</span></label>
-            </fieldset>
-            <div class="storyplan" id="storyPlan" aria-live="polite"></div>
-            <div class="storyhow">
-              <p><b>How a story gets built.</b> Quovel writes the story — the people, the
-                acts and every mission — then builds it one mission at a time, each one a
-                change you review in Studio. A story is a third-person 3D stealth game that
-                plays in the browser and downloads for Windows, Mac and Linux.</p>
-              <p class="note">Planning a story from this page is coming next. Today it runs
-                from the command line on a machine with the Quovel code:</p>
-              <pre class="code" id="storyCmd" tabindex="0" aria-label="Command that plans this story"></pre>
-              <button class="btn quiet small" type="button" id="storyCopy">copy the command</button>
-            </div>
-          </div>
-        </form>
-
-        <div class="tries" id="tries"></div>
+           It sits in step 1 because it decides what the remaining steps mean:
+           a story is a browser-and-desktop game, so it never reaches step 2's
+           console picker. forge.js's story block was drafted against this very
+           wizard and adapted down when main replaced it with a one-deck form;
+           this puts it back where it was written to live. -->
+      <div class="kinds" role="radiogroup" aria-label="What are you making?">
+        <label class="kind"><input type="radio" name="mode" value="game" id="modeGame" checked>
+          <b>One game</b><span>A complete game, made in minutes</span></label>
+        <label class="kind"><input type="radio" name="mode" value="story" id="modeStory">
+          <b>A story</b><span>A long game — planned, then built a mission at a time</span></label>
       </div>
 
-      <figure class="cabinet" id="cabinet" hidden>
-        <div class="cab-bezel">
-          <canvas id="cab-shot" width="640" height="400"></canvas>
-          <div class="cab-brand"><b>RETRO FORGE · ATTRACT MODE</b><i aria-hidden="true"></i></div>
+      <label class="fieldlab" for="prompt" id="promptLabel" style="display:block;margin-bottom:8px">your game idea</label>
+      <div class="promptbox">
+        <span class="gt" aria-hidden="true">&gt;</span>
+        <input id="prompt" name="prompt" type="text" maxlength="120" autocomplete="off"
+               placeholder="a lighthouse keeper fends off sea monsters">
+      </div>
+      <div class="counter"><span>plain words are fine — no game jargon needed</span><span id="count">0/120</span></div>
+
+      <div class="tries" id="tries"></div>
+
+      <!-- The step-1 gateway. forge.js hides this in story mode, because the
+           button behind it leads to the console picker and a one-game build,
+           which is not what a campaign premise asked for. -->
+      <div class="actions" id="gameRow">
+        <button class="btn" type="button" id="next1">next: pick a console →</button>
+        <span class="meta" style="margin:0">Free to try · private until you share it</span>
+      </div>
+
+      <!-- Story mode. The shape comes from GET /api/story/shape, which is
+           forge/story.js's own arithmetic, so this preview and the planner
+           cannot disagree about what "five hours" means. Planning is not
+           queued from here yet, and the copy says so rather than offering a
+           button that would pretend. -->
+      <div id="storybox" hidden>
+        <fieldset class="lengths">
+          <legend class="fieldlab">how long should it play?</legend>
+          <label><input type="radio" name="hours" value="0.5"><span>30 min</span></label>
+          <label><input type="radio" name="hours" value="1"><span>1 hour</span></label>
+          <label><input type="radio" name="hours" value="2"><span>2 hours</span></label>
+          <label><input type="radio" name="hours" value="5" checked><span>5 hours</span></label>
+          <label><input type="radio" name="hours" value="10"><span>10 hours</span></label>
+        </fieldset>
+        <div class="storyplan" id="storyPlan" aria-live="polite"></div>
+        <div class="storyhow">
+          <p><b>How a story gets built.</b> Quovel writes the story — the people, the
+            acts and every mission — then builds it one mission at a time, each one a
+            change you review in Studio. A story is a third-person 3D stealth game that
+            plays in the browser and downloads for Windows, Mac and Linux.</p>
+          <p class="note">Planning a story from this page is coming next. Today it runs
+            from the command line on a machine with the Quovel code:</p>
+          <pre class="code" id="storyCmd" tabindex="0" aria-label="Command that plans this story"></pre>
+          <button class="btn quiet small" type="button" id="storyCopy">copy the command</button>
         </div>
-        <figcaption class="cab-plate">
-          <div class="t"><b id="cab-title"></b><span id="cab-sub"></span></div>
-          <a id="cab-link" href="gallery.html">Open this game</a>
-        </figcaption>
-      </figure>
-    </div>
-  </div>
+      </div>
 
-  <section class="strip" aria-label="What is here">
-    <div class="shell">
-      <div><b id="statGames">—</b><span>games made</span></div>
-      <div><b id="statPlayable">—</b><span>ready to play</span></div>
-      <div><b>3</b><span>kinds of game</span></div>
-      <div><b>5</b><span>consoles supported</span></div>
-    </div>
-  </section>
+      <div class="howto" aria-label="How it works">
+        <div><i>01</i><b>You describe it</b><span>A sentence about the game you want.</span></div>
+        <div><i>02</i><b>AI writes real code</b><span>Compiled for the console's actual chip.</span></div>
+        <div><i>03</i><b>You play it</b><span>On the console, or in a free emulator.</span></div>
+      </div>
+    </section>
 
-  <div class="shell">
-    <div class="panel block" id="theater" aria-live="polite">
-      <h2 id="theater-title" style="margin-top:0">Forging…</h2>
-      <div class="stages" id="stages"></div>
-      <div class="console" id="console" role="log" aria-label="Build log"></div>
+    <!-- STEP 2. Where it will run, what kind of game, who sees it. -->
+    <section id="step2" hidden aria-labelledby="h1-console">
+      <div class="echo"><span class="gt" aria-hidden="true">&gt;</span><b id="ideaEcho"></b>
+        <button class="backlink" type="button" id="back1" style="padding:0;min-height:0">edit</button></div>
+
+      <h1 id="h1-console">Which console will you play it on?</h1>
+      <p class="lede">Each one says what you need. No console at hand? Every one also
+        runs in a free emulator on your computer.</p>
+
+      <fieldset class="consoles">
+        <legend class="fieldlab" id="pickLegend">most popular — pick one or more</legend>
+        <!-- Checkboxes drawn by forge.js from the <select> below, which stays
+             the single source of truth and the no-script fallback. The
+             options are filled from install.js's TARGETS; see
+             test/public/picker.test.js. -->
+        <div class="picks" id="targetPicks"></div>
+        <select id="target" multiple size="4"
+                aria-label="Which consoles to build for — pick one or more">
+          <option value="wii" selected>Wii — SD card, Homebrew Channel</option>
+        </select>
+      </fieldset>
+      <button class="backlink" type="button" id="showAll">show all consoles</button>
+
+      <div class="kindbox">
+        <div>
+          <span class="fieldlab">kind of game</span>
+          <p id="kindNote">We'll pick the kind that fits your idea best.</p>
+        </div>
+        <div class="row2">
+          <select id="template" aria-label="Which kind of game">
+            <option value="">Let the forge choose</option>
+            <option value="pointer-shooter">Pointer shooter — aim and shoot</option>
+            <option value="platformer">Platformer — run and jump</option>
+            <option value="top-down">Top-down — move and collect</option>
+          </select>
+          <select id="visibility" aria-label="Who can see this game">
+            <option value="private" selected>Private — only you</option>
+            <option value="unlisted">Unlisted — anyone with the link</option>
+            <option value="public">Public — shown in the gallery</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="actions" style="margin-top:30px">
+        <button class="btn" id="go" type="submit">build my game →</button>
+        <button class="backlink" type="button" id="back2">← back</button>
+      </div>
+      <p class="meta" id="runs-on">Runs on: Wii · free · nothing to install · you can change who sees it later</p>
+    </section>
+
+    <!-- STEP 3. The build, then the download or the reason it failed. -->
+    <section id="theater" aria-live="polite">
+      <h1 id="theater-title">Building your game…</h1>
+      <p class="lede" id="theater-sub">Usually about ten minutes. You can close this tab: the game
+        will be waiting on its own page.</p>
+      <div class="termcard">
+        <div class="stages" id="stages"></div>
+        <details class="log" open><summary>show the full log</summary>
+          <div class="console" id="console" role="log" aria-label="Build log"></div>
+        </details>
+      </div>
+
       <div class="donecard" id="donecard">
-        <a class="btn" id="dl" href="#">Download SD package</a>
-        <span id="cardinstall"></span>
-        <a class="btn quiet" id="openGame" href="#">Open its page</a>
-        <span class="demo-note" id="zipname" style="margin-top:0"></span>
+        <div class="actions">
+          <a class="btn" id="dl" href="#">Download</a>
+          <span id="cardinstall"></span>
+          <a class="btn quiet" id="openGame" href="#">open its page</a>
+        </div>
+        <p class="demo-note" id="zipname"></p>
         <!-- Built by public/install-card.js, not written here: the
              install-to-card button is ABSENT where the browser cannot write
-             to a directory -- about 69% of them, measured -- and the
-             per-console steps take its place. -->
+             to a directory, and the per-console steps take its place. -->
         <div class="note" id="cardplan" hidden></div>
+        <div class="actions" style="margin-top:22px">
+          <a href="index.html">+ make another game</a>
+        </div>
       </div>
-      <div class="donecard" id="failcard">
-        <a class="btn quiet" id="failOpen" href="#">Read the full log</a>
-        <span class="demo-note" style="margin-top:0" id="failwhy"></span>
-      </div>
-    </div>
 
-    <section class="block">
-      <div class="sechead"><h2>Just made</h2><a href="gallery.html">Browse everything</a></div>
-      <div class="rail" id="recent"></div>
+      <div class="failcard" id="failcard">
+        <div class="why">
+          <span class="fieldlab">✗ why</span>
+          <p class="headline" id="failhead"></p>
+          <p id="failwhy"></p>
+        </div>
+        <div class="actions">
+          <a class="btn" href="index.html" id="failRetry">try again</a>
+          <a class="btn quiet" id="failOpen" href="#">open its page</a>
+        </div>
+      </div>
     </section>
+  </form>
 
-    <section class="block">
-      <div class="sechead"><h2>From the gallery</h2><a href="gallery.html">View all</a></div>
+  <div class="shell">
+    <section class="block" id="recentBlock">
+      <div class="sechead"><h2>Recently made</h2><a href="gallery.html">see the gallery →</a></div>
       <div class="grid" id="homegrid"></div>
-    </section>
-
-    <section class="panel faq block">
-      <h2>Common questions</h2>
-      <div>
-        <details><summary>Are these real games or little toys?</summary><p>Real games. Each one gets a title screen, levels or waves that get harder, a boss or a climax, win and lose endings, lives, looping music and a high score that survives the console being switched off.</p></details>
-        <details><summary>Do I need to change anything on my console?</summary><p>On a <b>Wii</b>, yes — a one-time softmod, which is free and community-documented and takes about twenty minutes. After that every game you make here runs from an SD card through the Homebrew Channel. On a <b>GameCube</b> there is nothing to modify, but you do need an <b>SD Gecko</b> adapter (or an SD2SP2) to get an SD card into it, and <b>Swiss</b> to launch the game. Everything also runs in the usual emulators if you would rather play on a computer.</p></details>
-        <details><summary>How do I actually play one?</summary><p>Either way you unzip the package onto a FAT32 SD card. On a <b>Wii</b> the card ends up with a folder called <code>apps</code> at its top level; put it in the slot on the front, open the Homebrew Channel, and your game is in the list. On a <b>GameCube</b> the card goes into an SD Gecko in a memory card slot, and you launch the <code>.dol</code> from Swiss — there is no Homebrew Channel on that console.</p></details>
-        <details><summary>Which consoles can I make games for?</summary><p>The Wii and the GameCube. Both are built from one codebase by the same compiler, which is why the second one arrived cheaply. More are planned, and the list here only ever names consoles that are finished — rather than ones that would not work.</p><p>The GameCube is <b>newer and less travelled</b>: every game builds for it and the binaries are verified, but no GameCube game has been played on real hardware yet, and the same is true of the Wii. See <a href="about.html#main">what you need</a>.</p></details>
-        <details><summary>How long does one take?</summary><p>Usually a few minutes. The page shows the build as it happens, including the compiler's own output, so you can watch rather than guess. One game is built at a time; if someone is ahead of you, you are told where you are in the queue.</p></details>
-        <details><summary>What can I do with the games I make?</summary><p>They are yours. The source code is written into the game's folder and is always readable and rebuildable — nothing is hidden. Games must use original characters and names, not existing ones.</p></details>
-      </div>
     </section>
   </div>
 </main>
@@ -219,18 +230,12 @@
 <footer class="foot">
   <div class="shell">
     <div class="cols">
-      <div class="brandcol">
-        <div class="flogo"><svg viewBox="0 0 14 16" aria-hidden="true"><rect x="2" y="0" width="10" height="4"/><rect x="0" y="4" width="14" height="11"/><rect class="o" x="4" y="1" width="6" height="1"/><rect class="o" x="4" y="3" width="6" height="1"/><rect class="o" x="2" y="6" width="10" height="7"/><rect x="3" y="7" width="8" height="3"/><rect x="3" y="11" width="6" height="1"/><rect x="2" y="15" width="2" height="1"/><rect x="6" y="15" width="2" height="1"/><rect x="10" y="15" width="2" height="1"/></svg><b>RETRO&nbsp;FORGE</b></div>
-        <p>New games for classic consoles — written and compiled by AI, played on real hardware.</p>
-      </div>
-      <div><h4>Make</h4>
-        <a href="index.html">Make a game</a><a href="gallery.html">Gallery</a><a href="studio.html">Studio</a><a href="docs.html">API</a></div>
-      <div><h4>Playing</h4>
-        <a href="about.html#main">Putting a game on an SD card</a><a href="about.html#main">What you need</a></div>
-      <div><h4>About</h4>
-        <a href="about.html#main">How it works</a><a href="about.html#main">Original content only</a></div>
+      <div class="flogo"><b>quovel</b></div>
+      <a href="gallery.html">gallery</a>
+      <a href="about.html">how it works</a>
+      <a href="docs.html">for developers</a>
     </div>
-    <div class="base">© <span id="year">2026</span> Retro Forge. A fan-made homebrew project built with open-source tools. Not affiliated with Nintendo, Sony, Sega or any console manufacturer.</div>
+    <div class="base">© <span id="year">2026</span> Quovel. Original games for real consoles, built with open-source tools. A fan-made homebrew project, not affiliated with Nintendo, Sony, Sega or any console maker.</div>
   </div>
 </footer>
 

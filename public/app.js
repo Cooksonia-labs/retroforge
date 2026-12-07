@@ -20,49 +20,26 @@ import { consoleLabel } from './install.js';
 /* Theme                                                               */
 /* ------------------------------------------------------------------ */
 
-/* Shared with Studio, per the design notes. Changing it orphans everyone's
- * saved choice, so it is written down here rather than typed twice. */
+/*
+ * ONE THEME. The redesign is clean paper with a terminal feel and nothing
+ * else, so there is no toggle any more. The attribute is still set, because
+ * app.css keeps its three token blocks (see its header) and an explicit
+ * data-theme is what makes every machine read the same one.
+ */
 export const THEME_KEY = 'forge-theme';
 
-function systemPrefersLight() {
-    return window.matchMedia?.('(prefers-color-scheme: light)').matches === true;
-}
-
-/** What the button should say: it names the theme you would GET by pressing it. */
-function themeLabel(current) {
-    return current === 'light' ? 'Dark mode' : 'Light mode';
-}
-
 export function currentTheme() {
-    const saved = localStorage.getItem(THEME_KEY);
-    if (saved === 'light' || saved === 'dark') {
-        return saved;
-    }
-    return systemPrefersLight() ? 'light' : 'dark';
+    return 'light';
 }
 
-export function applyTheme(theme) {
-    /*
-     * The attribute is set for BOTH values, not just light. Leaving it off
-     * for dark would let the prefers-color-scheme block win on a machine set
-     * to light, so somebody who deliberately chose dark would get light back
-     * on the next page -- the exact bug the three-block pattern exists to
-     * avoid.
-     */
+export function applyTheme(theme = 'light') {
     document.documentElement.dataset.theme = theme;
-    const button = document.getElementById('themeBtn');
-    if (button) {
-        button.textContent = themeLabel(theme);
-    }
 }
 
 export function initTheme() {
-    applyTheme(currentTheme());
-    document.getElementById('themeBtn')?.addEventListener('click', () => {
-        const next = currentTheme() === 'light' ? 'dark' : 'light';
-        localStorage.setItem(THEME_KEY, next);
-        applyTheme(next);
-    });
+    applyTheme('light');
+    /* A choice saved by the old toggle would mean nothing now. */
+    try { localStorage.removeItem(THEME_KEY); } catch { /* storage may be off */ }
 }
 
 /* ------------------------------------------------------------------ */
@@ -135,7 +112,7 @@ const STATE_WORDS = {
     building: 'Being forged now',
     queued: 'Waiting its turn',
     interrupted: 'Stopped partway',
-    'no-record': 'Made before we kept notes',
+    'no-record': 'No build record',
     unreadable: 'Its notes are damaged',
 };
 
@@ -161,7 +138,13 @@ export function ago(iso) {
 export const remixWords = (n) => (n === 1 ? '1 remix' : `${n} remixes`);
 
 /** A game's display name. A game with no record has only its folder name. */
-export const displayTitle = (game) => game.title ?? game.slug;
+export const displayTitle = (game) => game.title ?? humanSlug(game.slug);
+
+/** "pong-but-the-paddles-are-sharks" -> "Pong but the paddles are sharks". */
+export function humanSlug(slug) {
+    const words = String(slug ?? '').replace(/[-_]+/g, ' ').trim();
+    return words ? words[0].toUpperCase() + words.slice(1) : '';
+}
 
 /* ------------------------------------------------------------------ */
 /* Procedural thumbnails                                               */
@@ -195,115 +178,90 @@ function rng(seed) {
     };
 }
 
-function roundRect(c, x, y, w, h, r) {
-    c.beginPath();
-    c.moveTo(x + r, y);
-    c.arcTo(x + w, y, x + w, y + h, r);
-    c.arcTo(x + w, y + h, x, y + h, r);
-    c.arcTo(x, y + h, x, y, r);
-    c.arcTo(x, y, x + w, y, r);
-    c.closePath();
-}
-
 export function drawShot(canvas, game, hud = true) {
+    /*
+     * PAPER AND INK, like the rest of the site: a light screen with faint
+     * scanlines, the game's shapes drawn as flat pixel blocks in ink with one
+     * amber accent, and a title bar in the mono face. Still plainly a drawing
+     * and not a photo of the game -- see the note above -- and still seeded
+     * from the slug, so a game always looks the same.
+     */
     const c = canvas.getContext('2d');
     const W = canvas.width;
     const H = canvas.height;
     const r = rng(hash(game.slug));
-    const hue = hash(game.slug) % 360;
+    const INK = '#1A1A1A';
+    const AMBER = '#D97706';
+    const SOFT = '#C9C4B8';
+    const px = Math.max(4, Math.round(W / 64));
+    const block = (x, y, w, h, colour) => {
+        c.fillStyle = colour;
+        c.fillRect(Math.round(x / px) * px, Math.round(y / px) * px, Math.max(px, Math.round(w / px) * px), Math.max(px, Math.round(h / px) * px));
+    };
 
-    const sky = c.createLinearGradient(0, 0, 0, H);
-    sky.addColorStop(0, `hsl(${hue} 70% 88%)`);
-    sky.addColorStop(1, `hsl(${(hue + 40) % 360} 60% 68%)`);
-    c.fillStyle = sky;
+    c.fillStyle = '#F3F1EC';
     c.fillRect(0, 0, W, H);
-    c.fillStyle = 'rgba(255,255,255,.35)';
-    for (let i = 0; i < 5; i += 1) {
-        const x = r() * W;
-        const y = r() * H * 0.4;
-        const s = 20 + r() * 50;
-        c.beginPath();
-        c.ellipse(x, y, s, s * 0.45, 0, 0, 7);
-        c.fill();
+    c.fillStyle = 'rgba(26,26,26,.045)';
+    for (let y = 0; y < H; y += 4) {
+        c.fillRect(0, y, W, 1);
     }
 
+    const top = hud ? 34 : 0;
     if (game.template === 'pointer-shooter') {
         for (let i = 0; i < 7; i += 1) {
-            const x = 40 + r() * (W - 80);
-            const y = 40 + r() * (H - 120);
-            const s = 14 + r() * 22;
-            c.fillStyle = `hsl(${(hue + 120 + r() * 80) % 360} 70% 55%)`;
-            c.beginPath();
-            c.arc(x, y, s, 0, 7);
-            c.fill();
-            c.fillStyle = 'rgba(255,255,255,.5)';
-            c.beginPath();
-            c.arc(x - s * 0.3, y - s * 0.3, s * 0.35, 0, 7);
-            c.fill();
+            const x = 30 + r() * (W - 60);
+            const y = top + 20 + r() * (H - top - 60);
+            const s = px * (3 + Math.floor(r() * 3));
+            block(x, y, s, s, i === 0 ? AMBER : INK);
+            block(x + px, y + px, s - 2 * px, s - 2 * px, '#F3F1EC');
         }
         const cx = W * 0.55;
-        const cy = H * 0.5;
-        c.strokeStyle = '#ffffff';
-        c.lineWidth = 5;
-        c.beginPath();
-        c.arc(cx, cy, 26, 0, 7);
-        c.moveTo(cx - 40, cy); c.lineTo(cx + 40, cy);
-        c.moveTo(cx, cy - 40); c.lineTo(cx, cy + 40);
-        c.stroke();
+        const cy = top + (H - top) * 0.5;
+        block(cx - px * 6, cy, px * 12, px, INK);
+        block(cx, cy - px * 6, px, px * 12, INK);
     } else if (game.template === 'platformer') {
-        c.fillStyle = `hsl(${(hue + 140) % 360} 45% 42%)`;
         for (let i = 0; i < 6; i += 1) {
             const x = i * (W / 6) + r() * 20;
-            const y = H * 0.55 + ((i % 2) ? 60 : 0) + r() * 30;
-            const w = 90 + r() * 60;
-            c.fillRect(x, y, w, 22);
-            c.fillStyle = `hsl(${(hue + 140) % 360} 45% ${38 + r() * 12}%)`;
+            const y = top + (H - top) * 0.55 + ((i % 2) ? 40 : 0) + r() * 20;
+            block(x, y, 70 + r() * 50, px * 3, i % 2 ? INK : SOFT);
         }
-        c.fillStyle = '#fff';
-        roundRect(c, W * 0.22, H * 0.38, 34, 44, 8);
-        c.fill();
-        c.fillStyle = `hsl(${(hue + 200) % 360} 70% 55%)`;
-        roundRect(c, W * 0.22, H * 0.38, 34, 24, 8);
-        c.fill();
-        c.fillStyle = 'hsl(48 90% 60%)';
+        block(W * 0.22, top + (H - top) * 0.36, px * 5, px * 7, INK);
+        block(W * 0.22 + px, top + (H - top) * 0.36 + px, px * 3, px * 2, AMBER);
         for (let i = 0; i < 4; i += 1) {
-            c.beginPath();
-            c.arc(W * 0.45 + i * 60, H * 0.42 - (i % 2) * 34, 9, 0, 7);
-            c.fill();
+            block(W * 0.45 + i * 60, top + (H - top) * 0.36 - (i % 2) * 24, px * 2, px * 2, AMBER);
         }
     } else {
-        c.fillStyle = `hsl(${(hue + 90) % 360} 40% 72%)`;
-        c.fillRect(30, 50, W - 60, H - 100);
-        c.strokeStyle = 'rgba(255,255,255,.6)';
-        c.lineWidth = 4;
-        c.strokeRect(30, 50, W - 60, H - 100);
+        block(24, top + 16, W - 48, px, INK);
+        block(24, H - 20 - px, W - 48, px, INK);
+        block(24, top + 16, px, H - top - 36, INK);
+        block(W - 24 - px, top + 16, px, H - top - 36, INK);
         for (let i = 0; i < 6; i += 1) {
-            c.fillStyle = `hsl(${(hue + 330) % 360} 65% 50%)`;
-            c.beginPath();
-            c.arc(60 + r() * (W - 120), 80 + r() * (H - 160), 11, 0, 7);
-            c.fill();
+            block(50 + r() * (W - 100), top + 34 + r() * (H - top - 80), px * 2, px * 2, i % 3 === 0 ? SOFT : INK);
         }
-        c.fillStyle = '#fff';
-        c.beginPath();
-        c.arc(W * 0.5, H * 0.55, 18, 0, 7);
-        c.fill();
-        c.fillStyle = `hsl(${(hue + 200) % 360} 75% 50%)`;
-        c.beginPath();
-        c.arc(W * 0.5, H * 0.55, 11, 0, 7);
-        c.fill();
+        block(W * 0.5 - px * 2, top + (H - top) * 0.52 - px * 2, px * 4, px * 4, AMBER);
     }
 
     if (!hud) {
         return;
     }
-    c.fillStyle = 'rgba(16,34,46,.78)';
+    c.fillStyle = INK;
     c.fillRect(0, 0, W, 34);
-    c.fillStyle = '#fff';
-    c.font = '700 17px Chakra Petch,sans-serif';
-    c.fillText(displayTitle(game).toUpperCase(), 12, 23);
+    c.fillStyle = '#FBFAF7';
+    c.font = '600 15px "JetBrains Mono", ui-monospace, monospace';
+    c.textBaseline = 'alphabetic';
     c.textAlign = 'right';
-    c.fillText('SCORE 0120', W - 12, 23);
+    c.fillText('SCORE 0120', W - 12, 22);
     c.textAlign = 'left';
+    /* Truncate the title so it never runs into the score. */
+    const room = W - 24 - c.measureText('SCORE 0120').width - 16;
+    let title = displayTitle(game).toUpperCase();
+    if (c.measureText(title).width > room) {
+        while (title.length > 1 && c.measureText(`${title}…`).width > room) {
+            title = title.slice(0, -1);
+        }
+        title = `${title.trimEnd()}…`;
+    }
+    c.fillText(title, 12, 22);
 }
 
 /* ------------------------------------------------------------------ */
@@ -444,44 +402,6 @@ const TEMPLATE_WORDS = {
 };
 
 export const templateWords = (name) => TEMPLATE_WORDS[name] ?? name;
-
-/* ------------------------------------------------------------------ */
-/* The first-visit explainer                                           */
-/* ------------------------------------------------------------------ */
-
-export const INTRO_KEY = 'forge-seen-intro';
-
-/**
- * Show the three steps once, to somebody who has never been here.
- *
- * A static panel rather than a modal: it blocks nothing, animates nothing,
- * and is dismissed with a button that says what it does. Escape closes it
- * too, because a thing that appears unasked should be dismissible from the
- * keyboard without hunting for the control.
- */
-export function initIntro() {
-    const intro = document.getElementById('intro');
-    if (!intro) {
-        return;
-    }
-    if (localStorage.getItem(INTRO_KEY) === 'yes') {
-        intro.hidden = true;
-        return;
-    }
-    intro.hidden = false;
-
-    const dismiss = () => {
-        localStorage.setItem(INTRO_KEY, 'yes');
-        intro.hidden = true;
-        document.getElementById('prompt')?.focus();
-    };
-    intro.querySelector('[data-dismiss]')?.addEventListener('click', dismiss);
-    document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && !intro.hidden) {
-            dismiss();
-        }
-    });
-}
 
 /* ------------------------------------------------------------------ */
 /* Boot                                                                */

@@ -21,6 +21,7 @@ becomes unblocked afterwards. The index below is the whole list.
 | [009](009-playtest-slack-water-and-the-voices.md) | Play it on both endings, drive the chase, decide about voices | retuning anything that feels wrong; the voice track | 2026-12-07 |
 | [010](010-trademark-search-for-quovel.md) | A trademark search for "Quovel" | the public launch — the name is now in every user-facing string | 2026-12-07 |
 | [011](011-slack-water-demo-on-the-public-site.md) | Put Slack Water's demo on the public site | a stranger being able to play it: the three zips and three screenshots are gitignored and the serving machine is his | 2026-12-07 |
+| [012](012-wii-and-gamecube-demo-prompt-54.md) | Slack Water: Night Shift, the Wii/GameCube demo (Prompt 54) | ~$100 of Studio sessions and a new repository in your org; deferred 2026-12-07 until 48/51/52/53 land | 2026-12-07 |
 
 ## What goes in here, and what does not
 

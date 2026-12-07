@@ -24,7 +24,14 @@
 #     SMOKE_FORGE=real   forge with the REAL agent instead of a stub. Needs
 #                        `claude` on PATH. This is the prompt's done-when.
 #     SMOKE_FORGE=skip   skip the forge stage entirely (it needs Docker)
-#     SMOKE_DOCKER=skip  skip EVERY Docker-dependent stage -- 5, 6, 8 and 9 --
+#     SMOKE_DOCKER=skip  skip EVERY Docker-dependent stage. By the labels this
+#                        script PRINTS when it skips them, that is 5, 6, 7, 9,
+#                        10 and 12 -- docker_skip_reason()'s callers are the
+#                        authority, not this list, which said "5, 6, 8 and 9"
+#                        until they were counted. Stages 8 and 13 also skip by
+#                        default, but they are opt-in rather than Docker-gated.
+#                        (done_when_ide is inconsistent with itself: it skips
+#                        as "stage 12" and announces itself as "stage 11".) --
 #                        leaving stages 1-4, which touch Docker nowhere. Not a
 #                        convenience: it exists so CI can run those four as
 #                        their own job and report in SECONDS. Measured on run

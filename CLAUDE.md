@@ -675,6 +675,89 @@ Problems panel or `forge open`. Five things from it that cost real time:
   is what an extracted download actually produces. Both come off before a
   problem is matched back onto the listing.
 
+## The Godot web track (Prompt 48)
+
+**BELOW the first `---`, like the blocks above it, and for their reason.**
+
+`templates-godot/` holds Godot 4 projects (GDScript, MIT engine) that export to
+the web and play on a game's own page at `/play/<slug>/`. It is a SEPARATE
+track from the nine consoles: no shared C, its own build box
+(`toolchain/Dockerfile.godot`, Godot 4.7.2 pinned by SHA-512), its own scripts
+(`toolchain/build-godot.sh`, `scripts/check-godot.py`,
+`scripts/package-godot.sh`) and its own CI job (`godot`). Three rules:
+
+- **Compatibility renderer and thread support OFF.** Forward+/Mobile do not run
+  in a browser, and a threaded export needs cross-origin isolation headers the
+  server does not send. `check-godot.py` refuses a threaded export.
+- **No C#.** Godot 4 cannot export C# to the web.
+- **Why not Unreal:** its source and tools may only be shared with other Unreal
+  licensees, which a public repo and a product that hands builds to strangers
+  cannot honour, and it targets none of the consoles here.
+
+- **Every game is PLAYED before it is exported.** `tests/selftest.gd` drives
+  the template headless through every wave, the boss, both endings and the
+  save, and fails on any engine error -- `_draw` errors included, which Godot
+  otherwise logs and survives. `build-godot.sh` runs it first; the preset's
+  `exclude_filter` keeps `tests/` out of the build. It was proven to fail on
+  four deliberate breaks before it was trusted to pass.
+
+**What has run, measured 2026-12-06:** the official 4.7.2 arm64 binary ran
+`build-godot.sh`'s own commands (with a stand-in for `docker run`), the
+self-test passed, `check-godot.py` passed the export, and it played in
+headless Chromium on WebGL 2 on its own and inside the game page. **What has
+not:** building `Dockerfile.godot` itself -- CI's `godot` job is its first run.
+**Not yet a forge target:** `godot` is not in `TARGETS`; that is the next
+prompt.
+
+## The stealth template, desktop builds and story mode (Prompt 49)
+
+**BELOW the first `---`, like the blocks above it, and for their reason.**
+
+`templates-godot/stealth/` is a third-person 3D stealth game: light and shadow,
+guards with sight cones, hearing and a suspicion meter, takedowns, carrying
+and finding bodies, cameras, lockpicking, a pellet gun for lamps, noise makers,
+night vision, a campaign with ratings and saves. Read its `README.md` before
+touching it -- it is also the mission-format reference the agent writes from.
+Five things that cost time to establish:
+
+- **Visibility is computed, never read off the picture.** `visibility_at()`
+  sums ambient, moonlight and every lamp and flashlight that reaches a point
+  with a clear ray. So the desktop build (Forward+, volumetric fog, brighter
+  lamps) and the web build (Compatibility) play IDENTICALLY, and a lamp's
+  rendered energy can be retuned without touching a single rule.
+- **A mission is data.** `missions/*.json` plus `campaign.json`; the scripts
+  change only when a rule does. The self-test validates EVERY mission --
+  ragged rows, unreachable objectives or route points, a knockout target that
+  is not a guard -- and `test/scripts/godot-template.test.js` repeats the cheap
+  half on the host, so CI's fast jobs catch a broken mission without Godot.
+- **The self-test freezes the live loop** (`_freeze()`) and drives guards by
+  hand. Without it a guard ticks during an `await` and acts before the check
+  that was meant to watch him -- which looked exactly like a broken rule.
+- **Desktop builds are `build-godot.sh --desktop`**, checked from their bytes
+  by `scripts/check-godot-desktop.py` (ELF/PE plus Godot's embedded-pack
+  footer: an 8-byte size and `GDPC`), zipped per platform by
+  `package-godot.sh`, offered on the game page at `/desktop/<slug>/<platform>`.
+  Two settings fail only at export time and are pinned by test: Windows needs
+  `application/modify_resources=false` (no rcedit in the box), a universal Mac
+  build needs `import_etc2_astc=true`. **None of the builds is signed**; every
+  README and the game page say what the first launch looks like.
+- **Story mode is arithmetic plus one agent run.** `forge/story.js` turns
+  hours into missions and acts (20 min a mission), checks the model's
+  `story.json` (refusing other franchises' names), and writes a `PLAN.md` with
+  one milestone per mission that `forge/plan.js` parses -- so `forge studio`
+  builds a long story a mission per session with nothing new.
+  `node forge/story-cli.js plan` runs it today; the website previews the shape
+  (`GET /api/story/shape`) and says plainly that planning from the page is not
+  wired to the queue yet.
+
+**What has run, measured 2026-12-06 with the official 4.7.2 x86-64 binary:**
+the self-test (both missions, every rule; shown to fail on three deliberate
+breaks), the web build in headless Chromium, stills in Forward+ and
+Compatibility, Linux/Windows/macOS exports through `build-godot.sh --desktop`
+(with a stand-in for `docker run`), and the Linux build booting. **What has
+not:** the Windows and macOS builds on those systems, a play-through with a
+real GPU and mouse, and a live `story-cli.js plan` run against the model.
+
 ## Anything blocked on Linden goes in `docs/followups/` as a doc
 
 **If a session ends with something outstanding that only Linden can do, it is a

@@ -3,6 +3,7 @@
  * version of it.
  */
 
+import { explainFailure } from './failure.js';
 import {
     api, displayTitle, drawShot, hardwareBadge, initChrome, postJson, remixWords,
     stateKind, stateWords, templateWords, toast,
@@ -260,7 +261,12 @@ function showChoices(choices) {
 async function showFailure(game) {
     const panel = $('g-failed');
     panel.hidden = false;
-    $('g-failwhy').textContent = FAIL_WHY[game.status] ?? FAIL_WHY.failed;
+    /* Plain words first, from the reason forge wrote at the end of the log;
+     * the generic sentence for this status when there is no reason to read. */
+    const why = explainFailure({ status: game.status, reason: game.failureReason ?? null });
+    $('g-failwhy').textContent = game.failureReason
+        ? `${why.headline} ${why.detail}`
+        : FAIL_WHY[game.status] ?? FAIL_WHY.failed;
 
     $('g-retrynote').textContent = game.template
         ? 'Makes a new game from this one with the error pointed out. This one is left alone.'
@@ -470,7 +476,11 @@ function render(game) {
     const consoles = Array.isArray(game.targets) && game.targets.length > 0
         ? game.targets
         : [game.target];
-    $('g-console').textContent = consoles.map((one) => installNote(one).label).join(', ');
+    /* A Godot game runs on a computer, not a console: its downloads are the
+     * Windows, Mac and Linux buttons showDesktop() draws. */
+    $('g-console').textContent = game.platform === 'desktop'
+        ? 'Windows, Mac and Linux'
+        : consoles.map((one) => installNote(one).label).join(', ');
     showPicture(game);
 
     const state = $('g-state');
@@ -556,7 +566,9 @@ function render(game) {
         no.hidden = false;
         no.textContent = game.status === 'ok'
             ? 'The package for this one is missing. Make your own version below to get a fresh copy.'
-            : `There is nothing to download — this game ${stateWords(game.status).toLowerCase()}.`;
+            : game.status === 'no-record'
+                ? 'There is nothing to download — this game has no build record.'
+                : `There is nothing to download — this game ${stateWords(game.status).toLowerCase()}.`;
     }
 
     if (FAILED_STATES.has(game.status)) {
@@ -570,7 +582,7 @@ function render(game) {
     if (!game.template) {
         $('remixForm').hidden = true;
         $('g-remixnote').textContent =
-            'This game was made before we kept notes, so the forge cannot tell what to build '
+            'This game has no build record, so the forge cannot tell what to build '
             + 'your version from. Make a new game from its description instead.';
     }
 }

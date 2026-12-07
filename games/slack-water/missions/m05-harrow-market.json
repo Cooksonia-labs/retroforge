@@ -1,0 +1,619 @@
+{
+ "id": "m05-harrow-market",
+ "chapter": 5,
+ "kind": "hub",
+ "title": "Harrow Market",
+ "codename": "Operation Slack Water — 5 of 21",
+ "setting": "Harrow fish market, Calder · 06:30 · rain",
+ "briefing": [
+  "Morning at Harrow fish market: traders, ice and gulls, and nobody looking for a burglar in daylight.",
+  "Find out when the Marrow Line's paymaster counts his money -- and talk to your brother. Walk. Nobody here is your enemy. Yet."
+ ],
+ "outro": "Thursday, four o'clock, the cold store. And a policewoman who knows your face.",
+ "start_facing": -90,
+ "ambient": 0.12,
+ "moonlight": 0.3,
+ "atmosphere": {
+  "sky": "dawn",
+  "rain": 0.35,
+  "fog": 0.012
+ },
+ "gear": {
+  "pellets": 0,
+  "noisemakers": 0
+ },
+ "rules": {
+  "hub": true,
+  "max_alarms": 99
+ },
+ "map": [
+  "########################################",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,p,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,cc,,cc,,cc,,,,,,,,,,cc,,cc,,cc,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,cc,,cc,,cc,,,,,,,,,,cc,,cc,,cc,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,TT,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,TT,,#",
+  "#,,,,,,,,,,,,===,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,===,,,,,,,,,######d######,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,#..........#,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,#..........#,#",
+  "#,,,cc,,,cc,,,,,,,,,,,,,,,#..........#,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,############,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,X#",
+  "########################################"
+ ],
+ "lights": [
+  {
+   "cell": [
+    8,
+    2
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    22,
+    2
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    35,
+    2
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    29,
+    14
+   ],
+   "range": 6.5,
+   "strength": 0.9,
+   "color": "#ffe2bf"
+  }
+ ],
+ "guards": [
+  {
+   "name": "A fishwife",
+   "route": [
+    [
+     17,
+     4
+    ],
+    [
+     12,
+     6
+    ]
+   ],
+   "wait": 3.0,
+   "civilian": true,
+   "look": "woman_pink_blouse"
+  },
+  {
+   "name": "A trader",
+   "route": [
+    [
+     30,
+     6
+    ],
+    [
+     31,
+     9
+    ]
+   ],
+   "wait": 4.0,
+   "civilian": true,
+   "look": "man_white_tee"
+  },
+  {
+   "name": "A porter",
+   "route": [
+    [
+     8,
+     9
+    ],
+    [
+     4,
+     13
+    ]
+   ],
+   "wait": 5.0,
+   "civilian": true,
+   "look": "woman_brown_jacket"
+  },
+  {
+   "name": "A buyer",
+   "route": [
+    [
+     22,
+     13
+    ],
+    [
+     9,
+     17
+    ]
+   ],
+   "wait": 3.0,
+   "civilian": true,
+   "look": "man_blue_tee"
+  },
+  {
+   "name": "A driver",
+   "route": [
+    [
+     32,
+     17
+    ],
+    [
+     31,
+     9
+    ]
+   ],
+   "wait": 4.0,
+   "civilian": true,
+   "look": "man_hoodie"
+  },
+  {
+   "name": "A cook",
+   "route": [
+    [
+     12,
+     6
+    ],
+    [
+     30,
+     6
+    ]
+   ],
+   "wait": 5.0,
+   "civilian": true,
+   "look": "man_striped_polo"
+  },
+  {
+   "name": "A gutter",
+   "route": [
+    [
+     4,
+     13
+    ],
+    [
+     9,
+     17
+    ]
+   ],
+   "wait": 3.0,
+   "civilian": true,
+   "look": "woman_hoodie"
+  },
+  {
+   "name": "A fishmonger",
+   "route": [
+    [
+     17,
+     4
+    ],
+    [
+     30,
+     6
+    ]
+   ],
+   "wait": 4.0,
+   "civilian": true,
+   "look": "dock_worker"
+  }
+ ],
+ "cameras": [],
+ "objectives": [
+  {
+   "id": "fen",
+   "type": "talk",
+   "who": "Old Fen",
+   "text": "Ask Old Fen about the man in the tweed coat",
+   "verb": "Talk to Old Fen",
+   "facing": 180,
+   "cell": [
+    18,
+    8
+   ],
+   "scenes": [
+    {
+     "stage": "mission",
+     "time": "Harrow fish market · 06:40",
+     "weather": "rain",
+     "cast": [
+      "Tomas Hale",
+      "Old Fen"
+     ],
+     "beats": [
+      {
+       "who": "Old Fen",
+       "line": "You're Hale's boy. The diver. Your dad used to buy his crab off me.",
+       "do": "talk",
+       "shot": "medium"
+      },
+      {
+       "who": "Tomas Hale",
+       "line": "Somebody pays the night crews in cash, Fen. Out of a coat.",
+       "do": "talk",
+       "shot": "close"
+      },
+      {
+       "who": "Old Fen",
+       "line": "Tweed coat. Grey hair. Never sits with his back to a door.",
+       "do": "thoughtful",
+       "shot": "close"
+      },
+      {
+       "who": "Old Fen",
+       "line": "Thursdays he goes in the cold store before the traders come. Comes out lighter.",
+       "do": "talk",
+       "shot": "close"
+      },
+      {
+       "who": "Tomas Hale",
+       "line": "Thank you.",
+       "do": "talk",
+       "shot": "close"
+      },
+      {
+       "who": "Old Fen",
+       "line": "Don't thank me. I never saw you, and I'm too old to have seen anything.",
+       "do": "shrug",
+       "shot": "two"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "luca",
+   "type": "talk",
+   "who": "Luca Hale",
+   "text": "Find Luca at the coffee van",
+   "verb": "Talk to Luca",
+   "facing": 270,
+   "cell": [
+    16,
+    12
+   ],
+   "scenes": [
+    {
+     "stage": "mission",
+     "time": "The coffee van · 06:50",
+     "weather": "rain",
+     "cast": [
+      "Tomas Hale",
+      "Luca Hale"
+     ],
+     "beats": [
+      {
+       "who": "Luca Hale",
+       "line": "Tom? You're up early. You're never up early.",
+       "do": "talk",
+       "shot": "medium"
+      },
+      {
+       "who": "Tomas Hale",
+       "line": "Two sugars.",
+       "do": "talk",
+       "shot": "close"
+      },
+      {
+       "who": "Luca Hale",
+       "line": "Since I was twelve. What's wrong? Is it Nadia?",
+       "do": "talk_nervous",
+       "shot": "close"
+      },
+      {
+       "who": "Tomas Hale",
+       "line": "Nadia's fine. I wanted to see you.",
+       "do": "talk",
+       "shot": "close"
+      },
+      {
+       "who": "Luca Hale",
+       "line": "You never want to see me. You want to fix me.",
+       "do": "deny",
+       "shot": "close"
+      },
+      {
+       "who": "choice",
+       "line": "Luca is holding his coffee too tightly.",
+       "do": "idle",
+       "shot": "auto",
+       "options": [
+        {
+         "text": "\"Then I'll just see you. Drink your coffee.\"",
+         "set": "luca_trusted"
+        },
+        {
+         "text": "\"Who do you load for at night, Luca?\"",
+         "set": "luca_pushed"
+        }
+       ]
+      },
+      {
+       "who": "Luca Hale",
+       "line": "Yeah. Okay. It's good to see you, Tom. It is.",
+       "do": "talk_sad",
+       "shot": "close",
+       "if": "luca_trusted"
+      },
+      {
+       "who": "Luca Hale",
+       "line": "The port. Same as always. What kind of question is that?",
+       "do": "talk_angry",
+       "shot": "close",
+       "if": "luca_pushed"
+      },
+      {
+       "who": "Tomas Hale",
+       "line": "The kind you just answered.",
+       "do": "talk_sad",
+       "shot": "close",
+       "if": "luca_pushed"
+      },
+      {
+       "who": "Luca Hale",
+       "line": "I've got a shift.",
+       "do": "nervous",
+       "shot": "wide"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "board",
+   "type": "collect",
+   "text": "Read the cold store's delivery board",
+   "verb": "Read the board",
+   "note": "COLD STORE 2 -- THURS 04:00 -- D.R. -- NO TRADERS BEFORE 05:00",
+   "note_from": "Delivery board",
+   "cell": [
+    32,
+    13
+   ]
+  },
+  {
+   "id": "ruth",
+   "type": "talk",
+   "who": "Ruth Calloway",
+   "text": "Someone by the ice house wants a word",
+   "verb": "Talk to the inspector",
+   "facing": 270,
+   "cell": [
+    35,
+    17
+   ],
+   "scenes": [
+    {
+     "stage": "mission",
+     "time": "Behind the ice house · 07:05",
+     "weather": "rain",
+     "cast": [
+      "Tomas Hale",
+      "Ruth Calloway"
+     ],
+     "beats": [
+      {
+       "who": "Ruth Calloway",
+       "line": "Mr Hale. Ruth Calloway, Calder police. Don't run. My knees won't take it.",
+       "do": "talk",
+       "shot": "medium"
+      },
+      {
+       "who": "Tomas Hale",
+       "line": "I wasn't going to.",
+       "do": "listen",
+       "shot": "close"
+      },
+      {
+       "who": "Ruth Calloway",
+       "line": "Somebody copied a gate log, pulled a chip out of a weighbridge, and walked out of the harbour tower without a scratch.",
+       "do": "talk",
+       "shot": "close"
+      },
+      {
+       "who": "Ruth Calloway",
+       "line": "Whoever you're working for, Mr Hale, they're going to get somebody killed.",
+       "do": "talk",
+       "shot": "close"
+      },
+      {
+       "who": "Tomas Hale",
+       "line": "And if I came to you instead?",
+       "do": "talk",
+       "shot": "close"
+      },
+      {
+       "who": "Ruth Calloway",
+       "line": "Then I'd lose your evidence by lunchtime, and hate myself by tea. Not yet. Come back when it's big enough that they can't lose it.",
+       "do": "thoughtful",
+       "shot": "two"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "exit",
+   "type": "extract",
+   "requires": [
+    "fen",
+    "luca",
+    "board",
+    "ruth"
+   ],
+   "text": "Leave by the quay steps (south-east)",
+   "cell": [
+    38,
+    17
+   ]
+  }
+ ],
+ "pickups": [],
+ "radio": [
+  {
+   "at": "start",
+   "from": "Iris Okafor",
+   "text": "It's daylight. Walk like a man buying fish.",
+   "mood": "neutral"
+  },
+  {
+   "at": "board",
+   "from": "Iris Okafor",
+   "text": "Thursday. Good. That gives us two days.",
+   "mood": "neutral"
+  }
+ ],
+ "cutscenes": {
+  "intro": [
+   {
+    "stage": "apartment",
+    "time": "Fenwick Street · 06:00",
+    "weather": "rain",
+    "cast": [
+     "Tomas Hale",
+     "Nadia Hale"
+    ],
+    "beats": [
+     {
+      "who": "caption",
+      "line": "The morning after.",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 3.0
+     },
+     {
+      "who": "Nadia Hale",
+      "line": "You didn't sleep.",
+      "do": "sit_talk",
+      "shot": "medium"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "I was counting cranes.",
+      "do": "sit",
+      "shot": "close"
+     },
+     {
+      "who": "Nadia Hale",
+      "line": "Luca's at Harrow every morning. Coffee from the van by the ice house, two sugars, since he was twelve.",
+      "do": "sit_talk",
+      "shot": "close",
+      "mood": "warm"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "You remember how he takes his coffee.",
+      "do": "listen",
+      "shot": "over"
+     },
+     {
+      "who": "Nadia Hale",
+      "line": "I remember everything about the people you love. Somebody has to.",
+      "do": "sit_talk",
+      "shot": "close",
+      "mood": "warm"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "If he's in it --",
+      "do": "talk_sad",
+      "shot": "close"
+     },
+     {
+      "who": "Nadia Hale",
+      "line": "Then he's still in it with us. Go and talk to him like a brother, not like a burglar.",
+      "do": "sit_talk",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "thoughtful",
+      "shot": "wide",
+      "hold": 2.0
+     }
+    ]
+   }
+  ],
+  "outro": [
+   {
+    "stage": "safehouse",
+    "time": "Tanner Street · 08:15",
+    "weather": "rain",
+    "cast": [
+     "Tomas Hale",
+     "Iris Okafor"
+    ],
+    "beats": [
+     {
+      "who": "Iris Okafor",
+      "line": "Thursday, four o'clock, the cold store behind the market. Rusk counts it himself.",
+      "do": "documents",
+      "shot": "medium"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "A policewoman was waiting for me by the ice house. Calloway.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Ruth Calloway is honest, which in Calder makes her lonely. What did she want?",
+      "do": "listen",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "To tell me somebody's going to get killed.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "She's not wrong. She's just early.",
+      "do": "thoughtful",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Luca lied to me. Badly. He always lied badly.",
+      "do": "talk_sad",
+      "shot": "close",
+      "if": "luca_pushed"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "I let Luca go. I didn't want to hear it in a fish market.",
+      "do": "talk_sad",
+      "shot": "close",
+      "if": "luca_trusted"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Then hear it on Thursday, from the man who pays him.",
+      "do": "talk",
+      "shot": "two"
+     }
+    ]
+   }
+  ]
+ }
+}

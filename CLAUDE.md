@@ -400,13 +400,12 @@ CGB and the two frames must DIFFER.
 | `toolchain/` | The Docker build box and the scripts that drive it (`Dockerfile`, `build.sh`, `NOTES.md`). The only thing that compiles console code. |
 | `templates/` | Game templates for the **devkitPPC** consoles (Wii, GameCube) — the shared engine and the genre templates. Also holds the console-free game logic the other seven trees compile. |
 | `templates-ps1/`, `templates-gba/`, `templates-psp/`, `templates-genesis/`, `templates-n64/`, `templates-nds/`, `templates-dreamcast/` | One tree per non-devkitPPC console. Siblings, not columns in `templates/README.md`: `forge/catalog.js` identifies the template table by its SHAPE, so a PS1 row in that file would offer a PS1 game to a Wii forge. |
+| `templates-godot/` | Godot 4 projects in GDScript that export to the web and to Windows, Mac and Linux -- not consoles: `top-down`, `stealth`, and `cinematic-stealth`, story mode's default. Built by `toolchain/build-godot.sh`, never by `build.sh`. |
 | `forge/` | The forge CLI and the agent pipeline. Node.js. |
 | `server/` | The API and build queue. Node.js. |
 | `cli/` | The installable `forge` command (Prompt 36) -- the client a stranger `npm i -g`s. **It imports Node builtins and its own siblings ONLY**, which a test enforces by scanning the source: the directory is published on its own, CI runs `make test` with no `npm install`, and the whole promise is a machine with nothing but Node on it. Not to be confused with `forge/cli.js`, which runs the pipeline locally and needs the checkout, Docker and a Claude login; only `cli/forge.js` gets a `bin`. See `docs/CLI.md`, and `docs/INSTALL.md` for the three installers Prompt 45 added. |
 | `public/` | The web front end. Plain HTML/CSS/JS, no build step. The pure/view split is the convention here -- `install-card.js` holds the logic and `install-card-view.js` the nodes -- which is what lets `node --test` cover it with no browser. |
-| `cli/` | The installable `forge` command (Prompt 36) -- the client a stranger `npm i -g`s. **It imports Node builtins and its own siblings ONLY**, which a test enforces by scanning the source: the directory is published on its own, CI runs `make test` with no `npm install`, and the whole promise is a machine with nothing but Node on it. Not to be confused with `forge/cli.js`, which runs the pipeline locally and needs the checkout, Docker and a Claude login; only `cli/forge.js` gets a `bin`. See `docs/CLI.md`. |
 | `mcp/` | The MCP server (Prompt 38) -- the same HTTP API as `cli/`, exposed as six tools an AI coding agent calls instead of a person typing. **Its own npm package**, `retroforge-mcp`, with its own `package.json`: the root's design is that `npm i -g` ships a `forge` whose modules pull in nothing, and an MCP server must import the SDK. It is therefore the one directory here with a dependency -- and **every third-party import is LAZY and lives in `mcp/server.js` alone**, which a source scan enforces, because CI runs `make test` with no `npm install` and a static import would stop the package loading rather than merely skipping a test. The cost is a THIRD copy of the target/visibility/scope lists, pinned by a test that imports all three sides. See `docs/MCP.md`. |
-| `public/` | The web front end. Plain HTML/CSS/JS, no build step. |
 | `games/` | Game projects, generated or authored. |
 | `scripts/` | Repo-level bash scripts, and the Python asset generators. |
 | `docs/followups/` | **Everything blocked on Linden**, one doc per item, indexed by its own README. A session that cannot finish something because it needs a credential, a playtest, hardware or a decision about intent writes it here and says so in its report. See the rule below. |
@@ -437,6 +436,7 @@ Prompt 21 serves it from and where Prompt 22 builds it.
 | Area | Language | Build |
 |---|---|---|
 | Console game code | **C (C99)** | GNU Make |
+| Desktop and web games (`templates-godot/`, and games made from them) | **GDScript** (Godot 4.7) | `toolchain/build-godot.sh` |
 | Build & packaging scripts | **bash** | — |
 | Asset generators | **Python 3** | — |
 | `forge/`, `server/`, `cli/`, `mcp/` | **Node.js 20+, plain JavaScript, ES modules** | none |
@@ -757,6 +757,98 @@ Compatibility, Linux/Windows/macOS exports through `build-godot.sh --desktop`
 (with a stand-in for `docker run`), and the Linux build booting. **What has
 not:** the Windows and macOS builds on those systems, a play-through with a
 real GPU and mouse, and a live `story-cli.js plan` run against the model.
+
+
+## The cinematic template and Slack Water (Prompt 51)
+
+**BELOW the first `---`, like the blocks above it, and for their reason.**
+
+`templates-godot/cinematic-stealth/` is story mode's default: realistic
+Rocketbox people (MIT), places built in code from physically based shaders,
+and the story in cutscenes that `templates-godot/cinematic-stealth/scripts/cutscene.gd` directs from
+`story.json`. `games/slack-water/` is a fifteen-chapter story made with it.
+Read the template's `README.md` before touching either. Six things that cost
+time to establish:
+
+- **The people are downloaded, never committed.** `assets/rocketbox-manifest.json`
+  names exactly the 15 avatars and 56 clips; `tools/fetch_assets.py` (stdlib)
+  fetches them into the gitignored `assets/rocketbox/`. Without them every
+  person is a grey stand-in and the self-test still passes -- so a green
+  self-test does NOT prove the cast loads. `build-godot.sh` refuses to build a
+  game whose cast is missing, because the build box has no network.
+- **Desktop only, said in words.** `project.godot` says DESKTOP ONLY and the
+  export presets have no Web entry; `test/scripts/godot-template.test.js` skips
+  the web checks only for a template that says so, and `build-godot.sh`
+  requires `--desktop` for it.
+- **On the software Vulkan renderer (lavapipe) two things fail silently**:
+  GPU particles never draw (rain is `CPUParticles3D` everywhere), and a shader
+  that writes both `SSS_STRENGTH` and `ALPHA_SCISSOR_THRESHOLD` hangs pipeline
+  compilation -- which is why skin (`person.gdshader`) and lashes/hair
+  (`person_cut.gdshader`) are two shaders.
+- **The lens-finish quad must draw FIRST among transparent passes**
+  (`render_priority = -128`). It copies the opaque image; drawn later, it
+  painted over every raindrop.
+- **The catalogue is pinned three ways.** `story/catalogue.json` (what the
+  engine reads), `CINEMATIC_CATALOGUE` in `forge/story.js` (what a story is
+  checked against) and the manifest's looks/actions: a JS test compares the
+  first two, the self-test compares the first and the third.
+- **A shot nobody checked can be a black screen.** The director framed
+  over-the-shoulder shots from behind the listener's head and never looked:
+  a quarter of the prologue was the back of a jacket. Every non-wide shot is
+  now tested for a person between the lens and each face (a capsule per
+  person, `Geometry3D.get_closest_points_between_segments`), swung round or
+  lifted until clear, and kept inside a room's walls (`out["room"]`). The
+  self-test frames every beat with no camera and fails on any blocked shot,
+  because a director that has never been watched is the same as one that
+  has never run.
+- **Export presets must include the data that is not a resource**:
+  `story.json`, `missions/*.json`, `assets/*.json` and the Rocketbox licence.
+  The first export preset written for this template left the story out of the
+  build, and nothing but an export would have shown it.
+
+### The second pass: voices, choices, a journey, and a new look
+
+- **The voices cannot be made in the cloud workspace, and the reason is the
+  network, not the model.** Hugging Face is refused by the egress proxy both in
+  the cloud box and in the desktop bridge's Linux VM (HTTP 403 on CONNECT), and
+  the VM has 3 GB of RAM. So `tools/make_voices.py` runs on the user's Mac
+  (Claude Code, MPS, float32) and everything around it is built and tested
+  here with `--fake` placeholder tones -- which must never ship: `--check`
+  exits 1 on a fake manifest, and the README says so.
+- **A character stays one person by CLONING, not by designing every line.**
+  Qwen3-TTS's VoiceDesign drifts between calls; the Base model clones. So: one
+  designed neutral reference per character, one designed take per mood kept
+  only if its speaker embedding is closest to the neutral one, then every line
+  cloned from its mood's take. Whisper (WER) and an ECAPA speaker check gate
+  each line. The voice key is `sha1(who|text)[:16]` in BOTH Python and
+  GDScript (`Cutscene.voice_key`); change one, change both.
+- **Rocketbox heads have a face rig, measured, not guessed.** `Bip01 MJaw`
+  opens about -Z in its own space (`tools/face_probe.gd` renders the axes);
+  eyelids and brows move by sliding a few millimetres along the head's +X (up
+  the face), which needs no axis at all. The idle captures leave these bones
+  still, which is what made faces look like masks.
+- **Every choice is tested by playing the story twice.** Conditions are one
+  flag each and every choice sets one of two, so a run taking every first
+  answer and a run taking every second play every beat between them; the
+  self-test marks beats as played and fails on any never reached. Story mode
+  refuses a condition no choice sets.
+- **Rendering and the self-test cannot run together here.** With 31 avatars
+  both Godot processes passed 3 GB and the kernel killed them (exit 137).
+  Run them one after another.
+- **The film grade's S-curve must be clamped to 0..1.** `x*x*(3-2x)` turns
+  over above 1.0 and goes negative past 1.5, and the post pass reads HDR
+  linear colour -- so every bright warm light (a lamp, a lit window, a hair
+  highlight) came out teal. It was blamed on lavapipe for a whole round,
+  in a trailer shown to the owner. Measure a colour artefact before naming a
+  cause; the shader is `shaders/post.gdshader`.
+- **VehicleWheel3D's rest length is `wheel_rest_length`**, not
+  `suspension_rest_length`: the second was written from memory and failed at
+  run time. List a class's properties with `ClassDB.class_get_property_list`
+  in a throwaway `--script` before using a Godot API you have not read.
+- **Soft sun shadows (PCSS) are cheap on a GPU and slow on lavapipe**; the
+  trailer turns them off (`Sets.soft_shadows`), the game keeps them. Bounce
+  light (SSIL) left teal blotches on lit walls under lavapipe, so it is in
+  Ultra only.
 
 ## Anything blocked on Linden goes in `docs/followups/` as a doc
 

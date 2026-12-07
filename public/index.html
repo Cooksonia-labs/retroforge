@@ -131,12 +131,19 @@
               <label><input type="radio" name="hours" value="5" checked><span>5 hours</span></label>
               <label><input type="radio" name="hours" value="10"><span>10 hours</span></label>
             </fieldset>
+            <fieldset class="lengths">
+              <legend class="fieldlab">how should it look?</legend>
+              <label><input type="radio" name="storyTemplate" value="cinematic" checked><span>Cinematic — realistic people, cutscenes</span></label>
+              <label><input type="radio" name="storyTemplate" value="stealth"><span>Stylised — plays in the browser</span></label>
+            </fieldset>
             <div class="storyplan" id="storyPlan" aria-live="polite"></div>
             <div class="storyhow">
               <p><b>How a story gets built.</b> Quovel writes the story — the people, the
                 acts and every mission — then builds it one mission at a time, each one a
-                change you review in Studio. A story is a third-person 3D stealth game that
-                plays in the browser and downloads for Windows, Mac and Linux.</p>
+                change you review in Studio. A story is a third-person 3D stealth game.
+                <span id="storyWhere">A cinematic story is told in cutscenes with realistic
+                people and downloads for Windows, Mac and Linux; it is too heavy for a
+                browser.</span></p>
               <p class="note">Planning a story from this page is coming next. Today it runs
                 from the command line on a machine with the Quovel code:</p>
               <pre class="code" id="storyCmd" tabindex="0" aria-label="Command that plans this story"></pre>

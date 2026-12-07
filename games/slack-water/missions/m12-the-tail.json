@@ -1,0 +1,392 @@
+{
+ "id": "m12-the-tail",
+ "chapter": 12,
+ "kind": "stealth",
+ "title": "The Tail",
+ "codename": "Operation Slack Water — 12 of 21",
+ "setting": "Calder old town, the night market to the ferry steps · 22:30 · clear",
+ "briefing": [
+  "Iris has a meeting tonight she hasn't told you about. Follow her through the night market and see who she meets.",
+  "Stay within sight of her and out of hers. She trained you; she knows every trick you do."
+ ],
+ "outro": "She met no one. She came to the ferry steps to be found.",
+ "start_facing": 0,
+ "ambient": 0.07,
+ "moonlight": 0.1,
+ "atmosphere": {
+  "sky": "night",
+  "rain": 0.0,
+  "fog": 0.02
+ },
+ "gear": {
+  "pellets": 4,
+  "noisemakers": 2
+ },
+ "rules": {
+  "max_alarms": 2
+ },
+ "map": [
+  "##############################################",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,p,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,#####,,,ccc,,,#####,,,ccc,,,#####,,ccc,,,,#",
+  "#,,#...#,,,,,,,,,#...#,,,,,,,,,#...#,,,,,,,,,#",
+  "#,,#####,,,,,,,,,#####,,,,,,,,,#####,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,ccc,,,#####,,,ccc,,,#####,,,ccc,,,#####,,,#",
+  "#,,,,,,,,#...#,,,,,,,,,#...#,,,,,,,,,#...#,,,#",
+  "#,,,,,,,,#####,,,,,,,,,#####,,,,,,,,,#####,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,TT,,,,,,,,,,,TT,,,,,,,,,,,,,TT,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,X#",
+  "##############################################"
+ ],
+ "lights": [
+  {
+   "cell": [
+    13,
+    2
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    27,
+    2
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    40,
+    2
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    13,
+    8
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    29,
+    8
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    9,
+    13
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    27,
+    13
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    41,
+    13
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  }
+ ],
+ "guards": [
+  {
+   "name": "Iris Okafor",
+   "route": [
+    [
+     5,
+     3
+    ],
+    [
+     10,
+     6
+    ],
+    [
+     26,
+     6
+    ],
+    [
+     39,
+     6
+    ],
+    [
+     32,
+     11
+    ],
+    [
+     18,
+     11
+    ],
+    [
+     5,
+     11
+    ],
+    [
+     42,
+     16
+    ]
+   ],
+   "wait": 3.5,
+   "tail": true,
+   "look": "woman_dark_suit"
+  },
+  {
+   "name": "PC Marr",
+   "route": [
+    [
+     5,
+     11
+    ],
+    [
+     7,
+     14
+    ]
+   ],
+   "wait": 3.0,
+   "look": "guard_blue"
+  },
+  {
+   "name": "Brask's man Sted",
+   "route": [
+    [
+     22,
+     14
+    ],
+    [
+     37,
+     14
+    ]
+   ],
+   "wait": 2.5,
+   "look": "security_beret"
+  },
+  {
+   "name": "Brask's man Holm",
+   "route": [
+    [
+     26,
+     6
+    ]
+   ],
+   "facing": 180,
+   "look": "security_beret"
+  }
+ ],
+ "cameras": [],
+ "objectives": [
+  {
+   "id": "tail",
+   "type": "tail",
+   "target": "Iris Okafor",
+   "lose_distance": 22,
+   "lose_seconds": 8,
+   "text": "Follow Iris through the market without losing her or being seen"
+  },
+  {
+   "id": "exit",
+   "type": "extract",
+   "requires": [
+    "tail"
+   ],
+   "text": "Meet her at the ferry steps (south-east)",
+   "cell": [
+    44,
+    16
+   ]
+  }
+ ],
+ "pickups": [],
+ "radio": [],
+ "cutscenes": {
+  "intro": [
+   {
+    "stage": "mission",
+    "time": "The night market · 22:30",
+    "weather": "clear",
+    "cast": [
+     "Tomas Hale"
+    ],
+    "beats": [
+     {
+      "who": "caption",
+      "line": "Calder old town · the night market · 22:30",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 3.0
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "look_around",
+      "shot": "wide",
+      "hold": 2.0
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "She taught me how to do this. Every trick I know, she knows.",
+      "do": "crouch",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Stay back. Stay dark. Don't lose her.",
+      "do": "crouch",
+      "shot": "close"
+     }
+    ]
+   }
+  ],
+  "outro": [
+   {
+    "stage": "rooftop",
+    "time": "The ferry steps · 23:40",
+    "weather": "rain",
+    "cast": [
+     "Tomas Hale",
+     "Iris Okafor"
+    ],
+    "beats": [
+     {
+      "who": "Iris Okafor",
+      "line": "You can come out. I've known since the fish stall.",
+      "do": "talk",
+      "shot": "medium"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "You sent them her address.",
+      "do": "talk_angry",
+      "shot": "close"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Yes.",
+      "do": "listen_sad",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Say why.",
+      "do": "talk_angry",
+      "shot": "close"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Daniel. My son. Six weeks ago he was arrested at work with rifles in his locker that he had never seen.",
+      "do": "talk_sad",
+      "shot": "close"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Brask came to my door the same night. An address for my son's life. That was the price.",
+      "do": "talk_sad",
+      "shot": "close"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "He swore they would only move her. Frighten her. Lose the evidence. He swore.",
+      "do": "talk_sad",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "And you believed him.",
+      "do": "talk_angry",
+      "shot": "close"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "I needed to.",
+      "do": "grieve",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "grieve",
+      "shot": "wide",
+      "hold": 3.0
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Sallow still has my son. He'll have your brother next. You can hate me and still need me, Tomas. Most people manage both.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Where's Luca.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "On his crane. Brask is going to clean up everyone who loaded those guns. Tonight.",
+      "do": "talk_nervous",
+      "shot": "close"
+     },
+     {
+      "who": "choice",
+      "line": "Iris is waiting for you to say something.",
+      "do": "idle",
+      "shot": "auto",
+      "options": [
+       {
+        "text": "\"You'll finish this with me. Then you'll answer for it.\"",
+        "set": "kept_iris"
+       },
+       {
+        "text": "\"Get me to Luca. After that, I never want to see you again.\"",
+        "set": "cut_iris"
+       }
+      ]
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Then I'll answer for it. Go. He's on crane forty.",
+      "do": "talk_sad",
+      "shot": "close",
+      "if": "kept_iris"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "That's fair. That's more than fair. He's on crane forty. Go.",
+      "do": "listen_sad",
+      "shot": "close",
+      "if": "cut_iris"
+     }
+    ]
+   }
+  ]
+ }
+}

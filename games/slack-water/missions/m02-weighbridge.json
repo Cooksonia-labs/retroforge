@@ -1,0 +1,307 @@
+{
+ "id": "m02-weighbridge",
+ "chapter": 2,
+ "kind": "stealth",
+ "title": "Weighbridge",
+ "codename": "Operation Slack Water — 2 of 21",
+ "setting": "The truck weighbridge on the north road · 02:20 · rain",
+ "briefing": [
+  "The scale reads twenty-two tonnes for every truck. Somebody fitted a chip to make it lie.",
+  "Two patrols cross in the middle of the yard: learn the gap. The gatehouse guard watches the road, not the side door behind him."
+ ],
+ "outro": "A calibration chip, a contractor that does not exist, and a payment the harbour board signed.",
+ "start_facing": 0,
+ "ambient": 0.05,
+ "moonlight": 0.1,
+ "atmosphere": {
+  "sky": "night",
+  "rain": 0.8
+ },
+ "gear": {
+  "pellets": 6,
+  "noisemakers": 2
+ },
+ "rules": {
+  "max_alarms": 3
+ },
+ "map": [
+  "##########################################",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,p,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,TT,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,====,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,===========,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,ccc,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,ccc,#",
+  "#,,ccc,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,ccc,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,########d#####,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,#...........#,,,,,,TT,,,,,,,,#",
+  "#,,,,,,,,,,,#..k........#,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,#..k........d,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,#...........#,,,,,,,,,,,,,,,,#",
+  "#,,TT,,,,,,,#######d#####,,,,,,,,,,ccc,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,ccc,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,X,#",
+  "##########################################"
+ ],
+ "lights": [
+  {
+   "cell": [
+    17,
+    3
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    31,
+    3
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    22,
+    8
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    5,
+    14
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    23,
+    14
+   ],
+   "range": 6.5,
+   "strength": 0.9,
+   "color": "#ffe2bf"
+  }
+ ],
+ "guards": [
+  {
+   "name": "Mallory",
+   "route": [
+    [
+     11,
+     5
+    ],
+    [
+     17,
+     11
+    ],
+    [
+     29,
+     11
+    ],
+    [
+     35,
+     5
+    ]
+   ],
+   "wait": 2.0
+  },
+  {
+   "name": "Crane",
+   "route": [
+    [
+     7,
+     8
+    ],
+    [
+     35,
+     8
+    ]
+   ],
+   "wait": 2.0,
+   "flashlight": true
+  },
+  {
+   "name": "Ostrow",
+   "route": [
+    [
+     27,
+     16
+    ]
+   ],
+   "facing": -90
+  },
+  {
+   "name": "Teague",
+   "route": [
+    [
+     11,
+     20
+    ],
+    [
+     20,
+     20
+    ]
+   ],
+   "wait": 3.0
+  }
+ ],
+ "cameras": [],
+ "objectives": [
+  {
+   "id": "chip",
+   "type": "collect",
+   "text": "Take the calibration chip from the weighbridge office",
+   "verb": "Pull the chip",
+   "cell": [
+    21,
+    15
+   ]
+  },
+  {
+   "id": "exit",
+   "type": "extract",
+   "requires": [
+    "chip"
+   ],
+   "text": "Leave by the culvert (south-east)",
+   "cell": [
+    39,
+    22
+   ]
+  }
+ ],
+ "pickups": [
+  {
+   "cell": [
+    30,
+    20
+   ],
+   "type": "noisemakers",
+   "amount": 1
+  }
+ ],
+ "radio": [
+  {
+   "at": "start",
+   "from": "Iris Okafor",
+   "text": "Watch the two patrols cross. There's a gap every time they pass. Use it."
+  },
+  {
+   "at": "chip",
+   "from": "Iris Okafor",
+   "text": "That's it. Culvert's south-east, past the stacks."
+  }
+ ],
+ "cutscenes": {
+  "intro": [
+   {
+    "stage": "mission",
+    "time": "North road weighbridge · 02:20",
+    "weather": "rain",
+    "cast": [
+     "Tomas Hale"
+    ],
+    "beats": [
+     {
+      "who": "caption",
+      "line": "North road weighbridge · 02:20",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 3.0
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Nadia says the scale reads twenty-two tonnes for every truck. Empty or full. Somebody fitted a chip.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Patrols?",
+      "do": "crouch",
+      "shot": "close"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Two. They cross in the middle of the yard. Learn the gap, then use it.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "The man in the gatehouse watches the road, not the culvert behind him.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     }
+    ]
+   }
+  ],
+  "outro": [
+   {
+    "stage": "safehouse",
+    "time": "Tanner Street · 03:40",
+    "weather": "rain",
+    "cast": [
+     "Tomas Hale",
+     "Iris Okafor"
+    ],
+    "beats": [
+     {
+      "who": "Iris Okafor",
+      "line": "Halvorsen Calibration Services. Registered office is a postbox. Paid by the harbour board, signed by Sallow's deputy.",
+      "do": "documents",
+      "shot": "medium"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "So it's not one man.",
+      "do": "listen",
+      "shot": "over"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "It's never one man. It's one man and everyone who owes him.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Nadia wants to go to the police.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "The harbour police? They'd lose it by lunchtime. The city police would lose it by tea.",
+      "do": "talk_angry",
+      "shot": "close"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "There is one inspector I'd trust with a library book. Ruth Calloway. Not yet. We need his diary.",
+      "do": "thoughtful",
+      "shot": "medium"
+     }
+    ]
+   }
+  ]
+ }
+}

@@ -1,0 +1,7 @@
+{
+ "title": "Quovel Cinematic Stealth",
+ "tagline": "A sample: one night of a story. Story mode writes a whole campaign -- people, cutscenes, missions -- in its place.",
+ "missions": [
+  "m01-night-shift.json"
+ ]
+}

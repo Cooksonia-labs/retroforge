@@ -1,0 +1,347 @@
+{
+ "id": "m17-the-white-city",
+ "chapter": 17,
+ "kind": "chase",
+ "title": "The White City",
+ "codename": "Operation Slack Water — 17 of 21",
+ "setting": "Salvadra old town, the night market to the cathedral steps · 22:00 · clear",
+ "briefing": [
+  "He's seen you. Dima Rusk is sixty, wears tweed in the heat, and knows every lane in this town.",
+  "Stay on him through the lanes to the car he has waiting at the cathedral steps. Sprint (Shift).",
+  "Then the coast road: W and S to drive and brake, A and D to steer, Space for the handbrake. Hit his car three times."
+ ],
+ "outro": "Dima Rusk, out of breath, in Benny's back room.",
+ "start_facing": -90,
+ "ambient": 0.1,
+ "moonlight": 0.24,
+ "atmosphere": {
+  "sky": "warm_night",
+  "rain": 0.0,
+  "fog": 0.004,
+  "ground": "cobble",
+  "wall": "whitewash",
+  "horizon": "town"
+ },
+ "gear": {
+  "pellets": 0,
+  "noisemakers": 0
+ },
+ "rules": {
+  "max_alarms": 2
+ },
+ "map": [
+  "##############################################",
+  "#,,,,,,,,,,,,,,,,,,,,,,########,,,,,,,,,,,,,,#",
+  "#,p,,,,,,,,,,,,,,,,,,,,########,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,########,,,,,,,,,,,,,,#",
+  "#######,,,,,########,,,########,,,,######,,,,#",
+  "#######,,,,,########,,,########,,,,######,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,######,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,######,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,######,,,,,#",
+  "#,,,,########,,,,,,,,######,,,,,,,######,,,,,#",
+  "#,,,,########,,,,,,,,######,,,,,,,,,,,,,,,,,,#",
+  "#,,,,########,,,,,,,,######,,,,,,,,,,,,,,,,,,#",
+  "#,,,,########,,,,,,,,######,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,XX#",
+  "##############################################"
+ ],
+ "lights": [
+  {
+   "cell": [
+    7,
+    7
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    39,
+    12
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  }
+ ],
+ "guards": [
+  {
+   "name": "Dima Rusk",
+   "route": [
+    [
+     6,
+     2
+    ],
+    [
+     20,
+     2
+    ],
+    [
+     17,
+     7
+    ],
+    [
+     15,
+     11
+    ],
+    [
+     27,
+     7
+    ],
+    [
+     35,
+     2
+    ],
+    [
+     36,
+     11
+    ],
+    [
+     42,
+     13
+    ]
+   ],
+   "runner": true,
+   "look": "man_tweed"
+  },
+  {
+   "name": "A waiter",
+   "route": [
+    [
+     17,
+     7
+    ],
+    [
+     27,
+     7
+    ]
+   ],
+   "wait": 3.0,
+   "civilian": true,
+   "look": "man_striped_polo"
+  },
+  {
+   "name": "A couple",
+   "route": [
+    [
+     15,
+     11
+    ],
+    [
+     36,
+     11
+    ]
+   ],
+   "wait": 4.0,
+   "civilian": true,
+   "look": "woman_hoodie"
+  }
+ ],
+ "cameras": [],
+ "objectives": [
+  {
+   "id": "rusk",
+   "type": "chase",
+   "target": "Dima Rusk",
+   "until": "arrive",
+   "lose_distance": 34,
+   "text": "Keep Dima Rusk in sight all the way to his car",
+   "lost": "You lost Rusk in the lanes. He'll be on a plane by morning."
+  },
+  {
+   "id": "coast",
+   "type": "drive",
+   "target": "Dima Rusk",
+   "requires": [
+    "rusk"
+   ],
+   "hits": 3,
+   "lose_distance": 90,
+   "speed": 21,
+   "road_length": 1500,
+   "car_colour": "#8fb3c4",
+   "target_colour": "#1c1d20",
+   "text": "Run Rusk's car off the coast road: three hard hits",
+   "start_text": "AFTER HIM",
+   "done_text": "HE'S IN THE WALL",
+   "fail": "Rusk reached the harbour road and was gone.",
+   "lost": "Rusk's tail lights went round the headland and didn't come back.",
+   "scenes": [
+    {
+     "stage": "oldtown",
+     "time": "The cathedral steps · 22:06",
+     "weather": "clear",
+     "cast": [
+      "Tomas Hale",
+      "Mira Castell"
+     ],
+     "beats": [
+      {
+       "who": "caption",
+       "line": "The cathedral steps. Rusk's car is already moving.",
+       "do": "idle",
+       "shot": "wide",
+       "hold": 3.0
+      },
+      {
+       "who": "Tomas Hale",
+       "line": null,
+       "do": "look_around",
+       "shot": "wide",
+       "hold": 1.2
+      },
+      {
+       "who": "Mira Castell",
+       "line": "Get in! Get in -- he's taking the coast road!",
+       "do": "talk_angry",
+       "shot": "medium",
+       "mood": "shout"
+      },
+      {
+       "who": "Tomas Hale",
+       "line": "Shift over. I'm driving.",
+       "do": "talk_angry",
+       "shot": "close"
+      },
+      {
+       "who": "Mira Castell",
+       "line": "It's a hire car, Tomas. Bring it back with all its doors.",
+       "do": "talk_nervous",
+       "shot": "close",
+       "mood": "afraid"
+      },
+      {
+       "who": "Tomas Hale",
+       "line": "No promises.",
+       "do": "talk",
+       "shot": "close"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "pickups": [],
+ "radio": [],
+ "cutscenes": {
+  "intro": [
+   {
+    "stage": "market",
+    "time": "The night market · 21:55",
+    "weather": "clear",
+    "cast": [
+     "Tomas Hale",
+     "Dima Rusk"
+    ],
+    "beats": [
+     {
+      "who": "caption",
+      "line": "The night market.",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 3.0
+     },
+     {
+      "who": "Dima Rusk",
+      "line": null,
+      "do": "documents",
+      "shot": "medium",
+      "hold": 2.0
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "look_around",
+      "shot": "close",
+      "hold": 1.5
+     },
+     {
+      "who": "Dima Rusk",
+      "line": "You.",
+      "do": "talk_nervous",
+      "shot": "close",
+      "mood": "afraid"
+     },
+     {
+      "who": "Dima Rusk",
+      "line": null,
+      "do": "nervous",
+      "shot": "wide",
+      "hold": 1.0
+     }
+    ]
+   }
+  ],
+  "outro": [
+   {
+    "stage": "cafe",
+    "time": "Café Arros, the back room · 23:30",
+    "weather": "clear",
+    "cast": [
+     "Tomas Hale",
+     "Dima Rusk",
+     "Mira Castell"
+    ],
+    "beats": [
+     {
+      "who": "Dima Rusk",
+      "line": "You've ruined a perfectly good jacket. Do you know how hard tweed is to find in this heat?",
+      "do": "sit_talk",
+      "shot": "medium"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "The rifles.",
+      "do": "talk_angry",
+      "shot": "close"
+     },
+     {
+      "who": "Dima Rusk",
+      "line": "Friday. The night train over the Varga pass. Forty wagons of tractor parts that will never see a field.",
+      "do": "sit_talk",
+      "shot": "close"
+     },
+     {
+      "who": "Mira Castell",
+      "line": "And the money? Sallow's money?",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Dima Rusk",
+      "line": "Sallow's money goes the other way, journalist. Voss pays him. Voss pays everybody. Sallow is a customer who forgot he was being sold.",
+      "do": "sit_talk",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "And Brask?",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Dima Rusk",
+      "line": "Ah. Anton is Voss's man. Always was. Every customer gets a minder.",
+      "do": "sit_talk",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "grieve",
+      "shot": "close",
+      "hold": 2.5
+     },
+     {
+      "who": "Dima Rusk",
+      "line": "You didn't know. I'm sorry. Truly. I only count the money.",
+      "do": "talk_sad",
+      "shot": "two"
+     }
+    ]
+   }
+  ]
+ }
+}

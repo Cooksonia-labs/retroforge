@@ -177,8 +177,10 @@ test('the one template on every console is the one every sibling tree has', () =
      * reality and list_templates starts lying about what a Dreamcast can
      * run -- so this reads the trees rather than trusting the flag.
      */
+    // templates-godot/ is not a console tree: its Godot templates build for the
+    // web and desktops, never for a console, so it is not a sibling here.
     const siblings = readdirSync(REPO_ROOT)
-        .filter((name) => /^templates-[a-z0-9]+$/.test(name))
+        .filter((name) => /^templates-[a-z0-9]+$/.test(name) && name !== 'templates-godot')
         .sort();
 
     assert.ok(siblings.length >= 5,

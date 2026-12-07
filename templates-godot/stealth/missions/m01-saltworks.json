@@ -1,0 +1,395 @@
+{
+ "id": "m01-saltworks",
+ "title": "Saltworks",
+ "codename": "Operation Quiet Hours \u2014 1 of 2",
+ "setting": "Customs depot, Port Halvard \u00b7 02:40 \u00b7 overcast, no moon to speak of",
+ "briefing": [
+  "Somebody inside the Halvard customs depot has been waving through containers that never get opened. The depot's own shipping ledger is the only record of which ones.",
+  "Get into the office wing, copy the ledger from the terminal and leave by the pier. Nobody is to know you were there: every alarm makes the next night harder.",
+  "Guards carry flashlights outside. Inside, the lamps are your enemy \u2014 shoot out what you can't go around, and keep to the dark."
+ ],
+ "outro": "The ledger is out. Tomorrow night, the name in it.",
+ "start_facing": 0,
+ "ambient": 0.05,
+ "moonlight": 0.12,
+ "gear": {
+  "pellets": 6,
+  "noisemakers": 2
+ },
+ "rules": {
+  "max_alarms": 3
+ },
+ "map": [
+  "##################################",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,X,,,,,,,,,,,,,,,,,,,,,###D#####",
+  "#,,,,,,,=,,,,,,,,,,,,,,,,#......##",
+  "#,,,,,,,=,,,,,,,,,,,,,,,,#......##",
+  "#,,,,,,,=,,,,,,,,,,,,,,,,#......##",
+  "#,,,,,,,,T,,,,,,,,,,,,,,,#c....c##",
+  "#,,,,,,,,,,,##############......##",
+  "#,T,,,,,,,,,#............####d####",
+  "#,,,,,,,,,,,#............#......##",
+  "#,,c,,,,,,c,#.....|...cc.#.....c##",
+  "#,,,,,,,,,,,#......===...d......##",
+  "#,,,,,,T,,,,d..cc........#......##",
+  "#,T,,,,,,,,,#..c.........#......##",
+  "#,,,,,,,,,,,#.......cc...#########",
+  "#,,,,,,,,,,,#.......c....#,,,,,,,#",
+  "#,,,,T,,,,,,#.c...|......#,,,,,,,#",
+  "#,,,,,,,,c,,#....c.......#,,,,,,,#",
+  "#,,,===,,c,,#.........|..#,,,,,,,#",
+  "#,,,,,,,,,,,#............#,,,,,,,#",
+  "#,,,,,,,,,,,######d#######,,,,,,,#",
+  "#,,p,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,T,,,cc,,,,,,,,,,,,,,,,,#",
+  "##################################"
+ ],
+ "lights": [
+  {
+   "cell": [
+    6,
+    20
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb86b"
+  },
+  {
+   "cell": [
+    11,
+    15
+   ],
+   "range": 6.5,
+   "strength": 0.9,
+   "color": "#ffb86b"
+  },
+  {
+   "cell": [
+    20,
+    21
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb86b"
+  },
+  {
+   "cell": [
+    4,
+    4
+   ],
+   "range": 6.5,
+   "strength": 0.8,
+   "color": "#ffb86b"
+  },
+  {
+   "cell": [
+    16,
+    1
+   ],
+   "range": 6.5,
+   "strength": 0.9,
+   "color": "#ffb86b"
+  },
+  {
+   "cell": [
+    29,
+    17
+   ],
+   "range": 6.5,
+   "strength": 0.85,
+   "color": "#ffb86b"
+  },
+  {
+   "cell": [
+    15,
+    9
+   ],
+   "range": 7.0,
+   "strength": 1.0,
+   "color": "#dfe8ff"
+  },
+  {
+   "cell": [
+    21,
+    9
+   ],
+   "range": 7.0,
+   "strength": 1.0,
+   "color": "#dfe8ff"
+  },
+  {
+   "cell": [
+    18,
+    13
+   ],
+   "range": 6.0,
+   "strength": 0.9,
+   "color": "#dfe8ff"
+  },
+  {
+   "cell": [
+    15,
+    18
+   ],
+   "range": 7.0,
+   "strength": 1.0,
+   "color": "#dfe8ff"
+  },
+  {
+   "cell": [
+    21,
+    16
+   ],
+   "range": 7.0,
+   "strength": 1.0,
+   "color": "#dfe8ff"
+  },
+  {
+   "cell": [
+    28,
+    10
+   ],
+   "range": 6.0,
+   "strength": 0.95,
+   "color": "#fff1d6"
+  },
+  {
+   "cell": [
+    27,
+    4
+   ],
+   "range": 5.5,
+   "strength": 0.9,
+   "color": "#fff1d6"
+  },
+  {
+   "cell": [
+    30,
+    4
+   ],
+   "range": 4.5,
+   "strength": 1.0,
+   "color": "#bfe4ff",
+   "type": "spot"
+  }
+ ],
+ "guards": [
+  {
+   "name": "Brandt",
+   "route": [
+    [
+     4,
+     19
+    ],
+    [
+     10,
+     19
+    ],
+    [
+     10,
+     13
+    ],
+    [
+     4,
+     13
+    ]
+   ],
+   "wait": 2.5,
+   "flashlight": true
+  },
+  {
+   "name": "Okafor",
+   "route": [
+    [
+     14,
+     9
+    ],
+    [
+     23,
+     9
+    ],
+    [
+     23,
+     19
+    ],
+    [
+     14,
+     19
+    ]
+   ],
+   "wait": 2.0
+  },
+  {
+   "name": "Lisle",
+   "route": [
+    [
+     18,
+     18
+    ]
+   ],
+   "facing": 0
+  },
+  {
+   "name": "Varga",
+   "route": [
+    [
+     27,
+     12
+    ],
+    [
+     31,
+     11
+    ],
+    [
+     29,
+     10
+    ],
+    [
+     29,
+     5
+    ],
+    [
+     31,
+     5
+    ]
+   ],
+   "wait": 3.0
+  },
+  {
+   "name": "Mercer",
+   "route": [
+    [
+     14,
+     1
+    ],
+    [
+     31,
+     1
+    ]
+   ],
+   "wait": 3.0,
+   "flashlight": true
+  },
+  {
+   "name": "Ilic",
+   "route": [
+    [
+     27,
+     16
+    ],
+    [
+     31,
+     21
+    ],
+    [
+     20,
+     21
+    ]
+   ],
+   "wait": 2.0,
+   "flashlight": true
+  }
+ ],
+ "cameras": [
+  {
+   "cell": [
+    24,
+    8
+   ],
+   "facing": 135,
+   "sweep": 70
+  },
+  {
+   "cell": [
+    26,
+    3
+   ],
+   "facing": -135,
+   "sweep": 60
+  }
+ ],
+ "objectives": [
+  {
+   "id": "ledger",
+   "type": "hack",
+   "cell": [
+    30,
+    4
+   ],
+   "text": "Copy the shipping ledger from the office terminal",
+   "verb": "Copy the ledger"
+  },
+  {
+   "id": "manifest",
+   "type": "collect",
+   "cell": [
+    16,
+    14
+   ],
+   "optional": true,
+   "text": "Take the cargo manifest from the warehouse floor",
+   "verb": "Take the manifest"
+  },
+  {
+   "id": "exit",
+   "type": "extract",
+   "cell": [
+    3,
+    2
+   ],
+   "requires": [
+    "ledger"
+   ],
+   "text": "Leave by the pier (north-west)"
+  }
+ ],
+ "pickups": [
+  {
+   "cell": [
+    13,
+    21
+   ],
+   "type": "pellets",
+   "amount": 3
+  },
+  {
+   "cell": [
+    24,
+    19
+   ],
+   "type": "noisemakers",
+   "amount": 1
+  },
+  {
+   "cell": [
+    31,
+    13
+   ],
+   "type": "medkit",
+   "amount": 1
+  }
+ ],
+ "radio": [
+  {
+   "at": "start",
+   "from": "Halden",
+   "text": "Wren, you're on the ground. The terminal is in the office wing, north-east. Stay out of the light."
+  },
+  {
+   "at": "manifest",
+   "from": "Halden",
+   "text": "That manifest names a buyer. Good find."
+  },
+  {
+   "at": "ledger",
+   "from": "Halden",
+   "text": "Ledger's copied. The pier is north-west. Don't get careless on the way out."
+  },
+  {
+   "at": "alarm",
+   "from": "Halden",
+   "text": "They know something's wrong. Get out of sight and let them settle."
+  }
+ ]
+}

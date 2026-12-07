@@ -31,6 +31,7 @@ import {
 } from './games.js';
 import { VISIBILITY_LEVELS, readGameJson, writeGameJson } from '../forge/game-json.js';
 import { loadMutations } from '../forge/mutations.js';
+import { STORY_LENGTH_PRESETS, STORY_TEMPLATES, StoryError, storyShape } from '../forge/story.js';
 import { registerAdminRoutes } from './admin.js';
 import { createAuth } from './auth.js';
 import { registerCreateRoutes } from './create.js';
@@ -428,6 +429,23 @@ export async function createApp({
      * stale. A malformed file is a 500 on purpose -- it is a broken checkout,
      * not a bad request, and MutationsError says which entry.
      */
+    /*
+     * GET /api/story/shape?hours=5&template=stealth -- what a story of that
+     * length becomes: missions, acts, and what each mission introduces. Pure
+     * arithmetic (forge/story.js), so it is free, instant and needs no
+     * account; the make-a-game page calls it as the length is picked.
+     */
+    app.get('/api/story/shape', (req, res) => {
+        const template = typeof req.query.template === 'string' ? req.query.template : 'stealth';
+        const hours = Number(req.query.hours);
+        try {
+            res.json({ ...storyShape({ hours, template }), presets: STORY_LENGTH_PRESETS, templates: Object.keys(STORY_TEMPLATES) });
+        } catch (cause) {
+            if (!(cause instanceof StoryError)) throw cause;
+            fail(res, 400, cause.message, { code: API_CODES.BAD_REQUEST });
+        }
+    });
+
     app.get('/api/mutations', (req, res) => {
         res.json({ mutations: loadMutations({ repoRoot }) });
     });

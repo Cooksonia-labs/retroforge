@@ -378,6 +378,17 @@ showRunsOn();
 
 els.form.addEventListener('submit', async (event) => {
     event.preventDefault();
+    /*
+     * Story mode shares this form and this one prompt field, so a submit --
+     * including Enter in the sentence -- would otherwise queue a ONE-GAME
+     * build of a premise written for a campaign. Read the radio rather than a
+     * module flag: this handler fires on user input, and the radio is the
+     * thing the user actually set.
+     */
+    if ($('modeStory').checked) {
+        toast('Story mode plans a campaign — copy the command below to run it.');
+        return;
+    }
     const prompt = els.prompt.value.trim();
     if (!prompt) {
         toast('Describe a game first — even four words will do.');
@@ -610,3 +621,111 @@ if (watchSlug) {
      * build, which would replay the whole log as if it were new. */
     history.replaceState(null, '', 'index.html');
 }
+
+/* ------------------------------------------------------------------ */
+/* Story mode: a long game, planned as a campaign of missions          */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The preview is GET /api/story/shape -- forge/story.js's own arithmetic, so
+ * this page and the planner can never disagree about what "five hours" means.
+ * Planning itself is an agent run the server does not queue yet, so the page
+ * says so and hands over the exact command instead of a button that pretends.
+ *
+ * Written against THIS page rather than the three-step wizard Prompt 49 was
+ * drafted on: `main` replaced that wizard with the one-deck hero form, so the
+ * stepper, the `next` button and the per-step headings it used to drive are
+ * gone. The controls it hides here are the ones this form actually has.
+ */
+const LEDE_GAME = $('promptLabel').textContent;
+let shapeToken = 0;
+
+function storyHours() {
+    return Number(document.querySelector('input[name="hours"]:checked')?.value ?? 5);
+}
+
+/* Single-quote for a shell, so a premise with an apostrophe still pastes. */
+function shellQuote(text) {
+    return `'${String(text).replace(/'/g, `'\\''`)}'`;
+}
+
+function storySlug(text) {
+    const full = text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    /* Cut at a word boundary, so the folder is not named "...-spy-expos". */
+    const cut = full.length <= 32 ? full : full.slice(0, 33).replace(/-[^-]*$/, '');
+    return cut || 'my-story';
+}
+
+const STORY_EXAMPLE = 'a harbour pilot turned spy exposes the man selling the port';
+
+function drawStoryCommand() {
+    const premise = els.prompt.value.trim() || STORY_EXAMPLE;
+    $('storyCmd').textContent = `node forge/story-cli.js plan --hours ${storyHours()} \\\n`
+        + `  --premise ${shellQuote(premise)} \\\n  --out games/${storySlug(premise)}`;
+}
+
+async function drawStory() {
+    drawStoryCommand();
+    const token = (shapeToken += 1);
+    const box = $('storyPlan');
+    try {
+        const shape = await api(`/api/story/shape?hours=${storyHours()}`);
+        if (token !== shapeToken) { return; }
+        box.replaceChildren();
+        const head = document.createElement('p');
+        head.className = 'storyhead';
+        head.textContent = `${shape.summary}.`;
+        box.append(head);
+        for (const act of shape.acts) {
+            const block = document.createElement('div');
+            block.className = 'storyact';
+            const name = document.createElement('b');
+            name.textContent = act.from === act.to
+                ? `${act.name} · mission ${act.from}`
+                : `${act.name} · missions ${act.from}–${act.to}`;
+            const list = document.createElement('ol');
+            list.start = act.from;
+            for (const s of shape.schedule.filter((x) => x.act === act.n)) {
+                const li = document.createElement('li');
+                li.textContent = s.introduces ? `new: ${s.introduces}` : 'everything so far, harder';
+                list.append(li);
+            }
+            block.append(name, list);
+            box.append(block);
+        }
+    } catch {
+        if (token === shapeToken) {
+            box.textContent = 'The story planner could not be reached. Try again in a moment.';
+        }
+    }
+}
+
+function setMode(story) {
+    $('storybox').hidden = !story;
+    /* The console/visibility row carries the Forge-it button, so hiding it is
+     * what stops a one-game build being offered for a campaign premise. */
+    $('gameRow').hidden = story;
+    $('runs-on').hidden = story;
+    $('tries').hidden = story;
+    $('promptLabel').textContent = story ? 'Your story, in a sentence or two' : LEDE_GAME;
+    els.prompt.maxLength = story ? 500 : 120;
+    els.prompt.placeholder = story ? STORY_EXAMPLE : 'pong but the paddles are sharks';
+    if (story) { drawStory(); }
+}
+
+$('modeGame').addEventListener('change', () => setMode(false));
+$('modeStory').addEventListener('change', () => setMode(true));
+for (const radio of document.querySelectorAll('input[name="hours"]')) {
+    radio.addEventListener('change', drawStory);
+}
+els.prompt.addEventListener('input', () => {
+    if ($('modeStory').checked) { drawStoryCommand(); }
+});
+$('storyCopy').addEventListener('click', async () => {
+    try {
+        await navigator.clipboard.writeText($('storyCmd').textContent);
+        toast('Copied. Run it in the folder that holds the Quovel code.');
+    } catch {
+        toast('Select the command and copy it by hand.');
+    }
+});

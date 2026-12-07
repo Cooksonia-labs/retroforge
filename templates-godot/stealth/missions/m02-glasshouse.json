@@ -1,0 +1,347 @@
+{
+ "id": "m02-glasshouse",
+ "title": "Glasshouse",
+ "codename": "Operation Quiet Hours \u2014 2 of 2",
+ "setting": "Kessler Freight, Halvard Tower, 14th floor \u00b7 01:15 \u00b7 the cleaners left an hour ago",
+ "briefing": [
+  "The ledger gave us a name: Pell, the courier who carries the buyer's access codes between Kessler Freight and whoever is paying them.",
+  "Pell works late in the executive office at the east end of the floor. Put him down quietly and take the codes. The contract itself lives on the server, in the locked room off the corridor's west end.",
+  "No moonlight in here and no second chances: this floor calls the building's security after two alarms. Leave by the stairwell at the west end."
+ ],
+ "outro": "Codes and contract. Halden has the buyer's name before morning.",
+ "start_facing": 0,
+ "ambient": 0.035,
+ "moonlight": 0.0,
+ "gear": {
+  "pellets": 5,
+  "noisemakers": 3
+ },
+ "rules": {
+  "max_alarms": 2
+ },
+ "map": [
+  "################################",
+  "#......#.....#.....#.....#.....#",
+  "#......#.....#.c.c.#.....#.....#",
+  "#.cc...#.c.c.#.....#.c.c.#.c.c.#",
+  "#......#.....#.....#.....#.....#",
+  "#......#.....#.c.c.#.....#.....#",
+  "#......#.....#.....#.....#.....#",
+  "#......#.....#.....#.....#.....#",
+  "####d#####d#####d#####d#####D###",
+  "#..............................#",
+  "#X.............................#",
+  "#..............................#",
+  "#####D##########d#########d#####",
+  "#.........#...........#........#",
+  "#.........#.|.......|.#.c...c..#",
+  "#.c....c..#...........#........#",
+  "#.........#...=====...#........#",
+  "#.c....c..#...........#.c...c..#",
+  "#.........#...........#........#",
+  "#.........#.|...P...|.#........#",
+  "#.........#...........#........#",
+  "################################"
+ ],
+ "lights": [
+  {
+   "cell": [
+    5,
+    10
+   ],
+   "range": 7.0,
+   "strength": 0.95,
+   "color": "#e4ecff"
+  },
+  {
+   "cell": [
+    16,
+    10
+   ],
+   "range": 7.0,
+   "strength": 0.95,
+   "color": "#e4ecff"
+  },
+  {
+   "cell": [
+    27,
+    10
+   ],
+   "range": 7.0,
+   "strength": 0.95,
+   "color": "#e4ecff"
+  },
+  {
+   "cell": [
+    4,
+    4
+   ],
+   "range": 5.5,
+   "strength": 0.8,
+   "color": "#fff0d4"
+  },
+  {
+   "cell": [
+    16,
+    4
+   ],
+   "range": 5.5,
+   "strength": 0.8,
+   "color": "#fff0d4"
+  },
+  {
+   "cell": [
+    22,
+    5
+   ],
+   "range": 5.5,
+   "strength": 0.8,
+   "color": "#fff0d4"
+  },
+  {
+   "cell": [
+    28,
+    4
+   ],
+   "range": 4.5,
+   "strength": 1.0,
+   "color": "#fff0d4",
+   "type": "spot"
+  },
+  {
+   "cell": [
+    16,
+    14
+   ],
+   "range": 7.0,
+   "strength": 1.0,
+   "color": "#e4ecff"
+  },
+  {
+   "cell": [
+    16,
+    18
+   ],
+   "range": 6.5,
+   "strength": 0.9,
+   "color": "#e4ecff"
+  },
+  {
+   "cell": [
+    5,
+    14
+   ],
+   "range": 6.0,
+   "strength": 0.85,
+   "color": "#9fd2ff"
+  },
+  {
+   "cell": [
+    26,
+    15
+   ],
+   "range": 6.0,
+   "strength": 0.85,
+   "color": "#fff0d4"
+  }
+ ],
+ "guards": [
+  {
+   "name": "Pell",
+   "route": [
+    [
+     28,
+     3
+    ],
+    [
+     28,
+     6
+    ],
+    [
+     28,
+     10
+    ],
+    [
+     22,
+     10
+    ]
+   ],
+   "wait": 3.0
+  },
+  {
+   "name": "Sato",
+   "route": [
+    [
+     2,
+     9
+    ],
+    [
+     29,
+     9
+    ]
+   ],
+   "wait": 2.0,
+   "flashlight": true
+  },
+  {
+   "name": "Dunne",
+   "route": [
+    [
+     16,
+     13
+    ]
+   ],
+   "facing": 0
+  },
+  {
+   "name": "Reyes",
+   "route": [
+    [
+     2,
+     14
+    ],
+    [
+     8,
+     19
+    ],
+    [
+     8,
+     13
+    ]
+   ],
+   "wait": 2.5
+  },
+  {
+   "name": "Kim",
+   "route": [
+    [
+     24,
+     15
+    ],
+    [
+     29,
+     19
+    ],
+    [
+     23,
+     20
+    ]
+   ],
+   "wait": 2.0,
+   "flashlight": true
+  }
+ ],
+ "cameras": [
+  {
+   "cell": [
+    15,
+    9
+   ],
+   "facing": 90,
+   "sweep": 60
+  },
+  {
+   "cell": [
+    29,
+    13
+   ],
+   "facing": 135,
+   "sweep": 70
+  }
+ ],
+ "objectives": [
+  {
+   "id": "codes",
+   "type": "knockout",
+   "target": "Pell",
+   "text": "Take down Pell, the courier, and take his codes"
+  },
+  {
+   "id": "contract",
+   "type": "hack",
+   "cell": [
+    5,
+    16
+   ],
+   "text": "Pull the buyer's contract off the server",
+   "verb": "Copy the contract"
+  },
+  {
+   "id": "records",
+   "type": "collect",
+   "cell": [
+    26,
+    18
+   ],
+   "optional": true,
+   "text": "Photograph the shipping records",
+   "verb": "Photograph the records"
+  },
+  {
+   "id": "exit",
+   "type": "extract",
+   "cell": [
+    1,
+    10
+   ],
+   "requires": [
+    "codes",
+    "contract"
+   ],
+   "text": "Leave by the west stairwell"
+  }
+ ],
+ "pickups": [
+  {
+   "cell": [
+    8,
+    6
+   ],
+   "type": "pellets",
+   "amount": 2
+  },
+  {
+   "cell": [
+    20,
+    20
+   ],
+   "type": "noisemakers",
+   "amount": 1
+  },
+  {
+   "cell": [
+    3,
+    5
+   ],
+   "type": "medkit",
+   "amount": 1
+  }
+ ],
+ "radio": [
+  {
+   "at": "start",
+   "from": "Halden",
+   "text": "Service entrance. Lobby guard has his back to you. Pell is east, the server is west."
+  },
+  {
+   "at": "codes",
+   "from": "Halden",
+   "text": "Pell's down. Hide him -- someone finds him, the floor locks up."
+  },
+  {
+   "at": "contract",
+   "from": "Halden",
+   "text": "Contract's ours. Stairwell, west end of the corridor."
+  },
+  {
+   "at": "records",
+   "from": "Halden",
+   "text": "Those records will hang them. Nice work."
+  },
+  {
+   "at": "alarm",
+   "from": "Halden",
+   "text": "One more alarm and building security comes up. Go dark."
+  }
+ ]
+}

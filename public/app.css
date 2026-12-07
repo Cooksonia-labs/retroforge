@@ -570,3 +570,69 @@ footer.foot{margin-top:clamp(40px,6vw,72px);background:var(--band);border-top:1p
 .code{background:var(--con-bg);color:var(--con-ink);border:1px solid var(--bezel-line);
   border-radius:8px;padding:12px 14px;margin:8px 0 0;overflow-x:auto;white-space:pre;
   font:.85rem/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+
+/* The story picker was authored as .modes/.mode, which Prompt 44's account
+   page already owns (see .modes/.mode/.mode.on above). Two different grids
+   under one name meant the later block won and the account cards silently
+   took this one's 2-column grid, 2px border and cursor. Renamed .kinds/.kind
+   here; index.html follows. Nothing tests CSS, so this had to be read. */
+
+/* ---- pages with an h1 straight under the header ---- */
+main > .shell > h1:first-child,
+main > .shell > .block:first-child > h1:first-child{margin-top:0}
+main > .shell:first-child{padding-top:clamp(32px,5vw,56px)}
+
+/* ---- not found ---- */
+.notfound{text-align:center;padding-block:clamp(48px,10vw,120px)}
+.notfound .code404{font:700 2.4rem var(--px);color:var(--blue);margin:0 0 12px}
+.notfound p{margin-inline:auto}
+.notfound .actions{justify-content:center}
+.fold .faq{display:block}
+.fold .faq>div{margin:0}
+.folds{margin-top:28px}
+main > .shell:first-child > .block:first-child{margin-top:0}
+/* plain text fields outside the prompt box (device code, studio, account keys) */
+main input[type="text"]:not(.promptbox input),main input[type="password"],main input[type="search"],main input:not([type]){
+  font:1rem var(--px);color:var(--ink);background:var(--field);border:1px solid var(--ink);border-radius:8px;
+  padding:11px 12px;min-height:44px;max-width:100%}
+main input[type="text"]:not(.promptbox input):focus,main input[type="password"]:focus{outline:3px solid var(--focus);outline-offset:2px}
+.toolbar + .note,.note + .grid{margin-top:16px}
+.choices{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:6px;max-width:68ch}
+.choices li{font:.9rem/1.5 var(--px);background:var(--raised);border-radius:8px;padding:8px 12px}
+.choices li::before{content:"> ";color:var(--blue);font-weight:700}
+.playbox{margin-top:36px}
+.playframe{position:relative;width:100%;aspect-ratio:16/9;background:var(--cloud);border:1.5px solid var(--ink);
+  border-radius:12px;box-shadow:4px 4px 0 var(--edge);overflow:hidden}
+.playframe iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
+
+/* ---- story mode (the home page's kind picker) -------------------------
+   Authored before main's retokenisation: --line-strong and --caret no longer
+   exist, and --edge is now a black SHADOW colour rather than a dark ink, so a
+   border painted with it vanished on the dark field. Mapped onto the tokens
+   app.css actually declares, with .mode.on's --blue as the chosen marker.
+   test/public/css-tokens.test.js is what caught it. */
+.kinds{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 22px}
+.kind{display:flex;flex-direction:column;gap:2px;border:2px solid var(--bezel-line);border-radius:6px;padding:12px 14px;cursor:pointer;background:var(--cloud)}
+.kind input{position:absolute;opacity:0;pointer-events:none}
+.kind b{font-family:var(--px);font-size:.95rem}
+.kind span{font-size:.85rem;color:var(--ink-soft)}
+.kind:has(input:checked){border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
+.kind:has(input:focus-visible){outline:3px solid var(--focus);outline-offset:2px}
+.lengths{border:0;padding:0;margin:18px 0 10px;display:flex;flex-wrap:wrap;gap:8px}
+.lengths legend{margin-bottom:8px}
+.lengths label{position:relative}
+.lengths input{position:absolute;opacity:0;pointer-events:none}
+.lengths span{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:2px solid var(--bezel-line);border-radius:6px;font-family:var(--px);font-size:.88rem;background:var(--cloud);cursor:pointer}
+.lengths input:checked + span{border-color:var(--blue);background:var(--ink);color:var(--bg)}
+.lengths input:focus-visible + span{outline:3px solid var(--focus);outline-offset:2px}
+.storyplan{border:1px solid var(--line);border-radius:6px;padding:14px 16px;background:var(--cloud);margin:6px 0 16px;font-size:.92rem}
+.storyplan .storyhead{margin:0 0 10px;font-family:var(--px);font-size:.9rem}
+.storyact{margin:8px 0}
+.storyact b{font-family:var(--px);font-size:.85rem}
+.storyact ol{margin:4px 0 0;padding-left:28px;color:var(--ink-soft)}
+.storyhow p{margin:0 0 10px;max-width:62ch}
+@media (max-width:560px){.kinds{grid-template-columns:1fr}}
+
+/* ---- desktop downloads (game.html) ---- */
+.dlrow{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.dlrow .btn{flex:0 1 auto}

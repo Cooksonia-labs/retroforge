@@ -1,0 +1,8 @@
+{
+ "title": "Quiet Hours",
+ "tagline": "One operative, one handler, and a smuggling network that only works at night. Every mission is a night; every alarm makes the next one harder.",
+ "missions": [
+  "m01-saltworks.json",
+  "m02-glasshouse.json"
+ ]
+}

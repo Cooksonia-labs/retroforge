@@ -70,10 +70,21 @@
           runs on an actual console.</p>
 
         <form class="deck" id="forgeForm">
-          <label class="fieldlab" for="prompt">Your game idea</label>
+          <!-- One game, or a whole story. Prompt 49's story mode plans a long
+               game as a campaign of missions; it shares this one prompt field
+               and swaps the controls below for the story ones. Classes are
+               .kinds/.kind, NOT .modes/.mode -- the account page owns those. -->
+          <div class="kinds" role="radiogroup" aria-label="What are you making?">
+            <label class="kind"><input type="radio" name="mode" value="game" id="modeGame" checked>
+              <b>One game</b><span>A complete game, made in minutes</span></label>
+            <label class="kind"><input type="radio" name="mode" value="story" id="modeStory">
+              <b>A story</b><span>A long game — planned, then built a mission at a time</span></label>
+          </div>
+
+          <label class="fieldlab" for="prompt" id="promptLabel">Your game idea</label>
           <input id="prompt" name="prompt" type="text" maxlength="120" autocomplete="off"
                  placeholder="pong but the paddles are sharks">
-          <div class="row">
+          <div class="row" id="gameRow">
             <select id="template" aria-label="Which kind of game">
               <option value="">Let the forge choose</option>
               <option value="pointer-shooter">Pointer shooter — aim and shoot</option>
@@ -105,6 +116,33 @@
           </div>
           <p class="meta" style="margin:0" id="runs-on">Runs on: Wii · free ·
             nothing to install · you can change who sees it later</p>
+
+          <!-- Story mode. The shape comes from GET /api/story/shape, which is
+               forge/story.js's own arithmetic, so this preview and the planner
+               cannot disagree about what "five hours" means. Planning is not
+               queued from here yet, and the copy says so rather than offering
+               a button that would pretend. -->
+          <div id="storybox" hidden>
+            <fieldset class="lengths">
+              <legend class="fieldlab">how long should it play?</legend>
+              <label><input type="radio" name="hours" value="0.5"><span>30 min</span></label>
+              <label><input type="radio" name="hours" value="1"><span>1 hour</span></label>
+              <label><input type="radio" name="hours" value="2"><span>2 hours</span></label>
+              <label><input type="radio" name="hours" value="5" checked><span>5 hours</span></label>
+              <label><input type="radio" name="hours" value="10"><span>10 hours</span></label>
+            </fieldset>
+            <div class="storyplan" id="storyPlan" aria-live="polite"></div>
+            <div class="storyhow">
+              <p><b>How a story gets built.</b> Quovel writes the story — the people, the
+                acts and every mission — then builds it one mission at a time, each one a
+                change you review in Studio. A story is a third-person 3D stealth game that
+                plays in the browser and downloads for Windows, Mac and Linux.</p>
+              <p class="note">Planning a story from this page is coming next. Today it runs
+                from the command line on a machine with the Quovel code:</p>
+              <pre class="code" id="storyCmd" tabindex="0" aria-label="Command that plans this story"></pre>
+              <button class="btn quiet small" type="button" id="storyCopy">copy the command</button>
+            </div>
+          </div>
         </form>
 
         <div class="tries" id="tries"></div>

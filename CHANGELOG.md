@@ -2,6 +2,41 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 49 — a 3D stealth template, desktop downloads, and story mode
+
+- **`templates-godot/stealth`:** a third-person 3D stealth game in Godot 4.7 —
+  light and shadow, guards who see, hear and search, takedowns, bodies,
+  cameras, locks, a pellet gun, noise makers, night vision — with a two-mission
+  campaign written as JSON, CC0 art from Kenney, and a self-test that plays
+  every rule and validates every mission before each export.
+- **Windows, Mac and Linux downloads** for Godot games: `build-godot.sh
+  --desktop`, `scripts/check-godot-desktop.py`, per-platform zips, and a
+  "Download to your computer" panel on the game page.
+- **Story mode:** pick a length (30 min to 10 h) and Quovel plans a campaign —
+  acts, missions, a schedule of new ideas — as a `PLAN.md` that `forge studio`
+  builds a mission per session (`forge/story.js`, `forge/story-cli.js`,
+  `GET /api/story/shape`, and a story option on the make-a-game page).
+
+## Prompt 48 — Quovel: a new name, a redesigned site, the review's fixes, and a Godot web track
+
+- **Renamed to Quovel and redesigned end to end** — clean paper with a terminal
+  feel, one theme, a 3-step wizard (describe → console → build) with labelled
+  fields, console cards with what each needs, a "more" menu for Studio, the API
+  and how-it-works, a styled 404, and no sideways scroll on phones. Display text
+  only: `RETROFORGE_*`, package names and image tags are unchanged.
+- **The review's fixes:** failures now say why in plain words (`failureReason`
+  from the log's "Why it failed" line, `public/failure.js`); `GET /api/match`
+  says before a run when an idea matched no kind; a job that died before
+  scaffolding no longer shows "queued" forever; Studio and Account stop showing
+  env-var names to visitors; the forge agent fills the gaps a request leaves and
+  lists them in `choices.md`, which the game page shows.
+- **Godot web track:** `templates-godot/top-down` with a headless self-test
+  that plays it before every export, `toolchain/Dockerfile.godot` (4.7.2,
+  checksum-pinned), `build-godot.sh`, `check-godot.py`, `package-godot.sh`, and
+  `/play/<slug>/` so a web build plays on its game page. Exported and played in
+  Chromium with the real 4.7.2 binary; the Docker image's first build is CI's.
+  Not yet a forge target — see the handoff prompt.
+
 ## Prompt 43, continued — the walk executed, and the page that said nothing
 
 - **The stamp path was run end to end for the first time, and the badge was

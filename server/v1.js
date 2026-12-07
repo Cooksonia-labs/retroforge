@@ -132,6 +132,7 @@ export const V1_ROUTES = Object.freeze([
     { method: 'GET', path: '/api/v1/forge/:slug/stream', scope: null, auth: 'optional' },
     { method: 'GET', path: '/api/v1/downloads/:file', scope: null, auth: 'optional' },
     { method: 'GET', path: '/api/v1/mutations', scope: null, auth: 'none' },
+    { method: 'GET', path: '/api/v1/story/shape', scope: null, auth: 'none' },
 
     /*
      * Studio -- the long-project workspace (Prompt 35), made public here

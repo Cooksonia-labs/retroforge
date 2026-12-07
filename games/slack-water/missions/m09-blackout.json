@@ -1,0 +1,396 @@
+{
+ "id": "m09-blackout",
+ "chapter": 9,
+ "kind": "stealth",
+ "title": "Blackout",
+ "codename": "Operation Slack Water — 9 of 21",
+ "setting": "Calder east substation · 00:40 · storm",
+ "briefing": [
+  "East Calder is dark and so is the substation: no lamps at all. Night vision shows you the room; its battery decides how long.",
+  "The guards carry torches. In this dark, a torch is the only light there is -- stay out of the beams."
+ ],
+ "outro": "The breakers were thrown by hand at eleven fifty-eight.",
+ "start_facing": 0,
+ "ambient": 0.015,
+ "moonlight": 0.0,
+ "atmosphere": {
+  "sky": "storm",
+  "rain": 0.0,
+  "wall": "concrete",
+  "floor": "concrete",
+  "fog": 0.035
+ },
+ "gear": {
+  "pellets": 6,
+  "noisemakers": 2
+ },
+ "rules": {
+  "max_alarms": 2
+ },
+ "map": [
+  "##########################################",
+  "#P......#.............#.................s#",
+  "#.......#..s.s.s.s....#.................s#",
+  "#.......d..s.s.s.s....d..................#",
+  "#.......#.............#....k..k..k.......#",
+  "#.......#..s.s.s.s....#..................#",
+  "#####d###.............#####d##############",
+  "#.......#.............#..................#",
+  "#.......###d######d####..................#",
+  "#.......#.............#..................#",
+  "#.......d.............d.......s.s.s......#",
+  "#.......#.............#.......s.s.s......#",
+  "#####d###.....s.s.s...######d#############",
+  "#.......#.............#..................#",
+  "#.......#.....s.s.s...#..................#",
+  "#.......#.............#..................#",
+  "#..X....#######d#######..................#",
+  "##########################################"
+ ],
+ "lights": [],
+ "guards": [
+  {
+   "name": "Stroud",
+   "route": [
+    [
+     25,
+     2
+    ],
+    [
+     37,
+     2
+    ]
+   ],
+   "wait": 2.0,
+   "flashlight": true
+  },
+  {
+   "name": "Kell",
+   "route": [
+    [
+     3,
+     3
+    ],
+    [
+     3,
+     8
+    ]
+   ],
+   "wait": 2.5
+  },
+  {
+   "name": "Mairs",
+   "route": [
+    [
+     15,
+     6
+    ]
+   ],
+   "facing": 0
+  },
+  {
+   "name": "Ruddock",
+   "route": [
+    [
+     25,
+     8
+    ],
+    [
+     35,
+     8
+    ]
+   ],
+   "wait": 2.0,
+   "flashlight": true
+  },
+  {
+   "name": "Fane",
+   "route": [
+    [
+     14,
+     10
+    ],
+    [
+     14,
+     15
+    ]
+   ],
+   "wait": 2.5
+  },
+  {
+   "name": "Glenn",
+   "route": [
+    [
+     25,
+     14
+    ],
+    [
+     37,
+     14
+    ]
+   ],
+   "wait": 2.0,
+   "flashlight": true
+  }
+ ],
+ "cameras": [],
+ "objectives": [
+  {
+   "id": "switching",
+   "type": "hack",
+   "text": "Copy the switching log from the control room",
+   "verb": "Copy the switching log",
+   "cell": [
+    37,
+    11
+   ]
+  },
+  {
+   "id": "exit",
+   "type": "extract",
+   "requires": [
+    "switching"
+   ],
+   "text": "Leave by the cable trench (south-west)",
+   "cell": [
+    3,
+    16
+   ]
+  }
+ ],
+ "pickups": [
+  {
+   "cell": [
+    3,
+    14
+   ],
+   "type": "pellets",
+   "amount": 3
+  },
+  {
+   "cell": [
+    37,
+    16
+   ],
+   "type": "medkit",
+   "amount": 1
+  }
+ ],
+ "radio": [
+  {
+   "at": "start",
+   "from": "Iris Okafor",
+   "text": "No light in there at all. Night vision on N. Mind the battery."
+  },
+  {
+   "at": "switching",
+   "from": "Iris Okafor",
+   "text": "Got it? Good. Get out -- the trench, south-west."
+  }
+ ],
+ "cutscenes": {
+  "intro": [
+   {
+    "stage": "mission",
+    "time": "East substation · 00:40",
+    "weather": "storm",
+    "cast": [
+     "Tomas Hale"
+    ],
+    "beats": [
+     {
+      "who": "caption",
+      "line": "Calder east substation · 00:40",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 3.0
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "East Calder's been dark for forty minutes. The grid company says storm. I say someone threw a switch.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Lisle Row is east Calder.",
+      "do": "crouch",
+      "shot": "close"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "I have two people on her door. Prove the switch and we hang it on him. Your goggles have a battery. Don't waste it.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "crouch",
+      "shot": "wide",
+      "hold": 1.5
+     }
+    ]
+   }
+  ],
+  "outro": [
+   {
+    "stage": "mission",
+    "time": "Cable trench · 02:05",
+    "weather": "storm",
+    "cast": [
+     "Tomas Hale"
+    ],
+    "beats": [
+     {
+      "who": "Tomas Hale",
+      "line": "Iris. The breakers were thrown at eleven fifty-eight. By hand. I've got it.",
+      "do": "phone",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "phone",
+      "shot": "close",
+      "hold": 2.5
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Iris?",
+      "do": "phone",
+      "shot": "close"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Tomas. Where are you.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "What's happened.",
+      "do": "phone",
+      "shot": "close"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Lisle Row. Somebody came in during the blackout. I'm so sorry. I am so sorry.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "grieve",
+      "shot": "wide",
+      "hold": 3.0
+     }
+    ]
+   },
+   {
+    "stage": "corridor",
+    "time": "Calder Infirmary · basement · 04:30",
+    "weather": "clear",
+    "cast": [
+     "Tomas Hale",
+     "Ruth Calloway"
+    ],
+    "beats": [
+     {
+      "who": "caption",
+      "line": "Calder Infirmary · 04:30",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 3.0
+     },
+     {
+      "who": "Ruth Calloway",
+      "line": "Mr Hale. I'm Inspector Calloway. I'm sorry to ask you to do this.",
+      "do": "talk",
+      "shot": "medium"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "grieve",
+      "shot": "close",
+      "hold": 2.5
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "It's her.",
+      "do": "talk_sad",
+      "shot": "close"
+     },
+     {
+      "who": "Ruth Calloway",
+      "line": "Her phone wasn't with her. Her bag, her coat, her purse. Not her phone.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Where is it.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Ruth Calloway",
+      "line": "Logged into evidence at central. Which means, in this city, it has about a day before it goes missing.",
+      "do": "talk_sad",
+      "shot": "close"
+     },
+     {
+      "who": "Ruth Calloway",
+      "line": "I didn't tell you that.",
+      "do": "listen",
+      "shot": "two"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "grieve",
+      "shot": "close",
+      "hold": 3.0
+     }
+    ]
+   },
+   {
+    "stage": "apartment",
+    "time": "Fenwick Street · 04:50",
+    "weather": "clear",
+    "cast": [
+     "Tomas Hale"
+    ],
+    "beats": [
+     {
+      "who": "caption",
+      "line": "04:50. Slack water.",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 3.0
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "grieve",
+      "shot": "wide",
+      "hold": 4.0
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "sit",
+      "shot": "close",
+      "hold": 4.0
+     }
+    ]
+   }
+  ]
+ }
+}

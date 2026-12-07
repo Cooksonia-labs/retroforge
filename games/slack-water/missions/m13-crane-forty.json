@@ -1,0 +1,412 @@
+{
+ "id": "m13-crane-forty",
+ "chapter": 13,
+ "kind": "combat",
+ "title": "Crane Forty",
+ "codename": "Operation Slack Water — 13 of 21",
+ "setting": "Container crane 40, Calder terminal · 03:00 · storm",
+ "briefing": [
+  "Brask's men are already on the terminal and already looking. There is no quiet way to do this -- only a fast one.",
+  "Get to Luca at the foot of crane forty, then get both of you to the water stairs before Brask closes the gates."
+ ],
+ "outro": "Luca will testify: what he loaded, and on whose orders.",
+ "start_facing": 0,
+ "ambient": 0.05,
+ "moonlight": 0.08,
+ "atmosphere": {
+  "sky": "storm",
+  "rain": 1.0
+ },
+ "gear": {
+  "pellets": 6,
+  "noisemakers": 3,
+  "rounds": 14
+ },
+ "rules": {
+  "combat": true,
+  "max_alarms": 3,
+  "escape_seconds": 330,
+  "escape_fail": "Brask closed the terminal. You and Luca are inside it."
+ },
+ "map": [
+  "############################################",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,p,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,ccc,,,,,,,,,,ccc,,,,,,,,,,,,,,ccc,,,,,,#",
+  "#,,,ccc,,,,,,,,,,ccc,,,,,,,,,,,,,,ccc,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,|,,,,,,,,,|,,,,,,,,,,,,,,|,,,,,,,,,,|,,#",
+  "#,,,|,,,,,,,,,|,,,,,,,,,,,,,,|,,,,,,,,,,|,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,ccc,,,,,,,,,,,,,,,,,,,,ccc,,,,,,,ccc,,,#",
+  "#,,,ccc,,,,,,,,,,,,,,,,,,,,ccc,,,,,,,ccc,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,|,,,,,,,,,|,,,,,,,,,,,,,,|,,,,,,,,,,|,,#",
+  "#,,,|,,,,,,,,,|,,,,,,,,,,,,,,|,,,,,,,,,,|,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,X,,#",
+  "############################################"
+ ],
+ "lights": [
+  {
+   "cell": [
+    12,
+    2
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    28,
+    2
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    22,
+    7
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    9,
+    13
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    35,
+    13
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  }
+ ],
+ "guards": [
+  {
+   "name": "Brask's man Ord",
+   "route": [
+    [
+     11,
+     4
+    ],
+    [
+     26,
+     4
+    ]
+   ],
+   "wait": 1.5,
+   "flashlight": true,
+   "look": "security_beret"
+  },
+  {
+   "name": "Brask's man Fenn",
+   "route": [
+    [
+     9,
+     7
+    ],
+    [
+     35,
+     7
+    ]
+   ],
+   "wait": 1.5,
+   "flashlight": true,
+   "look": "security_beret"
+  },
+  {
+   "name": "Brask's man Sayer",
+   "route": [
+    [
+     18,
+     10
+    ]
+   ],
+   "facing": 180,
+   "look": "security_beret"
+  },
+  {
+   "name": "Brask's man Kitto",
+   "route": [
+    [
+     11,
+     14
+    ],
+    [
+     31,
+     14
+    ]
+   ],
+   "wait": 1.5,
+   "flashlight": true,
+   "look": "security_beret"
+  },
+  {
+   "name": "Brask's man Dale",
+   "route": [
+    [
+     22,
+     16
+    ]
+   ],
+   "facing": 0,
+   "look": "security_beret"
+  }
+ ],
+ "cameras": [],
+ "objectives": [
+  {
+   "id": "luca",
+   "type": "collect",
+   "text": "Reach Luca at the foot of crane forty",
+   "verb": "Get Luca down",
+   "cell": [
+    22,
+    12
+   ]
+  },
+  {
+   "id": "exit",
+   "type": "extract",
+   "requires": [
+    "luca"
+   ],
+   "text": "Get out by the water stairs (south-east) before the terminal closes",
+   "cell": [
+    40,
+    18
+   ]
+  }
+ ],
+ "pickups": [],
+ "radio": [
+  {
+   "at": "start",
+   "from": "Iris Okafor",
+   "text": "The terminal's on alert. You've got minutes. Go."
+  },
+  {
+   "at": "luca",
+   "from": "Iris Okafor",
+   "text": "You've got him? Water stairs. Now."
+  }
+ ],
+ "cutscenes": {
+  "intro": [
+   {
+    "stage": "crane",
+    "time": "Crane forty · the cab · 03:00",
+    "weather": "storm",
+    "cast": [
+     "Luca Hale"
+    ],
+    "beats": [
+     {
+      "who": "caption",
+      "line": "Crane forty · forty metres up · 03:00",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 3.0
+     },
+     {
+      "who": "Luca Hale",
+      "line": null,
+      "do": "nervous",
+      "shot": "wide",
+      "hold": 2.0
+     },
+     {
+      "who": "Luca Hale",
+      "line": "Come on, come on, pick up...",
+      "do": "phone",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "I'm here. Look down.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Luca Hale",
+      "line": "There are men on the quay, Tom. With torches. They're not ours.",
+      "do": "phone",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Get to the bottom of the ladder. Don't run until I tell you.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     }
+    ]
+   },
+   {
+    "stage": "mission",
+    "time": "Calder terminal · 03:02",
+    "weather": "storm",
+    "cast": [
+     "Tomas Hale"
+    ],
+    "beats": [
+     {
+      "who": "Iris Okafor",
+      "line": "Brask has the gates. The whole terminal's on alert. You have minutes, not hours.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Then stop talking.",
+      "do": "crouch",
+      "shot": "close"
+     }
+    ]
+   }
+  ],
+  "outro": [
+   {
+    "stage": "dock",
+    "time": "The water stairs · 03:20",
+    "weather": "storm",
+    "cast": [
+     "Tomas Hale",
+     "Luca Hale"
+    ],
+    "beats": [
+     {
+      "who": "Luca Hale",
+      "line": null,
+      "do": "nervous",
+      "shot": "wide",
+      "hold": 2.0
+     },
+     {
+      "who": "Luca Hale",
+      "line": "They were going to kill me. Brask. For loading a crane.",
+      "do": "talk_nervous",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "For knowing what was in it.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Luca Hale",
+      "line": "Was it them? Nadia? Was it them?",
+      "do": "talk_sad",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Yes.",
+      "do": "talk_sad",
+      "shot": "close"
+     },
+     {
+      "who": "Luca Hale",
+      "line": null,
+      "do": "grieve",
+      "shot": "close",
+      "hold": 3.0
+     },
+     {
+      "who": "Luca Hale",
+      "line": "What do you need.",
+      "do": "talk_sad",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "A witness. Under his own name. In a courtroom. You know what that does to you.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Luca Hale",
+      "line": "It puts me in prison.",
+      "do": "listen_sad",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Probably.",
+      "do": "talk_sad",
+      "shot": "close"
+     },
+     {
+      "who": "Luca Hale",
+      "line": "She'd have done it.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Luca Hale",
+      "line": "OK. OK. I'll do it.",
+      "do": "talk_sad",
+      "shot": "two"
+     },
+     {
+      "who": "Luca Hale",
+      "line": "You tried to tell me at the market. I should have listened.",
+      "do": "talk_sad",
+      "shot": "close",
+      "if": "luca_pushed"
+     },
+     {
+      "who": "Luca Hale",
+      "line": "You let me lie to you at the market. You shouldn't have, Tom.",
+      "do": "talk_sad",
+      "shot": "close",
+      "if": "luca_trusted"
+     },
+     {
+      "who": "Luca Hale",
+      "line": "Tom. Brask's men were talking on the quay. The Corvina sails at midnight.",
+      "do": "talk_nervous",
+      "shot": "close"
+     },
+     {
+      "who": "Luca Hale",
+      "line": "There's a kid in her forward hold. Customs uniform.",
+      "do": "talk_nervous",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Daniel.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Luca Hale",
+      "line": "You're going on that ship, aren't you.",
+      "do": "talk_sad",
+      "shot": "two"
+     }
+    ]
+   }
+  ]
+ }
+}

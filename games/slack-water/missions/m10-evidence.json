@@ -1,0 +1,426 @@
+{
+ "id": "m10-evidence",
+ "chapter": 10,
+ "kind": "stealth",
+ "title": "Evidence",
+ "codename": "Operation Slack Water — 10 of 21",
+ "setting": "Calder central police, evidence store · 03:30 · rain",
+ "briefing": [
+  "Two officers stand at the evidence-store door and will not move for anything quiet.",
+  "Give them something loud to look at -- a noise maker (G) thrown where you want them to go -- and slip in behind."
+ ],
+ "outro": "Her phone. Her voicemail. And a photograph taken from a car.",
+ "start_facing": 0,
+ "ambient": 0.05,
+ "moonlight": 0.08,
+ "atmosphere": {
+  "sky": "night",
+  "rain": 0.8,
+  "wall": "plaster",
+  "floor": "lino"
+ },
+ "gear": {
+  "pellets": 5,
+  "noisemakers": 3
+ },
+ "rules": {
+  "max_alarms": 2
+ },
+ "map": [
+  "###########################################",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,p,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,#######d######################d####,,,,#",
+  "#,,#..................#...............#,,,#",
+  "#,,#..k..k............d...............#,,,#",
+  "#,,#..k..k............#...............#,,,#",
+  "#,,#######d###########################,,,,#",
+  "#,,#..............#..................#,,,,#",
+  "#,,#..............D....s.s.s.s.......#,,,,#",
+  "#,,#..............#....s.s.s.s.......#,,,,#",
+  "#,,#..............#..................#,,,,#",
+  "#,,####d###########################d##,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,ccc,,,,,,,,,,,,,,,,,,,,,,,,,,,ccc,,,,,#",
+  "#,,,ccc,,,,,,,,,,,,,,,,,,,,,,,,,,,ccc,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,X,,#",
+  "###########################################"
+ ],
+ "lights": [
+  {
+   "cell": [
+    8,
+    2
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    31,
+    2
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    11,
+    5
+   ],
+   "range": 6.5,
+   "strength": 0.9,
+   "color": "#ffe2bf"
+  },
+  {
+   "cell": [
+    13,
+    15
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    10,
+    9
+   ],
+   "range": 5.5,
+   "strength": 1.0,
+   "color": "#d8ecff",
+   "type": "spot"
+  }
+ ],
+ "guards": [
+  {
+   "name": "Sgt. Healy",
+   "route": [
+    [
+     13,
+     3
+    ],
+    [
+     29,
+     3
+    ]
+   ],
+   "wait": 2.5,
+   "flashlight": true,
+   "look": "guard_black"
+  },
+  {
+   "name": "PC Doyle",
+   "route": [
+    [
+     15,
+     6
+    ],
+    [
+     29,
+     6
+    ]
+   ],
+   "wait": 2.0,
+   "look": "guard_blue"
+  },
+  {
+   "name": "PC Amis",
+   "route": [
+    [
+     9,
+     11
+    ]
+   ],
+   "facing": -90,
+   "look": "guard_blue"
+  },
+  {
+   "name": "PC Rook",
+   "route": [
+    [
+     13,
+     11
+    ]
+   ],
+   "facing": -90,
+   "look": "guard_black"
+  },
+  {
+   "name": "PC Wren",
+   "route": [
+    [
+     6,
+     10
+    ]
+   ],
+   "facing": 0,
+   "look": "guard_woman"
+  },
+  {
+   "name": "PC Lacey",
+   "route": [
+    [
+     22,
+     15
+    ]
+   ],
+   "facing": 180,
+   "look": "guard_blue"
+  }
+ ],
+ "cameras": [
+  {
+   "cell": [
+    33,
+    7
+   ],
+   "facing": 135,
+   "sweep": 60
+  }
+ ],
+ "objectives": [
+  {
+   "id": "phone",
+   "type": "collect",
+   "text": "Take Nadia's phone from the evidence store",
+   "verb": "Take her phone",
+   "cell": [
+    33,
+    10
+   ]
+  },
+  {
+   "id": "exit",
+   "type": "extract",
+   "requires": [
+    "phone"
+   ],
+   "text": "Leave through the car park (south-east)",
+   "cell": [
+    39,
+    17
+   ]
+  }
+ ],
+ "pickups": [],
+ "radio": [
+  {
+   "at": "start",
+   "from": "Iris Okafor",
+   "text": "Two at the evidence door. A noise maker will pull them. Throw it far from where you want to be."
+  },
+  {
+   "at": "phone",
+   "from": "Iris Okafor",
+   "text": "You have it. Car park. Please, Tomas, carefully."
+  }
+ ],
+ "cutscenes": {
+  "intro": [
+   {
+    "stage": "cemetery",
+    "time": "Calder north cemetery · 14:00 the day before",
+    "weather": "rain",
+    "cast": [
+     "Tomas Hale",
+     "Luca Hale",
+     "Iris Okafor"
+    ],
+    "beats": [
+     {
+      "who": "caption",
+      "line": "Calder north cemetery.",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 3.5
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "umbrella",
+      "shot": "wide",
+      "hold": 4.0
+     },
+     {
+      "who": "Luca Hale",
+      "line": "Tom.",
+      "do": "umbrella",
+      "shot": "medium"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "You came.",
+      "do": "umbrella",
+      "shot": "close"
+     },
+     {
+      "who": "Luca Hale",
+      "line": "She was the only one in this family who ever told me I was any good at anything.",
+      "do": "talk_sad",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Who did you tell, Luca. About her.",
+      "do": "talk_angry",
+      "shot": "close"
+     },
+     {
+      "who": "Luca Hale",
+      "line": "Nobody. I swear to God, nobody. I didn't even know where she was.",
+      "do": "deny",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "grieve",
+      "shot": "close",
+      "hold": 2.0
+     },
+     {
+      "who": "Luca Hale",
+      "line": "I'm sorry. I'm so sorry.",
+      "do": "talk_sad",
+      "shot": "two"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Tomas. When you're ready. Not before.",
+      "do": "umbrella",
+      "shot": "wide"
+     }
+    ]
+   },
+   {
+    "stage": "mission",
+    "time": "Central police · 03:30",
+    "weather": "rain",
+    "cast": [
+     "Tomas Hale"
+    ],
+    "beats": [
+     {
+      "who": "Iris Okafor",
+      "line": "Two officers on the evidence door. They won't move for anything quiet.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Then I'll be loud somewhere else.",
+      "do": "crouch",
+      "shot": "close"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Tomas. We can still do this another way.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "There isn't another way. There's just tonight.",
+      "do": "crouch",
+      "shot": "close"
+     }
+    ]
+   }
+  ],
+  "outro": [
+   {
+    "stage": "apartment",
+    "time": "Fenwick Street · 05:00",
+    "weather": "rain",
+    "cast": [
+     "Tomas Hale"
+    ],
+    "beats": [
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "sit",
+      "shot": "wide",
+      "hold": 3.0
+     },
+     {
+      "who": "caption",
+      "line": "One new voicemail. Received 04:08, the night of the blackout.",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 4.0
+     },
+     {
+      "who": "Nadia Hale",
+      "line": "Hey. It's me. It's eight minutes past four, so I'm early, which you'll say is a first.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Nadia Hale",
+      "line": "The power's gone out. The whole street. Iris's men say it's the storm, it's nothing, go back to sleep.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Nadia Hale",
+      "line": "I was thinking about your dad's boat. You told me slack water was the only time the sea stopped asking you for anything.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Nadia Hale",
+      "line": "I think that's what we are. Me and you. The bit where nothing's pulling.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Nadia Hale",
+      "line": "Somebody's on the stairs. It'll be Iris's lot. Call me back. Whatever you're doing.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Nadia Hale",
+      "line": "I love you. That's... that's all. Bye.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "grieve",
+      "shot": "close",
+      "hold": 5.0
+     },
+     {
+      "who": "caption",
+      "line": "There is one more file on the phone. A photograph, taken from a car.",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 3.5
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "sit_talk",
+      "shot": "close",
+      "hold": 3.0
+     }
+    ]
+   }
+  ]
+ }
+}

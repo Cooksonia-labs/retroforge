@@ -1,0 +1,377 @@
+{
+ "id": "m14-the-marrow-line",
+ "chapter": 14,
+ "kind": "stealth",
+ "title": "The Marrow Line",
+ "codename": "Operation Slack Water — 14 of 21",
+ "setting": "The freighter Corvina, at anchor in the roads · 02:40 · rain",
+ "briefing": [
+  "The Corvina rides at anchor with the rifles aboard and Daniel Okafor somewhere below deck.",
+  "Copy the manifest from the bridge, find Daniel, and get below by the stern hatch. She sails at 00:40 -- with you, or without you."
+ ],
+ "outro": "Daniel isn't where they said. The Corvina sails with Tomas hidden in her hold.",
+ "start_facing": 0,
+ "ambient": 0.05,
+ "moonlight": 0.08,
+ "atmosphere": {
+  "sky": "night",
+  "rain": 0.7,
+  "wall": "concrete",
+  "floor": "concrete",
+  "water": true
+ },
+ "gear": {
+  "pellets": 6,
+  "noisemakers": 2
+ },
+ "rules": {
+  "max_alarms": 1
+ },
+ "map": [
+  "   #######################################",
+  "  ##............d........#.............###",
+  " ##.............#..ccc...#..........k...##",
+  " #p.............#..ccc...d........k.....X#",
+  " ##.............d........#..............##",
+  "  ##............#........#.............###",
+  "   ####d################d####d############",
+  "   #.......#.............#...............#",
+  "   #.......D.............D...............#",
+  "   #.......#.....s.s.....#...............#",
+  "   #########################.#############"
+ ],
+ "lights": [
+  {
+   "cell": [
+    9,
+    1
+   ],
+   "range": 6.5,
+   "strength": 0.9,
+   "color": "#ffe2bf"
+  },
+  {
+   "cell": [
+    9,
+    5
+   ],
+   "range": 6.5,
+   "strength": 0.9,
+   "color": "#ffe2bf"
+  },
+  {
+   "cell": [
+    28,
+    10
+   ],
+   "range": 6.5,
+   "strength": 0.9,
+   "color": "#ffe2bf"
+  },
+  {
+   "cell": [
+    32,
+    1
+   ],
+   "range": 5.5,
+   "strength": 1.0,
+   "color": "#d8ecff",
+   "type": "spot"
+  }
+ ],
+ "guards": [
+  {
+   "name": "Deckhand Ravn",
+   "route": [
+    [
+     5,
+     2
+    ],
+    [
+     12,
+     2
+    ]
+   ],
+   "wait": 2.5,
+   "flashlight": true
+  },
+  {
+   "name": "Mate Szabo",
+   "route": [
+    [
+     28,
+     2
+    ],
+    [
+     28,
+     4
+    ]
+   ],
+   "wait": 2.0
+  },
+  {
+   "name": "Guard Ilves",
+   "route": [
+    [
+     7,
+     8
+    ]
+   ],
+   "facing": 90
+  },
+  {
+   "name": "Guard Kirsch",
+   "route": [
+    [
+     18,
+     8
+    ]
+   ],
+   "facing": 0
+  },
+  {
+   "name": "Guard Tamm",
+   "route": [
+    [
+     30,
+     8
+    ]
+   ],
+   "facing": 90,
+   "flashlight": true
+  }
+ ],
+ "cameras": [],
+ "objectives": [
+  {
+   "id": "daniel",
+   "type": "collect",
+   "text": "Find where they are keeping Daniel Okafor",
+   "verb": "Search the cell",
+   "note": "The cell is empty. A customs ID badge on the floor: D. OKAFOR. They've moved him aft.",
+   "note_from": "Forward hold",
+   "cell": [
+    7,
+    9
+   ]
+  },
+  {
+   "id": "manifest",
+   "type": "hack",
+   "text": "Copy the Corvina's cargo manifest on the bridge",
+   "verb": "Copy the manifest",
+   "cell": [
+    31,
+    3
+   ]
+  },
+  {
+   "id": "exit",
+   "type": "extract",
+   "requires": [
+    "daniel",
+    "manifest"
+   ],
+   "text": "Get below by the stern hatch before she sails",
+   "cell": [
+    40,
+    3
+   ]
+  }
+ ],
+ "pickups": [
+  {
+   "cell": [
+    33,
+    5
+   ],
+   "type": "medkit",
+   "amount": 1
+  }
+ ],
+ "radio": [
+  {
+   "at": "start",
+   "from": "Iris Okafor",
+   "text": "Daniel's below, in the forward hold. Please."
+  },
+  {
+   "at": "daniel",
+   "from": "Iris Okafor",
+   "text": "Moved? Then -- Tomas, no. Tomas, she sails in twenty minutes.",
+   "mood": "afraid"
+  }
+ ],
+ "cutscenes": {
+  "intro": [
+   {
+    "stage": "pier",
+    "time": "Calder roads · 23:30",
+    "weather": "rain",
+    "cast": [
+     "Tomas Hale",
+     "Iris Okafor"
+    ],
+    "beats": [
+     {
+      "who": "caption",
+      "line": "Calder roads. The Corvina rides at anchor.",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 3.5
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "He's on that ship. My son is on that ship.",
+      "do": "talk_sad",
+      "shot": "medium"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Then so am I.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "If she sails with you aboard, I can't reach you. Nobody can.",
+      "do": "talk_nervous",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Nobody could reach Nadia either.",
+      "do": "talk_sad",
+      "shot": "close"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "I'm not doing this to be forgiven.",
+      "do": "listen_sad",
+      "shot": "close",
+      "if": "kept_iris"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "I know. Neither am I.",
+      "do": "talk",
+      "shot": "close",
+      "if": "kept_iris"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "When this is done you'll never see me again. You said so. I'm holding you to it.",
+      "do": "talk_sad",
+      "shot": "close",
+      "if": "cut_iris"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Good.",
+      "do": "talk",
+      "shot": "close",
+      "if": "cut_iris"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Swim quietly, Tomas.",
+      "do": "talk",
+      "shot": "two"
+     }
+    ]
+   }
+  ],
+  "outro": [
+   {
+    "stage": "ship_hold",
+    "time": "The Corvina, forward hold · 00:40",
+    "weather": "rain",
+    "cast": [
+     "Tomas Hale"
+    ],
+    "beats": [
+     {
+      "who": "caption",
+      "line": "00:40. The Corvina weighs anchor.",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 3.5
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "crouch",
+      "shot": "wide",
+      "hold": 2.0
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Tomas, she's moving. She's moving -- get off, get off now --",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true,
+      "mood": "afraid"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "He isn't here, Iris. They moved him aft.",
+      "do": "phone",
+      "shot": "close",
+      "mood": "whisper"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Tomas --",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "I'll bring him home.",
+      "do": "phone",
+      "shot": "close",
+      "mood": "whisper"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "crouch",
+      "shot": "close",
+      "hold": 2.5
+     }
+    ]
+   },
+   {
+    "stage": "ship_deck",
+    "time": "The Corvina · 01:15",
+    "weather": "storm",
+    "cast": [
+     "Captain Orlen"
+    ],
+    "beats": [
+     {
+      "who": "caption",
+      "line": "Calder falls away astern.",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 3.0
+     },
+     {
+      "who": "Captain Orlen",
+      "line": "Storm's coming in off the cape. We'll run before it. Double the lashings on the forward stack.",
+      "do": "talk",
+      "shot": "medium"
+     },
+     {
+      "who": "Captain Orlen",
+      "line": null,
+      "do": "look_around",
+      "shot": "wide",
+      "hold": 2.5
+     }
+    ]
+   }
+  ]
+ }
+}

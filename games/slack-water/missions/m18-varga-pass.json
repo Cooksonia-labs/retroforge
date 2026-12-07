@@ -1,0 +1,367 @@
+{
+ "id": "m18-varga-pass",
+ "chapter": 18,
+ "kind": "combat",
+ "title": "Varga Pass",
+ "codename": "Operation Slack Water — 18 of 21",
+ "setting": "The rail yard at the top of the Varga pass · 02:30 · snow",
+ "briefing": [
+  "The top of the Varga pass, two in the morning, ten below. The rifle train changes engines here.",
+  "Photograph three wagon plates for Mira's story, throw the points from the signal box so the train rolls into the police siding, and get clear. They are armed: so are you."
+ ],
+ "outro": "Forty wagons in the police siding, and every serial plate on Mira's camera.",
+ "start_facing": -90,
+ "ambient": 0.08,
+ "moonlight": 0.2,
+ "atmosphere": {
+  "sky": "snow",
+  "rain": 0.0,
+  "snow": 0.8,
+  "fog": 0.02,
+  "ground": "snow",
+  "wall": "steel",
+  "floor": "boards",
+  "horizon": "mountains"
+ },
+ "gear": {
+  "pellets": 6,
+  "noisemakers": 3,
+  "rounds": 18
+ },
+ "rules": {
+  "combat": true,
+  "max_alarms": 2
+ },
+ "map": [
+  "##############################################",
+  "#p,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,wwwwwwwwww,,,wwwwwwwwww,,,wwwwwwwwww,,,,,#",
+  "#,,,wwwwwwwwww,,,wwwwwwwwww,,,wwwwwwwwww,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,wwwwwwwwww,,,wwwwwwwwww,,,wwwwwwwwww,,,,,#",
+  "#,,,wwwwwwwwww,,,wwwwwwwwww,,,wwwwwwwwww,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,TT,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,TT,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,########d######,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,#.............#,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,#...k.........#,,,,,,,,,,,#",
+  "#,,cc,,,,,,,,,,,,,,#.............#,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,###############,,,,,,,,,,X#",
+  "##############################################"
+ ],
+ "lights": [
+  {
+   "cell": [
+    8,
+    2
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    22,
+    2
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    37,
+    2
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    9,
+    12
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    25,
+    12
+   ],
+   "range": 5.5,
+   "strength": 1.0,
+   "color": "#d8ecff",
+   "type": "spot"
+  }
+ ],
+ "guards": [
+  {
+   "name": "Voss's man Hollen",
+   "route": [
+    [
+     16,
+     5
+    ],
+    [
+     39,
+     5
+    ]
+   ],
+   "wait": 2.0,
+   "flashlight": true,
+   "look": "mercenary"
+  },
+  {
+   "name": "Voss's man Ritter",
+   "route": [
+    [
+     10,
+     9
+    ],
+    [
+     32,
+     9
+    ]
+   ],
+   "wait": 2.5,
+   "flashlight": true,
+   "look": "mercenary"
+  },
+  {
+   "name": "Voss's man Szep",
+   "route": [
+    [
+     4,
+     12
+    ],
+    [
+     10,
+     9
+    ]
+   ],
+   "wait": 2.0,
+   "look": "mercenary"
+  },
+  {
+   "name": "Voss's man Darro",
+   "route": [
+    [
+     40,
+     12
+    ],
+    [
+     32,
+     9
+    ]
+   ],
+   "wait": 2.0,
+   "look": "mercenary"
+  },
+  {
+   "name": "Signalman",
+   "route": [
+    [
+     29,
+     14
+    ]
+   ],
+   "facing": 270,
+   "look": "man_hoodie"
+  }
+ ],
+ "cameras": [],
+ "objectives": [
+  {
+   "id": "plate1",
+   "type": "collect",
+   "text": "Photograph the serial plate on the first rifle wagon",
+   "verb": "Photograph the plate",
+   "note": "MRL 4471 -- 'AGRICULTURAL EQUIPMENT' -- 2,200 kg",
+   "note_from": "Wagon plate",
+   "cell": [
+    7,
+    5
+   ]
+  },
+  {
+   "id": "plate2",
+   "type": "collect",
+   "text": "Photograph the second wagon's plate",
+   "verb": "Photograph the plate",
+   "note": "MRL 4472 -- 'AGRICULTURAL EQUIPMENT' -- 2,240 kg",
+   "note_from": "Wagon plate",
+   "cell": [
+    23,
+    5
+   ]
+  },
+  {
+   "id": "plate3",
+   "type": "collect",
+   "text": "Photograph the third wagon's plate",
+   "verb": "Photograph the plate",
+   "note": "MRL 4473 -- 'SPARE PARTS' -- 2,310 kg",
+   "note_from": "Wagon plate",
+   "cell": [
+    36,
+    5
+   ]
+  },
+  {
+   "id": "points",
+   "type": "hack",
+   "text": "Throw the points from the signal box",
+   "verb": "Throw the points",
+   "cell": [
+    27,
+    13
+   ]
+  },
+  {
+   "id": "exit",
+   "type": "extract",
+   "requires": [
+    "plate1",
+    "plate2",
+    "plate3",
+    "points"
+   ],
+   "text": "Get clear to the police siding (south-east)",
+   "cell": [
+    44,
+    15
+   ]
+  }
+ ],
+ "pickups": [],
+ "radio": [],
+ "cutscenes": {
+  "intro": [
+   {
+    "stage": "train",
+    "time": "The night train to Varga · 01:10",
+    "weather": "snow",
+    "cast": [
+     "Tomas Hale",
+     "Mira Castell"
+    ],
+    "beats": [
+     {
+      "who": "caption",
+      "line": "The night train. Three hours to the pass.",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 3.5
+     },
+     {
+      "who": "Mira Castell",
+      "line": "My brother drove an ambulance in the north. Four years ago. The rifles came over this pass.",
+      "do": "sit_talk",
+      "shot": "medium"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "I'm sorry.",
+      "do": "sit",
+      "shot": "close"
+     },
+     {
+      "who": "Mira Castell",
+      "line": "Everybody is sorry. I wanted to be useful. So I write it all down, and nobody reads it.",
+      "do": "sit_talk",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "My wife wrote it all down too.",
+      "do": "sit",
+      "shot": "close",
+      "mood": "sad"
+     },
+     {
+      "who": "Mira Castell",
+      "line": "And?",
+      "do": "sit_talk",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "And they read it.",
+      "do": "sit",
+      "shot": "close",
+      "mood": "sad"
+     },
+     {
+      "who": "Mira Castell",
+      "line": null,
+      "do": "sit",
+      "shot": "close",
+      "hold": 2.5
+     },
+     {
+      "who": "Mira Castell",
+      "line": "Then let's make them read mine.",
+      "do": "sit_talk",
+      "shot": "two"
+     }
+    ]
+   }
+  ],
+  "outro": [
+   {
+    "stage": "mountain",
+    "time": "The police siding · 04:15",
+    "weather": "snow",
+    "cast": [
+     "Tomas Hale",
+     "Mira Castell"
+    ],
+    "beats": [
+     {
+      "who": "caption",
+      "line": "Forty wagons. Nine thousand rifles.",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 3.5
+     },
+     {
+      "who": "Mira Castell",
+      "line": "Every serial plate. Every wagon. They can't lose this, Tomas. It's too big to lose.",
+      "do": "talk",
+      "shot": "medium",
+      "mood": "warm"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Somebody once told me to come back when it was too big.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Mira Castell",
+      "line": "Voss will know by noon.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Then I'll see him before lunch.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Mira Castell",
+      "line": "Isla Morrow. Tome will take you. He won't like it.",
+      "do": "talk",
+      "shot": "two"
+     }
+    ]
+   }
+  ]
+ }
+}

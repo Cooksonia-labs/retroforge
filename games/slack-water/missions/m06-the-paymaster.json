@@ -1,0 +1,418 @@
+{
+ "id": "m06-the-paymaster",
+ "chapter": 6,
+ "kind": "stealth",
+ "title": "The Paymaster",
+ "codename": "Operation Slack Water — 6 of 21",
+ "setting": "Harrow fish market cold store · 04:00 · rain",
+ "briefing": [
+  "Dima Rusk counts the Marrow Line's money in the back office of the cold store before the traders arrive.",
+  "Put him down quietly -- from behind, or before he sees you -- then take the ledger from his desk."
+ ],
+ "outro": "Payments to Luca Hale. And one more line: 'insurance -- the engineer'.",
+ "start_facing": 0,
+ "ambient": 0.05,
+ "moonlight": 0.1,
+ "atmosphere": {
+  "sky": "night",
+  "rain": 0.8
+ },
+ "gear": {
+  "pellets": 6,
+  "noisemakers": 2
+ },
+ "rules": {
+  "max_alarms": 2
+ },
+ "map": [
+  "############################################",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,p,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,TT,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,############d############d###########,,,#",
+  "#,,#.................#.................#,,,#",
+  "#,,#..s..s..s..s.....#..k..k...........#,,,#",
+  "#,,#.................d.................#,,,#",
+  "#,,#..s..s..s..s.....#..k..k...........#,,,#",
+  "#,,#.................#.................#,,,#",
+  "#,,#######d###########################d#,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,ccc,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,ccc,,#",
+  "#,,,ccc,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,ccc,,#",
+  "#,,,,,,,,,,#######D#########,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,#...............#,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,#..k............D,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,#...............#,,,,,,,,,,,,,,,#",
+  "#,,TT,,,,,,#################,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,X,#",
+  "############################################"
+ ],
+ "lights": [
+  {
+   "cell": [
+    14,
+    2
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    32,
+    2
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    11,
+    6
+   ],
+   "range": 6.5,
+   "strength": 0.9,
+   "color": "#ffe2bf"
+  },
+  {
+   "cell": [
+    31,
+    6
+   ],
+   "range": 6.5,
+   "strength": 0.9,
+   "color": "#ffe2bf"
+  },
+  {
+   "cell": [
+    23,
+    13
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    16,
+    16
+   ],
+   "range": 6.5,
+   "strength": 0.9,
+   "color": "#ffe2bf"
+  },
+  {
+   "cell": [
+    5,
+    17
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  }
+ ],
+ "guards": [
+  {
+   "name": "Sorel",
+   "route": [
+    [
+     11,
+     4
+    ],
+    [
+     37,
+     4
+    ]
+   ],
+   "wait": 2.5,
+   "flashlight": true
+  },
+  {
+   "name": "Brigg",
+   "route": [
+    [
+     34,
+     7
+    ]
+   ],
+   "facing": 90
+  },
+  {
+   "name": "Tallis",
+   "route": [
+    [
+     12,
+     10
+    ],
+    [
+     31,
+     10
+    ]
+   ],
+   "wait": 2.0
+  },
+  {
+   "name": "Hask",
+   "route": [
+    [
+     13,
+     13
+    ],
+    [
+     33,
+     13
+    ]
+   ],
+   "wait": 2.5
+  },
+  {
+   "name": "Dima Rusk",
+   "route": [
+    [
+     18,
+     17
+    ]
+   ],
+   "facing": 180,
+   "look": "man_tweed"
+  },
+  {
+   "name": "Moss",
+   "route": [
+    [
+     32,
+     17
+    ]
+   ],
+   "facing": 90
+  }
+ ],
+ "cameras": [],
+ "objectives": [
+  {
+   "id": "rusk",
+   "type": "knockout",
+   "target": "Dima Rusk",
+   "text": "Knock out Dima Rusk, quietly"
+  },
+  {
+   "id": "ledger",
+   "type": "collect",
+   "requires": [
+    "rusk"
+   ],
+   "blocked_text": "Rusk is watching his desk",
+   "text": "Take Rusk's ledger from his desk",
+   "verb": "Take the ledger",
+   "cell": [
+    23,
+    17
+   ]
+  },
+  {
+   "id": "exit",
+   "type": "extract",
+   "requires": [
+    "ledger"
+   ],
+   "text": "Leave by the quay (south-east)",
+   "cell": [
+    41,
+    20
+   ]
+  }
+ ],
+ "pickups": [
+  {
+   "cell": [
+    39,
+    17
+   ],
+   "type": "medkit",
+   "amount": 1
+  }
+ ],
+ "radio": [
+  {
+   "at": "start",
+   "from": "Iris Okafor",
+   "text": "Rusk is in the back office, south. Grey hair, tweed. Don't let him see you coming."
+  },
+  {
+   "at": "rusk",
+   "from": "Iris Okafor",
+   "text": "He's down. The ledger's on the desk."
+  },
+  {
+   "at": "ledger",
+   "from": "Iris Okafor",
+   "text": "Out by the quay. Don't stop to read it."
+  }
+ ],
+ "cutscenes": {
+  "intro": [
+   {
+    "stage": "mission",
+    "time": "Harrow fish market · 04:00",
+    "weather": "rain",
+    "cast": [
+     "Tomas Hale"
+    ],
+    "beats": [
+     {
+      "who": "caption",
+      "line": "Harrow fish market · cold store · 04:00",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 3.0
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Rusk. Grey hair, tweed, never sits with his back to a door. Put him down quietly.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "And the ledger?",
+      "do": "crouch",
+      "shot": "close"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Inside coat pocket. He sleeps with it, they say. Tonight he'll sleep with you standing over him.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     }
+    ]
+   }
+  ],
+  "outro": [
+   {
+    "stage": "dock",
+    "time": "Harrow quay · 05:20",
+    "weather": "rain",
+    "cast": [
+     "Tomas Hale",
+     "Luca Hale"
+    ],
+    "beats": [
+     {
+      "who": "caption",
+      "line": "Harrow quay · the end of a night shift",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 3.0
+     },
+     {
+      "who": "Luca Hale",
+      "line": "Tom? What are you doing down here at this hour?",
+      "do": "talk",
+      "shot": "medium"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "I could ask you the same.",
+      "do": "talk",
+      "shot": "over"
+     },
+     {
+      "who": "Luca Hale",
+      "line": "Shift ended. Some of us work for a living.",
+      "do": "shrug",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Who do you load for, Luca?",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Luca Hale",
+      "line": "The port. Same as always.",
+      "do": "deny",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Dima Rusk paid you eleven thousand this year. I've got the book.",
+      "do": "talk_angry",
+      "shot": "close"
+     },
+     {
+      "who": "Luca Hale",
+      "line": null,
+      "do": "nervous",
+      "shot": "close",
+      "hold": 2.0
+     },
+     {
+      "who": "Luca Hale",
+      "line": "It's fish. It's tax. Everybody down here does a bit on the side.",
+      "do": "talk_nervous",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "It isn't fish.",
+      "do": "talk_angry",
+      "shot": "close"
+     },
+     {
+      "who": "Luca Hale",
+      "line": "Then I don't want to know what it is. Stay out of it, Tom. For once in your life, stay out of something.",
+      "do": "talk_angry",
+      "shot": "medium"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "grieve",
+      "shot": "wide",
+      "hold": 2.0
+     }
+    ]
+   },
+   {
+    "stage": "safehouse",
+    "time": "Tanner Street · 06:10",
+    "weather": "clear",
+    "cast": [
+     "Tomas Hale",
+     "Iris Okafor"
+    ],
+    "beats": [
+     {
+      "who": "Iris Okafor",
+      "line": "One more line in his ledger. 'Insurance -- the engineer.' Paid to Anton Brask.",
+      "do": "documents",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "The engineer.",
+      "do": "listen",
+      "shot": "close"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "There's only one engineer on that list.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Then she doesn't go home tonight.",
+      "do": "talk_angry",
+      "shot": "two"
+     }
+    ]
+   }
+  ]
+ }
+}

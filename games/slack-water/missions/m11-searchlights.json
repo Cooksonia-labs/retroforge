@@ -1,0 +1,268 @@
+{
+ "id": "m11-searchlights",
+ "chapter": 11,
+ "kind": "stealth",
+ "title": "Searchlights",
+ "codename": "Operation Slack Water — 11 of 21",
+ "setting": "Kell Point shipbreakers' yard · 02:00 · rain",
+ "briefing": [
+  "No lamps in the shipbreakers' yard -- every guard carries a torch instead, and a torch moves.",
+  "Watch the beams, not the men. The yard office is in the middle."
+ ],
+ "outro": "23:41. From: Lantern Office. To: A. Brask. '14 Lisle Row, second floor.'",
+ "start_facing": 0,
+ "ambient": 0.035,
+ "moonlight": 0.07,
+ "atmosphere": {
+  "sky": "night",
+  "rain": 0.8
+ },
+ "gear": {
+  "pellets": 6,
+  "noisemakers": 2
+ },
+ "rules": {
+  "max_alarms": 2
+ },
+ "map": [
+  "############################################",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,p,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,TT,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,===========,,,,,,,,===========,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,ccc,,,,,,TT,,,,,,,,,TT,,,,,,ccc,,,,#",
+  "#,,,,,,,ccc,,,,,,,,,,,,,,,,,,,,,,,,,ccc,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,====,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,====,#",
+  "#,,,,,,,,,,,,,,,,,#####d######,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,#..........#,,,,,,,,,,,,,#",
+  "#,,,TT,,,,,,,,,,,,d..k.......#,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,#..........#,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,############,,,,,,,,,,,,,#",
+  "#,,,ccc,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,ccc,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,X,,#",
+  "############################################"
+ ],
+ "lights": [
+  {
+   "cell": [
+    23,
+    12
+   ],
+   "range": 6.5,
+   "strength": 0.9,
+   "color": "#ffe2bf"
+  }
+ ],
+ "guards": [
+  {
+   "name": "Brask's man Ulric",
+   "route": [
+    [
+     16,
+     3
+    ],
+    [
+     34,
+     3
+    ]
+   ],
+   "wait": 2.0,
+   "flashlight": true,
+   "look": "security_beret"
+  },
+  {
+   "name": "Cade",
+   "route": [
+    [
+     3,
+     6
+    ],
+    [
+     39,
+     6
+    ]
+   ],
+   "wait": 2.5,
+   "flashlight": true,
+   "look": "security_beret"
+  },
+  {
+   "name": "Noyes",
+   "route": [
+    [
+     19,
+     9
+    ],
+    [
+     30,
+     10
+    ]
+   ],
+   "wait": 2.0,
+   "flashlight": true
+  },
+  {
+   "name": "Tolan",
+   "route": [
+    [
+     10,
+     13
+    ]
+   ],
+   "facing": -90,
+   "flashlight": true
+  },
+  {
+   "name": "Pryce",
+   "route": [
+    [
+     34,
+     13
+    ]
+   ],
+   "facing": 90,
+   "flashlight": true
+  },
+  {
+   "name": "Ingram",
+   "route": [
+    [
+     9,
+     17
+    ],
+    [
+     33,
+     17
+    ]
+   ],
+   "wait": 2.5,
+   "flashlight": true,
+   "look": "security_beret"
+  }
+ ],
+ "cameras": [],
+ "objectives": [
+  {
+   "id": "phone_log",
+   "type": "hack",
+   "text": "Copy Brask's phone records from the yard office",
+   "verb": "Copy the records",
+   "cell": [
+    25,
+    13
+   ]
+  },
+  {
+   "id": "exit",
+   "type": "extract",
+   "requires": [
+    "phone_log"
+   ],
+   "text": "Leave by the beach (south-east)",
+   "cell": [
+    40,
+    18
+   ]
+  }
+ ],
+ "pickups": [],
+ "radio": [],
+ "cutscenes": {
+  "intro": [
+   {
+    "stage": "pier",
+    "time": "Kell Point · 02:00",
+    "weather": "rain",
+    "cast": [
+     "Tomas Hale"
+    ],
+    "beats": [
+     {
+      "who": "caption",
+      "line": "Kell Point shipbreakers' yard · 02:00",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 3.0
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Iris. I'm going off comms tonight.",
+      "do": "phone",
+      "shot": "close"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Tomas, wait. Where are you going?",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "phone",
+      "shot": "close",
+      "hold": 2.0
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "crouch",
+      "shot": "wide",
+      "hold": 2.0
+     }
+    ]
+   }
+  ],
+  "outro": [
+   {
+    "stage": "pier",
+    "time": "The beach below Kell Point · 03:30",
+    "weather": "rain",
+    "cast": [
+     "Tomas Hale"
+    ],
+    "beats": [
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "documents",
+      "shot": "close",
+      "hold": 3.0
+     },
+     {
+      "who": "caption",
+      "line": "23:41, the night of the blackout. From: Lantern Office. To: A. Brask. '14 Lisle Row, second floor.'",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 5.0
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "grieve",
+      "shot": "wide",
+      "hold": 4.0
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "No.",
+      "do": "talk_sad",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "grieve",
+      "shot": "close",
+      "hold": 3.0
+     }
+    ]
+   }
+  ]
+ }
+}

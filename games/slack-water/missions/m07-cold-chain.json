@@ -1,0 +1,402 @@
+{
+ "id": "m07-cold-chain",
+ "chapter": 7,
+ "kind": "stealth",
+ "title": "Cold Chain",
+ "codename": "Operation Slack Water — 7 of 21",
+ "setting": "Polar Freight refrigerated warehouse · 02:30 · clear",
+ "briefing": [
+  "Rusk's people know their paymaster was robbed. The warehouse is full of searchers.",
+  "Anyone you put down, carry out of the light. A body in the light is an alarm."
+ ],
+ "outro": "Sallow's security keeps a list of 'risks'. Nadia's name is at the top of it.",
+ "start_facing": 0,
+ "ambient": 0.05,
+ "moonlight": 0.0,
+ "atmosphere": {
+  "sky": "night",
+  "rain": 0.0,
+  "wall": "concrete",
+  "floor": "concrete",
+  "fog": 0.03
+ },
+ "gear": {
+  "pellets": 6,
+  "noisemakers": 2
+ },
+ "rules": {
+  "max_alarms": 2
+ },
+ "map": [
+  "############################################",
+  "#P...............#........................s#",
+  "#.......s.s.s....#...s.s.s.s.s............s#",
+  "#.......s.s.s....d...s.s.s.s.s............s#",
+  "#................#........................s#",
+  "#.......s.s.s....#...s.s.s.s.s............s#",
+  "#.......s.s.s....#...s.s.s.s.s............s#",
+  "#................#........................s#",
+  "#####d############d##########d##############",
+  "#...................|...........|..........#",
+  "#...................|...........|..........#",
+  "#.........ccc.......|...........|..........#",
+  "#.........ccc..............................#",
+  "#####d####################d#################",
+  "#......#...............#..........#........#",
+  "#......d...............d..........d........#",
+  "#......#....k..........#..........#........#",
+  "#..,...#....k..........#..........#........#",
+  "#..X...#########################d#####.....#",
+  "############################################"
+ ],
+ "lights": [
+  {
+   "cell": [
+    10,
+    9
+   ],
+   "range": 6.5,
+   "strength": 0.9,
+   "color": "#ffe2bf"
+  },
+  {
+   "cell": [
+    37,
+    9
+   ],
+   "range": 6.5,
+   "strength": 0.9,
+   "color": "#ffe2bf"
+  },
+  {
+   "cell": [
+    3,
+    15
+   ],
+   "range": 6.5,
+   "strength": 0.9,
+   "color": "#ffe2bf"
+  },
+  {
+   "cell": [
+    38,
+    15
+   ],
+   "range": 6.5,
+   "strength": 0.9,
+   "color": "#ffe2bf"
+  },
+  {
+   "cell": [
+    7,
+    1
+   ],
+   "range": 5.5,
+   "strength": 1.0,
+   "color": "#d8ecff",
+   "type": "spot"
+  },
+  {
+   "cell": [
+    28,
+    1
+   ],
+   "range": 5.5,
+   "strength": 1.0,
+   "color": "#d8ecff",
+   "type": "spot"
+  },
+  {
+   "cell": [
+    3,
+    6
+   ],
+   "range": 5.5,
+   "strength": 1.0,
+   "color": "#d8ecff",
+   "type": "spot"
+  },
+  {
+   "cell": [
+    34,
+    6
+   ],
+   "range": 5.5,
+   "strength": 1.0,
+   "color": "#d8ecff",
+   "type": "spot"
+  }
+ ],
+ "guards": [
+  {
+   "name": "Rusk's man Haig",
+   "route": [
+    [
+     36,
+     2
+    ],
+    [
+     35,
+     4
+    ]
+   ],
+   "wait": 1.5,
+   "flashlight": true
+  },
+  {
+   "name": "Dunmore",
+   "route": [
+    [
+     3,
+     4
+    ],
+    [
+     10,
+     7
+    ]
+   ],
+   "wait": 2.0
+  },
+  {
+   "name": "Petrak",
+   "route": [
+    [
+     27,
+     7
+    ]
+   ],
+   "facing": 90
+  },
+  {
+   "name": "Lowry",
+   "route": [
+    [
+     3,
+     10
+    ],
+    [
+     25,
+     10
+    ]
+   ],
+   "wait": 2.0,
+   "flashlight": true
+  },
+  {
+   "name": "Ansel",
+   "route": [
+    [
+     39,
+     11
+    ]
+   ],
+   "facing": 0
+  },
+  {
+   "name": "Corbin",
+   "route": [
+    [
+     15,
+     15
+    ],
+    [
+     28,
+     15
+    ]
+   ],
+   "wait": 2.5
+  }
+ ],
+ "cameras": [],
+ "objectives": [
+  {
+   "id": "records",
+   "type": "hack",
+   "text": "Copy Polar Freight's shipping records from the office terminal",
+   "verb": "Copy the records",
+   "cell": [
+    19,
+    16
+   ]
+  },
+  {
+   "id": "exit",
+   "type": "extract",
+   "requires": [
+    "records"
+   ],
+   "text": "Leave by the loading bay (south-west)",
+   "cell": [
+    3,
+    18
+   ]
+  }
+ ],
+ "pickups": [
+  {
+   "cell": [
+    3,
+    17
+   ],
+   "type": "pellets",
+   "amount": 3
+  },
+  {
+   "cell": [
+    29,
+    17
+   ],
+   "type": "noisemakers",
+   "amount": 1
+  },
+  {
+   "cell": [
+    40,
+    17
+   ],
+   "type": "medkit",
+   "amount": 1
+  }
+ ],
+ "radio": [
+  {
+   "at": "start",
+   "from": "Iris Okafor",
+   "text": "Searchers everywhere. If you take one down, hide him. Every time."
+  },
+  {
+   "at": "records",
+   "from": "Iris Okafor",
+   "text": "Records copied. Loading bay, south-west."
+  }
+ ],
+ "cutscenes": {
+  "intro": [
+   {
+    "stage": "mission",
+    "time": "Polar Freight · 02:30",
+    "weather": "clear",
+    "cast": [
+     "Tomas Hale"
+    ],
+    "beats": [
+     {
+      "who": "caption",
+      "line": "Polar Freight · refrigerated warehouse · 02:30",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 3.0
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "They know someone took the ledger. They're searching everything.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Then they'll find whoever I put down.",
+      "do": "crouch",
+      "shot": "close"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Not if you carry them. Out of the light, out of the way. A body in the light is an alarm.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     }
+    ]
+   }
+  ],
+  "outro": [
+   {
+    "stage": "safehouse",
+    "time": "A flat on Lisle Row · 05:00",
+    "weather": "rain",
+    "cast": [
+     "Tomas Hale",
+     "Nadia Hale",
+     "Iris Okafor"
+    ],
+    "beats": [
+     {
+      "who": "caption",
+      "line": "A safe flat on Lisle Row. One window, one door, one lamp.",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 3.5
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Three days. Maybe four. Then Calloway takes your statement and we put you somewhere better.",
+      "do": "talk",
+      "shot": "medium"
+     },
+     {
+      "who": "Nadia Hale",
+      "line": "It has a kettle. I've lived in worse.",
+      "do": "shrug",
+      "shot": "medium"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "I'll give you the room.",
+      "do": "walk",
+      "shot": "wide"
+     },
+     {
+      "who": "Nadia Hale",
+      "line": "You look like you haven't slept since September.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "I sleep. In the afternoons. Like a vampire.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Nadia Hale",
+      "line": "Come here.",
+      "do": "talk",
+      "shot": "two"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "I should have said no to her. In the kitchen. I should have said no.",
+      "do": "talk_sad",
+      "shot": "close"
+     },
+     {
+      "who": "Nadia Hale",
+      "line": "Then I'd have done it alone. And you'd have followed me anyway, badly, in a stolen boat.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "listen_sad",
+      "shot": "close",
+      "hold": 2.0
+     },
+     {
+      "who": "Nadia Hale",
+      "line": "Slack water's at ten to five tomorrow. Call me.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Whatever I'm doing.",
+      "do": "talk_sad",
+      "shot": "two"
+     }
+    ]
+   }
+  ]
+ }
+}

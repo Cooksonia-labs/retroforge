@@ -42,8 +42,10 @@ readonly DEFAULT_FRAMES=600
 
 readonly DEFAULT_IMAGE_MGBA="retroforge/mgba:dev"
 
-readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+readonly SCRIPT_DIR
+REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
+readonly REPO_ROOT
 
 # shellcheck source=toolchain/sandbox.sh
 . "${REPO_ROOT}/toolchain/sandbox.sh"
@@ -205,7 +207,7 @@ picture_check() {
         return 1
     fi
 
-    local key_n=1 key=""
+    local key=""
     IFS=',' read -r -a _keys <<<"$SHOT_KEYS"
     key="${_keys[$((changed - 1))]:-?}"
     echo "GBA picture OK: $rom - a frame with content, held still across two" \

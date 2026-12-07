@@ -2,6 +2,12 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 52 — the code audit's fixes
+
+- **CI ran none of the server's routes:** with no `npm install`, 303 server tests skip themselves; a new `routes` job installs from the lockfile, runs them with a ceiling on skips, and runs `npm audit` on runtime dependencies.
+- **Dependencies:** the lockfile drops five vulnerable packages (body-parser's request-body DoS among them); every response now carries frame-ancestors 'self', X-Frame-Options, nosniff and Referrer-Policy (`server/headers.js`), and Caddy sends HSTS.
+- Found by reading and measuring the repository with the full suite installed; the evidence for each is in the pull request.
+
 ## Prompt 51 — cinematic story mode, and Slack Water
 
 - **`templates-godot/cinematic-stealth`** (now story mode's default): realistic Rocketbox people with motion capture, physically based places built in code, a cutscene director that stages any scene from data, a synthesised score and sound, checkpoints, difficulty, settings, and two new mechanics (tailing, escaping on a clock); desktop-only, with `build-godot.sh --desktop` taught that.

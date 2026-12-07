@@ -41,7 +41,7 @@
 
 set -uo pipefail
 
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 REPO_ROOT="$(pwd -P)"
 MANIFEST="tests/golden/manifest.json"
 

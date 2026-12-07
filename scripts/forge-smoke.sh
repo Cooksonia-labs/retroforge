@@ -26,8 +26,10 @@ set -euo pipefail
 readonly PROMPT="forge smoke test deliberate failure"
 readonly SLUG="forge-smoke-test-deliberate-failure"
 
-readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+readonly SCRIPT_DIR
+REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
+readonly REPO_ROOT
 
 die() { echo "forge-smoke.sh: $*" >&2; exit 1; }
 say() { echo "forge-smoke.sh: $*"; }
@@ -396,7 +398,7 @@ say "failed run: status failed, folder and log kept, record still accurate"
 
 say "forge list, with one failed game:"
 node "$REPO_ROOT/forge/cli.js" list | sed 's/^/    /'
-node "$REPO_ROOT/forge/cli.js" list | grep -q 'failed' \
+grep -q 'failed' < <(node "$REPO_ROOT/forge/cli.js" list) \
     || die "list does not show the failed game as failed"
 
 say "PASS -- description.md is required in both directions"

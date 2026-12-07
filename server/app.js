@@ -18,6 +18,7 @@
  * is absent.
  */
 
+import { securityHeaders } from './headers.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -203,6 +204,7 @@ export async function createApp({
      * `viewer()` and answer 200 to a revoked token; see server/v1.js for why
      * that is right for the website and wrong for a public API.
      */
+    app.use(securityHeaders());
     app.use(createV1Rewriter());
     app.use(createV1BearerGuard({ principal: authn.principal }));
 

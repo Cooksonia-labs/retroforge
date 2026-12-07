@@ -1,7 +1,14 @@
 {
- "title": "Quovel Cinematic Stealth",
- "tagline": "A sample: one night of a story. Story mode writes a whole campaign -- people, cutscenes, missions -- in its place.",
- "missions": [
-  "m01-night-shift.json"
- ]
+  "title": "Quovel Cinematic Stealth",
+  "tagline": "A sample: one night of a story. Story mode writes a whole campaign -- people, cutscenes, missions -- in its place.",
+  "missions": [
+    "m01-night-shift.json"
+  ],
+  "demo": {
+    "missions": 1,
+    "end_card": [
+      "End of the demo.",
+      "The full game continues from here."
+    ]
+  }
 }

@@ -102,8 +102,10 @@ readonly EVENT_IDENT="BLSTEL"
 
 readonly DEFAULT_IMAGE_BLASTEM="retroforge/blastem:dev"
 
-readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+readonly SCRIPT_DIR
+REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
+readonly REPO_ROOT
 
 # shellcheck source=toolchain/sandbox.sh
 . "${REPO_ROOT}/toolchain/sandbox.sh"
@@ -198,7 +200,7 @@ for rom in "$@"; do
              "nothing to judge"
         sed 's/^/    /' "$log"
         failed=1
-    elif ! head -c "${#EVENT_IDENT}" "$event_file" | grep -q "$EVENT_IDENT"; then
+    elif ! grep -q "$EVENT_IDENT" < <(head -c "${#EVENT_IDENT}" "$event_file"); then
         echo "Genesis boot FAILED for $rom: the event log does not start with" \
              "$EVENT_IDENT, so it is not one"
         failed=1

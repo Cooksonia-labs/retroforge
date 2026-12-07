@@ -75,7 +75,7 @@
 
 set -uo pipefail
 
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 
 # A SKIP IS A LIE WHERE DOCKER IS GUARANTEED, which is the whole reason this
 # is two branches and not one `exit 0`.

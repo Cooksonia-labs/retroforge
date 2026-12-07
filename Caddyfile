@@ -10,6 +10,10 @@
 	# plus a cron job.
 	encode zstd gzip
 
+	# HTTPS only, remembered for a year. Set here rather than in the server,
+	# which may be serving plain HTTP on loopback behind this.
+	header Strict-Transport-Security "max-age=31536000"
+
 	reverse_proxy server:3000 {
 		# THE ONE SETTING THAT IS NOT OPTIONAL, AND THE REASON IT IS SO LARGE.
 		#

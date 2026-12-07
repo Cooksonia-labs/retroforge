@@ -424,7 +424,7 @@ JS_TESTS     := $(FORGE_TESTS) $(SERVER_TESTS) $(PUBLIC_TESTS) $(CLI_TESTS) \
 
 # "test" is also a directory name, so without .PHONY make would decide the
 # target is already up to date and do nothing.
-.PHONY: all test test-c test-js verify verify-one verify-golden clean
+.PHONY: all test test-c test-js verify verify-one verify-golden godot godot-stealth clean
 
 all: test
 
@@ -762,6 +762,23 @@ verify-one:
 	    exit 2; \
 	fi
 	./scripts/verify.sh "$(GAME)" "$(TARGET)"
+
+# The Godot web track: export a Godot game and check the export. Needs Docker,
+# like `verify`, so it is not part of `make test`.
+#   make godot                          (the template)
+#   make godot GAME=games/<slug>        (a forged game)
+GODOT_GAME ?= $(or $(GAME),templates-godot/top-down)
+godot:
+	./toolchain/build-godot.sh $(GODOT_GAME)
+	python3 scripts/check-godot.py dist/$(notdir $(GODOT_GAME))/godot
+
+# The stealth template: its self-test, the web build AND the Windows, Mac and
+# Linux downloads, each checked, then packaged.
+godot-stealth:
+	./toolchain/build-godot.sh --desktop templates-godot/stealth
+	python3 scripts/check-godot.py dist/stealth/godot
+	python3 scripts/check-godot-desktop.py dist/stealth/desktop
+	./scripts/package-godot.sh templates-godot/stealth
 
 verify-golden:
 	./scripts/check-golden.sh

@@ -612,3 +612,34 @@ jobs:
           RETROFORGE_IMAGE_MUPEN64PLUS: retroforge/mupen64plus:ci
           RETROFORGE_IMAGE_DESMUME: retroforge/desmume:ci
         run: ./scripts/smoke.sh
+
+  # THE GODOT WEB TRACK -- "play in your browser" (Prompt 48).
+  #
+  # Its own job rather than steps in `smoke`, for two reasons: a console image
+  # failing an hour in must not hide whether the web track works, and this
+  # costs only its own minutes -- one image (Godot 4.7.2 plus the web export
+  # templates, checksum-pinned in toolchain/Dockerfile.godot) and one export.
+  # This is the first place the export is actually RUN; until it is green the
+  # track is unverified, and templates-godot/README.md says so.
+  godot:
+    name: godot web export
+    needs: static
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Export templates-godot/top-down and check the result
+        run: |
+          ./toolchain/build-godot.sh templates-godot/top-down
+          python3 scripts/check-godot.py dist/top-down/godot
+          ./scripts/package-godot.sh templates-godot/top-down
+
+      # The stealth template's self-test plays every rule and validates every
+      # mission before anything exports; then the web build and the Windows,
+      # Mac and Linux downloads are each checked from their bytes.
+      - name: Export templates-godot/stealth (web + desktop) and check the results
+        run: |
+          ./toolchain/build-godot.sh --desktop templates-godot/stealth
+          python3 scripts/check-godot.py dist/stealth/godot
+          python3 scripts/check-godot-desktop.py dist/stealth/desktop
+          ./scripts/package-godot.sh templates-godot/stealth

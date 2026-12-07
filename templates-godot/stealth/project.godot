@@ -1,0 +1,37 @@
+; Quovel -- Godot template: stealth (third-person, 3D).
+; Engine: Godot 4.7 (MIT licence).
+;
+; ONE PROJECT, TWO RENDERERS. Desktop builds use Forward+ (real-time shadows
+; from every lamp, glow, fog); the web build uses the Compatibility renderer,
+; the only one a browser runs, through rendering_method.web. The stealth rules
+; never read the picture -- visibility is computed from the lights in code --
+; so a guard sees exactly the same thing on both.
+
+config_version=5
+
+[application]
+
+config/name="Quovel Stealth"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.7", "Forward Plus")
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[physics]
+
+common/physics_ticks_per_second=60
+
+[rendering]
+
+renderer/rendering_method="forward_plus"
+renderer/rendering_method.mobile="gl_compatibility"
+renderer/rendering_method.web="gl_compatibility"
+anti_aliasing/quality/msaa_3d=1
+textures/vram_compression/import_etc2_astc=true
+lights_and_shadows/positional_shadow/atlas_size=4096
+environment/defaults/default_clear_color=Color(0.02, 0.027, 0.04, 1)

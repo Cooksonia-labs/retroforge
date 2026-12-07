@@ -1,0 +1,472 @@
+{
+ "id": "m19-isla-morrow",
+ "chapter": 19,
+ "kind": "stealth",
+ "title": "Isla Morrow",
+ "codename": "Operation Slack Water — 19 of 21",
+ "setting": "Halden Voss's villa, Isla Morrow · 19:40 · dusk",
+ "briefing": [
+  "Isla Morrow at dusk: a white villa, a terrace over the sea, and men in suits who don't talk.",
+  "Voss's study keeps the only honest books the Marrow Line has. Copy them. Then face the man who owns the line."
+ ],
+ "outro": "The ledger, and whatever is left of Halden Voss.",
+ "start_facing": -45,
+ "ambient": 0.12,
+ "moonlight": 0.3,
+ "atmosphere": {
+  "sky": "dusk",
+  "rain": 0.0,
+  "fog": 0.006,
+  "ground": "cobble",
+  "wall": "whitewash",
+  "floor": "tile",
+  "horizon": "sea"
+ },
+ "gear": {
+  "pellets": 8,
+  "noisemakers": 3,
+  "rounds": 8
+ },
+ "rules": {
+  "max_alarms": 1
+ },
+ "map": [
+  "##############################################",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,############d#########d##########,,,#",
+  "#,,,,,,,,#...........#.........#.........#,,,#",
+  "#,,,,,,,,#..k........D.........d.........#,,,#",
+  "#,,,,,,,,#...........#.........#.........#,,,#",
+  "#,,,,,,,,#...........#.........#.........#,,,#",
+  "#,,,,,,,,######d###########d#######d######,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,cc,,,,,,|,,,,,,,cc,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#=============,,,,,,,,,,,,,,,,,,,============#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#p,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,X#",
+  "##############################################"
+ ],
+ "lights": [
+  {
+   "cell": [
+    5,
+    2
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    39,
+    2
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    12,
+    7
+   ],
+   "range": 6.5,
+   "strength": 0.9,
+   "color": "#ffe2bf"
+  },
+  {
+   "cell": [
+    26,
+    7
+   ],
+   "range": 6.5,
+   "strength": 0.9,
+   "color": "#ffe2bf"
+  },
+  {
+   "cell": [
+    36,
+    7
+   ],
+   "range": 6.5,
+   "strength": 0.9,
+   "color": "#ffe2bf"
+  },
+  {
+   "cell": [
+    7,
+    12
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    40,
+    12
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    15,
+    4
+   ],
+   "range": 5.5,
+   "strength": 1.0,
+   "color": "#d8ecff",
+   "type": "spot"
+  }
+ ],
+ "guards": [
+  {
+   "name": "Bodyguard Lisle",
+   "route": [
+    [
+     4,
+     5
+    ],
+    [
+     5,
+     10
+    ]
+   ],
+   "wait": 2.5,
+   "look": "bodyguard_suit"
+  },
+  {
+   "name": "Bodyguard Marek",
+   "route": [
+    [
+     43,
+     5
+    ],
+    [
+     38,
+     10
+    ]
+   ],
+   "wait": 2.5,
+   "look": "bodyguard_suit"
+  },
+  {
+   "name": "Bodyguard Coyne",
+   "route": [
+    [
+     26,
+     5
+    ]
+   ],
+   "facing": 270,
+   "look": "bodyguard_suit"
+  },
+  {
+   "name": "Bodyguard Hart",
+   "route": [
+    [
+     36,
+     5
+    ]
+   ],
+   "facing": 90,
+   "look": "bodyguard_suit",
+   "flashlight": true
+  },
+  {
+   "name": "Bodyguard Ames",
+   "route": [
+    [
+     20,
+     14
+    ],
+    [
+     5,
+     10
+    ]
+   ],
+   "wait": 3.0,
+   "look": "bodyguard_suit"
+  }
+ ],
+ "cameras": [],
+ "objectives": [
+  {
+   "id": "ledger",
+   "type": "hack",
+   "text": "Copy the Marrow Line's ledger in Voss's study",
+   "verb": "Copy the ledger",
+   "cell": [
+    15,
+    5
+   ]
+  },
+  {
+   "id": "voss",
+   "type": "talk",
+   "who": "Halden Voss",
+   "text": "Face Halden Voss",
+   "verb": "Face Voss",
+   "requires": [
+    "ledger"
+   ],
+   "blocked_text": "Copy the ledger first",
+   "after": "leave",
+   "facing": 0,
+   "cell": [
+    15,
+    6
+   ],
+   "scenes": [
+    {
+     "stage": "mission",
+     "time": "Voss's study · 20:40",
+     "weather": "dusk",
+     "cast": [
+      "Tomas Hale",
+      "Halden Voss"
+     ],
+     "beats": [
+      {
+       "who": "Halden Voss",
+       "line": "Mr Hale. You came out of the sea. Orlen always did have a soft heart.",
+       "do": "talk",
+       "shot": "medium"
+      },
+      {
+       "who": "Tomas Hale",
+       "line": "You knew my name.",
+       "do": "listen",
+       "shot": "close"
+      },
+      {
+       "who": "Halden Voss",
+       "line": "I knew your wife's. An engineer who reads load tables. A rare and inconvenient woman.",
+       "do": "talk",
+       "shot": "close"
+      },
+      {
+       "who": "Tomas Hale",
+       "line": "Sallow sent them up her stairs.",
+       "do": "talk_angry",
+       "shot": "close"
+      },
+      {
+       "who": "Halden Voss",
+       "line": "Victor wanted her quiet. Victor wanted everyone quiet. Anton wanted her gone, and Anton works for me.",
+       "do": "talk",
+       "shot": "close"
+      },
+      {
+       "who": "Halden Voss",
+       "line": "I didn't stop him. I want to be honest with you about that. It was efficient.",
+       "do": "talk",
+       "shot": "close"
+      },
+      {
+       "who": "Tomas Hale",
+       "line": null,
+       "do": "grieve",
+       "shot": "close",
+       "hold": 2.5
+      },
+      {
+       "who": "choice",
+       "line": "The gun is in your hand. Voss doesn't look away.",
+       "do": "idle",
+       "shot": "auto",
+       "options": [
+        {
+         "text": "\"You're coming back to Calder. You'll say that in a courtroom.\"",
+         "set": "voss_taken"
+        },
+        {
+         "text": "Pull the trigger.",
+         "set": "voss_dead"
+        }
+       ]
+      },
+      {
+       "who": "Halden Voss",
+       "line": "You'll never get me off this island.",
+       "do": "talk",
+       "shot": "close",
+       "if": "voss_taken"
+      },
+      {
+       "who": "Tomas Hale",
+       "line": "Watch me.",
+       "do": "talk_angry",
+       "shot": "close",
+       "if": "voss_taken"
+      },
+      {
+       "who": "caption",
+       "line": "A single shot, out over the water.",
+       "do": "idle",
+       "shot": "wide",
+       "hold": 3.5,
+       "if": "voss_dead"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "exit",
+   "type": "extract",
+   "requires": [
+    "ledger",
+    "voss"
+   ],
+   "text": "Back to Tome's boat at the jetty (south-east)",
+   "cell": [
+    44,
+    15
+   ]
+  }
+ ],
+ "pickups": [],
+ "radio": [],
+ "cutscenes": {
+  "intro": [
+   {
+    "stage": "ferry",
+    "time": "Tome's boat, off Isla Morrow · 19:20",
+    "weather": "dusk",
+    "cast": [
+     "Tomas Hale",
+     "Tome Ruas"
+    ],
+    "beats": [
+     {
+      "who": "caption",
+      "line": "Isla Morrow.",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 3.0
+     },
+     {
+      "who": "Tome Ruas",
+      "line": "Rich men's island. I don't go closer than this.",
+      "do": "talk",
+      "shot": "medium"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "You don't have to.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Tome Ruas",
+      "line": "My son drives the trucks. If you finish this, he drives fish.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "If I finish this.",
+      "do": "look_around",
+      "shot": "close"
+     },
+     {
+      "who": "Tome Ruas",
+      "line": "Swim quietly. The water carries.",
+      "do": "talk",
+      "shot": "two"
+     }
+    ]
+   }
+  ],
+  "outro": [
+   {
+    "stage": "ferry",
+    "time": "Tome's boat · 21:10",
+    "weather": "dusk",
+    "cast": [
+     "Tomas Hale",
+     "Mira Castell",
+     "Halden Voss"
+    ],
+    "beats": [
+     {
+      "who": "Mira Castell",
+      "line": "He's worth more alive than anything you could have done to him.",
+      "do": "talk",
+      "shot": "medium",
+      "if": "voss_taken"
+     },
+     {
+      "who": "Halden Voss",
+      "line": "You'll find, Ms Castell, that I am worth a great deal in every condition.",
+      "do": "sit_talk",
+      "shot": "close",
+      "if": "voss_taken"
+     },
+     {
+      "who": "Mira Castell",
+      "line": "Was that for her?",
+      "do": "talk_sad",
+      "shot": "medium",
+      "if": "voss_dead"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "I don't know who it was for.",
+      "do": "grieve",
+      "shot": "close",
+      "if": "voss_dead"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Tomas? Tomas, can you hear me? Thank God.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Sallow's loading everything left in dry dock nine onto the Pelican. Tonight, in the surge.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Brask is opening the storm barrier to get her out before Calloway's warrant. Come home.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Iris. Brask was Voss's man. Brask chose the stairs.",
+      "do": "phone",
+      "shot": "close"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Then come home and make him answer for it.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true,
+      "mood": "angry"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "look_around",
+      "shot": "wide",
+      "hold": 2.5
+     }
+    ]
+   }
+  ]
+ }
+}

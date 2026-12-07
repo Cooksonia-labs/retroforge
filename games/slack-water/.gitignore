@@ -1,0 +1,12 @@
+.godot/
+build/
+*.import
+*.uid
+# Downloaded by tools/fetch_assets.py from assets/rocketbox-manifest.json.
+assets/rocketbox/
+
+# Made by tools/make_voices.py: the models it downloads, its casting takes, its venv.
+.voice-models/
+.voice-refs/
+.venv-voices/
+voice_script.tsv

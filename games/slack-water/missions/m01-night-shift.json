@@ -1,0 +1,361 @@
+{
+ "id": "m01-night-shift",
+ "chapter": 1,
+ "kind": "stealth",
+ "title": "Night Shift",
+ "codename": "Operation Slack Water — 1 of 21",
+ "setting": "Calder container terminal, gate 4 · 01:40 · rain",
+ "briefing": [
+  "The dispatcher's hut keeps a gate log of every container that leaves gate 4. Some left without a scan.",
+  "Cross the yard in the dark, copy the log, and leave by the rail gate. Lamps are your enemy: go round them, or put them out."
+ ],
+ "outro": "Thirty-eight releases without a scan, every one signed S-one.",
+ "start_facing": 0,
+ "ambient": 0.05,
+ "moonlight": 0.1,
+ "atmosphere": {
+  "sky": "night",
+  "rain": 0.8
+ },
+ "gear": {
+  "pellets": 6,
+  "noisemakers": 2
+ },
+ "rules": {
+  "max_alarms": 3
+ },
+ "map": [
+  "########################################",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,p,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,ccc,,,,,,ccc,,,,,,,,,,,#",
+  "#,,TT,,,,,,,,,,,ccc,,,,,,ccc,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,=====,,,,,,,,,,,,,,,,,,,,,,====,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,ccc,,,,,,,,,,,,,,,,,,,,,,,,,,,ccc,,#",
+  "#,,,ccc,,,,,,,,,,,,,,,,,,,,,,,,,,,ccc,,#",
+  "#,,,,,,,,,,,,,,,,,,,##########d###,,,,,#",
+  "#,,,,,,,,T,,,,,,,,,,#............#,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,d......k.....#,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,#............#,,,,,#",
+  "#,,,ccc,,,,,,,,,,,,,######d#######,,,,,#",
+  "#,,,ccc,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,TT,,,,,,,,,,,,,,,,,,,,,,,,,,ccc,,#",
+  "#,,,,,,,,,,,,,,,,,cc,,,,,,,,,,,,,,ccc,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,X,#",
+  "########################################"
+ ],
+ "lights": [
+  {
+   "cell": [
+    11,
+    2
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    33,
+    2
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    21,
+    7
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    30,
+    11
+   ],
+   "range": 6.5,
+   "strength": 0.9,
+   "color": "#ffe2bf"
+  },
+  {
+   "cell": [
+    3,
+    12
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    25,
+    16
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  }
+ ],
+ "guards": [
+  {
+   "name": "Pike",
+   "route": [
+    [
+     11,
+     4
+    ],
+    [
+     34,
+     4
+    ]
+   ],
+   "wait": 3.0,
+   "flashlight": true
+  },
+  {
+   "name": "Dorran",
+   "route": [
+    [
+     11,
+     9
+    ],
+    [
+     30,
+     9
+    ]
+   ],
+   "wait": 2.5
+  },
+  {
+   "name": "Sefton",
+   "route": [
+    [
+     23,
+     12
+    ]
+   ],
+   "facing": 90
+  },
+  {
+   "name": "Hollis",
+   "route": [
+    [
+     15,
+     15
+    ],
+    [
+     36,
+     15
+    ]
+   ],
+   "wait": 3.0,
+   "flashlight": true
+  }
+ ],
+ "cameras": [],
+ "objectives": [
+  {
+   "id": "log",
+   "type": "hack",
+   "text": "Copy the gate log from the dispatcher's terminal",
+   "verb": "Copy the gate log",
+   "cell": [
+    31,
+    12
+   ]
+  },
+  {
+   "id": "exit",
+   "type": "extract",
+   "requires": [
+    "log"
+   ],
+   "text": "Leave by the rail gate (south-east)",
+   "cell": [
+    37,
+    19
+   ]
+  }
+ ],
+ "pickups": [
+  {
+   "cell": [
+    12,
+    18
+   ],
+   "type": "pellets",
+   "amount": 3
+  }
+ ],
+ "radio": [
+  {
+   "at": "start",
+   "from": "Iris Okafor",
+   "text": "Dispatcher's hut is in the middle of the yard. Four guards. Keep to the dark."
+  },
+  {
+   "at": "log",
+   "from": "Iris Okafor",
+   "text": "Got it. Rail gate is south-east. Don't run."
+  },
+  {
+   "at": "alarm",
+   "from": "Iris Okafor",
+   "text": "They're looking. Get out of the light and let them settle."
+  }
+ ],
+ "cutscenes": {
+  "intro": [
+   {
+    "stage": "mission",
+    "time": "Calder container terminal · gate 4 · 01:40",
+    "weather": "rain",
+    "cast": [
+     "Tomas Hale"
+    ],
+    "beats": [
+     {
+      "who": "caption",
+      "line": "Calder container terminal · gate 4 · 01:40",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 3.0
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Lamps are your enemy tonight. Every light in that yard is a witness.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "How many guards?",
+      "do": "crouch",
+      "shot": "close"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Four. Bored, wet, and paid by the hour. Keep them that way.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "crouch",
+      "shot": "wide",
+      "hold": 2.0
+     }
+    ]
+   }
+  ],
+  "outro": [
+   {
+    "stage": "dock",
+    "time": "Rail gate · 02:31",
+    "weather": "rain",
+    "cast": [
+     "Tomas Hale"
+    ],
+    "beats": [
+     {
+      "who": "Iris Okafor",
+      "line": "Read it to me.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Thirty-eight releases this month with no scan. Every one signed with the same code. S-one.",
+      "do": "crouch",
+      "shot": "close"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "S-one is the Harbour Commissioner.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "He signs for them himself?",
+      "do": "crouch",
+      "shot": "close"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "He doesn't think anyone reads the log. Go home, Mr Hale. You did well.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "look_around",
+      "shot": "wide",
+      "hold": 1.5
+     }
+    ]
+   },
+   {
+    "stage": "apartment",
+    "time": "Fenwick Street · 04:10",
+    "weather": "clear",
+    "cast": [
+     "Tomas Hale",
+     "Nadia Hale"
+    ],
+    "beats": [
+     {
+      "who": "Nadia Hale",
+      "line": "Ten past four. You're home.",
+      "do": "talk",
+      "shot": "medium"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "I said I'd call.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Nadia Hale",
+      "line": "This is better than calling.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "It's him. Sallow. His own code on every one.",
+      "do": "talk_sad",
+      "shot": "two"
+     },
+     {
+      "who": "Nadia Hale",
+      "line": "Then it's real.",
+      "do": "listen_sad",
+      "shot": "close"
+     },
+     {
+      "who": "Nadia Hale",
+      "line": "I kept hoping I was bad at maths.",
+      "do": "talk_sad",
+      "shot": "close"
+     }
+    ]
+   }
+  ]
+ }
+}

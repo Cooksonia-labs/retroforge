@@ -1,0 +1,4614 @@
+{
+ "title": "Slack Water",
+ "logline": "A night-shift operative exposing the harbour commissioner who is selling his port to arms smugglers follows the guns across the sea -- and learns the truth will cost him everyone he loves.",
+ "protagonist": {
+  "name": "Tomas Hale",
+  "role": "former navy clearance diver, now a deniable night operative for the Lantern Office",
+  "want": "to get his wife's evidence into a courtroom before Victor Sallow buries it -- and her with it",
+  "look": "operative",
+  "civilian": "man_dark_jacket",
+  "voice": "A man in his early forties from a northern English port town, a low quiet baritone with a little gravel in it, tired, economical with words, holding a lot back"
+ },
+ "handler": {
+  "name": "Iris Okafor",
+  "role": "runs the Lantern Office from two rooms over a laundrette; once a customs investigator",
+  "look": "woman_dark_suit",
+  "voice": "A British-Nigerian woman in her fifties, a measured warm alto, precise London diction, dry humour, calm authority"
+ },
+ "antagonist": {
+  "name": "Victor Sallow",
+  "role": "Harbour Commissioner of Calder",
+  "motive": "Calder is dying; he believes selling the port's blind spots to the Marrow Line keeps it alive, and that the city owes him for every year he has held it together",
+  "look": "man_grey_vest",
+  "voice": "A man in his sixties, a cultured southern English voice, smooth and unhurried, a politician's charm with something cold underneath"
+ },
+ "cast": [
+  {
+   "name": "Nadia Hale",
+   "role": "Tomas's wife; the port's structural engineer, who found the forged manifests",
+   "look": "woman_leather_jacket",
+   "voice": "A woman in her late thirties, a bright clear voice with a northern English accent, quick, warm, teasing, laughs easily"
+  },
+  {
+   "name": "Luca Hale",
+   "role": "Tomas's younger brother, a crane operator in debt to the wrong people",
+   "look": "man_red_henley",
+   "voice": "A man in his early thirties, northern English port-town accent, a lighter and faster voice than his brother's, defensive, boyish"
+  },
+  {
+   "name": "Anton Brask",
+   "role": "Sallow's head of security -- who answers to someone else",
+   "look": "security_beret",
+   "voice": "A man in his forties, a hard flat voice, a Scandinavian accent in English, clipped military delivery"
+  },
+  {
+   "name": "Dima Rusk",
+   "role": "the Marrow Line's paymaster in Calder",
+   "look": "man_tweed",
+   "voice": "A man in his sixties, soft husky voice with a smoker's rasp, an Eastern European accent, polite and careful"
+  },
+  {
+   "name": "Ruth Calloway",
+   "role": "detective inspector, Calder police; honest, tired, outnumbered",
+   "look": "woman_pinstripe",
+   "voice": "A woman in her fifties, a Scottish accent, dry, tired and plain-spoken, a detective's steadiness"
+  },
+  {
+   "name": "Daniel Okafor",
+   "role": "Iris's son, a junior customs officer jailed on a charge Sallow wrote",
+   "look": "man_navy_tshirt",
+   "voice": "A man in his mid twenties, a London accent, earnest and gentle, frightened but trying not to show it"
+  },
+  {
+   "name": "Mira Castell",
+   "role": "an investigative journalist in Salvadra who has chased the Marrow Line for two years",
+   "look": "woman_brown_blazer",
+   "voice": "A woman in her thirties, a Southern European accent in English, quick and sharp, sardonic, warm underneath"
+  },
+  {
+   "name": "Halden Voss",
+   "role": "owner of the Marrow Line; sells rifles to wars and buys the ports they pass through",
+   "look": "man_broker_suit",
+   "voice": "A man in his late forties, soft-spoken, a refined mid-Atlantic accent, very calm, almost kind, chilling"
+  },
+  {
+   "name": "Captain Orlen",
+   "role": "master of the freighter Corvina",
+   "look": "ship_captain",
+   "voice": "A man in his fifties, a gravelly voice, a Dutch accent in English, a ship's master, blunt and weary"
+  },
+  {
+   "name": "Benny Arros",
+   "role": "keeps a café in Salvadra's old town and asks no questions",
+   "look": "man_grey_shirt",
+   "voice": "A man in his sixties, a warm deep voice, a Southern European accent, gentle humour"
+  },
+  {
+   "name": "Old Fen",
+   "role": "has worked Harrow fish market for fifty years and sees everything",
+   "look": "dock_worker",
+   "voice": "A man in his seventies, a northern English dock worker's voice, gravelly, slow and wry"
+  },
+  {
+   "name": "Tome Ruas",
+   "role": "a Salvadra fisherman who saw the trucks",
+   "look": "man_fishing_vest",
+   "voice": "A man in his fifties, a Southern European fisherman, gruff, few words, a deep voice"
+  }
+ ],
+ "arc": {
+  "bond": "Tomas and Nadia, a marriage held together by one promise -- to call each other at slack water, the still minutes between tides -- and Tomas and Luca, the brother he has been rescuing since they were boys.",
+  "wound": "Nadia is killed off screen in chapter 9, when the Marrow Line's men find the safe flat during a blackout Tomas is sent into across the city; a voicemail is all he has left of her.",
+  "turn": "The safe flat was given up from inside: Iris traded its address for her son's freedom. And the man who chose the stairs was never Sallow: it was Brask, who answers to the arms broker who owns them all.",
+  "cost": "To end it Tomas must hand his brother to the police, sail with the guns to a country he has never seen, and decide -- twice, with a gun in his hand -- what kind of man Nadia married."
+ },
+ "acts": [
+  {
+   "name": "Act I — The setup",
+   "summary": "Tomas steals the port's secrets for Iris one night at a time while Nadia prepares to testify. The trail runs from a gate log to the commissioner's own diary -- and ends at a crane log with his brother's name on it."
+  },
+  {
+   "name": "Act II — The wound",
+   "summary": "The case grows teeth and Luca lies to his face. Sallow answers with a blackout, a safe flat and a phone that keeps ringing. Grief becomes a hunt, and the hunt leads back to Iris."
+  },
+  {
+   "name": "Act III — The voyage",
+   "summary": "The guns sail and Tomas goes with them: a freighter going down in a gale, a white town for sale, a train over the mountains, and the island of the man who owns the line."
+  },
+  {
+   "name": "Act IV — Slack water",
+   "summary": "Home with the proof, in the worst storm of the year: the barrier, the tower, and the last minutes between tides."
+  }
+ ],
+ "prologue": [
+  {
+   "stage": "apartment",
+   "time": "Calder · Fenwick Street · 23:20",
+   "weather": "rain",
+   "cast": [
+    "Tomas Hale",
+    "Nadia Hale"
+   ],
+   "beats": [
+    {
+     "who": "caption",
+     "line": "Calder. A port city that stays awake for the ships.",
+     "do": "idle",
+     "shot": "wide",
+     "hold": 4.0
+    },
+    {
+     "who": "Nadia Hale",
+     "line": "Forty containers a week, Tom. Weighed, sealed, signed off. Never scanned. Not one.",
+     "do": "sit_talk",
+     "shot": "medium"
+    },
+    {
+     "who": "Tomas Hale",
+     "line": "And who have you told?",
+     "do": "listen",
+     "shot": "over"
+    },
+    {
+     "who": "Nadia Hale",
+     "line": "You. And a woman called Iris Okafor, who says she used to be customs.",
+     "do": "sit_talk",
+     "shot": "close"
+    },
+    {
+     "who": "Tomas Hale",
+     "line": "Used to be is the part that worries me.",
+     "do": "thoughtful",
+     "shot": "close"
+    },
+    {
+     "who": "Nadia Hale",
+     "line": "She needs someone who can get into places at night. I told her I was married to one.",
+     "do": "sit_talk",
+     "shot": "medium"
+    },
+    {
+     "who": "Tomas Hale",
+     "line": "You told her that.",
+     "do": "shrug",
+     "shot": "close"
+    },
+    {
+     "who": "Nadia Hale",
+     "line": "Before I could stop myself. You don't have to say yes.",
+     "do": "sit_talk",
+     "shot": "close"
+    },
+    {
+     "who": "Tomas Hale",
+     "line": "Luca works those cranes.",
+     "do": "talk_sad",
+     "shot": "medium"
+    },
+    {
+     "who": "Nadia Hale",
+     "line": "Then help me make sure he isn't standing under one when it falls.",
+     "do": "sit_talk",
+     "shot": "close"
+    },
+    {
+     "who": "Tomas Hale",
+     "line": null,
+     "do": "look_around",
+     "shot": "wide",
+     "hold": 2.5
+    },
+    {
+     "who": "Tomas Hale",
+     "line": "Slack water's at ten past four.",
+     "do": "talk",
+     "shot": "close"
+    },
+    {
+     "who": "Nadia Hale",
+     "line": "Call me then. Whatever you're doing.",
+     "do": "sit_talk",
+     "shot": "close"
+    },
+    {
+     "who": "Tomas Hale",
+     "line": "Whatever I'm doing.",
+     "do": "talk",
+     "shot": "two"
+    }
+   ]
+  },
+  {
+   "stage": "safehouse",
+   "time": "The Lantern Office · Tanner Street · 23:55",
+   "weather": "rain",
+   "cast": [
+    "Tomas Hale",
+    "Iris Okafor"
+   ],
+   "beats": [
+    {
+     "who": "caption",
+     "line": "The Lantern Office. Two rooms above a laundrette, and no budget.",
+     "do": "idle",
+     "shot": "wide",
+     "hold": 4.0
+    },
+    {
+     "who": "Iris Okafor",
+     "line": "Your wife writes a very polite letter for someone accusing a harbour commissioner of selling his own port.",
+     "do": "documents",
+     "shot": "medium"
+    },
+    {
+     "who": "Tomas Hale",
+     "line": "She's a polite person. I'm the other kind.",
+     "do": "talk",
+     "shot": "close"
+    },
+    {
+     "who": "Iris Okafor",
+     "line": "Victor Sallow runs the harbour board, the harbour police and half the council. If he hears her name, no court in Calder will hear her.",
+     "do": "talk",
+     "shot": "close"
+    },
+    {
+     "who": "Tomas Hale",
+     "line": "So he doesn't hear it.",
+     "do": "listen",
+     "shot": "over"
+    },
+    {
+     "who": "Iris Okafor",
+     "line": "No badge. No backup. No record. If you're caught you're a burglar, and I have never met you.",
+     "do": "talk_angry",
+     "shot": "close"
+    },
+    {
+     "who": "Tomas Hale",
+     "line": "And if I'm not caught?",
+     "do": "listen",
+     "shot": "close"
+    },
+    {
+     "who": "Iris Okafor",
+     "line": "Then in a few weeks your wife walks into a courtroom with enough to keep her alive. It's the only deal I can offer. It isn't a good one.",
+     "do": "thoughtful",
+     "shot": "close"
+    },
+    {
+     "who": "Tomas Hale",
+     "line": "It's the only one anyone's offered her.",
+     "do": "talk_sad",
+     "shot": "two"
+    },
+    {
+     "who": "Iris Okafor",
+     "line": "Gate four, tonight. The dispatcher keeps a log Sallow forgot to delete. Stay in the dark, Mr Hale.",
+     "do": "talk",
+     "shot": "medium"
+    }
+   ]
+  }
+ ],
+ "missions": [
+  {
+   "n": 1,
+   "title": "Night Shift",
+   "setting": "Calder container terminal, gate 4 · 01:40 · rain",
+   "synopsis": "Tomas's first night for the Lantern Office: across a terminal lit like a stage to the dispatcher's hut, where a gate log records every container that left without a scan.",
+   "objective": "Copy the gate log from the dispatcher's terminal and leave by the rail gate.",
+   "twist": "The unscanned releases were signed off under the Harbour Commissioner's own code.",
+   "cutscenes": {
+    "intro": [
+     {
+      "stage": "mission",
+      "time": "Calder container terminal · gate 4 · 01:40",
+      "weather": "rain",
+      "cast": [
+       "Tomas Hale"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "Calder container terminal · gate 4 · 01:40",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.0
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Lamps are your enemy tonight. Every light in that yard is a witness.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "How many guards?",
+        "do": "crouch",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Four. Bored, wet, and paid by the hour. Keep them that way.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "crouch",
+        "shot": "wide",
+        "hold": 2.0
+       }
+      ]
+     }
+    ],
+    "outro": [
+     {
+      "stage": "dock",
+      "time": "Rail gate · 02:31",
+      "weather": "rain",
+      "cast": [
+       "Tomas Hale"
+      ],
+      "beats": [
+       {
+        "who": "Iris Okafor",
+        "line": "Read it to me.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Thirty-eight releases this month with no scan. Every one signed with the same code. S-one.",
+        "do": "crouch",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "S-one is the Harbour Commissioner.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "He signs for them himself?",
+        "do": "crouch",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "He doesn't think anyone reads the log. Go home, Mr Hale. You did well.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "look_around",
+        "shot": "wide",
+        "hold": 1.5
+       }
+      ]
+     },
+     {
+      "stage": "apartment",
+      "time": "Fenwick Street · 04:10",
+      "weather": "clear",
+      "cast": [
+       "Tomas Hale",
+       "Nadia Hale"
+      ],
+      "beats": [
+       {
+        "who": "Nadia Hale",
+        "line": "Ten past four. You're home.",
+        "do": "talk",
+        "shot": "medium"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "I said I'd call.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Nadia Hale",
+        "line": "This is better than calling.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "It's him. Sallow. His own code on every one.",
+        "do": "talk_sad",
+        "shot": "two"
+       },
+       {
+        "who": "Nadia Hale",
+        "line": "Then it's real.",
+        "do": "listen_sad",
+        "shot": "close"
+       },
+       {
+        "who": "Nadia Hale",
+        "line": "I kept hoping I was bad at maths.",
+        "do": "talk_sad",
+        "shot": "close"
+       }
+      ]
+     }
+    ]
+   },
+   "kind": "stealth"
+  },
+  {
+   "n": 2,
+   "title": "Weighbridge",
+   "setting": "The truck weighbridge on the north road · 02:20 · rain",
+   "synopsis": "A weighbridge that always reads the same weight, whatever is on it. Two patrols cross the yard and a gatehouse guard sits with his back to the culvert.",
+   "objective": "Take the tampered calibration chip from the weighbridge office and leave by the culvert.",
+   "twist": "The chip was fitted by a contractor the harbour board pays through a company that does not exist.",
+   "cutscenes": {
+    "intro": [
+     {
+      "stage": "mission",
+      "time": "North road weighbridge · 02:20",
+      "weather": "rain",
+      "cast": [
+       "Tomas Hale"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "North road weighbridge · 02:20",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.0
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Nadia says the scale reads twenty-two tonnes for every truck. Empty or full. Somebody fitted a chip.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Patrols?",
+        "do": "crouch",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Two. They cross in the middle of the yard. Learn the gap, then use it.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "The man in the gatehouse watches the road, not the culvert behind him.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       }
+      ]
+     }
+    ],
+    "outro": [
+     {
+      "stage": "safehouse",
+      "time": "Tanner Street · 03:40",
+      "weather": "rain",
+      "cast": [
+       "Tomas Hale",
+       "Iris Okafor"
+      ],
+      "beats": [
+       {
+        "who": "Iris Okafor",
+        "line": "Halvorsen Calibration Services. Registered office is a postbox. Paid by the harbour board, signed by Sallow's deputy.",
+        "do": "documents",
+        "shot": "medium"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "So it's not one man.",
+        "do": "listen",
+        "shot": "over"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "It's never one man. It's one man and everyone who owes him.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Nadia wants to go to the police.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "The harbour police? They'd lose it by lunchtime. The city police would lose it by tea.",
+        "do": "talk_angry",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "There is one inspector I'd trust with a library book. Ruth Calloway. Not yet. We need his diary.",
+        "do": "thoughtful",
+        "shot": "medium"
+       }
+      ]
+     }
+    ]
+   },
+   "kind": "stealth"
+  },
+  {
+   "n": 3,
+   "title": "Glass Floor",
+   "setting": "Harbour Authority tower, 31st floor · 23:50 · storm",
+   "synopsis": "Sallow's floor of the Harbour Authority tower: open-plan glass, a view of the whole port and cameras that sweep it. His diary lives on a server in the records room.",
+   "objective": "Copy Sallow's diary from the records-room server and leave by the service lift.",
+   "twist": "One meeting repeats every week in the diary: 'D.R. -- slack water'.",
+   "cutscenes": {
+    "intro": [
+     {
+      "stage": "rooftop",
+      "time": "Harbour Authority tower · roof · 23:50",
+      "weather": "storm",
+      "cast": [
+       "Tomas Hale"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "Harbour Authority tower · 31st floor · 23:50",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.0
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Cameras on this floor. They sweep. Time them, or put a pellet through the lens.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "He keeps his diary on a server?",
+        "do": "crouch",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "He trusts machines more than secretaries. Machines don't have husbands.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "look_around",
+        "shot": "wide",
+        "hold": 2.0
+       }
+      ]
+     }
+    ],
+    "outro": [
+     {
+      "stage": "office",
+      "time": "Sallow's office · 00:42",
+      "weather": "storm",
+      "cast": [
+       "Victor Sallow",
+       "Anton Brask"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "Thirty-one floors up, someone else is working late.",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.5
+       },
+       {
+        "who": "Victor Sallow",
+        "line": "The records room logged a session at twelve-thirty.",
+        "do": "talk",
+        "shot": "medium"
+       },
+       {
+        "who": "Anton Brask",
+        "line": "Cleaners, sir. I checked.",
+        "do": "listen",
+        "shot": "over"
+       },
+       {
+        "who": "Victor Sallow",
+        "line": "Cleaners don't log in, Anton.",
+        "do": "talk_angry",
+        "shot": "close"
+       },
+       {
+        "who": "Anton Brask",
+        "line": "I'll pull the camera footage.",
+        "do": "nervous",
+        "shot": "close"
+       },
+       {
+        "who": "Victor Sallow",
+        "line": "Do. And send a car past Mrs Hale's house. Quietly. I like to know who's awake at night.",
+        "do": "thoughtful",
+        "shot": "close"
+       },
+       {
+        "who": "Anton Brask",
+        "line": null,
+        "do": "nervous",
+        "shot": "two",
+        "hold": 1.5
+       }
+      ]
+     },
+     {
+      "stage": "safehouse",
+      "time": "Tanner Street · 01:30",
+      "weather": "rain",
+      "cast": [
+       "Tomas Hale",
+       "Iris Okafor"
+      ],
+      "beats": [
+       {
+        "who": "Iris Okafor",
+        "line": "Every Thursday, the same entry. D.R. Slack water.",
+        "do": "documents",
+        "shot": "medium"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "That's a diver's word.",
+        "do": "listen",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "It's also when the harbour is quietest. D.R. is Dima Rusk. He pays for the Marrow Line in this city.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Slack water. Nadia and I...",
+        "do": "talk_sad",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "I know. Go home to her.",
+        "do": "talk",
+        "shot": "two"
+       }
+      ]
+     }
+    ]
+   },
+   "kind": "stealth"
+  },
+  {
+   "n": 4,
+   "title": "Dry Dock Nine",
+   "setting": "Dry dock 9, the old shipyard · 03:10 · rain",
+   "synopsis": "The containers are loaded at night from dry dock nine, where every door is locked and the crane log is kept on paper so nothing can be deleted.",
+   "objective": "Pick your way into the dock office and take the crane loading log, then leave by the slipway.",
+   "twist": "The log names the crane operator who loaded every unscanned container: Luca Hale.",
+   "cutscenes": {
+    "intro": [
+     {
+      "stage": "mission",
+      "time": "Dry dock 9 · 03:10",
+      "weather": "rain",
+      "cast": [
+       "Tomas Hale"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "Dry dock 9 · the old shipyard · 03:10",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.0
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Everything here is locked. Rusk doesn't trust the people he pays.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Then he's smarter than he looks.",
+        "do": "crouch",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "The crane log is paper. Paper can't be wiped. Bring me the book.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       }
+      ]
+     }
+    ],
+    "outro": [
+     {
+      "stage": "dock",
+      "time": "Slipway · 04:02",
+      "weather": "rain",
+      "cast": [
+       "Tomas Hale"
+      ],
+      "beats": [
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "documents",
+        "shot": "close",
+        "hold": 2.5
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Tomas? Read me the operator.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "grieve",
+        "shot": "close",
+        "hold": 2.5
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Tomas.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "It's my brother.",
+        "do": "talk_sad",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "I'm sorry.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Don't tell Nadia. Let me.",
+        "do": "talk_sad",
+        "shot": "medium"
+       }
+      ]
+     },
+     {
+      "stage": "apartment",
+      "time": "Fenwick Street · 05:15",
+      "weather": "clear",
+      "cast": [
+       "Tomas Hale",
+       "Nadia Hale"
+      ],
+      "beats": [
+       {
+        "who": "Nadia Hale",
+        "line": "You didn't call.",
+        "do": "talk",
+        "shot": "medium"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Luca loaded them. All of them.",
+        "do": "talk_sad",
+        "shot": "close"
+       },
+       {
+        "who": "Nadia Hale",
+        "line": null,
+        "do": "listen_sad",
+        "shot": "close",
+        "hold": 2.0
+       },
+       {
+        "who": "Nadia Hale",
+        "line": "He might not know what was in them.",
+        "do": "talk_sad",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "He knows. He's known for months. He's been paying off that car with it.",
+        "do": "talk_angry",
+        "shot": "close"
+       },
+       {
+        "who": "Nadia Hale",
+        "line": "If I testify, they'll ask me who loaded the crane.",
+        "do": "talk_nervous",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Then don't testify.",
+        "do": "talk_angry",
+        "shot": "close"
+       },
+       {
+        "who": "Nadia Hale",
+        "line": "You don't mean that.",
+        "do": "deny",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "grieve",
+        "shot": "two",
+        "hold": 2.0
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "No. I don't.",
+        "do": "talk_sad",
+        "shot": "close"
+       }
+      ]
+     }
+    ]
+   },
+   "kind": "stealth"
+  },
+  {
+   "n": 5,
+   "title": "Harrow Market",
+   "kind": "hub",
+   "setting": "Harrow fish market, Calder · 06:30 · rain",
+   "synopsis": "The morning after the crane log. Tomas walks Harrow market in daylight among the traders, looking for the Marrow Line's paymaster -- and finds his brother buying coffee.",
+   "objective": "Learn when Dima Rusk counts the money, and talk to Luca.",
+   "twist": "The honest police inspector Iris won't trust yet finds Tomas first.",
+   "cutscenes": {
+    "intro": [
+     {
+      "stage": "apartment",
+      "time": "Fenwick Street · 06:00",
+      "weather": "rain",
+      "cast": [
+       "Tomas Hale",
+       "Nadia Hale"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "The morning after.",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.0
+       },
+       {
+        "who": "Nadia Hale",
+        "line": "You didn't sleep.",
+        "do": "sit_talk",
+        "shot": "medium"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "I was counting cranes.",
+        "do": "sit",
+        "shot": "close"
+       },
+       {
+        "who": "Nadia Hale",
+        "line": "Luca's at Harrow every morning. Coffee from the van by the ice house, two sugars, since he was twelve.",
+        "do": "sit_talk",
+        "shot": "close",
+        "mood": "warm"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "You remember how he takes his coffee.",
+        "do": "listen",
+        "shot": "over"
+       },
+       {
+        "who": "Nadia Hale",
+        "line": "I remember everything about the people you love. Somebody has to.",
+        "do": "sit_talk",
+        "shot": "close",
+        "mood": "warm"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "If he's in it --",
+        "do": "talk_sad",
+        "shot": "close"
+       },
+       {
+        "who": "Nadia Hale",
+        "line": "Then he's still in it with us. Go and talk to him like a brother, not like a burglar.",
+        "do": "sit_talk",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "thoughtful",
+        "shot": "wide",
+        "hold": 2.0
+       }
+      ]
+     }
+    ],
+    "outro": [
+     {
+      "stage": "safehouse",
+      "time": "Tanner Street · 08:15",
+      "weather": "rain",
+      "cast": [
+       "Tomas Hale",
+       "Iris Okafor"
+      ],
+      "beats": [
+       {
+        "who": "Iris Okafor",
+        "line": "Thursday, four o'clock, the cold store behind the market. Rusk counts it himself.",
+        "do": "documents",
+        "shot": "medium"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "A policewoman was waiting for me by the ice house. Calloway.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Ruth Calloway is honest, which in Calder makes her lonely. What did she want?",
+        "do": "listen",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "To tell me somebody's going to get killed.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "She's not wrong. She's just early.",
+        "do": "thoughtful",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Luca lied to me. Badly. He always lied badly.",
+        "do": "talk_sad",
+        "shot": "close",
+        "if": "luca_pushed"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "I let Luca go. I didn't want to hear it in a fish market.",
+        "do": "talk_sad",
+        "shot": "close",
+        "if": "luca_trusted"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Then hear it on Thursday, from the man who pays him.",
+        "do": "talk",
+        "shot": "two"
+       }
+      ]
+     }
+    ]
+   },
+   "talks": {
+    "fen": [
+     {
+      "stage": "mission",
+      "time": "Harrow fish market · 06:40",
+      "weather": "rain",
+      "cast": [
+       "Tomas Hale",
+       "Old Fen"
+      ],
+      "beats": [
+       {
+        "who": "Old Fen",
+        "line": "You're Hale's boy. The diver. Your dad used to buy his crab off me.",
+        "do": "talk",
+        "shot": "medium"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Somebody pays the night crews in cash, Fen. Out of a coat.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Old Fen",
+        "line": "Tweed coat. Grey hair. Never sits with his back to a door.",
+        "do": "thoughtful",
+        "shot": "close"
+       },
+       {
+        "who": "Old Fen",
+        "line": "Thursdays he goes in the cold store before the traders come. Comes out lighter.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Thank you.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Old Fen",
+        "line": "Don't thank me. I never saw you, and I'm too old to have seen anything.",
+        "do": "shrug",
+        "shot": "two"
+       }
+      ]
+     }
+    ],
+    "luca": [
+     {
+      "stage": "mission",
+      "time": "The coffee van · 06:50",
+      "weather": "rain",
+      "cast": [
+       "Tomas Hale",
+       "Luca Hale"
+      ],
+      "beats": [
+       {
+        "who": "Luca Hale",
+        "line": "Tom? You're up early. You're never up early.",
+        "do": "talk",
+        "shot": "medium"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Two sugars.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Luca Hale",
+        "line": "Since I was twelve. What's wrong? Is it Nadia?",
+        "do": "talk_nervous",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Nadia's fine. I wanted to see you.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Luca Hale",
+        "line": "You never want to see me. You want to fix me.",
+        "do": "deny",
+        "shot": "close"
+       },
+       {
+        "who": "choice",
+        "line": "Luca is holding his coffee too tightly.",
+        "do": "idle",
+        "shot": "auto",
+        "options": [
+         {
+          "text": "\"Then I'll just see you. Drink your coffee.\"",
+          "set": "luca_trusted"
+         },
+         {
+          "text": "\"Who do you load for at night, Luca?\"",
+          "set": "luca_pushed"
+         }
+        ]
+       },
+       {
+        "who": "Luca Hale",
+        "line": "Yeah. Okay. It's good to see you, Tom. It is.",
+        "do": "talk_sad",
+        "shot": "close",
+        "if": "luca_trusted"
+       },
+       {
+        "who": "Luca Hale",
+        "line": "The port. Same as always. What kind of question is that?",
+        "do": "talk_angry",
+        "shot": "close",
+        "if": "luca_pushed"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "The kind you just answered.",
+        "do": "talk_sad",
+        "shot": "close",
+        "if": "luca_pushed"
+       },
+       {
+        "who": "Luca Hale",
+        "line": "I've got a shift.",
+        "do": "nervous",
+        "shot": "wide"
+       }
+      ]
+     }
+    ],
+    "ruth": [
+     {
+      "stage": "mission",
+      "time": "Behind the ice house · 07:05",
+      "weather": "rain",
+      "cast": [
+       "Tomas Hale",
+       "Ruth Calloway"
+      ],
+      "beats": [
+       {
+        "who": "Ruth Calloway",
+        "line": "Mr Hale. Ruth Calloway, Calder police. Don't run. My knees won't take it.",
+        "do": "talk",
+        "shot": "medium"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "I wasn't going to.",
+        "do": "listen",
+        "shot": "close"
+       },
+       {
+        "who": "Ruth Calloway",
+        "line": "Somebody copied a gate log, pulled a chip out of a weighbridge, and walked out of the harbour tower without a scratch.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Ruth Calloway",
+        "line": "Whoever you're working for, Mr Hale, they're going to get somebody killed.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "And if I came to you instead?",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Ruth Calloway",
+        "line": "Then I'd lose your evidence by lunchtime, and hate myself by tea. Not yet. Come back when it's big enough that they can't lose it.",
+        "do": "thoughtful",
+        "shot": "two"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "n": 6,
+   "title": "The Paymaster",
+   "setting": "Harrow fish market cold store · 04:00 · rain",
+   "synopsis": "Dima Rusk counts the Marrow Line's money in the back of a fish market before the traders arrive. He is a careful man with careful guards, and his ledger never leaves his coat.",
+   "objective": "Knock out Dima Rusk without raising the market, take his ledger, and leave by the quay.",
+   "twist": "Rusk's ledger lists payments to Luca -- and one entry marked 'insurance: the engineer'.",
+   "cutscenes": {
+    "intro": [
+     {
+      "stage": "mission",
+      "time": "Harrow fish market · 04:00",
+      "weather": "rain",
+      "cast": [
+       "Tomas Hale"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "Harrow fish market · cold store · 04:00",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.0
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Rusk. Grey hair, tweed, never sits with his back to a door. Put him down quietly.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "And the ledger?",
+        "do": "crouch",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Inside coat pocket. He sleeps with it, they say. Tonight he'll sleep with you standing over him.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       }
+      ]
+     }
+    ],
+    "outro": [
+     {
+      "stage": "dock",
+      "time": "Harrow quay · 05:20",
+      "weather": "rain",
+      "cast": [
+       "Tomas Hale",
+       "Luca Hale"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "Harrow quay · the end of a night shift",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.0
+       },
+       {
+        "who": "Luca Hale",
+        "line": "Tom? What are you doing down here at this hour?",
+        "do": "talk",
+        "shot": "medium"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "I could ask you the same.",
+        "do": "talk",
+        "shot": "over"
+       },
+       {
+        "who": "Luca Hale",
+        "line": "Shift ended. Some of us work for a living.",
+        "do": "shrug",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Who do you load for, Luca?",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Luca Hale",
+        "line": "The port. Same as always.",
+        "do": "deny",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Dima Rusk paid you eleven thousand this year. I've got the book.",
+        "do": "talk_angry",
+        "shot": "close"
+       },
+       {
+        "who": "Luca Hale",
+        "line": null,
+        "do": "nervous",
+        "shot": "close",
+        "hold": 2.0
+       },
+       {
+        "who": "Luca Hale",
+        "line": "It's fish. It's tax. Everybody down here does a bit on the side.",
+        "do": "talk_nervous",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "It isn't fish.",
+        "do": "talk_angry",
+        "shot": "close"
+       },
+       {
+        "who": "Luca Hale",
+        "line": "Then I don't want to know what it is. Stay out of it, Tom. For once in your life, stay out of something.",
+        "do": "talk_angry",
+        "shot": "medium"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "grieve",
+        "shot": "wide",
+        "hold": 2.0
+       }
+      ]
+     },
+     {
+      "stage": "safehouse",
+      "time": "Tanner Street · 06:10",
+      "weather": "clear",
+      "cast": [
+       "Tomas Hale",
+       "Iris Okafor"
+      ],
+      "beats": [
+       {
+        "who": "Iris Okafor",
+        "line": "One more line in his ledger. 'Insurance -- the engineer.' Paid to Anton Brask.",
+        "do": "documents",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "The engineer.",
+        "do": "listen",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "There's only one engineer on that list.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Then she doesn't go home tonight.",
+        "do": "talk_angry",
+        "shot": "two"
+       }
+      ]
+     }
+    ]
+   },
+   "kind": "stealth"
+  },
+  {
+   "n": 7,
+   "title": "Cold Chain",
+   "setting": "Polar Freight refrigerated warehouse · 02:30 · clear",
+   "synopsis": "Rusk's people know their paymaster was robbed and the warehouse is full of searchers. Anyone Tomas puts down has to be carried out of the light before the next patrol finds them.",
+   "objective": "Copy the refrigeration company's shipping records from the office terminal and leave by the loading bay. Leave no one where they will be found.",
+   "twist": "Sallow's security has a list of 'risks'. Nadia's name is at the top of it.",
+   "cutscenes": {
+    "intro": [
+     {
+      "stage": "mission",
+      "time": "Polar Freight · 02:30",
+      "weather": "clear",
+      "cast": [
+       "Tomas Hale"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "Polar Freight · refrigerated warehouse · 02:30",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.0
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "They know someone took the ledger. They're searching everything.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Then they'll find whoever I put down.",
+        "do": "crouch",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Not if you carry them. Out of the light, out of the way. A body in the light is an alarm.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       }
+      ]
+     }
+    ],
+    "outro": [
+     {
+      "stage": "safehouse",
+      "time": "A flat on Lisle Row · 05:00",
+      "weather": "rain",
+      "cast": [
+       "Tomas Hale",
+       "Nadia Hale",
+       "Iris Okafor"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "A safe flat on Lisle Row. One window, one door, one lamp.",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.5
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Three days. Maybe four. Then Calloway takes your statement and we put you somewhere better.",
+        "do": "talk",
+        "shot": "medium"
+       },
+       {
+        "who": "Nadia Hale",
+        "line": "It has a kettle. I've lived in worse.",
+        "do": "shrug",
+        "shot": "medium"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "I'll give you the room.",
+        "do": "walk",
+        "shot": "wide"
+       },
+       {
+        "who": "Nadia Hale",
+        "line": "You look like you haven't slept since September.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "I sleep. In the afternoons. Like a vampire.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Nadia Hale",
+        "line": "Come here.",
+        "do": "talk",
+        "shot": "two"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "I should have said no to her. In the kitchen. I should have said no.",
+        "do": "talk_sad",
+        "shot": "close"
+       },
+       {
+        "who": "Nadia Hale",
+        "line": "Then I'd have done it alone. And you'd have followed me anyway, badly, in a stolen boat.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "listen_sad",
+        "shot": "close",
+        "hold": 2.0
+       },
+       {
+        "who": "Nadia Hale",
+        "line": "Slack water's at ten to five tomorrow. Call me.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Whatever I'm doing.",
+        "do": "talk_sad",
+        "shot": "two"
+       }
+      ]
+     }
+    ]
+   },
+   "kind": "stealth"
+  },
+  {
+   "n": 8,
+   "title": "Lamplighters",
+   "setting": "Calder rail sidings · 01:15 · rain",
+   "synopsis": "The unscanned containers sit on siding three waiting for a night train. The yard is flooded with light for exactly this reason. Tomas has a pellet gun and a lot of lamps to put out.",
+   "objective": "Reach siding three and take the seal from the Marrow Line container, then leave by the culvert.",
+   "twist": "The container holds rifles, crated as machine parts, bound for the Marrow Line.",
+   "cutscenes": {
+    "intro": [
+     {
+      "stage": "mission",
+      "time": "Calder rail sidings · 01:15",
+      "weather": "rain",
+      "cast": [
+       "Tomas Hale"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "Calder rail sidings · 01:15",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.0
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "They lit this yard like a football pitch. There's no dark route to siding three.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Then I'll make one.",
+        "do": "crouch",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Every lamp you break makes noise. Break the right ones.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       }
+      ]
+     }
+    ],
+    "outro": [
+     {
+      "stage": "rooftop",
+      "time": "A water tower above the sidings · 02:40",
+      "weather": "rain",
+      "cast": [
+       "Tomas Hale"
+      ],
+      "beats": [
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "crouch",
+        "shot": "wide",
+        "hold": 2.0
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "What's in the crate?",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Rifles. Packed as pump housings. Hundreds of them.",
+        "do": "crouch",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Then this isn't smuggling any more. It's a war somewhere else, shipped from here.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       }
+      ]
+     },
+     {
+      "stage": "rooftop",
+      "time": "The same water tower · 04:49",
+      "weather": "rain",
+      "cast": [
+       "Tomas Hale",
+       "Nadia Hale"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "04:49. One minute to slack water.",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.0
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "You're early.",
+        "do": "phone",
+        "shot": "close"
+       },
+       {
+        "who": "Nadia Hale",
+        "line": "You're late. It's raining on your side too, I can hear it.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "It's always raining on my side.",
+        "do": "phone",
+        "shot": "close"
+       },
+       {
+        "who": "Nadia Hale",
+        "line": "Iris brought me a chocolate bar and a crossword. I think she likes me.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Everybody likes you. That's the problem with you.",
+        "do": "phone",
+        "shot": "close"
+       },
+       {
+        "who": "Nadia Hale",
+        "line": "Come and see me tomorrow. Bring a better crossword.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Tomorrow.",
+        "do": "phone",
+        "shot": "close"
+       },
+       {
+        "who": "Nadia Hale",
+        "line": "Tom. Whatever happens with Luca. He's still yours. You don't get to stop being his brother.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "phone",
+        "shot": "close",
+        "hold": 2.0
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Goodnight, Nadia.",
+        "do": "phone",
+        "shot": "wide"
+       }
+      ]
+     }
+    ]
+   },
+   "kind": "stealth"
+  },
+  {
+   "n": 9,
+   "title": "Blackout",
+   "setting": "Calder east substation · 00:40 · storm",
+   "synopsis": "Half of east Calder has gone dark in the storm, and Iris sends Tomas to the substation to prove it was switched off by hand. Inside there is no light at all -- only night vision and a draining battery.",
+   "objective": "Copy the switching log from the substation control room and leave by the cable trench.",
+   "twist": "The blackout was cover. While Tomas was in the dark, Sallow's men found the safe flat. Nadia is dead.",
+   "cutscenes": {
+    "intro": [
+     {
+      "stage": "mission",
+      "time": "East substation · 00:40",
+      "weather": "storm",
+      "cast": [
+       "Tomas Hale"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "Calder east substation · 00:40",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.0
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "East Calder's been dark for forty minutes. The grid company says storm. I say someone threw a switch.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Lisle Row is east Calder.",
+        "do": "crouch",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "I have two people on her door. Prove the switch and we hang it on him. Your goggles have a battery. Don't waste it.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "crouch",
+        "shot": "wide",
+        "hold": 1.5
+       }
+      ]
+     }
+    ],
+    "outro": [
+     {
+      "stage": "mission",
+      "time": "Cable trench · 02:05",
+      "weather": "storm",
+      "cast": [
+       "Tomas Hale"
+      ],
+      "beats": [
+       {
+        "who": "Tomas Hale",
+        "line": "Iris. The breakers were thrown at eleven fifty-eight. By hand. I've got it.",
+        "do": "phone",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "phone",
+        "shot": "close",
+        "hold": 2.5
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Iris?",
+        "do": "phone",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Tomas. Where are you.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "What's happened.",
+        "do": "phone",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Lisle Row. Somebody came in during the blackout. I'm so sorry. I am so sorry.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "grieve",
+        "shot": "wide",
+        "hold": 3.0
+       }
+      ]
+     },
+     {
+      "stage": "corridor",
+      "time": "Calder Infirmary · basement · 04:30",
+      "weather": "clear",
+      "cast": [
+       "Tomas Hale",
+       "Ruth Calloway"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "Calder Infirmary · 04:30",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.0
+       },
+       {
+        "who": "Ruth Calloway",
+        "line": "Mr Hale. I'm Inspector Calloway. I'm sorry to ask you to do this.",
+        "do": "talk",
+        "shot": "medium"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "grieve",
+        "shot": "close",
+        "hold": 2.5
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "It's her.",
+        "do": "talk_sad",
+        "shot": "close"
+       },
+       {
+        "who": "Ruth Calloway",
+        "line": "Her phone wasn't with her. Her bag, her coat, her purse. Not her phone.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Where is it.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Ruth Calloway",
+        "line": "Logged into evidence at central. Which means, in this city, it has about a day before it goes missing.",
+        "do": "talk_sad",
+        "shot": "close"
+       },
+       {
+        "who": "Ruth Calloway",
+        "line": "I didn't tell you that.",
+        "do": "listen",
+        "shot": "two"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "grieve",
+        "shot": "close",
+        "hold": 3.0
+       }
+      ]
+     },
+     {
+      "stage": "apartment",
+      "time": "Fenwick Street · 04:50",
+      "weather": "clear",
+      "cast": [
+       "Tomas Hale"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "04:50. Slack water.",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.0
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "grieve",
+        "shot": "wide",
+        "hold": 4.0
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "sit",
+        "shot": "close",
+        "hold": 4.0
+       }
+      ]
+     }
+    ]
+   },
+   "kind": "stealth"
+  },
+  {
+   "n": 10,
+   "title": "Evidence",
+   "setting": "Calder central police, evidence store · 03:30 · rain",
+   "synopsis": "The police evidence store, the night after. Nadia's phone is in a locker behind a door two officers never leave. Tomas has three noise makers and nothing left to lose.",
+   "objective": "Take Nadia's phone from the evidence store and leave by the car park.",
+   "twist": "The phone holds her last voicemail, her copy of the manifests -- and a photo of Iris meeting Anton Brask.",
+   "cutscenes": {
+    "intro": [
+     {
+      "stage": "cemetery",
+      "time": "Calder north cemetery · 14:00 the day before",
+      "weather": "rain",
+      "cast": [
+       "Tomas Hale",
+       "Luca Hale",
+       "Iris Okafor"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "Calder north cemetery.",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.5
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "umbrella",
+        "shot": "wide",
+        "hold": 4.0
+       },
+       {
+        "who": "Luca Hale",
+        "line": "Tom.",
+        "do": "umbrella",
+        "shot": "medium"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "You came.",
+        "do": "umbrella",
+        "shot": "close"
+       },
+       {
+        "who": "Luca Hale",
+        "line": "She was the only one in this family who ever told me I was any good at anything.",
+        "do": "talk_sad",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Who did you tell, Luca. About her.",
+        "do": "talk_angry",
+        "shot": "close"
+       },
+       {
+        "who": "Luca Hale",
+        "line": "Nobody. I swear to God, nobody. I didn't even know where she was.",
+        "do": "deny",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "grieve",
+        "shot": "close",
+        "hold": 2.0
+       },
+       {
+        "who": "Luca Hale",
+        "line": "I'm sorry. I'm so sorry.",
+        "do": "talk_sad",
+        "shot": "two"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Tomas. When you're ready. Not before.",
+        "do": "umbrella",
+        "shot": "wide"
+       }
+      ]
+     },
+     {
+      "stage": "mission",
+      "time": "Central police · 03:30",
+      "weather": "rain",
+      "cast": [
+       "Tomas Hale"
+      ],
+      "beats": [
+       {
+        "who": "Iris Okafor",
+        "line": "Two officers on the evidence door. They won't move for anything quiet.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Then I'll be loud somewhere else.",
+        "do": "crouch",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Tomas. We can still do this another way.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "There isn't another way. There's just tonight.",
+        "do": "crouch",
+        "shot": "close"
+       }
+      ]
+     }
+    ],
+    "outro": [
+     {
+      "stage": "apartment",
+      "time": "Fenwick Street · 05:00",
+      "weather": "rain",
+      "cast": [
+       "Tomas Hale"
+      ],
+      "beats": [
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "sit",
+        "shot": "wide",
+        "hold": 3.0
+       },
+       {
+        "who": "caption",
+        "line": "One new voicemail. Received 04:08, the night of the blackout.",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 4.0
+       },
+       {
+        "who": "Nadia Hale",
+        "line": "Hey. It's me. It's eight minutes past four, so I'm early, which you'll say is a first.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Nadia Hale",
+        "line": "The power's gone out. The whole street. Iris's men say it's the storm, it's nothing, go back to sleep.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Nadia Hale",
+        "line": "I was thinking about your dad's boat. You told me slack water was the only time the sea stopped asking you for anything.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Nadia Hale",
+        "line": "I think that's what we are. Me and you. The bit where nothing's pulling.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Nadia Hale",
+        "line": "Somebody's on the stairs. It'll be Iris's lot. Call me back. Whatever you're doing.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Nadia Hale",
+        "line": "I love you. That's... that's all. Bye.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "grieve",
+        "shot": "close",
+        "hold": 5.0
+       },
+       {
+        "who": "caption",
+        "line": "There is one more file on the phone. A photograph, taken from a car.",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.5
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "sit_talk",
+        "shot": "close",
+        "hold": 3.0
+       }
+      ]
+     }
+    ]
+   },
+   "kind": "stealth"
+  },
+  {
+   "n": 11,
+   "title": "Searchlights",
+   "setting": "Kell Point shipbreakers' yard · 02:00 · rain",
+   "synopsis": "The photo shows Iris getting out of Anton Brask's car at Kell Point, where the Marrow Line cuts up old ships. Tomas goes without telling her. Brask's men walk the yard with flashlights.",
+   "objective": "Copy Brask's phone records from the yard office and leave by the beach.",
+   "twist": "The safehouse address was sent to Brask from the Lantern Office's own line, the night Nadia died.",
+   "cutscenes": {
+    "intro": [
+     {
+      "stage": "pier",
+      "time": "Kell Point · 02:00",
+      "weather": "rain",
+      "cast": [
+       "Tomas Hale"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "Kell Point shipbreakers' yard · 02:00",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.0
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Iris. I'm going off comms tonight.",
+        "do": "phone",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Tomas, wait. Where are you going?",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "phone",
+        "shot": "close",
+        "hold": 2.0
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "crouch",
+        "shot": "wide",
+        "hold": 2.0
+       }
+      ]
+     }
+    ],
+    "outro": [
+     {
+      "stage": "pier",
+      "time": "The beach below Kell Point · 03:30",
+      "weather": "rain",
+      "cast": [
+       "Tomas Hale"
+      ],
+      "beats": [
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "documents",
+        "shot": "close",
+        "hold": 3.0
+       },
+       {
+        "who": "caption",
+        "line": "23:41, the night of the blackout. From: Lantern Office. To: A. Brask. '14 Lisle Row, second floor.'",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 5.0
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "grieve",
+        "shot": "wide",
+        "hold": 4.0
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "No.",
+        "do": "talk_sad",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "grieve",
+        "shot": "close",
+        "hold": 3.0
+       }
+      ]
+     }
+    ]
+   },
+   "kind": "stealth"
+  },
+  {
+   "n": 12,
+   "title": "The Tail",
+   "setting": "Calder old town, the night market to the ferry steps · 22:30 · clear",
+   "synopsis": "Iris has a meeting tonight she hasn't told Tomas about. He follows her through the night market to see who she meets -- without losing her, and without her ever knowing he is there.",
+   "objective": "Tail Iris Okafor through the market to her meeting without losing her or being seen, then leave by the ferry steps.",
+   "twist": "Iris meets no one. She comes to the ferry steps to be found, because she knew he would follow her.",
+   "cutscenes": {
+    "intro": [
+     {
+      "stage": "mission",
+      "time": "The night market · 22:30",
+      "weather": "clear",
+      "cast": [
+       "Tomas Hale"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "Calder old town · the night market · 22:30",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.0
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "look_around",
+        "shot": "wide",
+        "hold": 2.0
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "She taught me how to do this. Every trick I know, she knows.",
+        "do": "crouch",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Stay back. Stay dark. Don't lose her.",
+        "do": "crouch",
+        "shot": "close"
+       }
+      ]
+     }
+    ],
+    "outro": [
+     {
+      "stage": "rooftop",
+      "time": "The ferry steps · 23:40",
+      "weather": "rain",
+      "cast": [
+       "Tomas Hale",
+       "Iris Okafor"
+      ],
+      "beats": [
+       {
+        "who": "Iris Okafor",
+        "line": "You can come out. I've known since the fish stall.",
+        "do": "talk",
+        "shot": "medium"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "You sent them her address.",
+        "do": "talk_angry",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Yes.",
+        "do": "listen_sad",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Say why.",
+        "do": "talk_angry",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Daniel. My son. Six weeks ago he was arrested at work with rifles in his locker that he had never seen.",
+        "do": "talk_sad",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Brask came to my door the same night. An address for my son's life. That was the price.",
+        "do": "talk_sad",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "He swore they would only move her. Frighten her. Lose the evidence. He swore.",
+        "do": "talk_sad",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "And you believed him.",
+        "do": "talk_angry",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "I needed to.",
+        "do": "grieve",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "grieve",
+        "shot": "wide",
+        "hold": 3.0
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Sallow still has my son. He'll have your brother next. You can hate me and still need me, Tomas. Most people manage both.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Where's Luca.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "On his crane. Brask is going to clean up everyone who loaded those guns. Tonight.",
+        "do": "talk_nervous",
+        "shot": "close"
+       },
+       {
+        "who": "choice",
+        "line": "Iris is waiting for you to say something.",
+        "do": "idle",
+        "shot": "auto",
+        "options": [
+         {
+          "text": "\"You'll finish this with me. Then you'll answer for it.\"",
+          "set": "kept_iris"
+         },
+         {
+          "text": "\"Get me to Luca. After that, I never want to see you again.\"",
+          "set": "cut_iris"
+         }
+        ]
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Then I'll answer for it. Go. He's on crane forty.",
+        "do": "talk_sad",
+        "shot": "close",
+        "if": "kept_iris"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "That's fair. That's more than fair. He's on crane forty. Go.",
+        "do": "listen_sad",
+        "shot": "close",
+        "if": "cut_iris"
+       }
+      ]
+     }
+    ]
+   },
+   "kind": "stealth"
+  },
+  {
+   "n": 13,
+   "title": "Crane Forty",
+   "setting": "Container crane 40, Calder terminal · 03:00 · storm",
+   "synopsis": "Brask's men are already on the terminal and the alarm is already up. Tomas has to get to the top of crane forty, get his brother down, and get out by the water stairs before Brask closes the terminal.",
+   "objective": "Reach Luca at the foot of crane forty, then escape by the water stairs before the clock runs out.",
+   "twist": "Luca chooses his brother: he will testify that he loaded the rifles, and on whose orders.",
+   "cutscenes": {
+    "intro": [
+     {
+      "stage": "crane",
+      "time": "Crane forty · the cab · 03:00",
+      "weather": "storm",
+      "cast": [
+       "Luca Hale"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "Crane forty · forty metres up · 03:00",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.0
+       },
+       {
+        "who": "Luca Hale",
+        "line": null,
+        "do": "nervous",
+        "shot": "wide",
+        "hold": 2.0
+       },
+       {
+        "who": "Luca Hale",
+        "line": "Come on, come on, pick up...",
+        "do": "phone",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "I'm here. Look down.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Luca Hale",
+        "line": "There are men on the quay, Tom. With torches. They're not ours.",
+        "do": "phone",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Get to the bottom of the ladder. Don't run until I tell you.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       }
+      ]
+     },
+     {
+      "stage": "mission",
+      "time": "Calder terminal · 03:02",
+      "weather": "storm",
+      "cast": [
+       "Tomas Hale"
+      ],
+      "beats": [
+       {
+        "who": "Iris Okafor",
+        "line": "Brask has the gates. The whole terminal's on alert. You have minutes, not hours.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Then stop talking.",
+        "do": "crouch",
+        "shot": "close"
+       }
+      ]
+     }
+    ],
+    "outro": [
+     {
+      "stage": "dock",
+      "time": "The water stairs · 03:20",
+      "weather": "storm",
+      "cast": [
+       "Tomas Hale",
+       "Luca Hale"
+      ],
+      "beats": [
+       {
+        "who": "Luca Hale",
+        "line": null,
+        "do": "nervous",
+        "shot": "wide",
+        "hold": 2.0
+       },
+       {
+        "who": "Luca Hale",
+        "line": "They were going to kill me. Brask. For loading a crane.",
+        "do": "talk_nervous",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "For knowing what was in it.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Luca Hale",
+        "line": "Was it them? Nadia? Was it them?",
+        "do": "talk_sad",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Yes.",
+        "do": "talk_sad",
+        "shot": "close"
+       },
+       {
+        "who": "Luca Hale",
+        "line": null,
+        "do": "grieve",
+        "shot": "close",
+        "hold": 3.0
+       },
+       {
+        "who": "Luca Hale",
+        "line": "What do you need.",
+        "do": "talk_sad",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "A witness. Under his own name. In a courtroom. You know what that does to you.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Luca Hale",
+        "line": "It puts me in prison.",
+        "do": "listen_sad",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Probably.",
+        "do": "talk_sad",
+        "shot": "close"
+       },
+       {
+        "who": "Luca Hale",
+        "line": "She'd have done it.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Luca Hale",
+        "line": "OK. OK. I'll do it.",
+        "do": "talk_sad",
+        "shot": "two"
+       },
+       {
+        "who": "Luca Hale",
+        "line": "You tried to tell me at the market. I should have listened.",
+        "do": "talk_sad",
+        "shot": "close",
+        "if": "luca_pushed"
+       },
+       {
+        "who": "Luca Hale",
+        "line": "You let me lie to you at the market. You shouldn't have, Tom.",
+        "do": "talk_sad",
+        "shot": "close",
+        "if": "luca_trusted"
+       },
+       {
+        "who": "Luca Hale",
+        "line": "Tom. Brask's men were talking on the quay. The Corvina sails at midnight.",
+        "do": "talk_nervous",
+        "shot": "close"
+       },
+       {
+        "who": "Luca Hale",
+        "line": "There's a kid in her forward hold. Customs uniform.",
+        "do": "talk_nervous",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Daniel.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Luca Hale",
+        "line": "You're going on that ship, aren't you.",
+        "do": "talk_sad",
+        "shot": "two"
+       }
+      ]
+     }
+    ]
+   },
+   "kind": "combat"
+  },
+  {
+   "n": 14,
+   "title": "The Marrow Line",
+   "setting": "The freighter Corvina, at anchor in the roads · 02:40 · rain",
+   "synopsis": "The rifles and Daniel Okafor are aboard the Corvina at anchor, waiting for the storm. Tomas boards from the water to copy her manifest -- and doesn't get off.",
+   "objective": "Copy the Corvina's manifest on the bridge, find where Daniel is held, and get into the forward hold before she sails.",
+   "twist": "She sails with Tomas still aboard.",
+   "cutscenes": {
+    "intro": [
+     {
+      "stage": "pier",
+      "time": "Calder roads · 23:30",
+      "weather": "rain",
+      "cast": [
+       "Tomas Hale",
+       "Iris Okafor"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "Calder roads. The Corvina rides at anchor.",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.5
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "He's on that ship. My son is on that ship.",
+        "do": "talk_sad",
+        "shot": "medium"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Then so am I.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "If she sails with you aboard, I can't reach you. Nobody can.",
+        "do": "talk_nervous",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Nobody could reach Nadia either.",
+        "do": "talk_sad",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "I'm not doing this to be forgiven.",
+        "do": "listen_sad",
+        "shot": "close",
+        "if": "kept_iris"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "I know. Neither am I.",
+        "do": "talk",
+        "shot": "close",
+        "if": "kept_iris"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "When this is done you'll never see me again. You said so. I'm holding you to it.",
+        "do": "talk_sad",
+        "shot": "close",
+        "if": "cut_iris"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Good.",
+        "do": "talk",
+        "shot": "close",
+        "if": "cut_iris"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Swim quietly, Tomas.",
+        "do": "talk",
+        "shot": "two"
+       }
+      ]
+     }
+    ],
+    "outro": [
+     {
+      "stage": "ship_hold",
+      "time": "The Corvina, forward hold · 00:40",
+      "weather": "rain",
+      "cast": [
+       "Tomas Hale"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "00:40. The Corvina weighs anchor.",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.5
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "crouch",
+        "shot": "wide",
+        "hold": 2.0
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Tomas, she's moving. She's moving -- get off, get off now --",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true,
+        "mood": "afraid"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "He isn't here, Iris. They moved him aft.",
+        "do": "phone",
+        "shot": "close",
+        "mood": "whisper"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Tomas --",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "I'll bring him home.",
+        "do": "phone",
+        "shot": "close",
+        "mood": "whisper"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "crouch",
+        "shot": "close",
+        "hold": 2.5
+       }
+      ]
+     },
+     {
+      "stage": "ship_deck",
+      "time": "The Corvina · 01:15",
+      "weather": "storm",
+      "cast": [
+       "Captain Orlen"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "Calder falls away astern.",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.0
+       },
+       {
+        "who": "Captain Orlen",
+        "line": "Storm's coming in off the cape. We'll run before it. Double the lashings on the forward stack.",
+        "do": "talk",
+        "shot": "medium"
+       },
+       {
+        "who": "Captain Orlen",
+        "line": null,
+        "do": "look_around",
+        "shot": "wide",
+        "hold": 2.5
+       }
+      ]
+     }
+    ]
+   },
+   "kind": "stealth"
+  },
+  {
+   "n": 15,
+   "title": "Open Water",
+   "kind": "set-piece",
+   "setting": "The freighter Corvina, off the cape in a gale · 03:10 · storm",
+   "synopsis": "Two nights out, in the worst of the storm, Tomas comes up out of the hold to find Daniel -- and the forward hatch tears open. The Corvina starts to go down with the rifles in her.",
+   "objective": "Free Daniel, then reach the lifeboat before the ship goes under.",
+   "twist": "The captain sees them go, and lets them.",
+   "cutscenes": {
+    "intro": [
+     {
+      "stage": "ship_hold",
+      "time": "The Corvina, forward hold · two nights out",
+      "weather": "storm",
+      "cast": [
+       "Tomas Hale"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "Two nights at sea.",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.0
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "crouch",
+        "shot": "wide",
+        "hold": 2.0
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Tomas -- if you can hear this -- I can't --",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true,
+        "mood": "afraid"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Iris? Iris.",
+        "do": "phone",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "phone",
+        "shot": "close",
+        "hold": 2.0
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Nothing. Just the sea.",
+        "do": "talk_sad",
+        "shot": "close",
+        "mood": "whisper"
+       }
+      ]
+     },
+     {
+      "stage": "ship_deck",
+      "time": "The bridge wing · 03:05",
+      "weather": "storm",
+      "cast": [
+       "Captain Orlen"
+      ],
+      "beats": [
+       {
+        "who": "Halden Voss",
+        "line": "Captain. My cargo?",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Captain Orlen",
+        "line": "Lashed and dry. The boy too. Two days to Salvadra if this lets up.",
+        "do": "phone",
+        "shot": "medium"
+       },
+       {
+        "who": "Halden Voss",
+        "line": "If the boy becomes a difficulty, the sea is very large, Captain.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Captain Orlen",
+        "line": null,
+        "do": "phone",
+        "shot": "close",
+        "hold": 2.5
+       },
+       {
+        "who": "Captain Orlen",
+        "line": "I've buried men at sea, Mr Voss. I've never thrown one in.",
+        "do": "talk",
+        "shot": "close",
+        "mood": "angry"
+       },
+       {
+        "who": "Halden Voss",
+        "line": "There's a first time for most things. Good night.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Captain Orlen",
+        "line": null,
+        "do": "thoughtful",
+        "shot": "wide",
+        "hold": 2.0
+       }
+      ]
+     }
+    ],
+    "outro": [
+     {
+      "stage": "ship_deck",
+      "time": "The bridge wing · 03:40",
+      "weather": "storm",
+      "cast": [
+       "Captain Orlen"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "The Corvina has a minute left.",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.0
+       },
+       {
+        "who": "Captain Orlen",
+        "line": "Lifeboat two's away. Two men in her. The boy and the one from the hold.",
+        "do": "look_around",
+        "shot": "medium"
+       },
+       {
+        "who": "Captain Orlen",
+        "line": null,
+        "do": "thoughtful",
+        "shot": "close",
+        "hold": 2.0
+       },
+       {
+        "who": "Captain Orlen",
+        "line": "No light on them. Let them go. The sea can have the rest of it.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Captain Orlen",
+        "line": null,
+        "do": "look_around",
+        "shot": "wide",
+        "hold": 3.0
+       }
+      ]
+     },
+     {
+      "stage": "pier",
+      "time": "A beach below Salvadra · dawn",
+      "weather": "dawn",
+      "cast": [
+       "Tomas Hale",
+       "Daniel Okafor"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "Salvadra. Three hundred miles south.",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 4.0
+       },
+       {
+        "who": "Daniel Okafor",
+        "line": "Where are we?",
+        "do": "talk_nervous",
+        "shot": "medium"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Somewhere that sells rifles.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Daniel Okafor",
+        "line": "You came for me. You don't even know me.",
+        "do": "talk_sad",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "I know your mother.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Daniel Okafor",
+        "line": "Is that a good thing?",
+        "do": "listen",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "look_around",
+        "shot": "close",
+        "hold": 2.0
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Ask me when we're home.",
+        "do": "talk_sad",
+        "shot": "two"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "n": 16,
+   "title": "Salvadra",
+   "kind": "hub",
+   "setting": "Salvadra old town · 20:30 · clear",
+   "synopsis": "Nothing but wet clothes and a customs badge. A café owner gives them a room; a journalist who has been hunting the Marrow Line for two years gives them a way in. The town is beautiful and it is for sale.",
+   "objective": "Find where the rifles go next, and find Dima Rusk.",
+   "twist": "Rusk is in Salvadra, two streets away, paying Voss's local man.",
+   "cutscenes": {
+    "intro": [
+     {
+      "stage": "cafe",
+      "time": "Café Arros · 19:00",
+      "weather": "clear",
+      "cast": [
+       "Tomas Hale",
+       "Daniel Okafor",
+       "Benny Arros"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "Salvadra.",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.0
+       },
+       {
+        "who": "Benny Arros",
+        "line": "You came out of the sea with nothing and a policeman's badge. I don't want to know which of you is the policeman.",
+        "do": "talk",
+        "shot": "medium",
+        "mood": "warm"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Neither of us, now.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Benny Arros",
+        "line": "Good. Upstairs. There is soup. There is a shower that works if you are kind to it.",
+        "do": "talk",
+        "shot": "close",
+        "mood": "warm"
+       },
+       {
+        "who": "Daniel Okafor",
+        "line": "Why are you helping us?",
+        "do": "talk_nervous",
+        "shot": "close"
+       },
+       {
+        "who": "Benny Arros",
+        "line": "Because the ship you came on killed my nephew's village. Not the ship. What was in it.",
+        "do": "talk_sad",
+        "shot": "close"
+       },
+       {
+        "who": "Benny Arros",
+        "line": null,
+        "do": "thoughtful",
+        "shot": "wide",
+        "hold": 2.0
+       }
+      ]
+     },
+     {
+      "stage": "oldtown",
+      "time": "Rua das Flores · 20:20",
+      "weather": "clear",
+      "cast": [
+       "Tomas Hale",
+       "Mira Castell"
+      ],
+      "beats": [
+       {
+        "who": "Mira Castell",
+        "line": "The Corvina. Benny says you were on her. Nobody is ever on her twice.",
+        "do": "talk",
+        "shot": "medium"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Who are you?",
+        "do": "listen",
+        "shot": "close"
+       },
+       {
+        "who": "Mira Castell",
+        "line": "Mira Castell. I write about Halden Voss for a paper nobody reads, and he has me followed for it, so he reads it.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Voss.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Mira Castell",
+        "line": "He owns the Marrow Line. The ships, the trucks, the train over the Varga pass. And a little island where nobody can hear anything.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Mira Castell",
+        "line": "Your harbour commissioner isn't the top of anything, Mr Hale. He's a customer.",
+        "do": "talk",
+        "shot": "two"
+       }
+      ]
+     }
+    ],
+    "outro": [
+     {
+      "stage": "oldtown",
+      "time": "Rua das Flores · 23:10",
+      "weather": "clear",
+      "cast": [
+       "Tomas Hale",
+       "Mira Castell",
+       "Daniel Okafor"
+      ],
+      "beats": [
+       {
+        "who": "Mira Castell",
+        "line": "Rusk is at the Miramar, room nine. Tomorrow night he pays Voss's man at the night market.",
+        "do": "talk",
+        "shot": "medium"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Then tomorrow night I'll be at the night market.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Daniel Okafor",
+        "line": "My mother's voice. She sounded a hundred years old.",
+        "do": "talk_sad",
+        "shot": "close",
+        "if": "daniel_called"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "She'll get younger.",
+        "do": "talk",
+        "shot": "close",
+        "if": "daniel_called"
+       },
+       {
+        "who": "Daniel Okafor",
+        "line": "She still thinks I'm in a cell. Every night I don't call, she thinks it.",
+        "do": "talk_sad",
+        "shot": "close",
+        "if": "daniel_waits"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Every night you don't call, Sallow doesn't know where you are.",
+        "do": "talk",
+        "shot": "close",
+        "if": "daniel_waits"
+       },
+       {
+        "who": "Mira Castell",
+        "line": "Rusk knows your face, Mr Hale. When he sees you, he will run.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Good. I used to be fast.",
+        "do": "shrug",
+        "shot": "two"
+       }
+      ]
+     }
+    ]
+   },
+   "talks": {
+    "mira": [
+     {
+      "stage": "mission",
+      "time": "Rua das Flores · 20:40",
+      "weather": "clear",
+      "cast": [
+       "Tomas Hale",
+       "Mira Castell"
+      ],
+      "beats": [
+       {
+        "who": "Mira Castell",
+        "line": "The trucks load at the old customs quay at night and go up to the rail yard at Varga.",
+        "do": "talk",
+        "shot": "medium"
+       },
+       {
+        "who": "Mira Castell",
+        "line": "From Varga a train takes them over the pass to the border, and then to whoever is losing a war this year.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "You've seen the trucks?",
+        "do": "listen",
+        "shot": "close"
+       },
+       {
+        "who": "Mira Castell",
+        "line": "I have seen everything, and printed half of it. Ask Tome on the harbour wall. He counts them.",
+        "do": "talk",
+        "shot": "two"
+       }
+      ]
+     }
+    ],
+    "tome": [
+     {
+      "stage": "mission",
+      "time": "The harbour wall · 21:00",
+      "weather": "clear",
+      "cast": [
+       "Tomas Hale",
+       "Tome Ruas"
+      ],
+      "beats": [
+       {
+        "who": "Tome Ruas",
+        "line": "Eleven trucks last Friday. Long crates. Too heavy for fish, too careful for furniture.",
+        "do": "talk",
+        "shot": "medium"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Where do they go?",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Tome Ruas",
+        "line": "Up the hill road. To the trains. Everything goes to the trains.",
+        "do": "thoughtful",
+        "shot": "close"
+       },
+       {
+        "who": "Tome Ruas",
+        "line": "My son drives one. He doesn't ask. Nobody here asks. That is how you keep a son.",
+        "do": "talk_sad",
+        "shot": "two"
+       }
+      ]
+     }
+    ],
+    "daniel": [
+     {
+      "stage": "mission",
+      "time": "Café Arros, upstairs · 21:30",
+      "weather": "clear",
+      "cast": [
+       "Tomas Hale",
+       "Daniel Okafor"
+      ],
+      "beats": [
+       {
+        "who": "Daniel Okafor",
+        "line": "Benny has a phone. I could call her. Just to say I'm not dead.",
+        "do": "talk_nervous",
+        "shot": "medium"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Sallow has the Lantern Office watched. Every call that goes there, Brask hears.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Daniel Okafor",
+        "line": "She gave your wife's address away for me. She should at least know it worked.",
+        "do": "talk_sad",
+        "shot": "close"
+       },
+       {
+        "who": "choice",
+        "line": "Daniel is holding Benny's phone.",
+        "do": "idle",
+        "shot": "auto",
+        "options": [
+         {
+          "text": "\"Call her. She should hear it from you.\"",
+          "set": "daniel_called"
+         },
+         {
+          "text": "\"Not yet. If Sallow hears you're alive, he'll use her to find you.\"",
+          "set": "daniel_waits"
+         }
+        ]
+       },
+       {
+        "who": "Daniel Okafor",
+        "line": "Mum? Mum, it's me. No -- no, I'm all right. I'm all right.",
+        "do": "phone",
+        "shot": "close",
+        "if": "daniel_called"
+       },
+       {
+        "who": "Daniel Okafor",
+        "line": "Okay. Not yet. But when we're home, I'm the one who tells her.",
+        "do": "talk_sad",
+        "shot": "close",
+        "if": "daniel_waits"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "n": 17,
+   "title": "The White City",
+   "kind": "chase",
+   "setting": "Salvadra old town, the night market to the cathedral steps · 22:00 · clear",
+   "synopsis": "Rusk sees Tomas across the night market and runs -- through the stalls, down the lanes, along the lime-washed walls of a town he knows better than Tomas does -- to a car at the cathedral steps. Mira pulls up in a hire car, and the chase goes out along the coast road.",
+   "objective": "Keep Dima Rusk in sight to his car, then run his car off the coast road.",
+   "talks": {
+    "car": [
+     {
+      "stage": "oldtown",
+      "time": "The cathedral steps · 22:06",
+      "weather": "clear",
+      "cast": [
+       "Tomas Hale",
+       "Mira Castell"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "The cathedral steps. Rusk's car is already moving.",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.0
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "look_around",
+        "shot": "wide",
+        "hold": 1.2
+       },
+       {
+        "who": "Mira Castell",
+        "line": "Get in! Get in -- he's taking the coast road!",
+        "do": "talk_angry",
+        "shot": "medium",
+        "mood": "shout"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Shift over. I'm driving.",
+        "do": "talk_angry",
+        "shot": "close"
+       },
+       {
+        "who": "Mira Castell",
+        "line": "It's a hire car, Tomas. Bring it back with all its doors.",
+        "do": "talk_nervous",
+        "shot": "close",
+        "mood": "afraid"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "No promises.",
+        "do": "talk",
+        "shot": "close"
+       }
+      ]
+     }
+    ]
+   },
+   "twist": "Sallow doesn't buy from Voss. Voss owns him.",
+   "cutscenes": {
+    "intro": [
+     {
+      "stage": "market",
+      "time": "The night market · 21:55",
+      "weather": "clear",
+      "cast": [
+       "Tomas Hale",
+       "Dima Rusk"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "The night market.",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.0
+       },
+       {
+        "who": "Dima Rusk",
+        "line": null,
+        "do": "documents",
+        "shot": "medium",
+        "hold": 2.0
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "look_around",
+        "shot": "close",
+        "hold": 1.5
+       },
+       {
+        "who": "Dima Rusk",
+        "line": "You.",
+        "do": "talk_nervous",
+        "shot": "close",
+        "mood": "afraid"
+       },
+       {
+        "who": "Dima Rusk",
+        "line": null,
+        "do": "nervous",
+        "shot": "wide",
+        "hold": 1.0
+       }
+      ]
+     }
+    ],
+    "outro": [
+     {
+      "stage": "cafe",
+      "time": "Café Arros, the back room · 23:30",
+      "weather": "clear",
+      "cast": [
+       "Tomas Hale",
+       "Dima Rusk",
+       "Mira Castell"
+      ],
+      "beats": [
+       {
+        "who": "Dima Rusk",
+        "line": "You've ruined a perfectly good jacket. Do you know how hard tweed is to find in this heat?",
+        "do": "sit_talk",
+        "shot": "medium"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "The rifles.",
+        "do": "talk_angry",
+        "shot": "close"
+       },
+       {
+        "who": "Dima Rusk",
+        "line": "Friday. The night train over the Varga pass. Forty wagons of tractor parts that will never see a field.",
+        "do": "sit_talk",
+        "shot": "close"
+       },
+       {
+        "who": "Mira Castell",
+        "line": "And the money? Sallow's money?",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Dima Rusk",
+        "line": "Sallow's money goes the other way, journalist. Voss pays him. Voss pays everybody. Sallow is a customer who forgot he was being sold.",
+        "do": "sit_talk",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "And Brask?",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Dima Rusk",
+        "line": "Ah. Anton is Voss's man. Always was. Every customer gets a minder.",
+        "do": "sit_talk",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "grieve",
+        "shot": "close",
+        "hold": 2.5
+       },
+       {
+        "who": "Dima Rusk",
+        "line": "You didn't know. I'm sorry. Truly. I only count the money.",
+        "do": "talk_sad",
+        "shot": "two"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "n": 18,
+   "title": "Varga Pass",
+   "kind": "combat",
+   "setting": "The rail yard at the top of the Varga pass · 02:30 · snow",
+   "synopsis": "The night train stops at the top of the pass to change engines. Voss's mercenaries guard the rifle wagons. Mira's contact in the border police is waiting in a siding -- if somebody throws the points.",
+   "objective": "Photograph the rifle wagons' serial plates, throw the points into the police siding, and get clear.",
+   "twist": "Voss is warned by noon -- and he knows exactly who to blame.",
+   "cutscenes": {
+    "intro": [
+     {
+      "stage": "train",
+      "time": "The night train to Varga · 01:10",
+      "weather": "snow",
+      "cast": [
+       "Tomas Hale",
+       "Mira Castell"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "The night train. Three hours to the pass.",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.5
+       },
+       {
+        "who": "Mira Castell",
+        "line": "My brother drove an ambulance in the north. Four years ago. The rifles came over this pass.",
+        "do": "sit_talk",
+        "shot": "medium"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "I'm sorry.",
+        "do": "sit",
+        "shot": "close"
+       },
+       {
+        "who": "Mira Castell",
+        "line": "Everybody is sorry. I wanted to be useful. So I write it all down, and nobody reads it.",
+        "do": "sit_talk",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "My wife wrote it all down too.",
+        "do": "sit",
+        "shot": "close",
+        "mood": "sad"
+       },
+       {
+        "who": "Mira Castell",
+        "line": "And?",
+        "do": "sit_talk",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "And they read it.",
+        "do": "sit",
+        "shot": "close",
+        "mood": "sad"
+       },
+       {
+        "who": "Mira Castell",
+        "line": null,
+        "do": "sit",
+        "shot": "close",
+        "hold": 2.5
+       },
+       {
+        "who": "Mira Castell",
+        "line": "Then let's make them read mine.",
+        "do": "sit_talk",
+        "shot": "two"
+       }
+      ]
+     }
+    ],
+    "outro": [
+     {
+      "stage": "mountain",
+      "time": "The police siding · 04:15",
+      "weather": "snow",
+      "cast": [
+       "Tomas Hale",
+       "Mira Castell"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "Forty wagons. Nine thousand rifles.",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.5
+       },
+       {
+        "who": "Mira Castell",
+        "line": "Every serial plate. Every wagon. They can't lose this, Tomas. It's too big to lose.",
+        "do": "talk",
+        "shot": "medium",
+        "mood": "warm"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Somebody once told me to come back when it was too big.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Mira Castell",
+        "line": "Voss will know by noon.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Then I'll see him before lunch.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Mira Castell",
+        "line": "Isla Morrow. Tome will take you. He won't like it.",
+        "do": "talk",
+        "shot": "two"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "n": 19,
+   "title": "Isla Morrow",
+   "kind": "stealth",
+   "setting": "Halden Voss's villa, Isla Morrow · 19:40 · dusk",
+   "synopsis": "Voss's island: a stone terrace over the sea, bodyguards in suits, and a study where the Marrow Line keeps the only honest books it has -- every payment, every port, every Victor Sallow.",
+   "objective": "Copy Voss's ledger from his study, then face him.",
+   "twist": "It was Brask, not Sallow, who decided Nadia had to die.",
+   "cutscenes": {
+    "intro": [
+     {
+      "stage": "ferry",
+      "time": "Tome's boat, off Isla Morrow · 19:20",
+      "weather": "dusk",
+      "cast": [
+       "Tomas Hale",
+       "Tome Ruas"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "Isla Morrow.",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.0
+       },
+       {
+        "who": "Tome Ruas",
+        "line": "Rich men's island. I don't go closer than this.",
+        "do": "talk",
+        "shot": "medium"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "You don't have to.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Tome Ruas",
+        "line": "My son drives the trucks. If you finish this, he drives fish.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "If I finish this.",
+        "do": "look_around",
+        "shot": "close"
+       },
+       {
+        "who": "Tome Ruas",
+        "line": "Swim quietly. The water carries.",
+        "do": "talk",
+        "shot": "two"
+       }
+      ]
+     }
+    ],
+    "outro": [
+     {
+      "stage": "ferry",
+      "time": "Tome's boat · 21:10",
+      "weather": "dusk",
+      "cast": [
+       "Tomas Hale",
+       "Mira Castell",
+       "Halden Voss"
+      ],
+      "beats": [
+       {
+        "who": "Mira Castell",
+        "line": "He's worth more alive than anything you could have done to him.",
+        "do": "talk",
+        "shot": "medium",
+        "if": "voss_taken"
+       },
+       {
+        "who": "Halden Voss",
+        "line": "You'll find, Ms Castell, that I am worth a great deal in every condition.",
+        "do": "sit_talk",
+        "shot": "close",
+        "if": "voss_taken"
+       },
+       {
+        "who": "Mira Castell",
+        "line": "Was that for her?",
+        "do": "talk_sad",
+        "shot": "medium",
+        "if": "voss_dead"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "I don't know who it was for.",
+        "do": "grieve",
+        "shot": "close",
+        "if": "voss_dead"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Tomas? Tomas, can you hear me? Thank God.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Sallow's loading everything left in dry dock nine onto the Pelican. Tonight, in the surge.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Brask is opening the storm barrier to get her out before Calloway's warrant. Come home.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Iris. Brask was Voss's man. Brask chose the stairs.",
+        "do": "phone",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Then come home and make him answer for it.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true,
+        "mood": "angry"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "look_around",
+        "shot": "wide",
+        "hold": 2.5
+       }
+      ]
+     }
+    ]
+   },
+   "talks": {
+    "voss": [
+     {
+      "stage": "mission",
+      "time": "Voss's study · 20:40",
+      "weather": "dusk",
+      "cast": [
+       "Tomas Hale",
+       "Halden Voss"
+      ],
+      "beats": [
+       {
+        "who": "Halden Voss",
+        "line": "Mr Hale. You came out of the sea. Orlen always did have a soft heart.",
+        "do": "talk",
+        "shot": "medium"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "You knew my name.",
+        "do": "listen",
+        "shot": "close"
+       },
+       {
+        "who": "Halden Voss",
+        "line": "I knew your wife's. An engineer who reads load tables. A rare and inconvenient woman.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Sallow sent them up her stairs.",
+        "do": "talk_angry",
+        "shot": "close"
+       },
+       {
+        "who": "Halden Voss",
+        "line": "Victor wanted her quiet. Victor wanted everyone quiet. Anton wanted her gone, and Anton works for me.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Halden Voss",
+        "line": "I didn't stop him. I want to be honest with you about that. It was efficient.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "grieve",
+        "shot": "close",
+        "hold": 2.5
+       },
+       {
+        "who": "choice",
+        "line": "The gun is in your hand. Voss doesn't look away.",
+        "do": "idle",
+        "shot": "auto",
+        "options": [
+         {
+          "text": "\"You're coming back to Calder. You'll say that in a courtroom.\"",
+          "set": "voss_taken"
+         },
+         {
+          "text": "Pull the trigger.",
+          "set": "voss_dead"
+         }
+        ]
+       },
+       {
+        "who": "Halden Voss",
+        "line": "You'll never get me off this island.",
+        "do": "talk",
+        "shot": "close",
+        "if": "voss_taken"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Watch me.",
+        "do": "talk_angry",
+        "shot": "close",
+        "if": "voss_taken"
+       },
+       {
+        "who": "caption",
+        "line": "A single shot, out over the water.",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.5,
+        "if": "voss_dead"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "n": 20,
+   "title": "Storm Wall",
+   "setting": "Calder flood barrier control station · 01:00 · storm",
+   "synopsis": "The storm surge closes the flood barrier tonight -- unless Sallow opens it to let the Corvina out. Brask holds the control station himself. Lock the barrier shut and the ship stays in Calder with its cargo.",
+   "objective": "Take down Anton Brask, lock the storm barrier closed from the control terminal, and leave by the sea wall.",
+   "twist": "With Brask down and the ship trapped, Sallow runs for his tower to burn the archive.",
+   "cutscenes": {
+    "intro": [
+     {
+      "stage": "pier",
+      "time": "Calder · four days later · 00:20",
+      "weather": "storm",
+      "cast": [
+       "Tomas Hale",
+       "Ruth Calloway"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "Calder. Four days later. The storm came with him.",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 4.0
+       },
+       {
+        "who": "Ruth Calloway",
+        "line": "Mr Hale. You've been busy. The papers in three countries say so.",
+        "do": "talk",
+        "shot": "medium"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Is it big enough yet?",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Ruth Calloway",
+        "line": "It's big enough. My warrant's signed at dawn. Brask knows it. He's opening the barrier to get the Pelican out on the surge.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Ruth Calloway",
+        "line": "I'd like him alive and talking, if it's all the same to you.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "It isn't all the same to me.",
+        "do": "talk_angry",
+        "shot": "close"
+       },
+       {
+        "who": "Ruth Calloway",
+        "line": "I know. That's why I'm asking.",
+        "do": "talk",
+        "shot": "two"
+       }
+      ]
+     }
+    ],
+    "outro": [
+     {
+      "stage": "office",
+      "time": "Sallow's office · 02:15",
+      "weather": "storm",
+      "cast": [
+       "Victor Sallow"
+      ],
+      "beats": [
+       {
+        "who": "Victor Sallow",
+        "line": null,
+        "do": "phone",
+        "shot": "medium",
+        "hold": 2.0
+       },
+       {
+        "who": "Victor Sallow",
+        "line": "Anton? Anton.",
+        "do": "phone",
+        "shot": "close"
+       },
+       {
+        "who": "Victor Sallow",
+        "line": null,
+        "do": "thoughtful",
+        "shot": "wide",
+        "hold": 2.5
+       },
+       {
+        "who": "Victor Sallow",
+        "line": "Then we do it the old way. Fire takes everything.",
+        "do": "talk",
+        "shot": "close"
+       }
+      ]
+     },
+     {
+      "stage": "dock",
+      "time": "The sea wall · 02:20",
+      "weather": "storm",
+      "cast": [
+       "Tomas Hale",
+       "Luca Hale"
+      ],
+      "beats": [
+       {
+        "who": "Luca Hale",
+        "line": "Calloway's people have the ship. They've got the crates.",
+        "do": "talk",
+        "shot": "medium"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "And Sallow?",
+        "do": "listen",
+        "shot": "close"
+       },
+       {
+        "who": "Luca Hale",
+        "line": "Going up his tower with a can of petrol, they think. Every record in that building.",
+        "do": "talk_nervous",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Slack water's at ten to five.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Luca Hale",
+        "line": "Tom, you don't have to.",
+        "do": "talk_sad",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "I know. That's what makes it mine.",
+        "do": "talk",
+        "shot": "two"
+       }
+      ]
+     }
+    ]
+   },
+   "kind": "combat"
+  },
+  {
+   "n": 21,
+   "title": "Slack Water",
+   "setting": "Harbour Authority tower, the top floor · 04:20 · storm",
+   "synopsis": "The storm at its worst, the tower half-dark, and Victor Sallow alone at the top of it with the archive and a can of petrol. Every guard he has left stands between him and the stairs.",
+   "objective": "Take down Victor Sallow in his office, copy the harbour archive before it burns, and leave by the roof.",
+   "twist": null,
+   "cutscenes": {
+    "intro": [
+     {
+      "stage": "rooftop",
+      "time": "Harbour Authority tower · 04:20",
+      "weather": "storm",
+      "cast": [
+       "Tomas Hale"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "Harbour Authority tower · the top floor · 04:20",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.0
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Every guard he has left is on those floors. One alarm and he lights it.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "One alarm.",
+        "do": "crouch",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Tomas. For what it's worth, from me. Go and finish it.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "crouch",
+        "shot": "wide",
+        "hold": 2.0
+       }
+      ]
+     }
+    ],
+    "outro": [
+     {
+      "stage": "office",
+      "time": "Sallow's office · 04:49",
+      "weather": "storm",
+      "cast": [
+       "Tomas Hale",
+       "Victor Sallow"
+      ],
+      "beats": [
+       {
+        "who": "Victor Sallow",
+        "line": "You'd be the husband.",
+        "do": "talk",
+        "shot": "medium"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "I'd be the husband.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Victor Sallow",
+        "line": "This city was dying when I took it. No ships, no work, no future. I gave it twenty more years.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "You sold it.",
+        "do": "talk_angry",
+        "shot": "close"
+       },
+       {
+        "who": "Victor Sallow",
+        "line": "I rented it. Briefly. To people who pay. Your wife never understood what keeps the lights on.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "You turned them off. To get to her.",
+        "do": "talk_angry",
+        "shot": "close"
+       },
+       {
+        "who": "Victor Sallow",
+        "line": "I asked for her evidence, Mr Hale. What Brask's men did on those stairs was not a thing I asked for.",
+        "do": "deny",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "That's the only thing you've said tonight I believe. It doesn't help.",
+        "do": "talk_sad",
+        "shot": "close"
+       },
+       {
+        "who": "Victor Sallow",
+        "line": null,
+        "do": "nervous",
+        "shot": "two",
+        "hold": 2.0
+       },
+       {
+        "who": "Victor Sallow",
+        "line": null,
+        "do": "nervous",
+        "shot": "close",
+        "hold": 1.5
+       },
+       {
+        "who": "choice",
+        "line": "Sallow is standing by the open window. The archive is safe. Calloway is on the stairs.",
+        "do": "idle",
+        "shot": "auto",
+        "options": [
+         {
+          "text": "\"Calloway's on the stairs, Victor. Walk down to her.\"",
+          "set": "mercy"
+         },
+         {
+          "text": "\"It's a long way down. Slack water. Nothing's pulling.\"",
+          "set": "revenge"
+         }
+        ]
+       },
+       {
+        "who": "Victor Sallow",
+        "line": "You could have, you know. Nobody would have blamed you.",
+        "do": "talk",
+        "shot": "close",
+        "if": "mercy"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "I would.",
+        "do": "talk_sad",
+        "shot": "close",
+        "if": "mercy"
+       },
+       {
+        "who": "caption",
+        "line": "04:50. Slack water.",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.0,
+        "if": "mercy"
+       },
+       {
+        "who": "Victor Sallow",
+        "line": null,
+        "do": "nervous",
+        "shot": "close",
+        "hold": 2.0,
+        "if": "revenge"
+       },
+       {
+        "who": "caption",
+        "line": "04:50.",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 2.5,
+        "if": "revenge"
+       }
+      ]
+     },
+     {
+      "stage": "corridor",
+      "time": "Harbour Authority tower, the stairwell · 05:05",
+      "weather": "storm",
+      "cast": [
+       "Tomas Hale",
+       "Ruth Calloway"
+      ],
+      "beats": [
+       {
+        "who": "Ruth Calloway",
+        "line": "He's in the car. He asked for his lawyer and a glass of water. In that order.",
+        "do": "talk",
+        "shot": "medium",
+        "if": "mercy"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Brask?",
+        "do": "talk",
+        "shot": "close",
+        "if": "mercy"
+       },
+       {
+        "who": "Ruth Calloway",
+        "line": "Talking. Twelve hours and he hasn't stopped. You did that.",
+        "do": "talk",
+        "shot": "close",
+        "if": "mercy"
+       },
+       {
+        "who": "Ruth Calloway",
+        "line": "He went out of the window, Mr Hale. That's what I'll write. He jumped.",
+        "do": "talk",
+        "shot": "medium",
+        "if": "revenge"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Ruth --",
+        "do": "talk_sad",
+        "shot": "close",
+        "if": "revenge"
+       },
+       {
+        "who": "Ruth Calloway",
+        "line": "That's what I'll write. Don't ever make me say it to anyone else.",
+        "do": "talk_sad",
+        "shot": "close",
+        "if": "revenge"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "grieve",
+        "shot": "wide",
+        "hold": 2.5
+       }
+      ]
+     },
+     {
+      "stage": "pier",
+      "time": "Harrow quay · 05:30",
+      "weather": "dawn",
+      "cast": [
+       "Tomas Hale",
+       "Luca Hale",
+       "Ruth Calloway"
+      ],
+      "beats": [
+       {
+        "who": "Ruth Calloway",
+        "line": "Luca Hale. You don't have to say anything. But it may harm your defence if you do not mention...",
+        "do": "talk",
+        "shot": "medium"
+       },
+       {
+        "who": "Luca Hale",
+        "line": "I know. I'm coming.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Luca Hale",
+        "line": "Tom.",
+        "do": "talk_sad",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "grieve",
+        "shot": "close",
+        "hold": 2.0
+       },
+       {
+        "who": "Luca Hale",
+        "line": "She was right about you. You don't stop being my brother.",
+        "do": "talk_sad",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "No. I don't.",
+        "do": "talk_sad",
+        "shot": "two"
+       },
+       {
+        "who": "Ruth Calloway",
+        "line": "I'll look after him, Mr Hale. As much as anybody can.",
+        "do": "talk",
+        "shot": "medium"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "grieve",
+        "shot": "wide",
+        "hold": 3.0
+       }
+      ]
+     }
+    ]
+   },
+   "kind": "stealth"
+  }
+ ],
+ "epilogue": [
+  {
+   "stage": "visiting",
+   "time": "Calder women's prison · six weeks later",
+   "weather": "clear",
+   "cast": [
+    "Tomas Hale",
+    "Iris Okafor"
+   ],
+   "beats": [
+    {
+     "who": "caption",
+     "line": "Six weeks later.",
+     "do": "idle",
+     "shot": "wide",
+     "hold": 3.0
+    },
+    {
+     "who": "Iris Okafor",
+     "line": "You came. You said I'd answer for it. You didn't say I'd answer for it alone.",
+     "do": "sit_talk",
+     "shot": "medium",
+     "if": "kept_iris"
+    },
+    {
+     "who": "Tomas Hale",
+     "line": "I'm still not going to forgive you.",
+     "do": "sit",
+     "shot": "close",
+     "if": "kept_iris"
+    },
+    {
+     "who": "Iris Okafor",
+     "line": "Good. Somebody should hold on to it. It shouldn't just be me.",
+     "do": "sit_talk",
+     "shot": "close",
+     "if": "kept_iris"
+    },
+    {
+     "who": "Iris Okafor",
+     "line": "You said never.",
+     "do": "sit_talk",
+     "shot": "medium",
+     "if": "cut_iris"
+    },
+    {
+     "who": "Tomas Hale",
+     "line": "Daniel asked me to come. He said you'd want to know how it ended.",
+     "do": "sit",
+     "shot": "close",
+     "if": "cut_iris"
+    },
+    {
+     "who": "Iris Okafor",
+     "line": "Then tell me, and then you can keep your word.",
+     "do": "sit_talk",
+     "shot": "close",
+     "if": "cut_iris"
+    },
+    {
+     "who": "Iris Okafor",
+     "line": "He rang me from a café three hundred miles away. I have never heard anything so beautiful in my life.",
+     "do": "sit_talk",
+     "shot": "close",
+     "if": "daniel_called",
+     "mood": "warm"
+    },
+    {
+     "who": "Iris Okafor",
+     "line": "He walked through the door on a Tuesday. I thought I was seeing a ghost. I made him tea.",
+     "do": "sit_talk",
+     "shot": "close",
+     "if": "daniel_waits",
+     "mood": "warm"
+    },
+    {
+     "who": "Iris Okafor",
+     "line": "Halden Voss has been in a witness box for eleven days. The papers can't print it fast enough.",
+     "do": "sit_talk",
+     "shot": "close",
+     "if": "voss_taken"
+    },
+    {
+     "who": "Iris Okafor",
+     "line": "Isla Morrow's up for sale. Nobody's asking why.",
+     "do": "sit_talk",
+     "shot": "close",
+     "if": "voss_dead"
+    },
+    {
+     "who": "Tomas Hale",
+     "line": null,
+     "do": "sit",
+     "shot": "close",
+     "hold": 2.0
+    },
+    {
+     "who": "Iris Okafor",
+     "line": "The Lantern Office is yours, if you want it. Two rooms. No budget.",
+     "do": "sit_talk",
+     "shot": "close"
+    },
+    {
+     "who": "Tomas Hale",
+     "line": "I'll think about it.",
+     "do": "sit",
+     "shot": "two"
+    }
+   ]
+  },
+  {
+   "stage": "safehouse",
+   "time": "The Lantern Office · Tanner Street · 09:00",
+   "weather": "clear",
+   "cast": [
+    "Tomas Hale"
+   ],
+   "beats": [
+    {
+     "who": "Tomas Hale",
+     "line": null,
+     "do": "documents",
+     "shot": "wide",
+     "hold": 3.0
+    },
+    {
+     "who": "Tomas Hale",
+     "line": "Lantern Office.",
+     "do": "phone",
+     "shot": "close"
+    },
+    {
+     "who": "Tomas Hale",
+     "line": null,
+     "do": "phone",
+     "shot": "close",
+     "hold": 2.5
+    },
+    {
+     "who": "Tomas Hale",
+     "line": "Tell me everything. From the beginning.",
+     "do": "phone",
+     "shot": "close"
+    }
+   ],
+   "if": "mercy"
+  },
+  {
+   "stage": "ferry",
+   "time": "The morning ferry, leaving Calder · 07:30",
+   "weather": "dawn",
+   "cast": [
+    "Tomas Hale"
+   ],
+   "beats": [
+    {
+     "who": "caption",
+     "line": "He didn't stay.",
+     "do": "idle",
+     "shot": "wide",
+     "hold": 3.0
+    },
+    {
+     "who": "Tomas Hale",
+     "line": null,
+     "do": "look_around",
+     "shot": "wide",
+     "hold": 3.0
+    },
+    {
+     "who": "Mira Castell",
+     "line": "There's a desk at the paper, if you want it. Nobody reads us. You'd fit right in.",
+     "do": "idle",
+     "shot": "auto",
+     "radio": true
+    },
+    {
+     "who": "Tomas Hale",
+     "line": "Save me the desk.",
+     "do": "phone",
+     "shot": "close"
+    }
+   ],
+   "if": "revenge"
+  },
+  {
+   "stage": "pier",
+   "time": "Harrow quay · 04:50",
+   "weather": "dawn",
+   "cast": [
+    "Tomas Hale"
+   ],
+   "beats": [
+    {
+     "who": "caption",
+     "line": "04:50.",
+     "do": "idle",
+     "shot": "wide",
+     "hold": 2.5
+    },
+    {
+     "who": "Tomas Hale",
+     "line": null,
+     "do": "phone",
+     "shot": "wide",
+     "hold": 3.0
+    },
+    {
+     "who": "Nadia Hale",
+     "line": "Hey. It's me. Call me back. Whatever you're doing.",
+     "do": "idle",
+     "shot": "auto",
+     "radio": true,
+     "mood": "warm"
+    },
+    {
+     "who": "Tomas Hale",
+     "line": "Slack water.",
+     "do": "phone",
+     "shot": "close"
+    },
+    {
+     "who": "Tomas Hale",
+     "line": "Nothing's pulling.",
+     "do": "talk_sad",
+     "shot": "close"
+    },
+    {
+     "who": "Tomas Hale",
+     "line": null,
+     "do": "grieve",
+     "shot": "wide",
+     "hold": 4.0
+    },
+    {
+     "who": "caption",
+     "line": "SLACK WATER",
+     "do": "idle",
+     "shot": "wide",
+     "hold": 5.0
+    }
+   ],
+   "outfit": "civilian"
+  }
+ ]
+}

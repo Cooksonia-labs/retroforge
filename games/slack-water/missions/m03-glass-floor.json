@@ -1,0 +1,389 @@
+{
+ "id": "m03-glass-floor",
+ "chapter": 3,
+ "kind": "stealth",
+ "title": "Glass Floor",
+ "codename": "Operation Slack Water — 3 of 21",
+ "setting": "Harbour Authority tower, 31st floor · 23:50 · storm",
+ "briefing": [
+  "Sallow's floor is open-plan glass and the cameras sweep it. Time them, or put a pellet through the lens.",
+  "The records room is in the south-east corner. The service lift is on the west side."
+ ],
+ "outro": "Every Thursday, the same entry: D.R. -- slack water.",
+ "start_facing": 0,
+ "ambient": 0.06,
+ "moonlight": 0.0,
+ "atmosphere": {
+  "sky": "storm",
+  "rain": 0.0,
+  "wall": "plaster",
+  "floor": "lino"
+ },
+ "gear": {
+  "pellets": 7,
+  "noisemakers": 2
+ },
+ "rules": {
+  "max_alarms": 3
+ },
+ "map": [
+  "######################################",
+  "#P..................##.............s.#",
+  "#........k.k........##.............s.#",
+  "#...................##.............s.#",
+  "#........k.k........d..............s.#",
+  "#...................##.k..k..k..k....#",
+  "#######d##########d###...............#",
+  "#..........|.....|...#...............#",
+  "#..k.k.....|.....|...d...............#",
+  "#..k.k.....|.....|...#####d###########",
+  "#....................#...............#",
+  "#####d########.......#..s.s.s.s......#",
+  "#............#.......#..s.s.s.s......#",
+  "#............d.......d...............#",
+  "#...k........#.......#...............#",
+  "#######X######################d#######"
+ ],
+ "lights": [
+  {
+   "cell": [
+    32,
+    10
+   ],
+   "range": 6.5,
+   "strength": 0.9,
+   "color": "#ffe2bf"
+  },
+  {
+   "cell": [
+    7,
+    12
+   ],
+   "range": 6.5,
+   "strength": 0.9,
+   "color": "#ffe2bf"
+  },
+  {
+   "cell": [
+    9,
+    1
+   ],
+   "range": 5.5,
+   "strength": 1.0,
+   "color": "#d8ecff",
+   "type": "spot"
+  },
+  {
+   "cell": [
+    27,
+    1
+   ],
+   "range": 5.5,
+   "strength": 1.0,
+   "color": "#d8ecff",
+   "type": "spot"
+  },
+  {
+   "cell": [
+    5,
+    7
+   ],
+   "range": 5.5,
+   "strength": 1.0,
+   "color": "#d8ecff",
+   "type": "spot"
+  }
+ ],
+ "guards": [
+  {
+   "name": "Varga",
+   "route": [
+    [
+     3,
+     3
+    ],
+    [
+     17,
+     3
+    ]
+   ],
+   "wait": 2.5
+  },
+  {
+   "name": "Lisle",
+   "route": [
+    [
+     24,
+     3
+    ],
+    [
+     32,
+     3
+    ]
+   ],
+   "wait": 2.0
+  },
+  {
+   "name": "Okonjo",
+   "route": [
+    [
+     23,
+     7
+    ],
+    [
+     33,
+     7
+    ]
+   ],
+   "wait": 2.5
+  },
+  {
+   "name": "Brennan",
+   "route": [
+    [
+     14,
+     8
+    ],
+    [
+     17,
+     11
+    ]
+   ],
+   "wait": 3.0
+  },
+  {
+   "name": "Quist",
+   "route": [
+    [
+     3,
+     13
+    ],
+    [
+     10,
+     13
+    ]
+   ],
+   "wait": 2.0
+  },
+  {
+   "name": "Ferris",
+   "route": [
+    [
+     27,
+     14
+    ]
+   ],
+   "facing": 0
+  }
+ ],
+ "cameras": [
+  {
+   "cell": [
+    1,
+    5
+   ],
+   "facing": -90,
+   "sweep": 70
+  },
+  {
+   "cell": [
+    36,
+    7
+   ],
+   "facing": 90,
+   "sweep": 60
+  }
+ ],
+ "objectives": [
+  {
+   "id": "diary",
+   "type": "hack",
+   "text": "Copy Sallow's diary from the records-room server",
+   "verb": "Copy the diary",
+   "cell": [
+    33,
+    11
+   ]
+  },
+  {
+   "id": "exit",
+   "type": "extract",
+   "requires": [
+    "diary"
+   ],
+   "text": "Leave by the service lift (south-west)",
+   "cell": [
+    7,
+    15
+   ]
+  }
+ ],
+ "pickups": [
+  {
+   "cell": [
+    35,
+    13
+   ],
+   "type": "medkit",
+   "amount": 1
+  }
+ ],
+ "radio": [
+  {
+   "at": "start",
+   "from": "Iris Okafor",
+   "text": "Cameras sweep. Count the sweep, then move, or shoot the lens."
+  },
+  {
+   "at": "diary",
+   "from": "Iris Okafor",
+   "text": "Diary's copied. Service lift, south-west. Quietly."
+  }
+ ],
+ "cutscenes": {
+  "intro": [
+   {
+    "stage": "rooftop",
+    "time": "Harbour Authority tower · roof · 23:50",
+    "weather": "storm",
+    "cast": [
+     "Tomas Hale"
+    ],
+    "beats": [
+     {
+      "who": "caption",
+      "line": "Harbour Authority tower · 31st floor · 23:50",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 3.0
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "Cameras on this floor. They sweep. Time them, or put a pellet through the lens.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "He keeps his diary on a server?",
+      "do": "crouch",
+      "shot": "close"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "He trusts machines more than secretaries. Machines don't have husbands.",
+      "do": "idle",
+      "shot": "auto",
+      "radio": true
+     },
+     {
+      "who": "Tomas Hale",
+      "line": null,
+      "do": "look_around",
+      "shot": "wide",
+      "hold": 2.0
+     }
+    ]
+   }
+  ],
+  "outro": [
+   {
+    "stage": "office",
+    "time": "Sallow's office · 00:42",
+    "weather": "storm",
+    "cast": [
+     "Victor Sallow",
+     "Anton Brask"
+    ],
+    "beats": [
+     {
+      "who": "caption",
+      "line": "Thirty-one floors up, someone else is working late.",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 3.5
+     },
+     {
+      "who": "Victor Sallow",
+      "line": "The records room logged a session at twelve-thirty.",
+      "do": "talk",
+      "shot": "medium"
+     },
+     {
+      "who": "Anton Brask",
+      "line": "Cleaners, sir. I checked.",
+      "do": "listen",
+      "shot": "over"
+     },
+     {
+      "who": "Victor Sallow",
+      "line": "Cleaners don't log in, Anton.",
+      "do": "talk_angry",
+      "shot": "close"
+     },
+     {
+      "who": "Anton Brask",
+      "line": "I'll pull the camera footage.",
+      "do": "nervous",
+      "shot": "close"
+     },
+     {
+      "who": "Victor Sallow",
+      "line": "Do. And send a car past Mrs Hale's house. Quietly. I like to know who's awake at night.",
+      "do": "thoughtful",
+      "shot": "close"
+     },
+     {
+      "who": "Anton Brask",
+      "line": null,
+      "do": "nervous",
+      "shot": "two",
+      "hold": 1.5
+     }
+    ]
+   },
+   {
+    "stage": "safehouse",
+    "time": "Tanner Street · 01:30",
+    "weather": "rain",
+    "cast": [
+     "Tomas Hale",
+     "Iris Okafor"
+    ],
+    "beats": [
+     {
+      "who": "Iris Okafor",
+      "line": "Every Thursday, the same entry. D.R. Slack water.",
+      "do": "documents",
+      "shot": "medium"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "That's a diver's word.",
+      "do": "listen",
+      "shot": "close"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "It's also when the harbour is quietest. D.R. is Dima Rusk. He pays for the Marrow Line in this city.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Slack water. Nadia and I...",
+      "do": "talk_sad",
+      "shot": "close"
+     },
+     {
+      "who": "Iris Okafor",
+      "line": "I know. Go home to her.",
+      "do": "talk",
+      "shot": "two"
+     }
+    ]
+   }
+  ]
+ }
+}

@@ -1,0 +1,393 @@
+{
+ "id": "m20-storm-wall",
+ "chapter": 20,
+ "kind": "combat",
+ "title": "Storm Wall",
+ "codename": "Operation Slack Water — 20 of 21",
+ "setting": "Calder flood barrier control station · 01:00 · storm",
+ "briefing": [
+  "Sallow means to open the storm barrier tonight and sail the Corvina out with the rifles aboard.",
+  "Brask holds the control station himself. Calloway wants him alive and talking -- and the barrier locked shut."
+ ],
+ "outro": "The barrier holds. The Corvina stays in Calder. Brask is in cuffs.",
+ "start_facing": 0,
+ "ambient": 0.045,
+ "moonlight": 0.08,
+ "atmosphere": {
+  "sky": "storm",
+  "rain": 1.0
+ },
+ "gear": {
+  "pellets": 6,
+  "noisemakers": 2,
+  "rounds": 18
+ },
+ "rules": {
+  "combat": true,
+  "max_alarms": 1
+ },
+ "map": [
+  "##########################################",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,p,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,==========,,,,,,,,,,,,,,,,,==========,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,#########D##########,,,,,,,,,,,,#",
+  "#,,,,,,,,#..................#,,,,,,,,,,,,#",
+  "#,,,,,,,,#..s.s.s...........d,,,,,,,,,,,,#",
+  "#,,ccc,,,#..s.s.s...........#,,,,,,,ccc,,#",
+  "#,,ccc,,,#######d############,,,,,,,ccc,,#",
+  "#,,,,,,,,#...........#.......#,,,,,,,,,,,#",
+  "#,,,,,,,,#..k........D.......d,,,,,,,,,,,#",
+  "#,,,,,,,,#..k........#.......#,,,,,,,,,,,#",
+  "#,,,,,,,,#...........#.......#,,,,,,,,,,,#",
+  "#,,,,,,,,#####################,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#",
+  "#,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,X,,#",
+  "##########################################"
+ ],
+ "lights": [
+  {
+   "cell": [
+    11,
+    2
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    30,
+    2
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    5,
+    13
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    38,
+    13
+   ],
+   "range": 7.5,
+   "strength": 0.95,
+   "color": "#ffb46b"
+  },
+  {
+   "cell": [
+    16,
+    7
+   ],
+   "range": 5.5,
+   "strength": 1.0,
+   "color": "#d8ecff",
+   "type": "spot"
+  }
+ ],
+ "guards": [
+  {
+   "name": "Wardle",
+   "route": [
+    [
+     15,
+     3
+    ],
+    [
+     35,
+     3
+    ]
+   ],
+   "wait": 2.0,
+   "flashlight": true,
+   "look": "security_beret"
+  },
+  {
+   "name": "Iles",
+   "route": [
+    [
+     5,
+     6
+    ],
+    [
+     35,
+     6
+    ]
+   ],
+   "wait": 2.5,
+   "look": "security_beret"
+  },
+  {
+   "name": "Moyle",
+   "route": [
+    [
+     21,
+     8
+    ]
+   ],
+   "facing": 90,
+   "look": "guard_grey"
+  },
+  {
+   "name": "Anton Brask",
+   "route": [
+    [
+     15,
+     12
+    ]
+   ],
+   "facing": 180,
+   "look": "security_beret"
+  },
+  {
+   "name": "Prendergast",
+   "route": [
+    [
+     25,
+     12
+    ]
+   ],
+   "facing": 90,
+   "look": "security_beret"
+  },
+  {
+   "name": "Cullen",
+   "route": [
+    [
+     33,
+     12
+    ]
+   ],
+   "facing": 90,
+   "flashlight": true
+  },
+  {
+   "name": "Rusby",
+   "route": [
+    [
+     4,
+     16
+    ],
+    [
+     35,
+     16
+    ]
+   ],
+   "wait": 2.5,
+   "flashlight": true,
+   "look": "security_beret"
+  }
+ ],
+ "cameras": [
+  {
+   "cell": [
+    26,
+    14
+   ],
+   "facing": 45,
+   "sweep": 70
+  }
+ ],
+ "objectives": [
+  {
+   "id": "brask",
+   "type": "knockout",
+   "target": "Anton Brask",
+   "text": "Take down Anton Brask"
+  },
+  {
+   "id": "barrier",
+   "type": "hack",
+   "text": "Lock the storm barrier closed from the control terminal",
+   "verb": "Lock the barrier",
+   "cell": [
+    18,
+    13
+   ]
+  },
+  {
+   "id": "exit",
+   "type": "extract",
+   "requires": [
+    "brask",
+    "barrier"
+   ],
+   "text": "Leave by the sea wall (south-east)",
+   "cell": [
+    38,
+    17
+   ]
+  }
+ ],
+ "pickups": [],
+ "radio": [
+  {
+   "at": "start",
+   "from": "Ruth Calloway",
+   "text": "Brask is in the control room. Alive, Mr Hale, if it's all the same to you."
+  },
+  {
+   "at": "brask",
+   "from": "Ruth Calloway",
+   "text": "That's Brask down. Now the barrier."
+  },
+  {
+   "at": "barrier",
+   "from": "Ruth Calloway",
+   "text": "Barrier's locked. We have the ship. Get out of there."
+  }
+ ],
+ "cutscenes": {
+  "intro": [
+   {
+    "stage": "pier",
+    "time": "Calder · four days later · 00:20",
+    "weather": "storm",
+    "cast": [
+     "Tomas Hale",
+     "Ruth Calloway"
+    ],
+    "beats": [
+     {
+      "who": "caption",
+      "line": "Calder. Four days later. The storm came with him.",
+      "do": "idle",
+      "shot": "wide",
+      "hold": 4.0
+     },
+     {
+      "who": "Ruth Calloway",
+      "line": "Mr Hale. You've been busy. The papers in three countries say so.",
+      "do": "talk",
+      "shot": "medium"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Is it big enough yet?",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Ruth Calloway",
+      "line": "It's big enough. My warrant's signed at dawn. Brask knows it. He's opening the barrier to get the Pelican out on the surge.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Ruth Calloway",
+      "line": "I'd like him alive and talking, if it's all the same to you.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "It isn't all the same to me.",
+      "do": "talk_angry",
+      "shot": "close"
+     },
+     {
+      "who": "Ruth Calloway",
+      "line": "I know. That's why I'm asking.",
+      "do": "talk",
+      "shot": "two"
+     }
+    ]
+   }
+  ],
+  "outro": [
+   {
+    "stage": "office",
+    "time": "Sallow's office · 02:15",
+    "weather": "storm",
+    "cast": [
+     "Victor Sallow"
+    ],
+    "beats": [
+     {
+      "who": "Victor Sallow",
+      "line": null,
+      "do": "phone",
+      "shot": "medium",
+      "hold": 2.0
+     },
+     {
+      "who": "Victor Sallow",
+      "line": "Anton? Anton.",
+      "do": "phone",
+      "shot": "close"
+     },
+     {
+      "who": "Victor Sallow",
+      "line": null,
+      "do": "thoughtful",
+      "shot": "wide",
+      "hold": 2.5
+     },
+     {
+      "who": "Victor Sallow",
+      "line": "Then we do it the old way. Fire takes everything.",
+      "do": "talk",
+      "shot": "close"
+     }
+    ]
+   },
+   {
+    "stage": "dock",
+    "time": "The sea wall · 02:20",
+    "weather": "storm",
+    "cast": [
+     "Tomas Hale",
+     "Luca Hale"
+    ],
+    "beats": [
+     {
+      "who": "Luca Hale",
+      "line": "Calloway's people have the ship. They've got the crates.",
+      "do": "talk",
+      "shot": "medium"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "And Sallow?",
+      "do": "listen",
+      "shot": "close"
+     },
+     {
+      "who": "Luca Hale",
+      "line": "Going up his tower with a can of petrol, they think. Every record in that building.",
+      "do": "talk_nervous",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "Slack water's at ten to five.",
+      "do": "talk",
+      "shot": "close"
+     },
+     {
+      "who": "Luca Hale",
+      "line": "Tom, you don't have to.",
+      "do": "talk_sad",
+      "shot": "close"
+     },
+     {
+      "who": "Tomas Hale",
+      "line": "I know. That's what makes it mine.",
+      "do": "talk",
+      "shot": "two"
+     }
+    ]
+   }
+  ]
+ }
+}

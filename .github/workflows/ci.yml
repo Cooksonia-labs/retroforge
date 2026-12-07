@@ -146,6 +146,36 @@ jobs:
   # exists to undo, and it no longer applies to this file as written. Stages
   # 1-4 report in about 45 seconds on their own runner; what this job adds is
   # everything that needs a compiler.
+  # THE ROUTES, WITH THEIR DEPENDENCIES INSTALLED. The two jobs above run
+  # with no node_modules on purpose -- that proves the lazy imports -- and
+  # every test that needs express skips itself there. Counted on 2026-12-07:
+  # 303 of the server tests skip without node_modules, which is every HTTP
+  # route the site has (auth, device flow, keys, Studio's file jail). This
+  # job installs from the lockfile and runs them, and fails if more than a
+  # handful still skip, so a broken install cannot quietly turn it green.
+  routes:
+    name: server routes with dependencies
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '20'
+
+      - name: npm ci
+        run: npm ci --no-audit --no-fund
+
+      - name: npm audit (runtime dependencies)
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: server tests, none skipped for want of a package
+        run: |
+          node --test test/server/*.test.js | tee /tmp/routes.tap
+          skipped=$(grep -E '^# skipped' /tmp/routes.tap | awk '{print $3}')
+          echo "skipped: $skipped"
+          test "$skipped" -le 3
+
   smoke:
     name: scripts/smoke.sh
     # See the long note on the `static` job: this is safe ONLY while

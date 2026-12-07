@@ -77,8 +77,10 @@
 #
 set -euo pipefail
 
-readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-readonly REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+readonly SCRIPT_DIR
+REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd -P)"
+readonly REPO_ROOT
 
 cd "$REPO_ROOT"
 
@@ -309,7 +311,7 @@ syntax_checks() {
     while IFS= read -r f; do
         count=$((count + 1))
         bash -n "$f" || failed=1
-        if head -1 "$f" | grep -q '^#!'; then
+        if grep -q '^#!' < <(head -1 "$f"); then
             [ -x "$f" ] || { echo "  has a shebang but is not executable: $f" >&2; failed=1; }
         else
             [ -x "$f" ] && { echo "  no shebang but is executable: $f" >&2; failed=1; }
@@ -748,7 +750,7 @@ github_task() {
     # The CLI's own contract: the last line is the pull request URL and nothing
     # else. Asserted rather than assumed, because `| tail -1` is the documented
     # way to consume it.
-    tail -1 "$log" | grep -qE "^https://github\.com/$repo/pull/[0-9]+$" || {
+    grep -qE "^https://github\.com/$repo/pull/[0-9]+$" < <(tail -1 "$log") || {
         echo "the last line of forge task was not a pull request URL:" >&2
         sed 's/^/    /' "$log" >&2
         rm -f "$log"

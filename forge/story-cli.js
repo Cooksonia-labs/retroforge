@@ -21,30 +21,37 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { STORY_LENGTH_PRESETS, planStory, storyShape } from './story.js';
+import { DEFAULT_STORY_TEMPLATE, STORY_LENGTH_PRESETS, STORY_TEMPLATES, planStory, storyBudget, storyShape } from './story.js';
 
-export const STORY_MAX_USD = 3;
+/* Kept for anything that imported it: the plain-stealth budget. The real
+ * budget is per template (storyBudget), because a cinematic story -- every
+ * scene and line of dialogue -- is several times the size of a mission list. */
+export const STORY_MAX_USD = storyBudget('stealth');
 const REPO_ROOT = fileURLToPath(new URL('../', import.meta.url));
 const REPO_WORKER_PATH = fileURLToPath(new URL('./repo-worker.js', import.meta.url));
 
 export const USAGE = `usage:
-  node forge/story-cli.js shape --hours <h> [--template stealth]
-  node forge/story-cli.js plan  --hours <h> --premise "<text>" --out <dir> [--template stealth]
+  node forge/story-cli.js shape --hours <h> [--template ${Object.keys(STORY_TEMPLATES).join('|')}]
+  node forge/story-cli.js plan  --hours <h> --premise "<text>" --out <dir> [--template ...]
 
   --hours     how long the story plays: ${STORY_LENGTH_PRESETS.join(', ')} or anything 0.5-20
   --premise   a sentence or two: who, where, what is at stake
-  --out       a new directory for the project (it must not already hold a PLAN.md)
+  --out       a new, empty directory for the project
+  --template  ${DEFAULT_STORY_TEMPLATE} (the default: realistic people, cutscenes) or stealth (stylised, no cutscenes)
 `;
 
 export function parseStoryArgs(argv) {
     const [command, ...rest] = argv;
     if (!['shape', 'plan'].includes(command)) return { error: 'expected "shape" or "plan"' };
-    const options = { command, template: 'stealth' };
+    const options = { command, template: DEFAULT_STORY_TEMPLATE };
     for (let i = 0; i < rest.length; i += 1) {
         const flag = rest[i];
         const value = rest[i + 1];
         if (!['--hours', '--premise', '--out', '--template'].includes(flag)) return { error: `unknown option ${flag}` };
         if (value === undefined || value.startsWith('--')) return { error: `${flag} needs a value` };
+        if (flag === '--template' && !Object.hasOwn(STORY_TEMPLATES, value)) {
+            return { error: `--template must be one of ${Object.keys(STORY_TEMPLATES).join(', ')}` };
+        }
         options[flag.slice(2)] = flag === '--hours' ? Number(value) : value;
         i += 1;
     }
@@ -54,7 +61,7 @@ export function parseStoryArgs(argv) {
 }
 
 function printShape(shape) {
-    process.stdout.write(`${shape.label}, about ${shape.hours} h: ${shape.summary}\n`);
+    process.stdout.write(`${shape.label}, about ${shape.hours} h of play: ${shape.summary}\n`);
     for (const act of shape.acts) {
         process.stdout.write(`\n${act.name} (${act.from === act.to ? `mission ${act.from}` : `missions ${act.from}-${act.to}`})\n`);
         for (const s of shape.schedule.filter((x) => x.act === act.n)) {
@@ -91,7 +98,7 @@ async function main() {
             repoRoot: REPO_ROOT,
             readRoots: [],
             buildBudget: 0,
-            maxUsd: STORY_MAX_USD,
+            maxUsd: storyBudget(options.template),
             workerPath: REPO_WORKER_PATH,
         }),
     });

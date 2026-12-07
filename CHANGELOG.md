@@ -2,6 +2,20 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 52 — the code audit's fixes
+
+- **CI ran none of the server's routes:** with no `npm install`, 303 server tests skip themselves; a new `routes` job installs from the lockfile, runs them with a ceiling on skips, and runs `npm audit` on runtime dependencies.
+- **Dependencies:** the lockfile drops five vulnerable packages (body-parser's request-body DoS among them); every response now carries frame-ancestors 'self', X-Frame-Options, nosniff and Referrer-Policy (`server/headers.js`), and Caddy sends HSTS.
+- Found by reading and measuring the repository with the full suite installed; the evidence for each is in the pull request.
+
+## Prompt 51 — cinematic story mode, and Slack Water
+
+- **`templates-godot/cinematic-stealth`** (now story mode's default): realistic Rocketbox people with motion capture, physically based places built in code, a cutscene director that stages any scene from data, a synthesised score and sound, checkpoints, difficulty, settings, and two new mechanics (tailing, escaping on a clock); desktop-only, with `build-godot.sh --desktop` taught that.
+- **Story mode's flaws fixed:** no cutscenes or emotional arc in the schema; model text could inject milestones into `PLAN.md`; double full stops; unchecked cast, acts and twists; "hitman" and "deus ex machina" refused; a non-empty folder overwritten; a refused file re-judged on retry; too small a budget for a scripted story; the stealth hero wearing another game's three green goggle lenses; export presets that left `story.json` out of the build.
+- **`games/slack-water`:** planned through `planStory` at fifteen chapters, then expanded to twenty-one in four acts — it leaves the port city for a freighter in a gale, a southern old town, a mountain rail pass and an island, and comes home; 389 lines for 15 people, four choices, two endings; all chapters pass the self-test.
+- **Second pass:** every character voiced from a casting description by `make_voices.py` (Qwen3-TTS, run on the Mac; checked by speech recognition and a speaker check) with jaws, blinks and moods on the Rocketbox face rig; choices and conditional scenes; walk-and-talk chapters, a chase on foot, combat with a sidearm and cover, a sinking ship; ten new places and sixteen new people; a new interface (serif titles over live pictures, a quiet HUD, solid white subtitles with no box); a film grade; story mode taught all of it, with a fourth act for long stories.
+- **Third pass:** a car chase (chapter 17: Godot vehicle physics, cars modelled in code, a night coast road built from a seed, oncoming traffic, three hits to win); freight wagons on rails as a map tile; a real train carriage with windows onto a passing snowscape; the film grade no longer turns bright warm light teal (its S-curve went negative above 1.5 on HDR values -- the "teal artefacts" were this, not the software renderer); MCP catalogue test fixed for Godot templates.
+
 ## Prompt 49 — a 3D stealth template, desktop downloads, and story mode
 
 - **`templates-godot/stealth`:** a third-person 3D stealth game in Godot 4.7 —

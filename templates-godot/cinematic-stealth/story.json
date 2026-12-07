@@ -1,0 +1,426 @@
+{
+ "title": "Slack Water",
+ "logline": "A night-shift operative exposing the harbour commissioner who is selling Calder's port to smugglers learns that the truth will cost him everyone he loves.",
+ "protagonist": {
+  "name": "Tomas Hale",
+  "role": "former navy clearance diver, now a deniable night operative for the Lantern Office",
+  "want": "to get his wife's evidence into a courtroom before Victor Sallow buries it -- and her with it",
+  "look": "operative",
+  "civilian": "man_dark_jacket"
+ },
+ "handler": {
+  "name": "Iris Okafor",
+  "role": "runs the Lantern Office from two rooms over a laundrette; once a customs investigator",
+  "look": "woman_dark_suit"
+ },
+ "antagonist": {
+  "name": "Victor Sallow",
+  "role": "Harbour Commissioner of Calder",
+  "motive": "Calder is dying; he believes selling the port's blind spots to the Marrow Line keeps it alive, and that the city owes him for every year he has held it together",
+  "look": "man_grey_vest"
+ },
+ "cast": [
+  {
+   "name": "Nadia Hale",
+   "role": "Tomas's wife; the port's structural engineer, who found the forged manifests",
+   "look": "woman_leather_jacket"
+  },
+  {
+   "name": "Luca Hale",
+   "role": "Tomas's younger brother, a crane operator in debt to the wrong people",
+   "look": "man_red_henley"
+  },
+  {
+   "name": "Anton Brask",
+   "role": "Sallow's head of security",
+   "look": "security_beret"
+  },
+  {
+   "name": "Dima Rusk",
+   "role": "the Marrow Line's paymaster in Calder",
+   "look": "man_tweed"
+  },
+  {
+   "name": "Ruth Calloway",
+   "role": "detective inspector, Calder police; honest, tired, outnumbered",
+   "look": "woman_pinstripe"
+  },
+  {
+   "name": "Daniel Okafor",
+   "role": "Iris's son, a junior customs officer jailed on a charge Sallow wrote",
+   "look": "man_navy_tshirt"
+  }
+ ],
+ "arc": {
+  "bond": "Tomas and Nadia, a marriage held together by one promise -- to call each other at slack water, the still minutes between tides -- and Tomas and Luca, the brother he has been rescuing since they were boys.",
+  "wound": "Nadia is killed off screen in mission 8, when Sallow's men find the safehouse during a blackout Tomas is sent into across the city; a voicemail is all he has left of her.",
+  "turn": "The safehouse was given up from inside: Iris traded its address for her son's freedom, so Tomas has been taking orders from the woman who cost him his wife.",
+  "cost": "To put Sallow on the record Tomas must hand his own brother to the police as the man who loaded the guns -- and keep working beside Iris, because without her there is no case."
+ },
+ "acts": [
+  {
+   "name": "One night",
+   "summary": "Tomas's first night for the Lantern Office: a gate log that should not exist."
+  }
+ ],
+ "prologue": [
+  {
+   "stage": "apartment",
+   "time": "Calder · Fenwick Street · 23:20",
+   "weather": "rain",
+   "cast": [
+    "Tomas Hale",
+    "Nadia Hale"
+   ],
+   "beats": [
+    {
+     "who": "caption",
+     "line": "Calder. A port city that stays awake for the ships.",
+     "do": "idle",
+     "shot": "wide",
+     "hold": 4.0
+    },
+    {
+     "who": "Nadia Hale",
+     "line": "Forty containers a week, Tom. Weighed, sealed, signed off. Never scanned. Not one.",
+     "do": "sit_talk",
+     "shot": "medium"
+    },
+    {
+     "who": "Tomas Hale",
+     "line": "And who have you told?",
+     "do": "listen",
+     "shot": "over"
+    },
+    {
+     "who": "Nadia Hale",
+     "line": "You. And a woman called Iris Okafor, who says she used to be customs.",
+     "do": "sit_talk",
+     "shot": "close"
+    },
+    {
+     "who": "Tomas Hale",
+     "line": "Used to be is the part that worries me.",
+     "do": "thoughtful",
+     "shot": "close"
+    },
+    {
+     "who": "Nadia Hale",
+     "line": "She needs someone who can get into places at night. I told her I was married to one.",
+     "do": "sit_talk",
+     "shot": "medium"
+    },
+    {
+     "who": "Tomas Hale",
+     "line": "You told her that.",
+     "do": "shrug",
+     "shot": "close"
+    },
+    {
+     "who": "Nadia Hale",
+     "line": "Before I could stop myself. You don't have to say yes.",
+     "do": "sit_talk",
+     "shot": "close"
+    },
+    {
+     "who": "Tomas Hale",
+     "line": "Luca works those cranes.",
+     "do": "talk_sad",
+     "shot": "medium"
+    },
+    {
+     "who": "Nadia Hale",
+     "line": "Then help me make sure he isn't standing under one when it falls.",
+     "do": "sit_talk",
+     "shot": "close"
+    },
+    {
+     "who": "Tomas Hale",
+     "line": null,
+     "do": "look_around",
+     "shot": "wide",
+     "hold": 2.5
+    },
+    {
+     "who": "Tomas Hale",
+     "line": "Slack water's at ten past four.",
+     "do": "talk",
+     "shot": "close"
+    },
+    {
+     "who": "Nadia Hale",
+     "line": "Call me then. Whatever you're doing.",
+     "do": "sit_talk",
+     "shot": "close"
+    },
+    {
+     "who": "Tomas Hale",
+     "line": "Whatever I'm doing.",
+     "do": "talk",
+     "shot": "two"
+    }
+   ]
+  },
+  {
+   "stage": "safehouse",
+   "time": "The Lantern Office · Tanner Street · 23:55",
+   "weather": "rain",
+   "cast": [
+    "Tomas Hale",
+    "Iris Okafor"
+   ],
+   "beats": [
+    {
+     "who": "caption",
+     "line": "The Lantern Office. Two rooms above a laundrette, and no budget.",
+     "do": "idle",
+     "shot": "wide",
+     "hold": 4.0
+    },
+    {
+     "who": "Iris Okafor",
+     "line": "Your wife writes a very polite letter for someone accusing a harbour commissioner of selling his own port.",
+     "do": "documents",
+     "shot": "medium"
+    },
+    {
+     "who": "Tomas Hale",
+     "line": "She's a polite person. I'm the other kind.",
+     "do": "talk",
+     "shot": "close"
+    },
+    {
+     "who": "Iris Okafor",
+     "line": "Victor Sallow runs the harbour board, the harbour police and half the council. If he hears her name, no court in Calder will hear her.",
+     "do": "talk",
+     "shot": "close"
+    },
+    {
+     "who": "Tomas Hale",
+     "line": "So he doesn't hear it.",
+     "do": "listen",
+     "shot": "over"
+    },
+    {
+     "who": "Iris Okafor",
+     "line": "No badge. No backup. No record. If you're caught you're a burglar, and I have never met you.",
+     "do": "talk_angry",
+     "shot": "close"
+    },
+    {
+     "who": "Tomas Hale",
+     "line": "And if I'm not caught?",
+     "do": "listen",
+     "shot": "close"
+    },
+    {
+     "who": "Iris Okafor",
+     "line": "Then in a few weeks your wife walks into a courtroom with enough to keep her alive. It's the only deal I can offer. It isn't a good one.",
+     "do": "thoughtful",
+     "shot": "close"
+    },
+    {
+     "who": "Tomas Hale",
+     "line": "It's the only one anyone's offered her.",
+     "do": "talk_sad",
+     "shot": "two"
+    },
+    {
+     "who": "Iris Okafor",
+     "line": "Gate four, tonight. The dispatcher keeps a log Sallow forgot to delete. Stay in the dark, Mr Hale.",
+     "do": "talk",
+     "shot": "medium"
+    }
+   ]
+  }
+ ],
+ "missions": [
+  {
+   "n": 1,
+   "title": "Night Shift",
+   "setting": "Calder container terminal, gate 4 · 01:40 · rain",
+   "synopsis": "Tomas's first night for the Lantern Office: across a terminal lit like a stage to the dispatcher's hut, where a gate log records every container that left without a scan.",
+   "objective": "Copy the gate log from the dispatcher's terminal and leave by the rail gate.",
+   "twist": "The unscanned releases were signed off under the Harbour Commissioner's own code.",
+   "cutscenes": {
+    "intro": [
+     {
+      "stage": "mission",
+      "time": "Calder container terminal · gate 4 · 01:40",
+      "weather": "rain",
+      "cast": [
+       "Tomas Hale"
+      ],
+      "beats": [
+       {
+        "who": "caption",
+        "line": "Calder container terminal · gate 4 · 01:40",
+        "do": "idle",
+        "shot": "wide",
+        "hold": 3.0
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Lamps are your enemy tonight. Every light in that yard is a witness.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "How many guards?",
+        "do": "crouch",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "Four. Bored, wet, and paid by the hour. Keep them that way.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "crouch",
+        "shot": "wide",
+        "hold": 2.0
+       }
+      ]
+     }
+    ],
+    "outro": [
+     {
+      "stage": "dock",
+      "time": "Rail gate · 02:31",
+      "weather": "rain",
+      "cast": [
+       "Tomas Hale"
+      ],
+      "beats": [
+       {
+        "who": "Iris Okafor",
+        "line": "Read it to me.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "Thirty-eight releases this month with no scan. Every one signed with the same code. S-one.",
+        "do": "crouch",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "S-one is the Harbour Commissioner.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "He signs for them himself?",
+        "do": "crouch",
+        "shot": "close"
+       },
+       {
+        "who": "Iris Okafor",
+        "line": "He doesn't think anyone reads the log. Go home, Mr Hale. You did well.",
+        "do": "idle",
+        "shot": "auto",
+        "radio": true
+       },
+       {
+        "who": "Tomas Hale",
+        "line": null,
+        "do": "look_around",
+        "shot": "wide",
+        "hold": 1.5
+       }
+      ]
+     },
+     {
+      "stage": "apartment",
+      "time": "Fenwick Street · 04:10",
+      "weather": "clear",
+      "cast": [
+       "Tomas Hale",
+       "Nadia Hale"
+      ],
+      "beats": [
+       {
+        "who": "Nadia Hale",
+        "line": "Ten past four. You're home.",
+        "do": "talk",
+        "shot": "medium"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "I said I'd call.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Nadia Hale",
+        "line": "This is better than calling.",
+        "do": "talk",
+        "shot": "close"
+       },
+       {
+        "who": "Tomas Hale",
+        "line": "It's him. Sallow. His own code on every one.",
+        "do": "talk_sad",
+        "shot": "two"
+       },
+       {
+        "who": "Nadia Hale",
+        "line": "Then it's real.",
+        "do": "listen_sad",
+        "shot": "close"
+       },
+       {
+        "who": "Nadia Hale",
+        "line": "I kept hoping I was bad at maths.",
+        "do": "talk_sad",
+        "shot": "close"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "epilogue": [
+  {
+   "stage": "apartment",
+   "time": "Fenwick Street · 04:10",
+   "weather": "clear",
+   "cast": [
+    "Tomas Hale",
+    "Nadia Hale"
+   ],
+   "beats": [
+    {
+     "who": "Nadia Hale",
+     "line": "Ten past four. You're home.",
+     "do": "talk",
+     "shot": "medium"
+    },
+    {
+     "who": "Tomas Hale",
+     "line": "I said I'd call.",
+     "do": "talk",
+     "shot": "close"
+    },
+    {
+     "who": "caption",
+     "line": "This is the template's sample story: one mission. Quovel's story mode writes a whole campaign in its place.",
+     "do": "idle",
+     "shot": "wide",
+     "hold": 5
+    }
+   ]
+  }
+ ]
+}

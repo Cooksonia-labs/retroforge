@@ -56,20 +56,20 @@ func _ready() -> void:
 	anim = Characters.animation_player(model)
 
 	goggles = Node3D.new()
-	for x in [-0.07, 0.0, 0.07]:
-		var lens := MeshInstance3D.new()
-		var s := SphereMesh.new()
-		s.radius = 0.035
-		s.height = 0.07
-		lens.mesh = s
-		var m := StandardMaterial3D.new()
-		m.albedo_color = Color("#7CFF6B")
-		m.emission_enabled = true
-		m.emission = Color("#7CFF6B")
-		m.emission_energy_multiplier = 3.0
-		lens.material_override = m
-		lens.position = Vector3(x, 0.0, 0.0)
-		goggles.add_child(lens)
+	# One wide amber visor strip. (Three round green lenses was the first
+	# version, and that is another game's signature silhouette -- original
+	# content only, CLAUDE.md, so it is a different shape AND colour.)
+	var visor := MeshInstance3D.new()
+	var strip := BoxMesh.new()
+	strip.size = Vector3(0.19, 0.035, 0.03)
+	visor.mesh = strip
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color("#ffb23f")
+	m.emission_enabled = true
+	m.emission = Color("#ffb23f")
+	m.emission_energy_multiplier = 2.5
+	visor.material_override = m
+	goggles.add_child(visor)
 	goggles.position = Vector3(0, 1.58, -0.24)
 	goggles.visible = false
 	model.add_child(goggles)

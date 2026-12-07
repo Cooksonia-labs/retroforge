@@ -1,581 +1,489 @@
 /*
- * app.css -- Retro Forge, dark arcade cabinet.
+ * app.css -- Quovel, clean paper with a terminal feel.
  *
- * Ported from the settled design demo, near enough verbatim: the token
- * blocks, the marquee header, the chunky machine buttons, the bezel-framed
- * screens, the dark console for build logs. Border-colour hovers only, no
- * transforms, and no decorative animation anywhere -- motion is reserved for
- * the one place it means something, which is the build stages and the
- * streaming log.
+ * ONE THEME. White paper, black ink, one amber accent used for the blinking
+ * caret and small labels, JetBrains Mono for every piece of chrome (nav,
+ * buttons, labels, the prompt, the build log) and Inter for headings and
+ * reading. The thing to act on carries a hard 4px ink shadow; nothing else
+ * does. No gradients, no glow, no dark mode.
  *
- * THREE TOKEN BLOCKS, and all three are required. :root is the dark default;
- * the prefers-color-scheme block follows the machine for anyone who has not
- * chosen; :root[data-theme="light"] is the explicit choice and must win over
- * both. Dropping the middle one looks fine on a dark laptop and ships a
- * light-mode site that is unreadable.
+ * THREE TOKEN BLOCKS ARE STILL HERE, AND ALL THREE HOLD THE SAME VALUES.
+ * test/public/css-tokens.test.js audits the dark-default :root, the
+ * prefers-color-scheme block and the explicit data-theme block against each
+ * other, and studio's editor stylesheets spend the --code-* tokens from them.
+ * Keeping the structure with identical values means the site looks the same
+ * whatever the machine prefers, and a second theme later is a values change
+ * rather than a rewrite. app.js pins data-theme="light" on every page.
  *
- * Rules that existed only for the demo's Account view (.mode/.keys/.meter)
- * were not here for twenty-two prompts -- "there are no accounts, and Prompt
- * 22 has three pages". Prompt 44 built the account page that needed them, so
- * they are back, at the bottom, under their own heading.
+ * Token NAMES are historical: --blue is the amber accent, --bezel is the
+ * frame of a screenshot, --con-* is the build log. They are kept so every
+ * page script and page stylesheet that spends them keeps working.
  */
-
-/* Retro Forge — dark arcade cabinet. Near-black field under CRT scanlines,
-   insert-coin amber marquee, chunky machine buttons, bezel-framed screens.
-   Every color below resolves through a token defined in all three theme blocks.
-   Note: --blue/--blue-deep historically named; they hold the amber accent. */
 :root{
-  --bg:#141216;          /* cabinet field */
-  --band:#0f0d12;        /* header/footer band */
-  --cloud:#1d1a21;       /* panel body */
-  --ink:#ece9ef;
-  --ink-soft:#a39cae;
-  --blue:#f0a420;        /* accent: insert-coin amber */
-  --blue-deep:#d18a0f;   /* accent pressed */
-  --btn-ink:#221603;     /* text on amber */
-  --mint:#3fae7e;        /* success */
-  --coral:#e5484d;       /* failure */
-  --on-fail:#ffffff;     /* text on failure red */
-  --line:#2e2a35;
-  --field:#16131a;
-  --raised:#242029;
-  --raised-hov:#2b2731;
-  --note-bg:#1a1720;
-  --link:#f0b95a;
-  --scan:rgba(255,255,255,.028);
-  --ok-ink:#7fd8a8; --ok-bg:#15271f; --ok-line:#24412f;
-  --badge-ink:#f0b95a; --badge-bg:#2a2008; --badge-line:#4a3a10;
-  --bezel:#0b0a0e;       /* cabinet screen bezel */
-  --bezel-line:#35303d;
-  --con-bg:#0d0b10; --con-ink:#d6dde3; --con-dim:#6b6478;
-  --con-ok:#7fd8a8; --con-err:#f3a097;
-  --code-comment:#6b6478; --code-keyword:#f0a420; --code-string:#7fd8a8;
-  --code-number:#c9a0ff; --code-type:#7fc8f8;
-  --focus:#f5c56a;
-  --shadow:rgba(0,0,0,.35);
-  --edge:rgba(0,0,0,.35); /* pressed bottom edge on buttons */
-  --paper:#ffffff;        /* QR quiet zone */
-  --px:"Press Start 2P",monospace;
-  --disp:"Chakra Petch",system-ui,sans-serif;
-  --body:"IBM Plex Sans",ui-sans-serif,system-ui,sans-serif;
-  color-scheme: dark;
+  --bg:#FBFAF7;          /* paper */
+  --band:#FBFAF7;        /* header and footer: the same paper, ruled off */
+  --cloud:#FFFFFF;       /* card and panel */
+  --ink:#1A1A1A;
+  --ink-soft:#5F5B54;    /* 6.4:1 on white */
+  --blue:#B45309;        /* accent: amber, dark enough for small text (5.0:1) */
+  --blue-deep:#92400E;
+  --caret:#D97706;       /* the blinking cursor only -- decoration, never text */
+  --btn-ink:#FBFAF7;     /* text on the ink button */
+  --mint:#15803D;        /* success */
+  --coral:#B42318;       /* failure */
+  --on-fail:#FFFFFF;
+  --line:#E4E1DA;
+  --line-strong:#C9C4B8;
+  --field:#FFFFFF;
+  --raised:#F3F1EC;
+  --raised-hov:#ECE9E2;
+  --note-bg:#F3F1EC;
+  --link:#1A1A1A;
+  --scan:transparent;
+  --ok-ink:#15803D; --ok-bg:#ECF7EF; --ok-line:#BFE0CB;
+  --badge-ink:#8A4B07; --badge-bg:#FBF1DA; --badge-line:#EBD49A;
+  --bezel:#FFFFFF;       /* screenshot frame */
+  --bezel-line:#1A1A1A;
+  --con-bg:#FFFFFF; --con-ink:#1A1A1A; --con-dim:#6B6760;
+  --con-ok:#15803D; --con-err:#B42318;
+  --code-comment:#6B6760; --code-keyword:#9A3412; --code-string:#15803D;
+  --code-number:#6D28D9; --code-type:#1D4ED8;
+  --focus:#B45309;
+  --shadow:rgba(26,26,26,.06);
+  --edge:#1A1A1A;        /* the hard offset shadow */
+  --paper:#FFFFFF;
+  --px:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --disp:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --body:Inter,ui-sans-serif,system-ui,sans-serif;
+  color-scheme: light;
 }
 @media (prefers-color-scheme: light){
   :root:not([data-theme="dark"]){
-    --bg:#f3f1ec; --band:#eae7df; --cloud:#ffffff; --ink:#26231d; --ink-soft:#6b665c;
-    --blue:#f0a420; --blue-deep:#d18a0f; --btn-ink:#221603;
-    --mint:#3fae7e; --coral:#e5484d; --on-fail:#ffffff;
-    --line:#ddd8cd; --field:#ffffff; --raised:#e9e6df; --raised-hov:#e0dcd3;
-    --note-bg:#ece9e1; --link:#9c6d06; --scan:rgba(38,35,29,.05);
-    --ok-ink:#1f7a4c; --ok-bg:#e7f3ea; --ok-line:#bfe0cb;
-    --badge-ink:#8a5e05; --badge-bg:#faeccb; --badge-line:#e8d49a;
-    --bezel:#2a2733; --bezel-line:#413c4a;
-    --con-bg:#0d0b10; --con-ink:#d6dde3; --con-dim:#6b6478;
-    --con-ok:#7fd8a8; --con-err:#f3a097;
-    --code-comment:#6b6478; --code-keyword:#f0a420; --code-string:#7fd8a8;
-    --code-number:#c9a0ff; --code-type:#7fc8f8;
-    --focus:#8a5e05;
-    --shadow:rgba(38,35,29,.14);
-    --edge:rgba(0,0,0,.22);
-    --paper:#ffffff;
-    color-scheme: light;
+    --bg:#FBFAF7; --band:#FBFAF7; --cloud:#FFFFFF; --ink:#1A1A1A; --ink-soft:#5F5B54;
+    --blue:#B45309; --blue-deep:#92400E; --caret:#D97706; --btn-ink:#FBFAF7;
+    --mint:#15803D; --coral:#B42318; --on-fail:#FFFFFF;
+    --line:#E4E1DA; --line-strong:#C9C4B8; --field:#FFFFFF; --raised:#F3F1EC; --raised-hov:#ECE9E2;
+    --note-bg:#F3F1EC; --link:#1A1A1A; --scan:transparent;
+    --ok-ink:#15803D; --ok-bg:#ECF7EF; --ok-line:#BFE0CB;
+    --badge-ink:#8A4B07; --badge-bg:#FBF1DA; --badge-line:#EBD49A;
+    --bezel:#FFFFFF; --bezel-line:#1A1A1A;
+    --con-bg:#FFFFFF; --con-ink:#1A1A1A; --con-dim:#6B6760;
+    --con-ok:#15803D; --con-err:#B42318;
+    --code-comment:#6B6760; --code-keyword:#9A3412; --code-string:#15803D;
+    --code-number:#6D28D9; --code-type:#1D4ED8;
+    --focus:#B45309;
+    --shadow:rgba(26,26,26,.06);
+    --edge:#1A1A1A;
+    --paper:#FFFFFF;
   }
 }
 :root[data-theme="light"]{
-  --bg:#f3f1ec; --band:#eae7df; --cloud:#ffffff; --ink:#26231d; --ink-soft:#6b665c;
-  --blue:#f0a420; --blue-deep:#d18a0f; --btn-ink:#221603;
-  --mint:#3fae7e; --coral:#e5484d; --on-fail:#ffffff;
-  --line:#ddd8cd; --field:#ffffff; --raised:#e9e6df; --raised-hov:#e0dcd3;
-  --note-bg:#ece9e1; --link:#9c6d06; --scan:rgba(38,35,29,.05);
-  --ok-ink:#1f7a4c; --ok-bg:#e7f3ea; --ok-line:#bfe0cb;
-  --badge-ink:#8a5e05; --badge-bg:#faeccb; --badge-line:#e8d49a;
-  --bezel:#2a2733; --bezel-line:#413c4a;
-  --con-bg:#0d0b10; --con-ink:#d6dde3; --con-dim:#6b6478;
-  --con-ok:#7fd8a8; --con-err:#f3a097;
-  --code-comment:#6b6478; --code-keyword:#f0a420; --code-string:#7fd8a8;
-  --code-number:#c9a0ff; --code-type:#7fc8f8;
-  --focus:#8a5e05;
-  --shadow:rgba(38,35,29,.14);
-  --edge:rgba(0,0,0,.22);
-  --paper:#ffffff;
+  --bg:#FBFAF7; --band:#FBFAF7; --cloud:#FFFFFF; --ink:#1A1A1A; --ink-soft:#5F5B54;
+  --blue:#B45309; --blue-deep:#92400E; --caret:#D97706; --btn-ink:#FBFAF7;
+  --mint:#15803D; --coral:#B42318; --on-fail:#FFFFFF;
+  --line:#E4E1DA; --line-strong:#C9C4B8; --field:#FFFFFF; --raised:#F3F1EC; --raised-hov:#ECE9E2;
+  --note-bg:#F3F1EC; --link:#1A1A1A; --scan:transparent;
+  --ok-ink:#15803D; --ok-bg:#ECF7EF; --ok-line:#BFE0CB;
+  --badge-ink:#8A4B07; --badge-bg:#FBF1DA; --badge-line:#EBD49A;
+  --bezel:#FFFFFF; --bezel-line:#1A1A1A;
+  --con-bg:#FFFFFF; --con-ink:#1A1A1A; --con-dim:#6B6760;
+  --con-ok:#15803D; --con-err:#B42318;
+  --code-comment:#6B6760; --code-keyword:#9A3412; --code-string:#15803D;
+  --code-number:#6D28D9; --code-type:#1D4ED8;
+  --focus:#B45309;
+  --shadow:rgba(26,26,26,.06);
+  --edge:#1A1A1A;
+  --paper:#FFFFFF;
   color-scheme: light;
 }
 
+/* ---- base ---- */
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{
-  margin:0;color:var(--ink);font:16px/1.55 var(--body);min-height:100svh;
-  background:repeating-linear-gradient(0deg,var(--scan) 0 1px,transparent 1px 4px),var(--bg);
-}
+body{margin:0;color:var(--ink);background:var(--bg);font:16px/1.55 var(--body);min-height:100svh;
+  display:flex;flex-direction:column}
+main{flex:1 0 auto}
 .shell{max-width:1120px;margin-inline:auto;padding-inline:clamp(16px,4vw,32px)}
-a{color:var(--link)}
-h1,h2,h3,h4,.btn,.chip,nav a{font-family:var(--disp)}
-h1,h2,h3{text-wrap:balance}
-h1{font-size:clamp(1.75rem,1.1rem+2.6vw,2.5rem);font-weight:700;letter-spacing:-.01em;margin:0 0 .25em}
-h2{font-size:1.4rem;font-weight:700;margin:0 0 .5em}
-h3{font-size:1.05rem;margin:0 0 .25em}
-p{max-width:62ch}
-code{font-size:.9em;background:var(--raised);border:1px solid var(--line);border-radius:4px;padding:1px 5px}
-/* A command long enough to need its own line. Still <code>, not <pre>: the
-   content is one command, and a block that scrolls sideways on a phone is
-   worse than one that wraps. `break-word` because an install line is mostly
-   one unbreakable run of punctuation. */
-code.cmd{display:block;margin:.5em 0;padding:10px 12px;white-space:pre-wrap;
-  overflow-wrap:break-word;font-size:.85em;line-height:1.5}
-.skip{position:absolute;left:-9999px;top:8px;z-index:20;background:var(--blue);color:var(--btn-ink);
-  padding:10px 16px;border-radius:8px;font:700 .9rem var(--disp);text-decoration:none}
+a{color:var(--link);text-underline-offset:3px}
+a:hover{color:var(--blue)}
+h1,h2,h3,h4{font-family:var(--body);text-wrap:balance}
+.btn,.chip,nav a,.more summary,.fieldlab,.lab,.badge,.state,.stage,.meta.mono{font-family:var(--disp)}
+h1{font-size:clamp(2rem,1.3rem + 2.6vw,3.1rem);font-weight:600;letter-spacing:-.03em;line-height:1.05;margin:0 0 .3em}
+h2{font-size:1.45rem;font-weight:600;letter-spacing:-.015em;margin:0 0 .5em}
+h3{font-size:1.05rem;font-weight:600;margin:0 0 .25em}
+p{max-width:64ch}
+code{font:.88em var(--px);background:var(--raised);border:1px solid var(--line);border-radius:4px;padding:1px 5px;overflow-wrap:anywhere}
+code.cmd{display:block;margin:.5em 0;padding:10px 12px;white-space:pre-wrap;overflow-wrap:break-word;font-size:.85em;line-height:1.5}
+pre{font-family:var(--px)}
+.skip{position:absolute;left:-9999px;top:8px;z-index:20;background:var(--ink);color:var(--btn-ink);
+  padding:10px 16px;border-radius:8px;font:600 .9rem var(--disp);text-decoration:none}
 .skip:focus-visible{left:8px}
 :is(a,button,input,select,textarea,summary,[tabindex]):focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+@keyframes blink{50%{opacity:0}}
 
-/* ---- header: full-bleed marquee band ---- */
-header.site{background:var(--band);border-top:3px solid var(--blue);border-bottom:1px solid var(--line)}
-header.site .shell{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-block:14px;min-width:0}
-.logo{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);margin-right:8px}
-.logo .mark{width:26px;height:30px;fill:var(--blue);shape-rendering:crispEdges;flex:none}
-.logo .mark .o{fill:var(--band)}
-.logo b{font-family:var(--px);font-size:.78rem;letter-spacing:.03em;padding-top:2px;color:var(--ink);white-space:nowrap}
-.logo b span{color:var(--blue)}
-nav{margin-left:auto;display:flex;gap:2px;flex-wrap:wrap;min-width:0}
-nav a{display:inline-block;padding:10px 12px;text-decoration:none;color:var(--ink-soft);
-  font-weight:600;font-size:.95rem;border-bottom:2px solid transparent}
-nav a[aria-current="page"]{color:var(--ink);border-bottom-color:var(--blue)}
-nav a:not([aria-current]):hover{color:var(--ink)}
-.headctl{display:flex;gap:8px;align-items:center;margin-left:4px}
+/* ---- header: wordmark, two links and a "more" menu ---- */
+header.site{background:var(--band);border-bottom:1px solid var(--line)}
+header.site .shell{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;padding-block:14px;min-width:0}
+.logo{display:flex;align-items:center;text-decoration:none;color:var(--ink);margin-right:8px}
+.logo b{font:700 1.25rem/1 var(--px);letter-spacing:-.02em;color:var(--ink)}
+.logo i{display:inline-block;width:.55em;height:1.15em;background:var(--caret);margin-left:5px;
+  font-size:1.2rem;animation:blink 1.1s steps(1) infinite}
+.logo:hover b{color:var(--ink)}
+nav{margin-left:auto;display:flex;gap:4px;align-items:center;flex-wrap:wrap;min-width:0;position:relative}
+nav a{display:inline-block;padding:10px 14px;border-radius:8px;text-decoration:none;color:var(--ink);font-size:.9rem}
+nav a:hover{background:var(--raised);color:var(--ink)}
+nav a[aria-current="page"]{background:var(--raised);font-weight:600}
+.more{position:relative}
+.more summary{list-style:none;cursor:pointer;padding:9px 14px;border:1px solid var(--line);border-radius:8px;
+  font-size:.9rem;color:var(--ink);background:var(--cloud)}
+.more summary::-webkit-details-marker{display:none}
+.more summary::after{content:" \25BE"}
+.more[open] summary{border-color:var(--ink)}
+.more.here summary{font-weight:600;background:var(--raised)}
+.more .menu{position:absolute;right:0;top:calc(100% + 8px);width:min(280px,86vw);z-index:10;
+  background:var(--cloud);border:1px solid var(--ink);border-radius:10px;padding:6px;
+  box-shadow:4px 4px 0 var(--edge);display:flex;flex-direction:column}
+.more:not([open]) .menu{display:none}
+.more .menu a{display:flex;flex-direction:column;padding:10px 12px;border-radius:6px}
+.more .menu a b{font-weight:600}
+.more .menu a span{font:400 .8rem/1.4 var(--body);color:var(--ink-soft)}
+.more .menu a[aria-current="page"]{background:var(--raised)}
+.headctl{display:flex;gap:8px;align-items:center}
+.headctl:empty{display:none}
 @media (max-width:620px){
-  header.site .shell{gap:4px}
-  .headctl .btn{display:none}
-  nav{width:100%;margin-left:-12px;order:5}
+  header.site .shell{gap:8px}
+  nav{width:100%;margin-left:0;order:5}
 }
 
-/* ---- buttons: chunky machine keys, pressed bottom edge, no gloss ---- */
-.btn{appearance:none;border:0;cursor:pointer;border-radius:10px;color:var(--btn-ink);font-weight:700;font-size:1rem;
-  padding:12px 24px;background:var(--blue);box-shadow:inset 0 -3px 0 var(--edge);text-decoration:none;display:inline-block}
-.btn:hover{background:var(--blue-deep)}
-.btn:active{transform:translateY(1px);box-shadow:inset 0 -1px 0 var(--edge)}
-.btn.quiet{color:var(--ink);background:var(--raised);border:1px solid var(--line);box-shadow:inset 0 -3px 0 var(--edge)}
-.btn.quiet:hover{background:var(--raised-hov)}
-.btn.danger{background:var(--coral);color:var(--on-fail)}
-.btn.small{padding:8px 16px;font-size:.9rem}
-.chip{border:1px solid var(--line);background:var(--cloud);color:var(--ink-soft);font-family:var(--disp);
-  border-radius:8px;padding:6px 12px;font-size:.85rem;font-weight:600;cursor:pointer}
-.chip:hover{color:var(--link);border-color:var(--blue)}
-/* The sign-in chip is an <a>, not a <button>: the OAuth flow is a 302 that
-   only the browser can follow. It has to sit level with its neighbours. */
-a.chip{text-decoration:none;display:inline-block;line-height:normal}
+/* ---- buttons: ink keys with a hard shadow when they are the thing to press ---- */
+.btn{appearance:none;cursor:pointer;border-radius:10px;color:var(--btn-ink);font-weight:600;font-size:1rem;
+  padding:14px 24px;background:var(--ink);border:1.5px solid var(--ink);text-decoration:none;
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;line-height:1.2}
+.btn:hover{color:var(--btn-ink);background:#000}
+.btn:active{transform:translate(1px,1px)}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+.btn.quiet{color:var(--ink);background:var(--cloud);border:1.5px solid var(--ink)}
+.btn.quiet:hover{background:var(--raised);color:var(--ink)}
+.btn.danger{background:var(--coral);border-color:var(--coral);color:var(--on-fail)}
+.btn.small{padding:9px 16px;font-size:.88rem;min-height:40px}
+.chip{border:1px solid var(--line-strong);background:var(--cloud);color:var(--ink);
+  border-radius:999px;padding:8px 14px;font-size:.82rem;cursor:pointer;min-height:36px}
+.chip:hover{border-color:var(--ink);color:var(--ink)}
+a.chip{text-decoration:none;display:inline-flex;align-items:center;line-height:normal}
 
-/* ---- who can see this game (game.html) ----
-   `.row` is scoped to `.deck`, so the toggle beside the detail list needs its
-   own rule rather than borrowing one that would not apply. */
+/* ---- form controls ---- */
+.fieldlab{font-weight:600;font-size:.8rem;color:var(--ink-soft)}
+select{font:500 .92rem var(--disp);color:var(--ink);padding:11px 12px;border-radius:8px;min-height:44px;
+  border:1px solid var(--ink);background:var(--field);max-width:100%}
+textarea{width:100%;box-sizing:border-box;min-width:0;resize:vertical;font:1rem/1.5 var(--px);
+  color:var(--ink);background:var(--field);border:1px solid var(--line-strong);border-radius:8px;padding:12px 14px}
+textarea:focus{border-color:var(--ink);outline:none}
+textarea::placeholder,input::placeholder{color:#8A857C;opacity:1}
+.meta{margin:12px 0 0;font-size:.85rem;color:var(--ink-soft);font-variant-numeric:tabular-nums}
+.demo-note{font-size:.82rem;color:var(--ink-soft);background:var(--note-bg);border:1px solid var(--line);
+  border-radius:8px;padding:10px 12px}
 .visrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:14px 0}
 .visrow select{min-width:0;flex:0 1 260px}
 .visrow .fieldlab{margin:0}
 .visrow .note{margin:0}
-
-/* ---- hero: form beside the cabinet screen ---- */
-.hero .shell{display:grid;gap:clamp(24px,4vw,56px);grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);
-  align-items:center;padding-block:clamp(32px,6vw,64px) clamp(28px,5vw,48px)}
-.hero h1{font-size:clamp(2rem,1.2rem+3.4vw,3rem);margin-bottom:.3em}
-.lede{font-size:1.1rem;color:var(--ink-soft);margin:0 0 20px;max-width:46ch}
-.deck{background:var(--cloud);border:1px solid var(--line);border-radius:14px;padding:16px;
-  box-shadow:0 2px 10px var(--shadow);display:grid;gap:10px;min-width:0}
-/* Unscoped on purpose: a field label is a field label wherever it appears, and
-   `.deck label.fieldlab` meant studio.html's only labelled control got body
-   text. The two scoped uses (.deck, .visrow) still match. */
-.fieldlab{font:600 .82rem var(--disp);color:var(--ink-soft)}
-.deck input[type="text"]{width:100%;min-width:0;font:1.05rem var(--body);color:var(--ink);
-  padding:13px 16px;border-radius:8px;border:1px solid var(--line);background:var(--field)}
-.deck input[type="text"]:focus{border-color:var(--blue);outline:none}
-.deck input::placeholder{color:var(--ink-soft);opacity:.75}
-.deck .row{display:flex;gap:10px;flex-wrap:wrap}
-.deck .row select{flex:1 1 180px;min-width:0}
-.deck .row .btn{flex:0 1 auto}
 .priv{display:flex;gap:8px;align-items:center;font-size:.85rem;color:var(--ink-soft);cursor:pointer}
-.priv input{width:16px;height:16px;accent-color:var(--blue);flex:none}
-select{font:600 .95rem var(--disp);color:var(--ink);padding:11px 12px;border-radius:8px;
-  border:1px solid var(--line);background:var(--field)}
-/* The ONE textarea on the site (studio.html's task box) was styled nowhere, so
-   it rendered as a white OS-default box on the near-black cabinet. Matched to
-   `.deck input[type="text"]`, which is the control it sits next to in spirit. */
-textarea{width:100%;box-sizing:border-box;min-width:0;resize:vertical;
-  font:1rem/1.5 var(--body);color:var(--ink);padding:11px 14px;border-radius:8px;
-  border:1px solid var(--line);background:var(--field)}
-textarea:focus{border-color:var(--blue);outline:none}
-textarea::placeholder{color:var(--ink-soft);opacity:.75}
-.tries{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
-.meta{margin:12px 0 0;font-size:.85rem;color:var(--ink-soft);font-variant-numeric:tabular-nums}
-.demo-note{font-size:.82rem;color:var(--ink-soft);background:var(--note-bg);border:1px solid var(--line);
-  border-radius:8px;padding:7px 12px;display:inline-block;margin-top:12px}
+.priv input{width:16px;height:16px;accent-color:var(--ink);flex:none}
 
-/* the cabinet screen: bezel-framed attract mode */
-.cabinet{margin:0;min-width:0}
-.cab-bezel{background:var(--bezel);border:1px solid var(--bezel-line);border-radius:18px;
-  padding:14px 14px 10px;box-shadow:0 4px 18px var(--shadow)}
-.cab-bezel canvas{display:block;width:100%;height:auto;border-radius:8px;border:1px solid var(--bezel-line)}
-.cab-brand{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 2px 2px}
-.cab-brand b{font-family:var(--px);font-size:.5rem;color:var(--con-dim);letter-spacing:.08em}
-.cab-brand i{width:7px;height:7px;border-radius:50%;background:var(--mint);box-shadow:0 0 6px var(--mint);flex:none}
-.cab-plate{display:flex;gap:12px;align-items:center;margin-top:10px;background:var(--cloud);
-  border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-width:0}
-.cab-plate .t{min-width:0;flex:1}
-.cab-plate .t b{display:block;font-family:var(--disp);font-size:1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cab-plate .t span{font-size:.8rem;color:var(--ink-soft)}
-.cab-plate a{font-weight:600;font-size:.9rem;white-space:nowrap}
-@media (max-width:880px){.hero .shell{grid-template-columns:1fr}}
+/* ---- the wizard (index.html) ---- */
+.wizard{max-width:780px;margin-inline:auto;padding:clamp(36px,6vw,64px) clamp(16px,4vw,32px) 24px}
+.stepper{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 28px;padding:0;list-style:none;
+  font:.8rem var(--px);color:var(--ink-soft)}
+.stepper li{display:flex;align-items:center;gap:10px}
+.stepper li+li::before{content:"\2500\2500\2500";color:var(--line-strong)}
+.stepper li.now{color:var(--ink);font-weight:700}
+.stepper li.done{color:var(--ink-soft)}
+.stepper li.done span::after{content:" \2713"}
+.stepper li.bad{color:var(--coral);font-weight:700}
+.lede{font-size:1.15rem;color:#4A463F;margin:0 0 28px;max-width:56ch}
+.promptbox{display:flex;align-items:center;gap:12px;border:1.5px solid var(--ink);border-radius:12px;
+  background:var(--field);padding:16px 20px;box-shadow:4px 4px 0 var(--edge)}
+.promptbox:focus-within{outline:3px solid var(--focus);outline-offset:3px}
+.promptbox .gt{font:700 1.35rem var(--px);color:var(--blue);flex:none}
+.promptbox input{flex:1;min-width:0;border:0;background:none;outline:none;color:var(--ink);font:1.2rem/1.4 var(--px);padding:0}
+.counter{display:flex;justify-content:space-between;gap:12px;font:.76rem var(--px);color:var(--ink-soft);margin-top:10px}
+.tries{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:20px 0 32px}
+.tries .meta{margin:0 4px 0 0;font-family:var(--px)}
+.actions{display:flex;align-items:center;gap:14px 22px;flex-wrap:wrap}
+.backlink{font:.9rem var(--px);color:var(--ink-soft);background:none;border:0;padding:10px 0;cursor:pointer;
+  text-decoration:underline;text-underline-offset:3px;min-height:44px}
+.backlink:hover{color:var(--ink)}
+.echo{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;font:.95rem var(--px);background:var(--raised);
+  border-radius:8px;padding:12px 16px;margin:0 0 28px}
+.echo .gt{color:var(--blue);font-weight:700}
+.echo b{flex:1;min-width:0;font-weight:500;overflow-wrap:anywhere}
+.howto{margin-top:64px;border-top:1px dashed var(--line-strong);padding-top:28px;
+  display:grid;gap:24px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.howto i{display:block;font:700 .78rem var(--px);font-style:normal;color:var(--blue);margin-bottom:6px}
+.howto b{display:block;margin-bottom:4px}
+.howto span{font-size:.9rem;color:var(--ink-soft)}
+@media (max-width:640px){.howto{grid-template-columns:1fr;gap:16px}}
 
-/* ---- stats strip ---- */
-.strip{border-block:1px solid var(--line);background:var(--band)}
-.strip .shell{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;padding-block:18px}
-.strip div{display:flex;flex-direction:column;gap:4px;min-width:0}
-.strip b{font-family:var(--px);font-size:.95rem;color:var(--blue);font-variant-numeric:tabular-nums}
-.strip span{font-size:.8rem;color:var(--ink-soft)}
-@media (max-width:640px){.strip .shell{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* consoles: cards with a checkbox, three popular ones first */
+fieldset.consoles{border:0;margin:0;padding:0;min-width:0}
+fieldset.consoles legend{padding:0;margin-bottom:10px}
+.picks{display:grid;gap:10px;grid-template-columns:1fr}
+.pick{display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:14px;align-items:center;
+  padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--cloud);cursor:pointer;min-height:64px}
+.pick:hover{border-color:var(--ink)}
+.pick input{width:20px;height:20px;margin:0;accent-color:var(--ink)}
+.pick b{font:600 1.02rem var(--body);color:var(--ink);display:block}
+.pick small{display:block;font-size:.86rem;line-height:1.4;color:var(--ink-soft)}
+.pick em{font:normal .72rem var(--px);color:#4A463F;border:1px solid var(--line-strong);border-radius:6px;padding:3px 7px;white-space:nowrap}
+.pick:has(input:checked){border:1.5px solid var(--ink);box-shadow:4px 4px 0 var(--edge)}
+.pick:has(input:focus-visible){outline:3px solid var(--focus);outline-offset:2px}
+.pick.off{opacity:.5;cursor:not-allowed}
+.pick.off:hover{border-color:var(--line)}
+@media (max-width:520px){.pick{grid-template-columns:auto minmax(0,1fr)}.pick em{display:none}}
+.kindbox{margin:22px 0 0;border:1px dashed var(--line-strong);border-radius:12px;padding:16px 18px;
+  display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.kindbox p{margin:0;font-size:.95rem}
+.kindbox .fieldlab{display:block;color:var(--blue);margin-bottom:2px}
+.kindbox .row2{display:flex;gap:10px;flex-wrap:wrap}
+.kindbox .row2 select{flex:1 1 220px}
 
-/* ---- panels & sections ---- */
-.panel{background:var(--cloud);border:1px solid var(--line);border-radius:14px;
-  box-shadow:0 2px 10px var(--shadow);padding:24px}
+/* ---- step 3: the build, as a terminal on paper ---- */
+.panel{background:var(--cloud);border:1px solid var(--line);border-radius:14px;padding:clamp(18px,3vw,28px)}
 .block{margin-block:clamp(32px,5vw,56px)}
-.sechead{display:flex;align-items:baseline;gap:12px;margin:0 0 16px;min-width:0}
-.sechead h2{margin:0}
-.sechead a{margin-left:auto;font-size:.9rem;font-weight:600;white-space:nowrap}
-
-/* ---- recently forged rail ---- */
-.rail{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
-.rrow{display:flex;gap:12px;align-items:center;min-width:0;color:inherit;text-decoration:none;
-  background:var(--cloud);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
-.rrow:hover{border-color:var(--blue)}
-.rrow canvas{width:76px;height:46px;border-radius:6px;border:1px solid var(--line);flex:none}
-.rrow .t{min-width:0}
-.rrow .t b{display:block;font-family:var(--disp);font-size:.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rrow .t span{font-size:.78rem;color:var(--ink-soft)}
-
-/* ---- build theater ---- */
 #theater{display:none}
 #theater.on{display:block}
-.stages{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 14px}
-.stage{padding:5px 12px;border-radius:6px;font:600 .82rem var(--disp);color:var(--ink-soft);
-  background:var(--raised);border:1px solid var(--line)}
-.stage.now{color:var(--btn-ink);background:var(--blue);border-color:var(--blue)}
-.stage.done{color:var(--ok-ink);background:var(--ok-bg);border-color:var(--ok-line)}
-.stage.fail{color:var(--on-fail);background:var(--coral);border-color:var(--coral)}
-.console{background:var(--con-bg);color:var(--con-ink);border:1px solid var(--bezel-line);border-radius:8px;
-  padding:16px 18px;max-height:300px;overflow:auto;white-space:pre-wrap;
-  font:.85rem/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.termcard{background:var(--cloud);border:1.5px solid var(--ink);border-radius:12px;box-shadow:4px 4px 0 var(--edge);
+  padding:20px 22px}
+.stages{display:flex;flex-direction:column;gap:2px;margin:0 0 14px;font:.92rem/1.9 var(--px)}
+.stage{color:var(--con-dim)}
+.stage::before{content:"  ";white-space:pre}
+.stage::before,.stage.now::before,.stage.done::before,.stage.fail::before{white-space:pre;display:inline-block;width:1.4em}
+.stage.now{color:var(--ink);font-weight:700}
+.stage.now::before{content:"\25B8 ";color:var(--blue)}
+.stage.now::after{content:"_";animation:blink 1s steps(1) infinite}
+.stage.done{color:var(--ink)}
+.stage.done::before{content:"\2713 ";color:var(--mint)}
+.stage.fail{color:var(--coral);font-weight:700}
+.stage.fail::before{content:"\2717 "}
+.console{background:var(--raised);color:var(--con-ink);border:1px solid var(--line);border-radius:8px;
+  padding:14px 16px;max-height:260px;overflow:auto;white-space:pre-wrap;font:.8rem/1.6 var(--px)}
+.console:empty{display:none}
 .console .ok{color:var(--con-ok)}.console .err{color:var(--con-err)}.console .dim{color:var(--con-dim)}
-.donecard{display:none;margin-top:16px;gap:16px;align-items:center;flex-wrap:wrap}
-.donecard.on{display:flex}
+details.log{margin-top:14px}
+details.log summary{cursor:pointer;font:.85rem var(--px);color:var(--ink-soft);min-height:32px}
+.donecard,.failcard{display:none;margin-top:22px}
+.donecard.on,.failcard.on{display:block}
+.donecard .actions{margin-bottom:14px}
+.why{border:1.5px solid var(--coral);border-radius:12px;box-shadow:4px 4px 0 var(--coral);background:var(--cloud);
+  padding:18px 20px;margin:0 0 18px}
+.why .fieldlab{color:var(--coral);display:block;margin-bottom:6px}
+.why p{margin:0}
+.why .headline{font-size:1.1rem;font-weight:600;margin-bottom:4px}
 
-/* ---- gallery ---- */
-.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:16px 0 20px}
+/* ---- sections, rails, cards ---- */
+.sechead{display:flex;align-items:baseline;gap:12px;margin:0 0 16px;min-width:0}
+.sechead h2{margin:0}
+.sechead a{margin-left:auto;font:.88rem var(--px);white-space:nowrap}
+.rail{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.rrow{display:flex;gap:12px;align-items:center;min-width:0;color:inherit;text-decoration:none;
+  background:var(--cloud);border:1px solid var(--line);border-radius:10px;padding:10px}
+.rrow:hover{border-color:var(--ink);color:inherit}
+.rrow canvas{width:76px;height:46px;border-radius:6px;border:1px solid var(--line);flex:none}
+.rrow .t{min-width:0}
+.rrow .t b{display:block;font-size:.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rrow .t span{font-size:.78rem;color:var(--ink-soft)}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:16px 0 24px}
 .toolbar .spacer{flex:1}
-.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+.grid{display:grid;gap:20px;grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
 .card{display:block;text-decoration:none;color:var(--ink);background:var(--cloud);min-width:0;
-  border:1px solid var(--line);border-radius:10px;overflow:hidden;box-shadow:0 1px 4px var(--shadow)}
-.card:hover{border-color:var(--blue)}
+  border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.card:hover{border-color:var(--ink);color:var(--ink)}
 .card canvas{display:block;width:100%;height:auto;border-bottom:1px solid var(--line)}
 .card .meta{padding:12px 14px 14px;margin:0;font-size:.85rem;color:var(--ink-soft)}
 .card .meta h3{font-size:1rem;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.card .sub{display:flex;gap:4px 8px;align-items:center;flex-wrap:wrap;color:var(--ink-soft);font-size:.82rem;
+.card .sub{display:flex;gap:4px 8px;align-items:center;flex-wrap:wrap;color:var(--ink-soft);font-size:.8rem;
   font-variant-numeric:tabular-nums;min-width:0}
 .card .sub .when{white-space:nowrap}
-.badge{font:600 .72rem var(--disp);color:var(--badge-ink);background:var(--badge-bg);
-  border:1px solid var(--badge-line);border-radius:6px;padding:2px 8px;white-space:nowrap}
+.badge{font-size:.72rem;color:#4A463F;background:var(--cloud);border:1px solid var(--line-strong);
+  border-radius:6px;padding:2px 7px;white-space:nowrap}
 .badge.mute{color:var(--ink-soft);background:var(--raised);border-color:var(--line)}
-/* The hardware badge, on the repo's existing POSITIVE family rather than on
-   tokens of its own. The first draft invented --accent/--accent-ink with
-   hex fallbacks, which passed the token audit precisely because the
-   fallbacks hid that nothing defined them -- so the badge would have been
-   the one chip on the page that ignored the theme. --ok-ink/--ok-bg/--ok-line
-   are declared in all three theme blocks and already carry .state.ok and
-   .stage.done, which is the same meaning: this went well. */
 .badge.verified{color:var(--ok-ink);background:var(--ok-bg);border-color:var(--ok-line)}
 .remixes{margin-left:auto;white-space:nowrap}
-.empty{padding:40px 16px;text-align:center;color:var(--ink-soft);border:1px dashed var(--line);border-radius:12px}
+.empty{padding:36px 16px;text-align:center;color:var(--ink-soft);border:1px dashed var(--line-strong);border-radius:12px}
+.empty a{margin-left:4px}
 
 /* ---- game page ---- */
-.crumb{margin:24px 0 12px;font-size:.9rem}
-.gamehead{display:grid;gap:28px;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start}
-.shot{margin:0;background:var(--bezel);border:1px solid var(--bezel-line);border-radius:14px;padding:10px;
-  box-shadow:0 4px 18px var(--shadow)}
-.shot canvas{display:block;width:100%;height:auto;border-radius:6px;border:1px solid var(--bezel-line)}
-.kv{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-size:.95rem;margin:16px 0}
-.kv dt{color:var(--ink-soft);font-weight:600}
-.kv dd{margin:0;min-width:0}
+.crumb{margin:28px 0 14px;font:.88rem var(--px)}
+.crumb a{color:var(--ink-soft)}
+.gamehead{display:grid;gap:clamp(24px,4vw,40px);grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start}
+.shot{margin:0;background:var(--bezel);border:1.5px solid var(--bezel-line);border-radius:12px;padding:8px;
+  box-shadow:4px 4px 0 var(--edge)}
+.shot canvas{display:block;width:100%;height:auto;border-radius:6px;border:1px solid var(--line)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:8px 18px;font-size:.95rem;margin:16px 0}
+.kv dt{color:var(--ink-soft);font:.82rem/1.9 var(--px)}
+.kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
 .lineage{font-size:.9rem;color:var(--ink-soft)}
-.qr{background:var(--paper);color:var(--con-bg);border:1px solid var(--line);border-radius:8px;padding:12px;display:inline-block;margin:0}
-.qr figcaption{font-size:.78rem;color:var(--con-bg);text-align:center;margin-top:6px;max-width:150px}
+.qr{background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:12px;display:inline-block;margin:0}
+.qr figcaption{font-size:.76rem;color:var(--ink-soft);text-align:center;margin-top:6px;max-width:150px;overflow-wrap:anywhere}
 .remixbox{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
-.remixbox input{flex:1 1 200px;min-width:0;padding:11px 14px;border-radius:8px;border:1px solid var(--line);
-  background:var(--field);color:var(--ink);font:1rem var(--body)}
-.remixbox input:focus{border-color:var(--blue);outline:none}
-@media (max-width:720px){.gamehead{grid-template-columns:1fr}}
+.remixbox input{flex:1 1 220px;min-width:0;padding:12px 14px;border-radius:10px;border:1.5px solid var(--ink);
+  font:1rem var(--px);color:var(--ink);background:var(--field)}
+.remixbox input:focus{outline:3px solid var(--focus);outline-offset:2px}
+@media (max-width:760px){.gamehead{grid-template-columns:1fr}}
 
-/* ---- faq ---- */
+/* ---- tabs (game.html, studio) ---- */
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-top:40px;flex-wrap:wrap}
+.tab{font:.9rem var(--px);background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;
+  padding:12px 16px;cursor:pointer;color:var(--ink-soft);min-height:44px}
+.tab[aria-selected="true"],.tab.on{color:var(--ink);font-weight:700;border-bottom-color:var(--ink)}
+
+/* ---- questions and collapsible sections ---- */
 .faq{display:grid;gap:24px;grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
 .faq>h2{margin:0}
 .faq details{border-bottom:1px solid var(--line);padding:4px 0}
 .faq details:last-of-type{border-bottom:0}
 .faq summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;
-  font:600 1rem var(--disp);padding:12px 0}
+  font:600 1rem var(--body);padding:12px 0;min-height:44px}
 .faq summary::-webkit-details-marker{display:none}
-.faq summary::after{content:"+";margin-left:auto;color:var(--ink-soft);font-weight:700}
-.faq details[open] summary::after{content:"–"}
+.faq summary::after{content:"+";margin-left:auto;color:var(--ink-soft);font:700 1rem var(--px)}
+.faq details[open] summary::after{content:"\2013"}
 .faq p{margin:.2em 0 1em;color:var(--ink-soft);max-width:66ch}
 @media (max-width:720px){.faq{grid-template-columns:1fr}}
+.fold{border:1px solid var(--line);border-radius:12px;background:var(--cloud);margin:0 0 10px}
+.fold>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:12px;padding:16px 20px;
+  font:600 1.02rem var(--body);min-height:56px}
+.fold>summary::-webkit-details-marker{display:none}
+.fold>summary::after{content:"+";margin-left:auto;font:700 1.1rem var(--px);color:var(--ink-soft)}
+.fold[open]>summary::after{content:"\2013"}
+.fold[open]>summary{border-bottom:1px solid var(--line)}
+.fold>.foldbody{padding:6px 20px 18px}
+.fold>.foldbody>section.panel{border:0;padding:0;background:none}
+.fold>.foldbody h2{display:none}
 
 /* ---- studio workspace ---- */
-
-/*
- * THE PROGRESS ELEMENT, STYLED FOR THE FIRST TIME. admin.html has used a bare
- * `<progress>` since Prompt 28 -- deliberately, because it is announced to a
- * screen reader with no extra markup -- but nothing ever gave it a colour, so
- * it has been rendering in the browser's default blue on a cabinet that has
- * no blue in it. These rules are therefore a fix as much as a feature, and
- * they restyle the admin spend bar too. That is wanted: one bar, one colour.
- *
- * All four selectors are required and they cannot be combined -- a rule list
- * containing an unknown pseudo-element is dropped whole by every engine, so
- * `::-webkit-progress-value, ::-moz-progress-bar` in one rule styles NEITHER.
- */
 progress{appearance:none;-webkit-appearance:none;width:100%;height:10px;
   border:1px solid var(--line);border-radius:6px;background:var(--field);overflow:hidden}
 progress::-webkit-progress-bar{background:var(--field)}
-progress::-webkit-progress-value{background:var(--blue)}
-progress::-moz-progress-bar{background:var(--blue)}
-
-/*
- * The milestone list: click-to-expand with a chevron, which is the brief's
- * word and a different idiom from `.faq`'s +/-. Scoped to `.plan` so the two
- * do not collide, and a content swap rather than a rotation because this
- * file's own header rules out decorative animation.
- */
+progress::-webkit-progress-value{background:var(--ink)}
+progress::-moz-progress-bar{background:var(--ink)}
 .plan details{border-bottom:1px solid var(--line)}
 .plan details:last-of-type{border-bottom:0}
-.plan summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;
-  font:600 1rem var(--disp);padding:12px 0}
+.plan summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;font:600 1rem var(--body);padding:12px 0}
 .plan summary::-webkit-details-marker{display:none}
 .plan summary::before{content:"\25B8";color:var(--ink-soft);font-size:.9em;width:1em;flex:none}
 .plan details[open] summary::before{content:"\25BE"}
-.plan summary .mid{font-family:var(--px);font-size:.6rem;color:var(--blue);flex:none}
+.plan summary .mid{font:700 .72rem var(--px);color:var(--blue);flex:none}
 .plan summary .spacer{margin-left:auto}
 .plan .mbody{margin:0 0 14px 1.6em;color:var(--ink-soft);max-width:70ch}
 .plan .mbody p{margin:.2em 0 .8em;white-space:pre-wrap}
 .plan .mbody .fieldlab{display:block;margin-bottom:2px}
 .plan .bar{display:flex;align-items:center;gap:12px;margin:4px 0 18px}
 .plan .bar progress{flex:1 1 200px}
-
-/* The file tree: monospace so the indents line up, and indented by a custom
-   property rather than nine classes. */
-.tree{margin:0;padding:0;list-style:none;max-height:320px;overflow:auto;
-  font:.85rem/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.tree{margin:0;padding:0;list-style:none;max-height:320px;overflow:auto;font:.85rem/1.7 var(--px)}
 .tree li{padding-left:calc(var(--d, 0) * 1.2em);white-space:nowrap;color:var(--ink-soft)}
 .tree li.d{color:var(--ink);font-weight:600}
-
-/* The console list is NOT a tree: it borrowed .tree's `nowrap` and clipped
-   every label wide enough to matter ("PlayStation — disc image, emulator or
-   mod…"). Same monospace column, wrapping instead, with the continuation
-   indented so a wrapped row still reads as one entry. */
-.conlist{margin:0;padding:0;list-style:none;max-height:320px;overflow-y:auto;
-  font:.85rem/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.conlist{margin:0;padding:0;list-style:none;max-height:320px;overflow-y:auto;font:.85rem/1.7 var(--px)}
 .conlist li{color:var(--ink-soft);padding-left:1.2em;text-indent:-1.2em}
 .conlist li.d{color:var(--ink);font-weight:600}
-
-/* Two panels side by side on a wide screen, stacked on a narrow one. */
 .wsgrid{display:grid;gap:20px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 @media (max-width:860px){.wsgrid{grid-template-columns:1fr}}
+.unavailable{border:1.5px solid var(--ink);border-radius:12px;box-shadow:4px 4px 0 var(--edge);background:var(--cloud);
+  padding:22px 24px;margin:0 0 24px}
+.unavailable h2{margin:0 0 6px;font-size:1.2rem}
+.unavailable p{margin:0 0 6px}
+.operator{margin-top:12px}
+.operator summary{cursor:pointer;font:.82rem var(--px);color:var(--ink-soft);min-height:32px}
+.operator p{font-size:.88rem;color:var(--ink-soft)}
 
-/* ---- footer: full-bleed band ---- */
-footer.foot{margin-top:clamp(40px,6vw,72px);background:var(--band);border-top:1px solid var(--line)}
-.foot .cols{display:grid;gap:24px;grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(0,1fr));padding-block:36px 8px}
-@media (max-width:760px){.foot .cols{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:460px){.foot .cols{grid-template-columns:1fr}}
-.flogo{display:flex;align-items:center;gap:8px}
-.flogo svg{width:16px;height:18px;fill:var(--blue);shape-rendering:crispEdges}
-.flogo svg .o{fill:var(--band)}
-.flogo b{font-family:var(--px);font-size:.6rem;color:var(--ink)}
-.brandcol p{font-size:.85rem;color:var(--ink-soft);max-width:34ch;margin:.7em 0}
-.status{display:flex;align-items:center;gap:7px;font-size:.8rem;color:var(--ink-soft)}
-.status i{width:8px;height:8px;border-radius:50%;background:var(--mint);box-shadow:0 0 6px var(--mint)}
-.foot h4{margin:.2em 0 .6em;font:700 .8rem var(--disp);color:var(--ink);letter-spacing:.03em}
-.foot .cols a{display:block;font-size:.88rem;color:var(--ink-soft);text-decoration:none;padding:3px 0}
-.foot .cols a:hover{color:var(--link)}
-.base{padding-block:16px 20px;border-top:1px solid var(--line);font-size:.78rem;color:var(--ink-soft)}
+/* ---- footer ---- */
+footer.foot{margin-top:clamp(48px,7vw,88px);background:var(--band);border-top:1px solid var(--line)}
+.foot .cols{display:flex;gap:12px 28px;flex-wrap:wrap;align-items:baseline;padding-block:22px 8px}
+.foot .cols a{font:.85rem var(--px);color:var(--ink-soft);text-decoration:none}
+.foot .cols a:hover{color:var(--ink)}
+.flogo{display:flex;align-items:center;gap:4px;margin-right:auto}
+.flogo b{font:700 .95rem var(--px);color:var(--ink)}
+.base{padding-block:8px 24px;font-size:.78rem;color:var(--ink-soft)}
 .base a{color:var(--ink-soft)}
 
 /* ---- toast ---- */
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);opacity:0;
-  background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:8px;font:600 .9rem var(--disp);
-  box-shadow:0 4px 14px var(--shadow);transition:.25s;z-index:9;max-width:90vw;text-align:center}
+  background:var(--ink);color:var(--btn-ink);padding:12px 20px;border-radius:8px;font:500 .88rem var(--px);
+  box-shadow:4px 4px 0 var(--blue);transition:.25s;z-index:30;max-width:90vw;text-align:center;pointer-events:none}
 #toast.on{opacity:1;transform:translateX(-50%)}
-@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
 
-/* ---- first-visit explainer ----
-   Not in the demo; required by the prompt. Built from the same parts as
-   everything else -- panel body, amber rule, machine button -- so it reads
-   as part of the cabinet rather than as a cookie banner. It is a static
-   panel, not a modal: nothing is blocked, nothing animates in, and dismissing
-   it is a button rather than a tiny ✕. */
-.intro{background:var(--cloud);border:1px solid var(--line);border-top:3px solid var(--blue);
-  border-radius:14px;padding:18px 20px;margin:0 0 24px;box-shadow:0 2px 10px var(--shadow)}
-.intro h2{margin:0 0 .35em;font-size:1.15rem}
+/* ---- first-visit explainer (kept for pages that still carry it) ---- */
+.intro{background:var(--cloud);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:0 0 24px}
+.intro h2{margin:0 0 .35em;font-size:1.1rem}
 .intro p{margin:0 0 14px;color:var(--ink-soft);max-width:60ch}
 .intro ol{margin:0 0 16px;padding-left:1.1em;max-width:60ch;line-height:1.7}
-.intro ol b{color:var(--ink)}
 .intro .close{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .intro .close span{font-size:.82rem;color:var(--ink-soft)}
 
-/* ---- states the demo never had to show ----
-   Two of the six real games failed and one predates the record format, so
-   these are on screen from the first load rather than hypothetical. */
-.state{display:inline-block;border-radius:8px;padding:4px 10px;font:600 .8rem var(--disp);
+/* ---- status words ---- */
+.state{display:inline-block;border-radius:6px;padding:3px 9px;font-size:.76rem;
   border:1px solid var(--badge-line);background:var(--badge-bg);color:var(--badge-ink)}
 .state.ok{border-color:var(--ok-line);background:var(--ok-bg);color:var(--ok-ink)}
 .state.failed{border-color:var(--coral);background:transparent;color:var(--coral)}
 .note{color:var(--ink-soft);font-size:.9rem;margin:.4em 0 0}
+.card .sub .state{padding:2px 7px;font-size:.7rem}
 
-/* A card for a game that has no package yet is still a link, but says so
-   rather than offering a button that 404s. */
-.card .sub .state{padding:2px 8px;font-size:.72rem}
-
-/* ---- about ---- */
-/* Numbered install steps. .intro ol is the same shape but lives inside the
-   dismissible first-visit panel, so it cannot be reused from outside it. */
+/* ---- how it works / install steps ---- */
 .steps{line-height:1.7;max-width:62ch;padding-left:22px;margin:0 0 18px}
 .steps li{margin:0 0 10px}
 .steps b{color:var(--ink)}
-/* The SD-card layout diagram. --paper/--con-bg rather than the panel colours:
-   a directory tree reads as a listing, and that is the one surface in this
-   stylesheet that is light in both themes (it is the QR quiet zone's pair). */
-.tree{background:var(--paper);border:1px solid var(--line);border-radius:8px;
-  padding:14px 10px;margin:0 0 20px;max-width:420px}
+.tree{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:14px 10px;margin:0 0 20px;max-width:420px}
 .tree svg{width:100%;height:auto;display:block}
 .tree .t-line{stroke:#9b93a8;stroke-width:1;fill:none}
-.tree text{fill:var(--con-bg);font:12px var(--body)}
+.tree text{fill:var(--ink);font:12px var(--body)}
 .tree .t-root{font-weight:700}
 .tree .t-dir{font-weight:700}
-.tree .t-file{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.tree .t-file{font-family:var(--px)}
 .tree .t-note{fill:#6b6478;font-size:11px}
 
-/* ---- the admin spend table (admin.html) ----
-   One instance's bill, so it is a plain table: a row per month, right-aligned
-   numbers so the digits line up when you scan a column. */
+/* ---- admin spend table ---- */
 .kvtable{width:100%;border-collapse:collapse;font-size:.95rem}
 .kvtable th,.kvtable td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}
-.kvtable th{font-family:var(--disp);font-size:.8rem;letter-spacing:.04em;text-transform:uppercase;
-  color:var(--ink-soft)}
+.kvtable th{font:600 .76rem var(--px);color:var(--ink-soft)}
 .kvtable td+td,.kvtable th+th{text-align:right;font-variant-numeric:tabular-nums}
 .kvtable tr:last-child td{border-bottom:0}
 .kvtable tr.is-now td{font-weight:700}
 
-/* ---------------------------------------------------------------- /docs
- *
- * The API reference. Every rule here is for content public/docs.js builds
- * from the spec, so the shapes are fixed even though the text is not: a
- * method badge, a path, an optional scope badge, a curl line, a response
- * list. Using the existing tokens throughout rather than new colours --
- * a reference page that did not look like the rest of the site would read
- * as somebody else's documentation.
- */
+/* ---- /docs: the API reference ---- */
 .docsec{margin:0 0 34px}
-.docsec h2{font-family:var(--disp);font-size:1.15rem;letter-spacing:.03em;
-  text-transform:uppercase;margin:0 0 6px;padding-bottom:6px;
-  border-bottom:1px solid var(--line)}
-.docsec>.lede{margin:0 0 16px}
-
-.docop{border:1px solid var(--line);background:var(--cloud);border-radius:8px;
-  padding:14px 16px;margin:0 0 12px}
+.docsec h2{font:700 1rem var(--px);margin:0 0 6px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.docsec>.lede{margin:0 0 16px;font-size:1rem}
+.docop{border:1px solid var(--line);background:var(--cloud);border-radius:10px;padding:14px 16px;margin:0 0 12px;min-width:0}
 .docop-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
-
-/*
- * The verb, colour-coded -- and the LABEL carries the method, so the colour
- * is reinforcement and never the only signal. A reader who cannot tell mint
- * from coral still reads "DELETE".
- *
- * Three EXISTING tokens, not new ones: --blue (the amber accent) for reads,
- * --mint (success) for the ones that make or change something, --coral
- * (failure) for the one that destroys. The first draft invented --green,
- * --amber and --red with `var(--green, var(--blue))` fallbacks, which meant
- * all four badges rendered identically while the stylesheet claimed to
- * distinguish them -- dead CSS that reads as a working feature. The header
- * of this file is explicit that "every color below resolves through a token
- * defined in all three theme blocks", and these three do.
- */
-.docverb{font-family:var(--disp);font-size:.72rem;font-weight:700;letter-spacing:.06em;
-  padding:3px 7px;border-radius:4px;border:1px solid var(--line);
+.docverb{font:700 .72rem var(--px);padding:3px 7px;border-radius:4px;border:1px solid var(--line-strong);
   background:var(--raised);color:var(--ink);white-space:nowrap}
 .docverb.v-get{border-color:var(--blue)}
 .docverb.v-post,.docverb.v-put,.docverb.v-patch{border-color:var(--mint)}
 .docverb.v-delete{border-color:var(--coral)}
-
-.docpath{font-size:.95rem;background:transparent;border:0;padding:0;
-  word-break:break-all}
-.docscope{font-family:var(--disp);font-size:.68rem;letter-spacing:.04em;
-  text-transform:uppercase;padding:2px 7px;border-radius:999px;
-  border:1px solid var(--line);color:var(--ink-soft);background:var(--raised)}
-
+.docpath{font-size:.92rem;background:transparent;border:0;padding:0;word-break:break-all}
+.docscope{font:.68rem var(--px);padding:2px 7px;border-radius:999px;border:1px solid var(--line);
+  color:var(--ink-soft);background:var(--raised)}
 .docsum{margin:0 0 8px;font-weight:600}
 .docdesc{margin:0 0 8px;color:var(--ink-soft)}
-
-/* A curl line is long and must not reflow into nonsense -- it is meant to be
- * copied, so it scrolls sideways inside its own box rather than wrapping. */
-.doccurl{margin:10px 0;padding:10px 12px;background:var(--field);
-  border:1px solid var(--line);border-radius:6px;overflow-x:auto}
-.doccurl code{background:transparent;border:0;padding:0;font-size:.85rem;
-  white-space:pre}
-
+.doccurl{margin:10px 0;padding:10px 12px;background:var(--raised);border:1px solid var(--line);border-radius:6px;overflow-x:auto}
+.doccurl code{background:transparent;border:0;padding:0;font-size:.82rem;white-space:pre;overflow-wrap:normal}
 .docresp{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:10px 0 0}
-.docresp dt{font-family:var(--disp);font-size:.85rem;font-variant-numeric:tabular-nums;
-  color:var(--ink)}
+.docresp dt{font:.85rem var(--px);font-variant-numeric:tabular-nums;color:var(--ink)}
 .docresp dd{margin:0;color:var(--ink-soft);font-size:.95rem}
+@media (max-width:560px){.docresp{grid-template-columns:1fr;gap:0}.docresp dd{margin:0 0 8px}}
 
-@media (max-width:560px){
-  /* Two columns of status-and-sentence do not fit a phone; stacking keeps
-     the pairing readable rather than squeezing the sentence to nothing. */
-  .docresp{grid-template-columns:1fr;gap:0 0}
-  .docresp dd{margin:0 0 8px}
-}
-
-/* ---- AI & usage (Prompt 44) ----------------------------------------------
- *
- * The three rules the header note says were removed when there were no
- * accounts, restored for the page that has them: a MODE card, the KEY forms,
- * and the usage METER.
- *
- * `.mode` rather than reusing `.card`: that one is a gallery tile -- a link
- * wrapping a canvas, with `.meta` and `.sub` children -- and borrowing it
- * would inherit a hover border and a layout meant for a picture.
- */
+/* ---- AI & usage ---- */
 .modes{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
-.mode{background:var(--cloud);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.mode{background:var(--cloud);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
 .mode h3{margin:0 0 8px;font-size:1rem}
 .mode p{margin:0 0 8px}
 .mode p:last-child{margin-bottom:0}
-/* The one in use, marked with the accent AND said in words by account.js --
-   a border is not a sentence. */
-.mode.on{border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
-
-/* A form label. Used by device.html since Prompt 36 and styled by nothing
-   until now, which is why it looked like body text on both pages. */
-.lab{display:block;margin:12px 0 6px;font:600 .82rem var(--disp);color:var(--ink-soft)}
-
-/* The meter. HIDDEN by account.js when there is no limit to measure against,
-   never drawn empty -- see public/account-view.js:meter. */
-.meter{height:10px;border-radius:999px;background:var(--raised);
-  border:1px solid var(--line);overflow:hidden;margin:10px 0}
-.meter-fill{height:100%;background:var(--blue);transition:width .2s ease}
+.mode.on{border:1.5px solid var(--ink);box-shadow:4px 4px 0 var(--edge)}
+.lab{display:block;margin:12px 0 6px;font-weight:600;font-size:.8rem;color:var(--ink-soft)}
+.meter{height:10px;border-radius:999px;background:var(--raised);border:1px solid var(--line);overflow:hidden;margin:10px 0}
+.meter-fill{height:100%;background:var(--ink);transition:width .2s ease}
 .meter[hidden]{display:none}
-
-/* Copy-paste commands. `white-space:pre` so a multi-line block copies as the
-   sequence it is, and `overflow-x:auto` so a long command scrolls rather than
-   widening the page. */
-.code{background:var(--con-bg);color:var(--con-ink);border:1px solid var(--bezel-line);
-  border-radius:8px;padding:12px 14px;margin:8px 0 0;overflow-x:auto;white-space:pre;
-  font:.85rem/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-
-/* The story picker was authored as .modes/.mode, which Prompt 44's account
-   page already owns (see .modes/.mode/.mode.on above). Two different grids
-   under one name meant the later block won and the account cards silently
-   took this one's 2-column grid, 2px border and cursor. Renamed .kinds/.kind
-   here; index.html follows. Nothing tests CSS, so this had to be read. */
+.code{background:var(--raised);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:12px 14px;
+  margin:8px 0 0;overflow-x:auto;white-space:pre;font:.84rem/1.7 var(--px)}
 
 /* ---- pages with an h1 straight under the header ---- */
 main > .shell > h1:first-child,
@@ -605,6 +513,16 @@ main input[type="text"]:not(.promptbox input):focus,main input[type="password"]:
   border-radius:12px;box-shadow:4px 4px 0 var(--edge);overflow:hidden}
 .playframe iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
 
+/* ======================================================================
+   PROMPT 49, PORTED FORWARD ONTO THE NEW SHEET.
+
+   Prompt 48 replaces the theme wholesale, and 2affcd2's story picker and
+   desktop-download row post-date the snapshot it was cut from -- so a
+   straight swap declared every token these need and left them with no
+   RULES at all. The page still renders; the kind picker, the length chips,
+   the plan preview and the download row just lose their styling, which no
+   test here can see. Carried over verbatim.
+   ====================================================================== */
 /* ---- story mode (the home page's kind picker) -------------------------
    Authored before main's retokenisation: --line-strong and --caret no longer
    exist, and --edge is now a black SHADOW colour rather than a dark ink, so a

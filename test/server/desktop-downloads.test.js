@@ -52,6 +52,27 @@ test('the detail lists only the desktop zips that exist, with their size', () =>
     assert.deepEqual(desktopDownloads(repoRoot, '../etc'), [], 'a bad slug lists nothing');
 });
 
+/*
+ * A Godot game -- a folder with project.godot -- runs on a computer, not a
+ * console: no console rows, no SD or disc link even if a stray zip of that
+ * name exists, and `platform` says so for the page and the gallery card.
+ */
+test('a Godot game is a desktop game: no console rows, no SD link', () => {
+    const repoRoot = scratch();
+    game(repoRoot, 'slack-water', { platforms: ['windows', 'macos', 'linux'] });
+    writeFileSync(join(repoRoot, 'games', 'slack-water', 'project.godot'), 'config_version=5\n');
+    writeFileSync(join(repoRoot, 'dist', 'slack-water-sd.zip'), 'stray');
+    const detail = readGameDetail({ repoRoot, slug: 'slack-water' });
+    assert.equal(detail.platform, 'desktop');
+    assert.deepEqual(detail.builds, []);
+    assert.equal(detail.download, null, 'no SD card download for a desktop game');
+    assert.equal(detail.discDownload, null);
+    assert.deepEqual(detail.desktopDownloads.map((d) => d.platform), ['windows', 'macos', 'linux']);
+
+    game(repoRoot, 'saltworks');
+    assert.equal(readGameDetail({ repoRoot, slug: 'saltworks' }).platform, 'console', 'no project.godot: a console game');
+});
+
 let createApp;
 let expressAvailable = true;
 try {

@@ -570,11 +570,33 @@ func show_credits(campaign: Dictionary, story: Dictionary, done: Callable) -> vo
 	UiKit.label(_overlay_box, "WITH", 12, AMBER, null, 3)
 	_body("   ·   ".join(people), 16, PAPER)
 	_gap(14)
-	for line in [
-			"Made with Quovel  ·  Godot Engine (MIT)",
-			"People and motion capture: Microsoft Rocketbox (MIT)",
-			"Voices: Qwen3-TTS (Apache-2.0), performed from the script",
-			"Every place, surface, light and note of music: made in code for this game"]:
+	for line in _credit_lines():
+		_body(line, 15, DIM)
+	_gap(20)
+	_focus.call_deferred(_button("Title screen", done))
+
+
+## The credit lines, true of THIS build: the voice line only when recorded
+## voices are actually in it, since without them every line is subtitles.
+func _credit_lines() -> Array:
+	var lines := ["Made with Quovel  ·  Godot Engine (MIT)",
+			"People and motion capture: Microsoft Rocketbox (MIT)"]
+	if game and game.cutscene and not game.cutscene.voices.is_empty():
+		lines.append("Voices: Qwen3-TTS (Apache-2.0), performed from the script")
+	lines.append("Every place, surface, light and note of music: made in code for this game")
+	return lines
+
+
+## The end of a demo build: the campaign's own words, then the title screen.
+func show_demo_end(story: Dictionary, demo: Dictionary, done: Callable) -> void:
+	_clear_overlay("solid")
+	_eyebrow("END OF THE DEMO")
+	_title(str(story.get("title", "")).to_upper(), 72)
+	_gap(14)
+	for line in demo.get("end_card", []):
+		_body(str(line), 20, PAPER)
+	_gap(14)
+	for line in _credit_lines():
 		_body(line, 15, DIM)
 	_gap(20)
 	_focus.call_deferred(_button("Title screen", done))

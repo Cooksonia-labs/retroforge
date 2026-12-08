@@ -20,6 +20,11 @@ becomes unblocked afterwards. The index below is the whole list.
 | [008](008-studio-budget-for-slack-water.md) | Approve ~$300 of Studio sessions, and create `Clarke-inc/slack-water` | rebuilding Slack Water through Quovel, chapter by chapter | 2026-12-07 |
 | [009](009-playtest-slack-water-and-the-voices.md) | Play it on both endings, drive the chase, decide about voices | retuning anything that feels wrong; the voice track | 2026-12-07 |
 | [010](010-trademark-search-for-quovel.md) | A trademark search for "Quovel" | the public launch — the name is now in every user-facing string | 2026-12-07 |
+| [011](011-slack-water-demo-on-the-public-site.md) | Put Slack Water's demo on the public site | a stranger being able to play it: the three zips and three screenshots are gitignored and the serving machine is his | 2026-12-07 |
+| [012](012-wii-and-gamecube-demo-prompt-54.md) | Slack Water: Night Shift, the Wii/GameCube demo (Prompt 54) | ~$100 of Studio sessions and a new repository in your org; deferred 2026-12-07 until 48/51/52/53 land | 2026-12-07 |
+| [013](013-a-separate-play-domain.md) | A second domain for games (not a subdomain) | browser play on any signed-in Quovel; Prompt 55 finding 1 | 2026-12-07 |
+| [014](014-builds-on-a-separate-machine.md) | Builds off the Docker socket: a second machine, gVisor or rootless | the largest residual risk after Prompt 55 — the socket is root-equivalent | 2026-12-07 |
+| [015](015-an-outside-penetration-test.md) | An outside penetration test | honest confidence: the sweep was a read plus tests, not a third party | 2026-12-07 |
 
 ## What goes in here, and what does not
 

@@ -1,27 +1,34 @@
 {
- "title": "Slack Water",
- "tagline": "A night-shift operative exposing the harbour commissioner who is selling his port to arms smugglers follows the guns across the sea -- and learns the truth will cost him everyone he loves.",
- "missions": [
-  "m01-night-shift.json",
-  "m02-weighbridge.json",
-  "m03-glass-floor.json",
-  "m04-dry-dock-nine.json",
-  "m05-harrow-market.json",
-  "m06-the-paymaster.json",
-  "m07-cold-chain.json",
-  "m08-lamplighters.json",
-  "m09-blackout.json",
-  "m10-evidence.json",
-  "m11-searchlights.json",
-  "m12-the-tail.json",
-  "m13-crane-forty.json",
-  "m14-the-marrow-line.json",
-  "m15-open-water.json",
-  "m16-salvadra.json",
-  "m17-the-white-city.json",
-  "m18-varga-pass.json",
-  "m19-isla-morrow.json",
-  "m20-storm-wall.json",
-  "m21-slack-water.json"
- ]
+  "title": "Slack Water",
+  "tagline": "A night-shift operative exposing the harbour commissioner who is selling his port to arms smugglers follows the guns across the sea -- and learns the truth will cost him everyone he loves.",
+  "missions": [
+    "m01-night-shift.json",
+    "m02-weighbridge.json",
+    "m03-glass-floor.json",
+    "m04-dry-dock-nine.json",
+    "m05-harrow-market.json",
+    "m06-the-paymaster.json",
+    "m07-cold-chain.json",
+    "m08-lamplighters.json",
+    "m09-blackout.json",
+    "m10-evidence.json",
+    "m11-searchlights.json",
+    "m12-the-tail.json",
+    "m13-crane-forty.json",
+    "m14-the-marrow-line.json",
+    "m15-open-water.json",
+    "m16-salvadra.json",
+    "m17-the-white-city.json",
+    "m18-varga-pass.json",
+    "m19-isla-morrow.json",
+    "m20-storm-wall.json",
+    "m21-slack-water.json"
+  ],
+  "demo": {
+    "missions": 3,
+    "end_card": [
+      "End of the demo.",
+      "Slack Water continues for eighteen more chapters."
+    ]
+  }
 }

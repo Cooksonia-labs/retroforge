@@ -95,6 +95,8 @@ export function registerGitHubRoutes({
     runTask = null,
     fetchImpl = globalThis.fetch,
     secure = false,
+    /* Prompt 55: callbacks are built from this, never from a Host header. */
+    publicOrigin = null,
 }) {
     const { clientId = null, clientSecret = null } = oauth;
 
@@ -297,7 +299,7 @@ export function registerGitHubRoutes({
 
         const query = new URLSearchParams({
             client_id: clientId,
-            redirect_uri: `${req.protocol}://${req.get('host')}/github/callback`,
+            redirect_uri: `${publicOrigin ?? `${req.protocol}://${req.get('host')}`}/github/callback`,
             state,
             scope: CONNECT_SCOPE,
             allow_signup: 'false',
@@ -345,7 +347,7 @@ export function registerGitHubRoutes({
                     client_id: clientId,
                     client_secret: clientSecret,
                     code,
-                    redirect_uri: `${req.protocol}://${req.get('host')}/github/callback`,
+                    redirect_uri: `${publicOrigin ?? `${req.protocol}://${req.get('host')}`}/github/callback`,
                 }),
             });
             if (!response.ok) {

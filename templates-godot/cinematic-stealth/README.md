@@ -50,6 +50,16 @@ difficulty) are saved. A **checkpoint** is taken at every objective; a failed
 mission can be retried from it. Difficulty: Story (two more alarms, slower
 eyes), Normal, Hard (one fewer alarm, sharper eyes).
 
+**A demo build** plays only the first chapters. Add a `"demo"` block to
+`missions/campaign.json` — `{"missions": 3, "end_card": ["…", "…"]}` — and
+build with `./toolchain/build-godot.sh --desktop --demo <game>`, which exports
+the "… Demo" presets (the same platforms, tagged `demo`). A normal build ignores
+the block. The demo saves apart from the full game, refuses anything past its
+last chapter, and ends on the end card instead of the epilogue. Run its
+self-test with `-- --demo`. A game cast with downloaded people can keep the demo
+to the people its chapters use with
+`python3 games/slack-water/tools/demo_filter.py`; Slack Water has one.
+
 ## The story file — `story.json`
 
 Written by Quovel's story mode (`forge/story.js` checks it against

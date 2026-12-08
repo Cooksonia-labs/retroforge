@@ -38,6 +38,7 @@
  * is the one event it would exist to survive.
  */
 
+import { childEnv } from './security.js';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 
@@ -282,7 +283,9 @@ export function defaultSpawnForge({
 
     return spawn(process.execPath, argv, {
         cwd: repoRoot,
-        env: forgeEnv({ apiKey, provider }),
+        /* Prompt 55: the model key the run spends, and none of the server's
+         * own secrets. See security.js. */
+        env: childEnv(forgeEnv({ apiKey, provider }), { modelKeys: true }),
         /*
          * Not detached. The child dies with the server on purpose: the
          * requirement is that killing the server must not CORRUPT a game

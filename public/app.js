@@ -341,7 +341,7 @@ export function makeCard(game) {
      */
     const console_ = document.createElement('span');
     console_.className = 'badge mute';
-    console_.textContent = consoleLabel(game.target);
+    console_.textContent = game.platform === 'desktop' ? 'PC · Mac · Linux' : consoleLabel(game.target);
     sub.append(console_);
 
     /* Only when it is not simply ready -- a chip on every card would be
@@ -399,6 +399,8 @@ const TEMPLATE_WORDS = {
     'pointer-shooter': 'Pointer shooter',
     platformer: 'Platformer',
     'top-down': 'Top-down',
+    stealth: '3D stealth',
+    'cinematic-stealth': 'Cinematic story',
 };
 
 export const templateWords = (name) => TEMPLATE_WORDS[name] ?? name;

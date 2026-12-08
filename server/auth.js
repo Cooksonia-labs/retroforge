@@ -170,13 +170,20 @@ export function serializeCookie(name, value, {
  * cookie. That is fine -- it contains a user id the holder already is -- and
  * it is why there is nothing secret in it.
  */
-export function createSessions({ secret, now = () => new Date() }) {
+export function createSessions({ secret, now = () => new Date(), epochs = null }) {
     if (typeof secret !== 'string' || secret.length < 16) {
         throw new AuthError(
             'a session secret of at least 16 characters is required',
             { status: 500 },
         );
     }
+
+    /* Only an ACCOUNT's sessions carry an epoch -- "github:583231". The
+     * sign-in state token (a random string) and a play ticket ("play:slug")
+     * do not: they are short-lived, and a damaged epoch file must never stop
+     * somebody signing in to fix it. */
+    const tracked = (sub) => Boolean(epochs) && typeof sub === 'string'
+        && sub.includes(':') && !sub.startsWith('play:');
 
     const sign = (payloadB64) => b64url(
         createHmac('sha256', secret).update(payloadB64).digest(),
@@ -187,6 +194,10 @@ export function createSessions({ secret, now = () => new Date() }) {
             sub: subject,
             iat: Math.floor(now().getTime() / 1000),
             exp: Math.floor(now().getTime() / 1000) + maxAgeS,
+            /* Prompt 55: the subject's session epoch when this was issued.
+             * "Sign out everywhere" bumps it, and every older token stops
+             * reading -- the one way to revoke a stateless session. */
+            ...(tracked(subject) ? { ep: epochs.get(subject) } : {}),
         }));
         return `${payload}.${sign(payload)}`;
     }
@@ -220,10 +231,21 @@ export function createSessions({ secret, now = () => new Date() }) {
             || payload.exp * 1000 <= now().getTime()) {
             return null;
         }
+        if (tracked(payload.sub) && (payload.ep ?? 0) !== epochs.get(payload.sub)) {
+            return null;
+        }
         return payload.sub;
     }
 
-    return { issue, read };
+    /** Every session this subject holds, on every device, stops working. */
+    function revokeAll(subject) {
+        if (!epochs) {
+            throw new AuthError('this server cannot revoke sessions: no epoch store', { status: 501 });
+        }
+        epochs.bump(subject);
+    }
+
+    return { issue, read, revokeAll, canRevoke: Boolean(epochs) };
 }
 
 /**
@@ -315,7 +337,7 @@ export function githubProvider({
  * @param {{sessions?: object, provider?: object, secure?: boolean}} auth
  */
 export function createAuth({
-    sessions = null, provider = null, secure = false, admins = [LOCAL_OWNER],
+    sessions = null, provider = null, secure = false, admins = [LOCAL_OWNER], publicOrigin = null,
     /*
      * The personal-token store, or null for a server that issues none.
      *
@@ -489,10 +511,13 @@ export function createAuth({
             app.get('/auth/signin', explain);
             app.get('/auth/callback', explain);
             app.post('/auth/signout', explain);
+            app.post('/auth/signout-everywhere', explain);
             return;
         }
 
-        const redirectUriFor = (req) => `${req.protocol}://${req.get('host')}/auth/callback`;
+        /* Prompt 55: from the configured public origin when there is one,
+         * never from a Host header a client chose. */
+        const redirectUriFor = (req) => `${publicOrigin ?? `${req.protocol}://${req.get('host')}`}/auth/callback`;
 
         app.get('/auth/signin', (req, res) => {
             /*
@@ -557,6 +582,28 @@ export function createAuth({
         app.post('/auth/signout', (req, res) => {
             res.setHeader('Set-Cookie', serializeCookie(SESSION_COOKIE, '', { maxAge: 0, secure }));
             res.json({ user: null });
+        });
+
+        /*
+         * Prompt 55. Signing out clears THIS browser's cookie and nothing
+         * else -- a session is a signed token, so a copy taken from another
+         * device kept working for its full thirty days. This ends every
+         * session the account holds, this one included.
+         */
+        app.post('/auth/signout-everywhere', (req, res) => {
+            const who = principal(req);
+            if (who.via !== 'session' || !who.owner) {
+                fail(res, 401, 'sign in first', { code: API_CODES.SIGN_IN_REQUIRED });
+                return;
+            }
+            if (!sessions.canRevoke) {
+                fail(res, 501, 'this server keeps no session epochs, so it cannot end other sessions',
+                    { code: API_CODES.NOT_CONFIGURED });
+                return;
+            }
+            sessions.revokeAll(who.owner);
+            res.setHeader('Set-Cookie', serializeCookie(SESSION_COOKIE, '', { maxAge: 0, secure }));
+            res.json({ user: null, signedOutEverywhere: true });
         });
     }
 

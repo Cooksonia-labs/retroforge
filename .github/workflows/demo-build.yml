@@ -1,0 +1,137 @@
+name: Demo downloads
+
+# BUILDS THE THREE DESKTOP ZIPS A DEMO IS SERVED FROM, BECAUSE A LAPTOP CANNOT.
+#
+# `build-godot.sh --desktop --demo` runs the game's self-test before it exports,
+# and the self-test loads chapters full of people. Measured on the development
+# Mac: 8 GB of RAM, Docker's VM capped at 3.8 GB, and the Godot process killed
+# by the kernel -- exit 137, SIGKILL -- inside the game's own _ready. CLAUDE.md's
+# Prompt 51 section and AUDIT.md #11 both record the same ceiling from the other
+# direction: "both Godot processes passed 3 GB", and the walk-and-talk chapters
+# hold 1.4-1.6 GB each.
+#
+# A GitHub runner has 16 GB. So the zips are built here and uploaded as
+# artifacts, and whoever is deploying downloads them.
+#
+# MANUAL ONLY, and that is the cost control. This fetches about 3 GB of
+# character assets, builds the 1.15 GB Godot box and writes three ~300 MB zips;
+# running it on every push would be absurd against a $25/month budget. Nothing
+# in here gates a merge -- ci.yml does that.
+
+on:
+  workflow_dispatch:
+    inputs:
+      game:
+        description: "Game directory to build (must hold project.godot and a demo block)"
+        required: true
+        default: games/slack-water
+
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    name: three desktop zips
+    runs-on: ubuntu-24.04
+    # The Dreamcast cross-compiler in ci.yml takes most of two hours; this is
+    # nowhere near that, but the asset fetch is a few GB over the network.
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The same reclamation ci.yml's smoke job does, for the same reason and
+      # with a lower floor: one Godot image plus ~3 GB of assets plus three
+      # ~300 MB zips plus Godot's own import cache, not twelve toolchain images.
+      - name: Reclaim disk
+        run: |
+          before=$(df --output=avail -BG / | tail -1 | tr -dc '0-9')
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc \
+                      /usr/local/.ghcup /usr/local/share/boost /usr/share/swift \
+                      /opt/hostedtoolcache/CodeQL || true
+          after=$(df --output=avail -BG / | tail -1 | tr -dc '0-9')
+          echo "reclaimed $((after - before)) GiB; ${after} GiB free"
+          if [ "$after" -lt 20 ]; then
+            echo "FATAL: only ${after} GiB free; the assets and three zips do not fit." >&2
+            exit 1
+          fi
+
+      # Quoted through the environment rather than interpolated into the shell,
+      # so the input cannot become part of the command.
+      - name: Check the game directory is one we can build
+        env:
+          GAME: ${{ inputs.game }}
+        run: |
+          case "$GAME" in
+            games/*|templates-godot/*) ;;
+            *) echo "refusing to build '$GAME': not under games/ or templates-godot/" >&2; exit 1 ;;
+          esac
+          test -f "$GAME/project.godot" || { echo "no $GAME/project.godot" >&2; exit 1; }
+
+      # The build box has no network, so the cast has to be on disk first --
+      # build-godot.sh refuses otherwise, and that refusal is what stops a
+      # build silently shipping grey stand-ins.
+      - name: Fetch the cast
+        env:
+          GAME: ${{ inputs.game }}
+        run: |
+          if [ -f "$GAME/tools/fetch_assets.py" ]; then
+            python3 "$GAME/tools/fetch_assets.py"
+            python3 "$GAME/tools/fetch_assets.py" --check
+          else
+            echo "no fetch_assets.py -- nothing to download"
+          fi
+
+      # fetch_assets.py only checks that a file is non-empty, so a truncated
+      # response or an error page would pass it. file(1) reads the magic.
+      - name: Check what was downloaded is what it claims to be
+        env:
+          GAME: ${{ inputs.game }}
+        run: |
+          root="$GAME/assets/rocketbox"
+          [ -d "$root" ] || { echo "no cast to check"; exit 0; }
+          bad=0
+          while IFS= read -r f; do
+            file -b "$f" | grep -q '^Kaydara FBX model' || { echo "NOT FBX: $f"; bad=1; }
+          done < <(find "$root" -name '*.fbx')
+          while IFS= read -r f; do
+            case "$(file -b "$f")" in
+              PNG*|JPEG*|TIFF*|*image*) ;;
+              *) echo "NOT AN IMAGE: $f ($(file -b "$f"))"; bad=1 ;;
+            esac
+          done < <(find "$root" -path '*Textures*' -type f)
+          test "$bad" -eq 0 || { echo "the cast did not download intact" >&2; exit 1; }
+          echo "cast intact: $(find "$root" -name '*.fbx' | wc -l) models, $(find "$root" -path '*Textures*' -type f | wc -l) textures"
+
+      - name: Build the demo
+        env:
+          GAME: ${{ inputs.game }}
+        run: ./toolchain/build-godot.sh --desktop --demo "$GAME"
+
+      - name: Package the zips
+        env:
+          GAME: ${{ inputs.game }}
+        run: ./scripts/package-godot.sh "$GAME"
+
+      # Names, sizes and checksums, so whoever deploys these can tell that what
+      # landed on the server is what came out of this run. server/games.js's
+      # desktopZip() builds its path from the slug and the platform, so a
+      # renamed file is simply not found and no download button appears.
+      - name: Show what was produced
+        env:
+          GAME: ${{ inputs.game }}
+        run: |
+          slug=$(basename "$GAME")
+          ls -la dist/"$slug"-*.zip
+          sha256sum dist/"$slug"-*.zip
+          n=$(ls dist/"$slug"-*.zip 2>/dev/null | wc -l)
+          test "$n" -eq 3 || { echo "expected 3 zips, got $n" >&2; exit 1; }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: demo-downloads
+          path: dist/*.zip
+          if-no-files-found: error
+          # They are already compressed; re-zipping them costs minutes and
+          # saves nothing.
+          compression-level: 0
+          retention-days: 14

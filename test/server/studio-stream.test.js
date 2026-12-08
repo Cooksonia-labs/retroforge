@@ -117,7 +117,17 @@ function fakeSpawn({ lines = ['- `read_file` -- PLAN.md'], exitCode = 0, stdout 
 }
 
 async function serve(root, runner) {
-    const app = await createApp({ repoRoot: root, queue: stubQueue(), studioRunner: runner });
+    /*
+     * rateLimits: false because this file drives many studio sessions in a
+     * row, and Prompt 55 put /api/studio/session behind the `studioAgent`
+     * bucket. Without it the later tests get 429, the SSE stream never opens,
+     * and readStream's abort looks like a hung server rather than a limiter
+     * doing its job. createApp documents this switch as "only in tests"; the
+     * production default stays on.
+     */
+    const app = await createApp({
+        repoRoot: root, queue: stubQueue(), studioRunner: runner, rateLimits: false,
+    });
     const server = app.listen(0);
     await new Promise((resolve) => server.once('listening', resolve));
     test.after(() => new Promise((resolve) => {

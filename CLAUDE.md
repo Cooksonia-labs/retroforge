@@ -850,6 +850,24 @@ time to establish:
   light (SSIL) left teal blotches on lit walls under lavapipe, so it is in
   Ultra only.
 
+## Security (Prompt 55)
+
+**BELOW the first `---`, for the same reason as the blocks above.** Read
+**`docs/SECURITY.md`** before touching `server/security.js`, `/play`, sign-in, or anything a
+child process inherits. Four rules that are not up for re-deciding:
+
+- **A game's code never runs on the site's origin.** Web builds play only from
+  `QUOVEL_PLAY_ORIGIN`, a different registrable domain. A subdomain is same-site to the
+  cookie, so `index.js` refuses one at startup. Signed-in with no play origin, browser play
+  is off.
+- **Every Godot export passes `scripts/check-godot-safety.py` first.** It is a deny-list over
+  source. Widening a template so it needs a refused API means changing the rule and saying
+  why, never skipping the check.
+- **Unsafe methods from another Origin are refused globally** (`originGuard`). Do not add a
+  route that works around it, and do not rely on JSON content types as the CSRF defence again.
+- **A child process gets `childEnv()`, never `process.env`.** Keep the token key only for a
+  child that decrypts a connection itself.
+
 ## Anything blocked on Linden goes in `docs/followups/` as a doc
 
 **If a session ends with something outstanding that only Linden can do, it is a

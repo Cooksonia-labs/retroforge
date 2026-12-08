@@ -219,6 +219,9 @@ export const STATUS_BUILDING = 'building';
 export const STATUS_INTERRUPTED = 'interrupted';
 /** Finished before Prompt 18 invented game.json. `pong-but-the-paddles-are-sharks`. */
 export const STATUS_NO_RECORD = 'no-record';
+/** Where a game runs: a console's SD card or disc, or a computer (Godot). */
+export const PLATFORM_CONSOLE = 'console';
+export const PLATFORM_DESKTOP = 'desktop';
 export const STATUS_UNREADABLE = 'unreadable';
 
 /*
@@ -565,6 +568,16 @@ export function gameSummary({
     const targets = record
         ? targetsOf(record)
         : (job?.targets ?? (job?.target ? [job.target] : [TARGET_DEFAULT]));
+    /*
+     * A GODOT GAME IS NOT FOR A CONSOLE. One made from templates-godot/ is
+     * played on Windows, Mac and Linux (desktopDownloads) or in the browser
+     * (browserPlay), never from an SD card -- so it has no console rows and no
+     * SD download, and the page says where it does run instead. `target` keeps
+     * its every-row guarantee for the readers that switch on it; `platform` is
+     * what tells them to look past it. Read from the folder, like everything
+     * else here: project.godot is what makes a directory a Godot game.
+     */
+    const desktop = existsSync(join(dir, 'project.godot'));
     const [target] = targets;
     const pkg = packageName(slug, target);
     const hasZip = existsSync(join(distDir(repoRoot), pkg));
@@ -641,7 +654,7 @@ export function gameSummary({
         target,
         /* Every console this game is for, and one build row each. */
         targets,
-        builds,
+        builds: desktop ? [] : builds,
         parent: record?.parent ?? job?.parent ?? null,
         /* The job's enqueue time rather than null, so a game being built now
          * sorts with the newest instead of falling to the bottom next to the
@@ -655,8 +668,9 @@ export function gameSummary({
          * not a test of anything. The zip is the last step and the only
          * honest signal.
          */
-        download: hasZip ? linkFor(base, `/downloads/${pkg}`) : null,
-        discDownload: hasDisc ? linkFor(base, `/downloads/${discFile}`) : null,
+        platform: desktop ? PLATFORM_DESKTOP : PLATFORM_CONSOLE,
+        download: hasZip && !desktop ? linkFor(base, `/downloads/${pkg}`) : null,
+        discDownload: hasDisc && !desktop ? linkFor(base, `/downloads/${discFile}`) : null,
         /*
          * RECORD ONLY, with no job fallback, and that is the whole point of
          * the field. A job is a build this machine is running; a hardware
@@ -958,7 +972,7 @@ function metaDescriptions(dir) {
  *          jobs?: Array<object>}} input
  */
 export function readGameDetail({
-    repoRoot, slug, job = null, jobs = [], viewer = null, base = LEGACY_BASE,
+    repoRoot, slug, job = null, jobs = [], viewer = null, base = LEGACY_BASE, playLink = null,
 }) {
     const dir = gameDir(repoRoot, slug);
     const stream = linkFor(base, `/api/forge/${slug}/stream`);
@@ -1001,10 +1015,10 @@ export function readGameDetail({
             choices: [],
             browserPlay: null,
             desktopDownloads: [],
+            hasLog: false,
             failureReason: pendingStatus(job.state) === STATUS_FAILED
                 ? 'the build process stopped before it wrote a log'
                 : null,
-            hasLog: false,
             stream,
         };
     }
@@ -1077,17 +1091,22 @@ export function readGameDetail({
         description: description === null ? null : description.trim(),
         choices: readChoices(dir),
         /* Present only when a Godot web build exists: the game page embeds it. */
+        /* Where the web build plays from is the server's decision, not this
+         * module's (Prompt 55): a separate play origin, the same origin in
+         * single-user mode, or nowhere. `playLink` returns null for nowhere. */
         browserPlay: hasBrowserPlay(repoRoot, slug)
-            ? linkFor(base, `/play/${slug}/index.html`)
+            ? (playLink
+                ? playLink(slug, { visibility: record?.visibility ?? 'public' })
+                : linkFor(base, `/play/${slug}/index.html`))
             : null,
         desktopDownloads: desktopDownloads(repoRoot, slug, base),
+        /* So a client knows whether the stream will have anything in it. */
+        hasLog: existsSync(join(dir, FORGE_LOG)),
         /* Plain words for the failure card. Only for a run that did not
          * succeed: an OK game's log may contain old repair-attempt lines. */
         failureReason: record?.status === STATUS_FAILED || (!record && !error)
             ? readFailureReason(dir)
             : null,
-        /* So a client knows whether the stream will have anything in it. */
-        hasLog: existsSync(join(dir, FORGE_LOG)),
         stream,
     };
 }

@@ -79,6 +79,15 @@ services:
       # only correct when something is genuinely overwriting it.
       TRUST_PROXY: "1"
 
+      # Prompt 55. Where people reach the site: sign-in callbacks are built
+      # from it and any other Host is refused (DNS rebinding). Derived from
+      # the domain Caddy serves, so there is nothing new to set.
+      QUOVEL_PUBLIC_ORIGIN: https://${RETROFORGE_DOMAIN:?set it in .env}
+      # Optional: a SEPARATE domain (not a subdomain) that serves games' web
+      # builds and nothing else. Unset, browser play is off and the server
+      # says so at startup. See docs/SECURITY.md before setting it.
+      QUOVEL_PLAY_ORIGIN: ${QUOVEL_PLAY_ORIGIN:-}
+
       # The toolchain tag to build with. Named here so the server and whoever
       # pre-pulled the image agree; build.sh will build it on first use
       # otherwise, inside the build timeout.

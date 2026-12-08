@@ -260,6 +260,23 @@ async function remove(provider) {
     }
 }
 
+/* Prompt 55: end every session this account holds, on every device. */
+const everywhere = document.getElementById('a-signout-all');
+everywhere?.addEventListener('click', async () => {
+    everywhere.disabled = true;
+    try {
+        const res = await fetch('/auth/signout-everywhere', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+        });
+        if (!res.ok) throw new Error((await res.json().catch(() => ({})))?.error ?? `HTTP ${res.status}`);
+        location.href = '/';
+    } catch (cause) {
+        everywhere.disabled = false;
+        say(`Could not sign out everywhere: ${cause?.message ?? cause}`, { bad: true });
+    }
+});
+
 drawLocal();
 const usage = await loadUsage();
 drawModes(activeMode(usage));

@@ -24,7 +24,14 @@
 #     SMOKE_FORGE=real   forge with the REAL agent instead of a stub. Needs
 #                        `claude` on PATH. This is the prompt's done-when.
 #     SMOKE_FORGE=skip   skip the forge stage entirely (it needs Docker)
-#     SMOKE_DOCKER=skip  skip EVERY Docker-dependent stage -- 5, 6, 8 and 9 --
+#     SMOKE_DOCKER=skip  skip EVERY Docker-dependent stage. By the labels this
+#                        script PRINTS when it skips them, that is 5, 6, 7, 9,
+#                        10 and 12 -- docker_skip_reason()'s callers are the
+#                        authority, not this list, which said "5, 6, 8 and 9"
+#                        until they were counted. Stages 8 and 13 also skip by
+#                        default, but they are opt-in rather than Docker-gated.
+#                        (done_when_ide is inconsistent with itself: it skips
+#                        as "stage 12" and announces itself as "stage 11".) --
 #                        leaving stages 1-4, which touch Docker nowhere. Not a
 #                        convenience: it exists so CI can run those four as
 #                        their own job and report in SECONDS. Measured on run
@@ -479,6 +486,16 @@ head1 "4/13  Config constants, doc references, the API spec, build mounts, CDN p
 ./scripts/check-openapi.sh
 ./scripts/check-build-mounts.sh
 ./scripts/check-cdn-pins.sh
+# Prompt 55 finding 2. build-godot.sh runs this before every export, but that
+# is inside the Docker box -- so on a run with SMOKE_DOCKER=skip, or any push
+# that builds no game, nothing would check what a shipped game's code can do.
+# It is pure Python over the source, so it belongs in the fast stage where it
+# gates every push. test/scripts/every-gate-is-wired.test.js is what noticed:
+# a check script called only from a build script is called by no gate.
+for godot_tree in templates-godot/*/ games/slack-water; do
+    [ -f "$godot_tree/project.godot" ] || continue
+    python3 scripts/check-godot-safety.py "$godot_tree"
+done
 python3 scripts/gen-support.py --check
 # The ROWS of VERIFY.md against the live matrix, which needs no Docker and no
 # emulator. The RESULTS are a record of a real `make verify` and are not

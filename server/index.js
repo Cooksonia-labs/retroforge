@@ -55,6 +55,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { createApp } from './app.js';
 import { createQueue } from './queue.js';
+import { createEpochStore } from './session-epochs.js';
 import { createSessions, githubProvider } from './auth.js';
 import { KEY_ENV, createTokenStore, parseTokenKey } from './github-tokens.js';
 import {
@@ -98,7 +99,7 @@ const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1']);
  * loud rather than a default they inherit" -- and a decision made out loud is
  * one you have to configure a provider for.
  */
-export function readAuth({ env = process.env, host = DEFAULT_HOST } = {}) {
+export function readAuth({ env = process.env, host = DEFAULT_HOST, stateRoot = REPO_ROOT } = {}) {
     const clientId = env.GITHUB_CLIENT_ID;
     /*
      * Who may open /admin. Comma-separated identity strings, exactly as they
@@ -147,7 +148,8 @@ export function readAuth({ env = process.env, host = DEFAULT_HOST } = {}) {
     }
 
     return {
-        sessions: createSessions({ secret }),
+        /* Prompt 55: epochs make "sign out everywhere" possible. */
+        sessions: createSessions({ secret, epochs: createEpochStore({ dir: join(stateRoot, 'state') }) }),
         provider: githubProvider({ clientId, clientSecret }),
         ...(admins.length > 0 ? { admins } : {}),
         /*
@@ -241,6 +243,77 @@ function readPort(raw) {
 }
 
 /**
+ * Prompt 55: where the site and its games are reached.
+ *
+ *   QUOVEL_PUBLIC_ORIGIN  https://quovel.example -- the site. Sign-in
+ *                         callbacks are built from it, and requests for any
+ *                         other host name are refused (DNS rebinding).
+ *   QUOVEL_PLAY_ORIGIN    https://quovel-play.example -- a SEPARATE site
+ *                         that serves games' web builds and nothing else. It
+ *                         must be a different registrable domain, not a
+ *                         subdomain: a subdomain is "same-site" to the
+ *                         session cookie's SameSite rule.
+ *
+ * Signed in and off loopback, the public origin is required: without it the
+ * server would trust whatever Host a client sent. With no play origin there,
+ * browser play is switched off rather than run where it could reach a session.
+ *
+ * @returns {{publicOrigin: string|null, playOrigin: string|null, warnings: string[]}}
+ */
+export function readOrigins({ env = process.env, host = DEFAULT_HOST, signIn = false } = {}) {
+    const parse = (name) => {
+        const raw = env[name];
+        if (raw === undefined || raw === '') return null;
+        let url;
+        try {
+            url = new URL(raw);
+        } catch {
+            throw new StartupError(`${name} must be an origin like https://example.com, not ${JSON.stringify(raw)}`);
+        }
+        if (url.pathname !== '/' || url.search || url.hash || !/^https?:$/.test(url.protocol)) {
+            throw new StartupError(`${name} must be just a scheme and host, like https://example.com -- got ${JSON.stringify(raw)}`);
+        }
+        return url.origin;
+    };
+    const publicOrigin = parse('QUOVEL_PUBLIC_ORIGIN');
+    const playOrigin = parse('QUOVEL_PLAY_ORIGIN');
+    const warnings = [];
+    if (signIn && !LOOPBACK.has(host) && !publicOrigin) {
+        throw new StartupError(
+            'QUOVEL_PUBLIC_ORIGIN must be set when sign-in is on and the server is not on loopback.\n'
+            + 'It is the address people use (https://quovel.example). Without it, sign-in callbacks and '
+            + 'the host check would trust whatever Host header a client sent. See docs/SECURITY.md.',
+        );
+    }
+    if (playOrigin && !publicOrigin) {
+        throw new StartupError('QUOVEL_PLAY_ORIGIN needs QUOVEL_PUBLIC_ORIGIN too: games are framed only by the site.');
+    }
+    if (playOrigin && publicOrigin && registrable(playOrigin) === registrable(publicOrigin)) {
+        throw new StartupError(
+            'QUOVEL_PLAY_ORIGIN must be a different site from QUOVEL_PUBLIC_ORIGIN, not a subdomain of it '
+            + `(${playOrigin} vs ${publicOrigin}): a subdomain counts as the same site for the session cookie. `
+            + 'See docs/SECURITY.md.',
+        );
+    }
+    if (signIn && !playOrigin) {
+        warnings.push('browser play is OFF: set QUOVEL_PLAY_ORIGIN to a separate domain to turn it on (docs/SECURITY.md)');
+    }
+    return { publicOrigin, playOrigin, warnings };
+}
+
+/*
+ * The last two labels of a host name -- a deliberate under-approximation of
+ * the public suffix list (it treats example.co.uk as "co.uk"). It errs toward
+ * calling two origins the same site, which refuses a setup rather than
+ * allowing an unsafe one.
+ */
+function registrable(origin) {
+    const hostname = new URL(origin).hostname;
+    if (/^[\d.]+$/.test(hostname) || hostname.includes(':')) return hostname;
+    return hostname.split('.').slice(-2).join('.');
+}
+
+/**
  * Builds the queue and the app and starts listening.
  *
  * @returns {Promise<{server: object, queue: object, port: number, close: Function}>}
@@ -254,7 +327,7 @@ export async function start({
 } = {}) {
     const limits = loadLimits({ repoRoot });
     const auth = {
-        ...readAuth({ env, host }),
+        ...readAuth({ env, host, stateRoot: repoRoot }),
         /*
          * Prompt 36. ALWAYS built, unlike the GitHub connection store beside
          * it: this one needs no key and no configuration, because a personal
@@ -280,8 +353,15 @@ export async function start({
         /* Prompt 37: read at spawn time to decide whose key a run spends. */
         byok,
     });
+    const origins = readOrigins({ env, host, signIn: Boolean(auth.sessions) });
+    for (const line of origins.warnings) log(`server: ${line}`);
     const app = await createApp({
         repoRoot, queue, auth, limits, github, byok,
+        publicOrigin: origins.publicOrigin,
+        playOrigin: origins.playOrigin,
+        /* DNS rebinding: always checked on loopback; checked everywhere once
+         * the operator has named the origins. */
+        hostCheck: LOOPBACK.has(host) || Boolean(origins.publicOrigin),
         /*
          * Set by docker-compose.yml, where Caddy terminates TLS in front of
          * this. Without it the OAuth redirect_uri is built with an http://

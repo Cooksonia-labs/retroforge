@@ -1,6 +1,7 @@
-# wii-starter
+# Building and running games by hand
 
-A minimal, real Wii homebrew game skeleton: boots on actual hardware (or Dolphin),
+This was the repository's front page until Prompt 56. It walks through `wii-starter/`:
+a minimal, real Wii homebrew game skeleton that boots on actual hardware (or Dolphin),
 reads the Wiimote (D-pad + IR pointer), moves a character, and exits cleanly to
 the Homebrew Channel. This is the seed every Wii game grows from.
 
@@ -324,10 +325,10 @@ forge new "a game about a lighthouse keeper"
 claude mcp add --scope user --transport stdio retro-forge -- npx -y retroforge-mcp
 ```
 
-The first is the `forge` command — see **[docs/CLI.md](docs/CLI.md)**. The second
+The first is the `forge` command — see **[docs/CLI.md](CLI.md)**. The second
 is an MCP server, so Claude Code can forge a game, poll its build log and
 download the package without leaving your editor — see
-**[docs/MCP.md](docs/MCP.md)**. Both authenticate with the same personal access
+**[docs/MCP.md](MCP.md)**. Both authenticate with the same personal access
 token and honour the same scopes.
 
 ## 4. Where to go next

@@ -1,12 +1,21 @@
-# Follow-ups — things only Linden can do
+# Follow-ups — what would come next if Quovel reopened
 
-Every item in this folder is **blocked on a person**, not on work. If a session
-could finish it, the session should have finished it, and it does not belong
-here.
+**Quovel is finished and not actively maintained, as of Prompt 56 in December
+2026.** This folder is no longer a work queue. It is the honest list of what
+was never done, kept because a closed project that quietly deletes its gaps is
+making a claim it cannot support.
+
+Every item here is **blocked on a person**, not on work — that was the rule
+while the project was live and it is why these survived to the end. If a
+session could have finished it, the session did. The two that matter most are
+**016**, the hardware playtest: nothing built here has ever run on a console,
+on any of the nine; and **015**, the outside penetration test the December
+sweep is not a substitute for.
 
 One file per item, `NNN-short-name.md`, newest number last. Each one says what
 is blocked, **why a session cannot do it**, exactly what to do, and what
-becomes unblocked afterwards. The index below is the whole list.
+becomes unblocked afterwards — so each is a starting point rather than a note,
+if anyone picks it up. The index below is the whole list.
 
 | # | Item | Blocks | Opened |
 |---|---|---|---|
@@ -25,6 +34,7 @@ becomes unblocked afterwards. The index below is the whole list.
 | [013](013-a-separate-play-domain.md) | A second domain for games (not a subdomain) | browser play on any signed-in Quovel; Prompt 55 finding 1 | 2026-12-07 |
 | [014](014-builds-on-a-separate-machine.md) | Builds off the Docker socket: a second machine, gVisor or rootless | the largest residual risk after Prompt 55 — the socket is root-equivalent | 2026-12-07 |
 | [015](015-an-outside-penetration-test.md) | An outside penetration test | honest confidence: the sweep was a read plus tests, not a third party | 2026-12-07 |
+| [016](016-the-hardware-playtest-that-never-happened.md) | Run the Wii's three templates on a real Wii and stamp them | Prompt 43's launch gate, and the right to call any console hardware-verified — zero games are stamped | 2026-12-08 |
 
 ## What goes in here, and what does not
 

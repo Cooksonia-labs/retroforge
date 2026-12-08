@@ -1,5 +1,7 @@
 # Putting Quovel on one VPS
 
+> **Read [SECURITY.md](SECURITY.md) first.** Since Prompt 55 a signed-in server off loopback needs `QUOVEL_PUBLIC_ORIGIN` (docker-compose.yml derives it), and browser play needs a separate play domain (`QUOVEL_PLAY_ORIGIN`).
+
 Written for somebody who can use a shell and has a domain, but has not seen
 this repo before. Every command here was run; the ones that were run against a
 real Caddy rather than only validated say so, because the difference matters

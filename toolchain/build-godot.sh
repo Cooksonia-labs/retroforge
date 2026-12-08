@@ -91,6 +91,12 @@ if [[ -f "$game_dir/tools/fetch_assets.py" ]] && ! python3 "$game_dir/tools/fetc
     die "$1 is cast with downloaded people that are not there yet: run python3 $1/tools/fetch_assets.py first (the build box has no network)"
 fi
 
+# Prompt 55: a game reaches nothing outside itself, or it is not exported.
+# Its web build runs in strangers' browsers and its desktop build on their
+# computers; see scripts/check-godot-safety.py for what is refused and why.
+python3 "$REPO_ROOT/scripts/check-godot-safety.py" "$game_dir" \
+    || die "$1 uses an API a Quovel game may not (network, programs, native code or runtime code) -- see above"
+
 command -v docker >/dev/null 2>&1 || die "docker is not installed or not on PATH"
 IMAGE="${RETROFORGE_IMAGE_GODOT:-$DEFAULT_IMAGE_GODOT}"
 if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then

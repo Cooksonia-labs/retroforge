@@ -40,6 +40,7 @@
  * about what a build actually produced.
  */
 
+import { childEnv } from './security.js';
 import {
     appendFileSync,
     existsSync,
@@ -349,13 +350,14 @@ export function buildVerdict({ exitCode, signal, spawnError, timedOut }) {
  * Shared by both legs through `argv`, so the log shape, the unbuffered
  * append and the Result marker exist once.
  */
-function spawnWithLog({ repoRoot, argv, log, header }) {
+function spawnWithLog({ repoRoot, argv, log, header, env = childEnv(process.env, { modelKeys: false }) }) {
     mkdirSync(dirname(log), { recursive: true, mode: 0o700 });
     writeFileSync(log, header, { mode: 0o600 });
 
     const child = spawn(process.execPath, argv, {
         cwd: repoRoot,
-        env: process.env,
+        /* Prompt 55: never the server's own secrets. See security.js. */
+        env,
         /*
          * Not detached, for queue.js's reason: the child dies with the
          * server, and an orphan would keep writing into a directory the
@@ -414,6 +416,8 @@ export function defaultSpawnRepoBuild({ repoRoot, repo, owner, target, log }) {
         repoRoot,
         argv: repoBuildArgv({ repo, owner, target }),
         log,
+        /* Clones a connected repository, so it decrypts the connection. */
+        env: childEnv(process.env, { modelKeys: false, tokenKey: true }),
         header: `# Build log\n\n- **Started:** ${new Date().toISOString()}\n`
             + `- **Repository:** ${repo}\n`
             + `- **Target:** ${target ?? 'detected from the project'}\n\n`,
@@ -489,6 +493,9 @@ export function defaultSpawnAsk({ repoRoot, request, log }) {
         repoRoot,
         argv: askArgv({ request }),
         log,
+        /* An agent run against a connected clone: a model key, and the
+         * connection key for the push. */
+        env: childEnv(process.env, { modelKeys: true, tokenKey: true }),
         header: `# Ask log\n\n- **Started:** ${new Date().toISOString()}\n\n`,
     });
 }

@@ -56,3 +56,23 @@
 		level ERROR
 	}
 }
+
+# THE PLAY SITE (Prompt 55) -- a second domain that serves games' web builds
+# and nothing else, so a game never runs where a Quovel cookie exists. It must
+# be a DIFFERENT registrable domain from the site (quovel-play.example, not
+# play.quovel.example): a subdomain is "same-site" to the session cookie.
+# To turn browser play on: point the domain at this machine, set
+# QUOVEL_PLAY_ORIGIN=https://<that domain> in .env, and uncomment this block
+# with the domain written in. The server answers only /play/ on that host.
+#
+# quovel-play.example {
+# 	encode zstd gzip
+# 	header Strict-Transport-Security "max-age=31536000"
+# 	reverse_proxy server:3000 {
+# 		header_up X-Forwarded-Proto {scheme}
+# 		header_up Host {host}
+# 	}
+# 	log {
+# 		level ERROR
+# 	}
+# }

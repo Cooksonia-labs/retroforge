@@ -19,6 +19,9 @@
  */
 
 import { securityHeaders } from './headers.js';
+import {
+    RATE_LIMITS, createRateLimiter, hostGuard, hostOf, originGuard, originOf, playCsp,
+} from './security.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -48,7 +51,7 @@ import { injectUnfurl } from './unfurl.js';
 import { canChange, canReach, ownership } from './visibility.js';
 import { API_CODES, fail } from './codes.js';
 import { parseYaml } from './yaml.js';
-import { apiBase, createV1BearerGuard, createV1Rewriter } from './v1.js';
+import { apiBase, createV1BearerGuard, createV1Rewriter, linkFor } from './v1.js';
 import { registerByokRoutes } from './byok-routes.js';
 import { registerLocalRoutes } from './local-routes.js';
 import { prepareFromTemplate } from '../forge/prepare.js';
@@ -101,6 +104,46 @@ function tailSize(raw) {
  * }} input
  * @returns {Promise<object>} an Express app, not listening
  */
+/*
+ * Prompt 55: where games' web builds are served from, as one object the file
+ * routes and the game detail both read, so the link a page is handed and the
+ * route that answers it cannot disagree.
+ */
+export const PLAY_TICKET_TTL_S = 6 * 60 * 60;
+
+export function playPolicy({ playOrigin = null, publicOrigin = null, signInConfigured = false, sessions = null } = {}) {
+    const origin = originOf(playOrigin);
+    if (origin) {
+        const tickets = {
+            issue: (slug) => sessions ? sessions.issue(`play:${slug}`, { maxAgeS: PLAY_TICKET_TTL_S }) : null,
+            check: (slug, ticket) => Boolean(sessions)
+                && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(String(ticket))
+                && sessions.read(ticket) === `play:${slug}`,
+        };
+        return {
+            mode: 'separate',
+            origin,
+            tickets,
+            csp: playCsp({ embedder: originOf(publicOrigin) ?? "'self'" }),
+            /* Public and unlisted games need no ticket; anything else does,
+             * and the detail is only built for a viewer who may see it. */
+            link: () => (slug, { visibility }) => {
+                if (visibility === 'public' || visibility === 'unlisted') return `${origin}/play/${slug}/index.html`;
+                const ticket = tickets.issue(slug);
+                return ticket ? `${origin}/play/${slug}/${ticket}/index.html` : null;
+            },
+        };
+    }
+    if (signInConfigured) {
+        return { mode: 'off', csp: playCsp(), link: () => () => null };
+    }
+    return {
+        mode: 'same-origin',
+        csp: playCsp(),
+        link: (base) => (slug) => linkFor(base, `/play/${slug}/index.html`),
+    };
+}
+
 export async function createApp({
     repoRoot,
     queue,
@@ -175,10 +218,21 @@ export async function createApp({
      * null means storing a key is unavailable rather than unguarded.
      */
     byok = null,
+    /*
+     * Prompt 55. `publicOrigin` is where the site is reached
+     * (https://quovel.example); `playOrigin` is a SEPARATE site that serves
+     * nothing but games' web builds (https://quovel-play.example), so a game
+     * runs where no Quovel cookie exists. `rateLimits: false` only in tests
+     * that need to hammer a route.
+     */
+    publicOrigin = null,
+    playOrigin = null,
+    rateLimits = true,
+    hostCheck = null,
 }) {
     const express = await loadExpress({ specifier: expressSpecifier });
     const app = express();
-    const authn = createAuth(auth);
+    const authn = createAuth({ ...auth, publicOrigin: originOf(publicOrigin) });
 
     app.disable('x-powered-by');
     if (trustProxy) {
@@ -204,9 +258,57 @@ export async function createApp({
      * `viewer()` and answer 200 to a revoked token; see server/v1.js for why
      * that is right for the website and wrong for a public API.
      */
-    app.use(securityHeaders());
+    const signInConfigured = Boolean(auth?.sessions);
+    const playHost = hostOf(playOrigin);
+    /* Host check: on whenever the operator named the origins, and always on
+     * loopback (DNS rebinding is a loopback attack). index.js passes
+     * hostCheck explicitly; a test that omits it keeps the old behaviour. */
+    if (hostCheck !== null) {
+        app.use(hostGuard({ allowed: [hostOf(publicOrigin), playHost], enforce: hostCheck }));
+    }
+    /* The play origin serves games and nothing else: no API, no pages, and
+     * so no reason for a request there to ever reach a route below. */
+    if (playHost) {
+        app.use((req, res, next) => {
+            if (String(req.headers?.host ?? '').toLowerCase() !== playHost) {
+                next();
+                return;
+            }
+            req.quovelPlayHost = true;
+            if ((req.method === 'GET' || req.method === 'HEAD') && req.path.startsWith('/play/')) {
+                next();
+                return;
+            }
+            res.status(404).type('text/plain').send('This address only serves games.\n');
+        });
+    }
+    app.use(securityHeaders({ playOrigin }));
+    app.use(originGuard({
+        ownOrigins: (req) => new Set([
+            originOf(publicOrigin),
+            originOf(`${req.protocol}://${req.get('host')}`),
+        ].filter(Boolean)),
+    }));
     app.use(createV1Rewriter());
     app.use(createV1BearerGuard({ principal: authn.principal }));
+
+    const limiter = createRateLimiter({ enabled: rateLimits !== false });
+    const caller = (req) => {
+        const who = authn.viewer(req);
+        return who ? `u:${who}` : `ip:${req.ip ?? req.socket?.remoteAddress ?? ''}`;
+    };
+    const limited = (method, paths, bucket) => {
+        for (const path of paths) app[method](path, limiter.limit(bucket, RATE_LIMITS[bucket], caller));
+    };
+    limited('get', ['/auth/signin', '/auth/callback', '/github/connect', '/github/callback'], 'signin');
+    limited('post', ['/api/device/code', '/api/device/token', '/api/device/approve'], 'device');
+    limited('get', ['/api/device/pending'], 'device');
+    limited('put', ['/api/me/key', '/api/me/key/:provider'], 'keyCheck');
+    limited('post', ['/api/forge', '/api/surprise', '/api/games/:slug/remix', '/api/forge/local', '/api/github/task'], 'forge');
+    limited('post', ['/api/build', '/api/build/repo', '/api/build/project'], 'build');
+    limited('post', ['/api/studio/ask', '/api/studio/session'], 'studioAgent');
+    limited('put', ['/api/studio/file'], 'studioSave');
+    limited('delete', ['/api/tokens/current', '/api/tokens/:id'], 'tokens');
 
     /*
      * Prompt 36's build routes go in BEFORE the body parser, and that
@@ -261,6 +363,7 @@ export async function createApp({
      * auth config: authn does not expose its signer. */
     registerGitHubRoutes({
         app, repoRoot, auth: authn, sessions: auth.sessions ?? null, fail, ...github,
+        publicOrigin: originOf(publicOrigin),
     });
 
     /* The Studio workspace. Deliberately NOT spread from `github`: it reads
@@ -377,7 +480,9 @@ export async function createApp({
     const mayReach = createReach({ repoRoot, queue, viewer: authn.viewer });
 
     /* The two routes that hand over raw bytes rather than JSON. */
-    registerFileRoutes({ app, repoRoot, queue, viewer: authn.viewer, mayReach, fail });
+    /* Where games' web builds run -- see files.js. */
+    const play = playPolicy({ playOrigin, publicOrigin, signInConfigured, sessions: auth?.sessions });
+    registerFileRoutes({ app, repoRoot, queue, viewer: authn.viewer, mayReach, fail, play });
 
     /*
      * Prompt 47: the game's own C, listed, read and zipped. The SAME
@@ -431,6 +536,16 @@ export async function createApp({
      * stale. A malformed file is a 500 on purpose -- it is a broken checkout,
      * not a bad request, and MutationsError says which entry.
      */
+    /*
+     * GET /api/match is NOT mounted, and this note is here so it is not added
+     * back a third time. 11f02d3 removed it because nothing calls it, and the
+     * test below the fold -- test/server/v1.test.js's V1_ROUTES parity check --
+     * fails on any route that is mounted and undeclared. The Prompt 55 handoff
+     * was cut from a tree that still had it and brought it back; the parity
+     * check caught it immediately. /api/story/shape occupies the same slot and
+     * serves the same purpose for the make-a-game page.
+     */
+
     /*
      * GET /api/story/shape?hours=5&template=stealth -- what a story of that
      * length becomes: missions, acts, and what each mission introduces. Pure
@@ -551,6 +666,7 @@ export async function createApp({
             repoRoot,
             slug,
             base: apiBase(req),
+            playLink: play.link(apiBase(req)),
             job: queue.job(slug),
             /* Every live job, not just this game's: what bumps THIS game's
              * remix count is a queued remix OF it, which is a different job

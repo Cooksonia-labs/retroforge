@@ -35,6 +35,7 @@ import {
     previewFileName,
     readGameDetail,
 } from './games.js';
+import { playCsp } from './security.js';
 import { API_CODES } from './codes.js';
 import { apiBase } from './v1.js';
 
@@ -44,7 +45,7 @@ import { apiBase } from './v1.js';
  *   mayReach: Function, fail: Function,
  * }} input
  */
-export function registerFileRoutes({ app, repoRoot, queue, viewer, mayReach, fail }) {
+export function registerFileRoutes({ app, repoRoot, queue, viewer, mayReach, fail, play = null }) {
     /*
      * GET /api/games/:slug/preview/:file -- a captured screenshot.
      *
@@ -104,17 +105,69 @@ export function registerFileRoutes({ app, repoRoot, queue, viewer, mayReach, fai
      * cross-origin isolation headers, which is why the template exports with
      * thread support off.
      */
-    app.get('/play/:slug/:file', (req, res) => {
-        const { slug, file } = req.params;
-        if (!isValidSlug(slug) || !BROWSER_PLAY_FILE.test(file) || !mayReach(slug, req)) {
-            fail(res, 404, 'nothing to play here', { code: API_CODES.NOT_FOUND });
-            return;
-        }
+    /*
+     * WHERE A GAME MAY RUN, Prompt 55. A web build is code somebody else
+     * wrote -- a Godot game can call HTTPRequest or JavaScriptBridge -- and
+     * served from this origin it would run with the visitor's session: it
+     * could read their key, mint a token, push to their repositories. So:
+     *
+     *   - with a play origin configured, games are served ONLY there, from a
+     *     site that holds no Quovel cookie, under playCsp (connect-src 'self':
+     *     the game can fetch its own files and nothing else). A request for
+     *     /play on the main site is sent there. A private game needs a
+     *     short-lived signed ticket in its path, which only the game page of
+     *     somebody allowed to see it is handed.
+     *   - with no sign-in configured there are no sessions to steal -- one
+     *     operator on loopback -- so the old same-origin route stays, still
+     *     under playCsp.
+     *   - signed-in and no play origin: browser play is OFF, and the game page
+     *     says so, because there is no safe place to run it.
+     */
+    const policy = play ?? { mode: 'same-origin', csp: playCsp() };
+    const sendPlay = (res, slug, file) => {
+        res.setHeader('Content-Security-Policy', policy.csp);
+        res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+        res.removeHeader('X-Frame-Options');
         res.sendFile(file, { root: browserPlayDir(repoRoot, slug), dotfiles: 'deny' }, (cause) => {
             if (cause && !res.headersSent) {
                 fail(res, 404, 'nothing to play here', { slug, code: API_CODES.NOT_FOUND });
             }
         });
+    };
+    const nothing = (res) => fail(res, 404, 'nothing to play here', { code: API_CODES.NOT_FOUND });
+
+    app.get('/play/:slug/:file', (req, res) => {
+        const { slug, file } = req.params;
+        if (!isValidSlug(slug) || !BROWSER_PLAY_FILE.test(file)) {
+            nothing(res);
+            return;
+        }
+        if (policy.mode === 'off') {
+            fail(res, 404, 'browser play is switched off on this server until it has a separate play origin '
+                + '(QUOVEL_PLAY_ORIGIN) -- see docs/SECURITY.md', { code: API_CODES.NOT_FOUND });
+            return;
+        }
+        if (policy.mode === 'separate' && !req.quovelPlayHost) {
+            res.redirect(302, `${policy.origin}/play/${slug}/${file}`);
+            return;
+        }
+        if (!mayReach(slug, req)) {
+            nothing(res);
+            return;
+        }
+        sendPlay(res, slug, file);
+    });
+
+    /* A private game's build, behind a ticket the game page minted for
+     * somebody allowed to see it. The play origin only. */
+    app.get('/play/:slug/:ticket/:file', (req, res) => {
+        const { slug, ticket, file } = req.params;
+        if (policy.mode !== 'separate' || !req.quovelPlayHost
+            || !isValidSlug(slug) || !BROWSER_PLAY_FILE.test(file) || !policy.tickets.check(slug, ticket)) {
+            nothing(res);
+            return;
+        }
+        sendPlay(res, slug, file);
     });
 
     /*

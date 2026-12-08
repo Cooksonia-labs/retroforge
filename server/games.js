@@ -972,7 +972,7 @@ function metaDescriptions(dir) {
  *          jobs?: Array<object>}} input
  */
 export function readGameDetail({
-    repoRoot, slug, job = null, jobs = [], viewer = null, base = LEGACY_BASE,
+    repoRoot, slug, job = null, jobs = [], viewer = null, base = LEGACY_BASE, playLink = null,
 }) {
     const dir = gameDir(repoRoot, slug);
     const stream = linkFor(base, `/api/forge/${slug}/stream`);
@@ -1091,8 +1091,13 @@ export function readGameDetail({
         description: description === null ? null : description.trim(),
         choices: readChoices(dir),
         /* Present only when a Godot web build exists: the game page embeds it. */
+        /* Where the web build plays from is the server's decision, not this
+         * module's (Prompt 55): a separate play origin, the same origin in
+         * single-user mode, or nowhere. `playLink` returns null for nowhere. */
         browserPlay: hasBrowserPlay(repoRoot, slug)
-            ? linkFor(base, `/play/${slug}/index.html`)
+            ? (playLink
+                ? playLink(slug, { visibility: record?.visibility ?? 'public' })
+                : linkFor(base, `/play/${slug}/index.html`))
             : null,
         desktopDownloads: desktopDownloads(repoRoot, slug, base),
         /* So a client knows whether the stream will have anything in it. */

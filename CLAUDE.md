@@ -766,7 +766,9 @@ real GPU and mouse, and a live `story-cli.js plan` run against the model.
 `templates-godot/cinematic-stealth/` is story mode's default: realistic
 Rocketbox people (MIT), places built in code from physically based shaders,
 and the story in cutscenes that `templates-godot/cinematic-stealth/scripts/cutscene.gd` directs from
-`story.json`. `games/slack-water/` is a fifteen-chapter story made with it.
+`story.json`. `games/slack-water/` is a twenty-one-chapter story made with it (fifteen when
+this line was written; the second pass took it to 21, four acts, five choices
+and two endings -- `missions/campaign.json` is the count that matters).
 Read the template's `README.md` before touching either. Six things that cost
 time to establish:
 

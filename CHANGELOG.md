@@ -2,6 +2,12 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 55 — the security sweep
+
+- **Critical:** games' web builds no longer run on the site's origin, where any game could act with the player's session: they play only from a separate play domain (`QUOVEL_PLAY_ORIGIN`) under a policy that lets them reach nothing but their own files, and browser play is off on a signed-in server without one.
+- **High:** every Godot export is refused if its scripts can reach the network, start programs, load native code or run code they were not shipped with (`scripts/check-godot-safety.py`); cross-origin writes are refused by Origin; loopback answers only to its own host names (DNS rebinding); "Sign out everywhere" revokes every session.
+- **Also:** rate limits on sign-in, key checks, builds and agent runs; OAuth callbacks from `QUOVEL_PUBLIC_ORIGIN`, not a Host header; child processes no longer inherit server secrets; a full CSP; self-hosted fonts. `docs/SECURITY.md` has the findings and what is still true.
+
 ## Prompt 53 — Slack Water's demo, on the site
 
 - **A demo cut:** a campaign's optional `"demo"` block (first N missions, then an end card) applies only to a build with the `demo` feature tag; `build-godot.sh --desktop --demo` exports the "... Demo" presets, and `games/slack-water/tools/demo_filter.py` keeps the demo to the 10 people its chapters use (about 330 MB a platform instead of 720).

@@ -29,9 +29,40 @@ ARG GODOT_SHA512_X86_64=9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd6
 ARG GODOT_SHA512_ARM64=dd59918da086bd49bde2f5450b5e567ff8650cbde9abbd7b8f4ca1197ff8c609baa38834666d032deafb47099078d7822279e2a0e06e5665745468f26533e7e2
 ARG TEMPLATES_SHA512=ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079
 
+# FONTCONFIG AND A FONT ARE NOT OPTIONAL, AND THEIR ABSENCE WAS SILENT.
+#
+# `templates-godot/cinematic-stealth/scripts/ui_kit.gd` builds every label from
+# `SystemFont`, whose `font_names` list ends "... Noto Sans, DejaVu Sans,
+# sans-serif". Godot resolves that through `OS.get_system_font_path()`, which on
+# Linux is fontconfig -- and this box had neither the library nor a single font
+# file. The engine does not treat that as fatal: it printed
+#
+#     ERROR: Unable to load fontconfig, system font support is disabled.
+#        at: get_system_font_path (platform/linuxbsd/os_linuxbsd.cpp:843)
+#
+# seven times from `ui_kit.sans` inside the game's own `_ready`, and carried on.
+#
+# WHY NOTHING CAUGHT IT. `godot --headless --version` below emitted the same
+# error during the image build and exited 0, so the Dockerfile passed. CI's
+# `godot` job exports `templates-godot/top-down`, which uses no SystemFont, so
+# it passed too. The only consumer is the cinematic template, and no gate builds
+# a cinematic game -- Prompt 56's demo build was the first thing ever to try it
+# in a container, and that is when the errors appeared.
+#
+# `fonts-dejavu-core` rather than a larger set because it is what ui_kit.gd's
+# own list names: serving the declared fallback is the smallest honest fix, and
+# the family is ~2 MB.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl unzip \
-    && rm -rf /var/lib/apt/lists/*
+    && apt-get install -y --no-install-recommends \
+        ca-certificates curl unzip fontconfig fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/* \
+    && fc-cache -f \
+    # PROBED HERE, because the consumer is an hour of build away and the engine
+    # only warns. `fc-match` must resolve both of ui_kit.gd's declared
+    # fallbacks to a real file, not to fontconfig's empty-set default.
+    && fc-match 'DejaVu Sans' | grep -q 'DejaVu' \
+    && fc-match 'DejaVu Serif' | grep -q 'DejaVu' \
+    && test "$(fc-list | wc -l)" -gt 0
 
 RUN set -eu; \
     case "$(uname -m)" in \
@@ -59,7 +90,14 @@ RUN set -eu; \
         templates/version.txt \
         -d "/opt/godot/export_templates/${GODOT_VERSION}.stable"; \
     rm -f /tmp/templates.tpz; \
-    godot --headless --version
+    # NOT just `--version`: that exited 0 while printing "Unable to load
+    # fontconfig, system font support is disabled", which is how this box
+    # shipped for a prompt and a half without a font. Any such line is now
+    # fatal here, where it costs seconds, instead of in a game's `_ready`.
+    godot --headless --version 2>/tmp/godot-boot.err; \
+    cat /tmp/godot-boot.err; \
+    ! grep -q 'Unable to load fontconfig' /tmp/godot-boot.err; \
+    rm -f /tmp/godot-boot.err
 
 ENV GODOT_TEMPLATES_DIR=/opt/godot/export_templates
 

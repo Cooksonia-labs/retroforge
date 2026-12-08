@@ -26,7 +26,7 @@ if anyone picks it up. The index below is the whole list.
 | [005](005-api-keys-for-the-two-byok-modes.md) | An Anthropic key and an OpenAI key | Prompt 44's launch rule: two of the three compute modes have never run against a real vendor | 2026-11-15 |
 | [006](006-routes-required-check.md) | Add "server routes with dependencies" to `main`'s required checks | Prompt 52's new CI job has no teeth until then: 302 route tests skip in CI and it stays green | 2026-12-07 |
 | [007](007-install-godot-and-ffmpeg.md) | Install Godot 4.7.2 and ffmpeg, and free disk | every Godot self-test and export in Prompts 49/51, the GPU pass, the trailer | 2026-12-07 |
-| [008](008-studio-budget-for-slack-water.md) | Approve ~$300 of Studio sessions, and create `Clarke-inc/slack-water` | rebuilding Slack Water through Quovel, chapter by chapter | 2026-12-07 |
+| [008](008-studio-budget-for-slack-water.md) | Approve ~$300 of Studio sessions, and create `Cooksonia-labs/slack-water` | rebuilding Slack Water through Quovel, chapter by chapter | 2026-12-07 |
 | [009](009-playtest-slack-water-and-the-voices.md) | Play it on both endings, drive the chase, decide about voices | retuning anything that feels wrong; the voice track | 2026-12-07 |
 | [010](010-trademark-search-for-quovel.md) | A trademark search for "Quovel" | the public launch — the name is now in every user-facing string | 2026-12-07 |
 | [011](011-slack-water-demo-on-the-public-site.md) | Put Slack Water's demo on the public site | a stranger being able to play it: the three zips and three screenshots are gitignored and the serving machine is his | 2026-12-07 |

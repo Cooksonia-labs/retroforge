@@ -18,7 +18,7 @@ Four of the five preconditions are yours alone:
    90 minutes. Twenty-one chapters is **roughly $300**. Nothing here may spend
    that without you saying so.
 2. **A new repository in your organisation.**
-   `gh repo create Clarke-inc/slack-water --private` creates something
+   `gh repo create Cooksonia-labs/slack-water --private` creates something
    outward-facing under your name.
 3. **A GitHub connection inside the running Quovel**, which is a button you
    click and a sign-in you complete. Followup 001 is the same blocker.
@@ -31,7 +31,7 @@ With the Prompt 52 branch checked out and `npm start` running, the first
 chapter is one command:
 
 ```
-node forge/cli.js studio Clarke-inc/slack-water --milestone M1
+node forge/cli.js studio Cooksonia-labs/slack-water --milestone M1
 ```
 
 Then check out its pull request branch, run the self-test, and read the cost

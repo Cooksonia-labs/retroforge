@@ -18,7 +18,7 @@ Three separate reasons, any one of which is enough:
 
 - **It spends about $100** across seven Studio sessions. Money is Linden's.
 - **It creates a repository in his organisation**,
-  `Clarke-inc/slack-water-night-shift`. That is outward-facing and not
+  `Cooksonia-labs/slack-water-night-shift`. That is outward-facing and not
   reversible in the way a branch is.
 - **Its branch is meant to stack on Prompt 53's**, which is unmerged. Starting
   now would build on work that may still change.

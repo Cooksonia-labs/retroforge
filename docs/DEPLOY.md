@@ -54,7 +54,7 @@ The deployment directory **is** the checkout, and the path matters:
 ```bash
 sudo mkdir -p /srv/retroforge
 sudo chown "$USER":"$USER" /srv/retroforge
-git clone https://github.com/Clarke-inc/retroforge.git /srv/retroforge
+git clone https://github.com/Cooksonia-labs/retroforge.git /srv/retroforge
 cd /srv/retroforge
 ```
 

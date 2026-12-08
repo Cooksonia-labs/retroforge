@@ -756,6 +756,14 @@ export async function createApp({
                 { code: API_CODES.NOT_FOUND });
             return;
         }
+        /* A browser asking for a page gets a real page; everything else
+         * (curl, fetch with the default Accept) keeps the plain answer. */
+        const page = join(repoRoot, 'public', '404.html');
+        if (req.method === 'GET' && (req.headers.accept ?? '').includes('text/html')
+                && existsSync(page)) {
+            res.status(404).type('html').send(readFileSync(page, 'utf8'));
+            return;
+        }
         res.status(404).type('text/plain').send('not found\n');
     });
 

@@ -260,7 +260,7 @@ test('DONE-WHEN: the OS mounts the image and every file matches',
         const bodies = {
             '1ST_READ.BIN': Buffer.alloc(9500, 0x5a),
             'demo.elf': Buffer.from('ELFELFELF'),
-            'README.txt': Buffer.from('Retro Forge\n\nNOT INCLUDED: IP.BIN\n'),
+            'README.txt': Buffer.from('Quovel\n\nNOT INCLUDED: IP.BIN\n'),
         };
         /* A volume name unique to this run: two concurrent runs sharing one
          * would mount as `NAME` and `NAME 1`, and the second would assert

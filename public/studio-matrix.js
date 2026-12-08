@@ -32,7 +32,7 @@
  *                  strip: which console it builds as, and how we know.
  *
  * THE REFUSAL IS THE PRIMARY STATE, NOT AN EDGE CASE. detectToolchain
- * refuses on Retro Forge's own repository -- its root makefile is a host test
+ * refuses on Quovel's own repository -- its root makefile is a host test
  * harness, exactly as CLAUDE.md predicts -- so on the machine this was
  * written on, a refusal with its reason is what the strip usually shows. It
  * is designed first below for that reason.

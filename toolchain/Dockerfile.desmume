@@ -1,4 +1,4 @@
-# Retro Forge emulator box — DeSmuME, headless, for booting Nintendo DS ROMs.
+# Quovel emulator box — DeSmuME, headless, for booting Nintendo DS ROMs.
 #
 # ---------------------------------------------------------------------------
 # THE EASY ONE, AFTER THE N64 WAS THE HARD ONE.
@@ -92,7 +92,7 @@ RUN set -eux; \
     rm -f /tmp/help.txt
 
 LABEL org.opencontainers.image.title="retroforge-desmume"
-LABEL org.opencontainers.image.description="Headless DeSmuME for booting Retro Forge's Nintendo DS ROMs"
+LABEL org.opencontainers.image.description="Headless DeSmuME for booting Quovel's Nintendo DS ROMs"
 
 WORKDIR /rom
 

@@ -1,4 +1,4 @@
-# Retro Forge build box — Sega Mega Drive / Genesis target (SGDK).
+# Quovel build box — Sega Mega Drive / Genesis target (SGDK).
 #
 # Named by SDK family and not by console, the rule toolchain/Dockerfile.ps1
 # states: one image per toolchain, however many consoles that toolchain serves.
@@ -229,7 +229,7 @@ RUN set -eux; \
     rm -rf /tmp/probe
 
 LABEL org.opencontainers.image.title="retroforge-toolchain-genesis"
-LABEL org.opencontainers.image.description="SGDK build box for Retro Forge's Sega Mega Drive / Genesis target"
+LABEL org.opencontainers.image.description="SGDK build box for Quovel's Sega Mega Drive / Genesis target"
 
 # /game, matching toolchain/Dockerfile and the GBA and PSP boxes, because
 # toolchain/build.sh mounts the game directory there for every make-based

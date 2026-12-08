@@ -1,4 +1,4 @@
-# Retro Forge emulator box — BlastEm, headless, for booting Mega Drive ROMs.
+# Quovel emulator box — BlastEm, headless, for booting Mega Drive ROMs.
 #
 # ---------------------------------------------------------------------------
 # THIS IS NOT A TOOLCHAIN, AND IT STILL LIVES HERE.
@@ -208,7 +208,7 @@ RUN set -eux; \
     rm -rf /tmp/guard
 
 LABEL org.opencontainers.image.title="retroforge-blastem"
-LABEL org.opencontainers.image.description="Headless BlastEm for booting Retro Forge's Sega Mega Drive / Genesis ROMs"
+LABEL org.opencontainers.image.description="Headless BlastEm for booting Quovel's Sega Mega Drive / Genesis ROMs"
 
 # /rom, matching Dockerfile.mgba and Dockerfile.ppsspp. Unlike those two this
 # directory has to be WRITABLE when the boot check runs: -l opens "address.log"

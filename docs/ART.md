@@ -1,6 +1,6 @@
 # Sprite art, and connecting your own generator
 
-Until this existed, every pixel in every Retro Forge game was a GRRLIB
+Until this existed, every pixel in every Quovel game was a GRRLIB
 primitive — a rectangle, a circle, a line. There was nowhere for an image to
 come from and nowhere for one to go. This is both halves of that road.
 

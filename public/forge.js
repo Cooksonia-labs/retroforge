@@ -7,15 +7,14 @@
  */
 
 import {
-    ago, api, displayTitle, drawShot, initChrome, initIntro, makeCard,
-    postJson, stateWords, templateWords, toast,
+    api, initChrome, makeCard, postJson, toast,
 } from './app.js';
 import { wireInstallToCard } from './install-card-view.js';
 import { DEFAULT_TARGET, TARGETS, installNote, templateSupports } from './install.js';
 import { appendLogLine } from './logview.js';
+import { explainFailure } from './failure.js';
 
 initChrome();
-initIntro();
 
 /*
  * The stages, and how a log line is recognised as reaching one.
@@ -26,11 +25,11 @@ initIntro();
  * that did not happen.
  */
 const STAGES = [
-    { name: 'Queued', match: null },
-    { name: 'Writing code', match: /^(forge: (claude|agent-sdk)|## \d+\. (claude|agent-sdk))/ },
-    { name: 'Compiling', match: /^(forge: toolchain\/build\.sh|## \d+\. toolchain\/build\.sh)/ },
-    { name: 'Checking', match: /^(forge: scripts\/(preview|make-icon)\.sh|forge: description\.md)/ },
-    { name: 'Packaging', match: /^(forge: scripts\/package-sd\.sh|## \d+\. scripts\/package-sd\.sh)/ },
+    { name: 'waiting in line', match: null },
+    { name: 'writing the game code', match: /^(forge: (claude|agent-sdk)|## \d+\. (claude|agent-sdk))/ },
+    { name: 'compiling for the console', match: /^(forge: toolchain\/build\.sh|## \d+\. toolchain\/build\.sh)/ },
+    { name: 'checking it starts', match: /^(forge: scripts\/(preview|make-icon)\.sh|forge: description\.md)/ },
+    { name: 'packing your download', match: /^(forge: scripts\/package-sd\.sh|## \d+\. scripts\/package-sd\.sh)/ },
 ];
 
 const $ = (id) => document.getElementById(id);
@@ -71,12 +70,40 @@ let watchingTarget = DEFAULT_TARGET;
 let watchingTargets = [DEFAULT_TARGET];
 
 /* ------------------------------------------------------------------ */
+/* The three steps                                                     */
+/* ------------------------------------------------------------------ */
+
+/*
+ * ONE FORM, THREE SCREENS. Step 1 is the sentence, step 2 is where it runs,
+ * step 3 is the build. They are sections of the same <form> rather than three
+ * pages so a reload never loses the sentence and the submit handler below is
+ * the only thing that talks to the server.
+ */
+const steps = [$('step1'), $('step2'), els.theater];
+const stepMarks = [$('s1'), $('s2'), $('s3')];
+
+function goStep(n, { failed = false } = {}) {
+    steps.forEach((section, i) => {
+        if (i < 2) { section.hidden = i !== n - 1; }
+    });
+    els.theater.classList.toggle('on', n === 3);
+    stepMarks.forEach((mark, i) => {
+        mark.classList.toggle('now', i === n - 1 && !failed);
+        mark.classList.toggle('done', i < n - 1);
+        mark.classList.toggle('bad', failed && i === n - 1);
+    });
+    $('recentBlock').hidden = n !== 1;
+    window.scrollTo({ top: 0 });
+}
+
+/* ------------------------------------------------------------------ */
 /* The build theatre                                                   */
 /* ------------------------------------------------------------------ */
 
 function resetTheatre(heading) {
-    els.theater.classList.add('on');
+    goStep(3);
     els.title.textContent = heading;
+    $('theater-sub').hidden = false;
     els.donecard.classList.remove('on');
     els.failcard.classList.remove('on');
     els.console.replaceChildren();
@@ -88,7 +115,6 @@ function resetTheatre(heading) {
         els.stages.append(pill);
     }
     markStage(0);
-    els.theater.scrollIntoView({ block: 'start' });
 }
 
 let reached = 0;
@@ -195,12 +221,19 @@ function watch(slug) {
     });
 }
 
+function showReason(why) {
+    $('failhead').textContent = why.headline;
+    $('failwhy').textContent = why.raw ? `${why.detail} (${why.raw})` : why.detail;
+    $('failRetry').textContent = why.retry ? 'try again' : 'start over';
+}
+
 function finish(slug, status, download) {
     const gameUrl = `game.html?slug=${encodeURIComponent(slug)}`;
 
     if (status === 'ok' && download) {
         markStage(STAGES.length - 1, 'complete');
-        els.title.textContent = 'Your game is ready';
+        els.title.textContent = 'Your game is ready.';
+        $('theater-sub').textContent = "It's private until you share it from its page.";
         $('dl').href = download;
         $('dl').setAttribute('download', '');
         $('openGame').href = gameUrl;
@@ -240,13 +273,17 @@ function finish(slug, status, download) {
     }
 
     markStage(reached, 'failed');
-    els.title.textContent = status === 'failed'
-        ? 'That one did not come out'
-        : 'The build stopped before it finished';
+    goStep(3, { failed: true });
+    els.title.textContent = "We couldn't finish your game.";
+    $('theater-sub').textContent = "Nothing was lost. Here's what happened, in plain words.";
     $('failOpen').href = gameUrl;
-    $('failwhy').textContent = status === 'failed'
-        ? 'The log above has the compiler error. Try again with a simpler idea, or change the wording.'
-        : 'Nothing was damaged. Try again, or open the page to see how far it got.';
+    showReason(explainFailure({ status }));
+    /* The precise reason is in the game's log; the detail endpoint lifts it
+     * out as `failureReason`. Fetched rather than streamed so a page that
+     * reconnects later shows the same answer. */
+    api(`/api/games/${encodeURIComponent(slug)}`)
+        .then((game) => showReason(explainFailure({ status, reason: game?.failureReason ?? null })))
+        .catch(() => { /* the generic sentence already shown stands */ });
     els.failcard.classList.add('on');
     loadGames();
 }
@@ -369,22 +406,81 @@ function fillTargets() {
     }
 }
 
+/*
+ * The visible console picker: one checkbox per <option>, built from the
+ * <select> above rather than from TARGETS directly, so the select stays the
+ * single source of truth (and what submit reads) and the greying, reasons and
+ * fallback logic in fillTargets() apply here unchanged. The select itself is
+ * hidden once this runs; without JavaScript it is still there.
+ */
+const POPULAR = ['wii', 'nds', 'psp'];
+let showingAll = false;
+
+function drawPicks() {
+    const box = $('targetPicks');
+    if (!box || !els.target) { return; }
+    els.target.hidden = true;
+    /* Popular consoles first, in POPULAR's order; the rest as TARGETS has them. */
+    const rank = (value) => (POPULAR.includes(value) ? POPULAR.indexOf(value) : POPULAR.length);
+    const ordered = [...els.target.options].sort((a, b) => rank(a.value) - rank(b.value));
+    box.replaceChildren(...ordered.map((option) => {
+        const id = `pick-${option.value}`;
+        const note = installNote(option.value);
+        const label = document.createElement('label');
+        label.className = 'pick';
+        label.htmlFor = id;
+        if (option.disabled) { label.classList.add('off'); label.title = option.title; }
+        /* Three popular consoles first; the rest behind "show all". A console
+         * somebody already picked is never hidden. */
+        label.hidden = !showingAll && !POPULAR.includes(option.value) && !option.selected;
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.id = id;
+        input.value = option.value;
+        input.checked = option.selected;
+        input.disabled = option.disabled;
+        input.addEventListener('change', () => {
+            option.selected = input.checked;
+            if (els.target.selectedOptions.length === 0) {
+                /* Never leave nothing picked: keep this one on. */
+                option.selected = true;
+                input.checked = true;
+            }
+            showRunsOn();
+        });
+        const text = document.createElement('span');
+        const b = document.createElement('b');
+        b.textContent = note.label;
+        const small = document.createElement('small');
+        small.textContent = option.disabled
+            ? option.title || option.textContent
+            : `Needs ${note.needs}.`;
+        text.append(b, small);
+        const tag = document.createElement('em');
+        tag.textContent = note.medium;
+        label.append(input, text, tag);
+        return label;
+    }));
+    $('pickLegend').textContent = showingAll
+        ? `all ${TARGETS.length} consoles — pick one or more`
+        : 'most popular — pick one or more';
+    $('showAll').textContent = showingAll ? 'show fewer' : `show all ${TARGETS.length} consoles`;
+}
+
+
 fillTargets();
+drawPicks();
 els.target?.addEventListener('change', showRunsOn);
 /* The matrix is per TEMPLATE, so the greying has to be recomputed whenever
  * that changes -- not only at load. */
-els.template?.addEventListener('change', () => { fillTargets(); showRunsOn(); });
+els.template?.addEventListener('change', () => { fillTargets(); drawPicks(); showRunsOn(); });
 showRunsOn();
 
 els.form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    /*
-     * Story mode shares this form and this one prompt field, so a submit --
-     * including Enter in the sentence -- would otherwise queue a ONE-GAME
-     * build of a premise written for a campaign. Read the radio rather than a
-     * module flag: this handler fires on user input, and the radio is the
-     * thing the user actually set.
-     */
+    /* The same guard as next1's, because a submit can arrive without ever
+     * passing through it -- the button lives in step 2, which story mode
+     * never reaches, but the form is one form. */
     if ($('modeStory').checked) {
         toast('Story mode plans a campaign — copy the command below to run it.');
         return;
@@ -429,7 +525,7 @@ els.form.addEventListener('submit', async (event) => {
         [watchingTarget] = watchingTargets;
         watch(body.slug);
     } catch (error) {
-        els.theater.classList.remove('on');
+        goStep(2);
         els.go.disabled = false;
         els.prompt.disabled = false;
         /*
@@ -439,8 +535,81 @@ els.form.addEventListener('submit', async (event) => {
          * only useful part.
          */
         toast(error.message);
-        els.prompt.focus();
     }
+});
+
+/* ------------------------------------------------------------------ */
+/* Moving between steps                                                */
+/* ------------------------------------------------------------------ */
+
+function updateCount() {
+    $('count').textContent = `${els.prompt.value.length}/120`;
+}
+els.prompt.addEventListener('input', updateCount);
+updateCount();
+
+/*
+ * Say which kind of game this will be, as far as the page can honestly know.
+ *
+ * THIS USED TO ASK GET /api/match, AND THAT ROUTE IS NOT IN THE REPOSITORY.
+ * 11f02d3 left it out on purpose -- nothing called it, and
+ * test/server/v1.test.js's parity check fails on a route that is mounted and
+ * undeclared. The fetch survived here because its catch fell back to this
+ * exact sentence, so a visitor saw the right words while every entry into
+ * step 2 fired a 404 at a server that has no such endpoint. A catch that
+ * hides a dead call is worse than no catch: the browser console was the only
+ * place it showed.
+ *
+ * So the page now says only what it can prove. An explicit pick is echoed
+ * back; "Let the forge choose" says the forge will choose, which is what
+ * happens. Guessing the template here would mean reimplementing forge's
+ * keyword matcher in the front end, and two copies would disagree -- which
+ * is the thing the route existed to prevent.
+ */
+function describeKind() {
+    const note = $('kindNote');
+    note.textContent = els.template.value
+        ? `You picked: ${els.template.selectedOptions[0].textContent}.`
+        : "We'll pick the kind that fits your idea best.";
+}
+els.template.addEventListener('change', describeKind);
+
+$('next1').addEventListener('click', () => {
+    /*
+     * Story mode shares this form and this one prompt field, and step 1's
+     * Enter key routes here -- so without this a campaign premise would walk
+     * into the console picker and queue a ONE-GAME build. Read the radio
+     * rather than a module flag: this fires on user input, and the radio is
+     * the thing the user actually set.
+     */
+    if ($('modeStory').checked) {
+        toast('Story mode plans a campaign — copy the command below to run it.');
+        return;
+    }
+    const prompt = els.prompt.value.trim();
+    if (!prompt) {
+        toast('Describe a game first — even four words will do.');
+        els.prompt.focus();
+        return;
+    }
+    $('ideaEcho').textContent = prompt;
+    goStep(2);
+    describeKind();
+    $('h1-console').focus?.();
+});
+/* Enter in the sentence means "next", not "build with defaults". */
+els.prompt.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+        event.preventDefault();
+        $('next1').click();
+    }
+});
+for (const id of ['back1', 'back2']) {
+    $(id).addEventListener('click', () => { goStep(1); els.prompt.focus(); });
+}
+$('showAll').addEventListener('click', () => {
+    showingAll = !showingAll;
+    drawPicks();
 });
 
 /* ------------------------------------------------------------------ */
@@ -470,7 +639,7 @@ function offerIdeas() {
     const label = document.createElement('span');
     label.className = 'meta';
     label.style.margin = '0 4px 0 0';
-    label.textContent = 'Not sure? Try:';
+    label.textContent = 'try:';
     tries.append(label);
 
     for (const idea of IDEAS) {
@@ -480,6 +649,7 @@ function offerIdeas() {
         chip.textContent = idea;
         chip.addEventListener('click', () => {
             els.prompt.value = idea;
+            updateCount();
             els.prompt.focus();
         });
         tries.append(chip);
@@ -492,56 +662,17 @@ offerIdeas();
 /* What is already here                                                */
 /* ------------------------------------------------------------------ */
 
-function attract(games) {
-    const cabinet = $('cabinet');
-    if (games.length === 0) {
-        cabinet.hidden = true;
-        return;
-    }
-    cabinet.hidden = false;
-    let i = 0;
-    const show = () => {
-        const game = games[i % games.length];
-        drawShot($('cab-shot'), game);
-        $('cab-title').textContent = displayTitle(game);
-        $('cab-sub').textContent = game.template ? templateWords(game.template) : stateWords(game.status);
-        $('cab-link').href = `game.html?slug=${encodeURIComponent(game.slug)}`;
-        i += 1;
-    };
-    show();
-    /*
-     * The one timer on the page, and it is showing real games rather than
-     * decorating anything: an attract screen that never changes is a
-     * screenshot. Slow enough to read, and it stops when the tab is hidden.
-     */
-    setInterval(() => { if (!document.hidden) show(); }, 6000);
-}
-
-/*
- * What the home page says before anything has been forged.
- *
- * Reuses .empty -- the dashed placeholder the gallery already uses -- rather
- * than inventing a first-run style, and points at the box above rather than
- * merely announcing the void. Plain words, and no apology: an empty gallery on
- * a fresh install is the correct state, not a fault.
- */
 function firstRun() {
-    const say = (host, text, linkText) => {
-        host.replaceChildren();
-        const box = document.createElement('p');
-        box.className = 'empty';
-        box.append(text);
-        if (linkText) {
-            const link = document.createElement('a');
-            link.href = '#prompt';
-            link.textContent = linkText;
-            box.append(link);
-        }
-        host.append(box);
-    };
-
-    say($('recent'), 'Nothing made yet. ', 'Describe a game above.');
-    say($('homegrid'), 'The gallery fills up as games get made. Yours would be the first.');
+    const grid = $('homegrid');
+    grid.replaceChildren();
+    const box = document.createElement('p');
+    box.className = 'empty';
+    box.append('Nothing made yet. Yours could be the first. ');
+    const link = document.createElement('a');
+    link.href = '#prompt';
+    link.textContent = 'Describe a game above.';
+    box.append(link);
+    grid.append(box);
 }
 
 async function loadGames() {
@@ -552,48 +683,10 @@ async function loadGames() {
         toast(error.message);
         return;
     }
-
-    $('statGames').textContent = String(games.length);
-    $('statPlayable').textContent = String(games.filter((g) => g.status === 'ok').length);
-
-    const playable = games.filter((g) => g.status === 'ok');
-    attract(playable.length > 0 ? playable : games);
-
-    /*
-     * FIRST RUN. Both sections used to be filled by replaceChildren() and
-     * then left blank when there was nothing to fill them with -- two silent
-     * voids under two headings, on the one install where a newcomer most
-     * needs telling what to do. The stat band is left alone: it already reads
-     * "0 games made", which is true.
-     */
     if (games.length === 0) {
         firstRun();
         return;
     }
-
-    const rail = $('recent');
-    rail.replaceChildren();
-    for (const game of games.slice(0, 3)) {
-        const a = document.createElement('a');
-        a.className = 'rrow';
-        a.href = `game.html?slug=${encodeURIComponent(game.slug)}`;
-        const canvas = document.createElement('canvas');
-        canvas.width = 160;
-        canvas.height = 100;
-        drawShot(canvas, game, false);
-        const t = document.createElement('div');
-        t.className = 't';
-        const b = document.createElement('b');
-        b.textContent = displayTitle(game);
-        const span = document.createElement('span');
-        span.textContent = game.status === 'ok'
-            ? `${templateWords(game.template ?? '')} · ${ago(game.createdAt)}`
-            : stateWords(game.status);
-        t.append(b, span);
-        a.append(canvas, t);
-        rail.append(a);
-    }
-
     const grid = $('homegrid');
     grid.replaceChildren();
     for (const game of games.slice(0, 6)) {
@@ -632,10 +725,13 @@ if (watchSlug) {
  * Planning itself is an agent run the server does not queue yet, so the page
  * says so and hands over the exact command instead of a button that pretends.
  *
- * Written against THIS page rather than the three-step wizard Prompt 49 was
- * drafted on: `main` replaced that wizard with the one-deck hero form, so the
- * stepper, the `next` button and the per-step headings it used to drive are
- * gone. The controls it hides here are the ones this form actually has.
+ * BACK ON THE WIZARD IT WAS DRAFTED AGAINST. Prompt 49 wrote this block for a
+ * three-step form, then adapted it down to a one-deck hero form because main
+ * had replaced the wizard; its comment on main says so. Prompt 48 restores the
+ * wizard, so the controls it hides are the step-1 ones again: the gateway to
+ * the console picker (#gameRow, which carries #next1), the retry chips, and
+ * step 2's runs-on line. A story is a browser-and-desktop game, so it has no
+ * business in step 2 at all.
  */
 const LEDE_GAME = $('promptLabel').textContent;
 let shapeToken = 0;
@@ -714,14 +810,14 @@ async function drawStory() {
 
 function setMode(story) {
     $('storybox').hidden = !story;
-    /* The console/visibility row carries the Forge-it button, so hiding it is
-     * what stops a one-game build being offered for a campaign premise. */
+    /* #gameRow carries #next1, the way into the console picker and a one-game
+     * build, so hiding it is what stops that being offered for a campaign. */
     $('gameRow').hidden = story;
     $('runs-on').hidden = story;
     $('tries').hidden = story;
     $('promptLabel').textContent = story ? 'Your story, in a sentence or two' : LEDE_GAME;
     els.prompt.maxLength = story ? 500 : 120;
-    els.prompt.placeholder = story ? STORY_EXAMPLE : 'pong but the paddles are sharks';
+    els.prompt.placeholder = story ? STORY_EXAMPLE : 'a lighthouse keeper fends off sea monsters';
     if (story) { drawStory(); }
 }
 

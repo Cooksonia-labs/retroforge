@@ -1,6 +1,6 @@
-# The `forge` command — Retro Forge from your terminal
+# The `forge` command — Quovel from your terminal
 
-`forge` connects a terminal to a Retro Forge server the way Claude Code connects to
+`forge` connects a terminal to a Quovel server the way Claude Code connects to
 Anthropic. It needs **Node 20 or newer and nothing else**: no checkout, no Docker, no
 toolchain, no API key. The server owns the compilers; this is a client.
 

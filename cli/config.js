@@ -2,7 +2,7 @@
  * config.js -- ~/.forge/config.json, the file that holds the token.
  *
  * KEYED BY SERVER ORIGIN, not a single token field. One machine routinely
- * talks to a locally-run Retro Forge and to a deployed one, and a config with
+ * talks to a locally-run Quovel and to a deployed one, and a config with
  * room for exactly one would make switching mean logging in again -- so
  * `servers` is a map and `default` remembers the last one used.
  *

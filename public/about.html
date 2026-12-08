@@ -3,20 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>About — Retro Forge</title>
-<meta name="description" content="What Retro Forge is, and how to put a game you made onto a Wii or a GameCube from an SD card.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,600;0,700;1,400&family=Press+Start+2P&display=swap">
+<title>About — Quovel</title>
+<meta name="description" content="What Quovel is, and how to put a game you made onto a Wii or a GameCube from an SD card.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<meta name="theme-color" content="#eae7df" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0f0d12" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#FBFAF7">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Retro Forge">
-<meta property="og:title" content="About — Retro Forge">
-<meta property="og:description" content="What Retro Forge is, and how to put a game you made onto a Wii or a GameCube from an SD card.">
+<meta property="og:site_name" content="Quovel">
+<meta property="og:title" content="About — Quovel">
+<meta property="og:description" content="What Quovel is, and how to put a game you made onto a Wii or a GameCube from an SD card.">
 <meta property="og:image" content="favicon.svg">
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="About — Retro Forge">
-<meta name="twitter:description" content="What Retro Forge is, and how to put a game you made onto a Wii or a GameCube from an SD card.">
+<meta name="twitter:title" content="About — Quovel">
+<meta name="twitter:description" content="What Quovel is, and how to put a game you made onto a Wii or a GameCube from an SD card.">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -24,37 +23,41 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="site">
   <div class="shell">
-    <a class="logo" href="index.html" aria-label="Retro Forge home"><svg class="mark" viewBox="0 0 14 16" aria-hidden="true"><rect x="2" y="0" width="10" height="4"/><rect x="0" y="4" width="14" height="11"/><rect class="o" x="4" y="1" width="6" height="1"/><rect class="o" x="4" y="3" width="6" height="1"/><rect class="o" x="2" y="6" width="10" height="7"/><rect x="3" y="7" width="8" height="3"/><rect x="3" y="11" width="6" height="1"/><rect x="2" y="15" width="2" height="1"/><rect x="6" y="15" width="2" height="1"/><rect x="10" y="15" width="2" height="1"/></svg><b>RETRO&nbsp;<span>FORGE</span></b></a>
+    <a class="logo" href="index.html" aria-label="Quovel home"><b>quovel</b><i aria-hidden="true"></i></a>
     <nav id="nav" aria-label="Site">
-      <a href="index.html">Make a game</a>
-      <a href="gallery.html">Gallery</a>
-      <a href="studio.html">Studio</a>
-      <a href="docs.html">API</a>
-      <a href="about.html" aria-current="page">About</a>
+      <a href="index.html">make a game</a>
+      <a href="gallery.html">gallery</a>
+      <details class="more here">
+        <summary>more</summary>
+        <div class="menu">
+          <a href="studio.html"><b>studio</b><span>Bigger projects from your own GitHub repo</span></a>
+          <a href="docs.html"><b>for developers</b><span>The API, the terminal command and MCP</span></a>
+          <a href="about.html" aria-current="page"><b>how it works</b><span>What you need for each console</span></a>
+        </div>
+      </details>
     </nav>
-    <div class="headctl">
-      <button class="chip" id="themeBtn" type="button" aria-label="Switch between light and dark">Light mode</button>
-    </div>
+    <div class="headctl"></div>
   </div>
 </header>
 
 <main id="main">
   <div class="shell">
 
-    <div class="block">
-      <h1>What this is</h1>
-      <p class="lede">You describe a game. An AI writes real C, compiles it in a real
-        toolchain, and hands you a package that runs on an actual console.</p>
-      <p>Not a simulation of a game and not a web toy: the output is a
-        <code>boot.dol</code> — the same kind of executable any Wii homebrew ships as —
-        built with devkitPPC, libogc and GRRLIB. Every game gets a title screen, levels
-        or waves that get harder, a boss or a climax, win and lose endings, lives,
-        looping music, and a high score that survives the console being switched off.</p>
-      <p>The code is yours and it is never hidden. The C the agent wrote is saved into
-        the game's own folder, readable and rebuildable, along with a log of every step
-        the agent took and every compiler error it had to fix.</p>
+    <div class="block" style="margin-bottom:24px">
+      <h1>How it works</h1>
+      <p class="lede">You describe a game. An AI writes real C, compiles it with the open-source
+        homebrew toolchain for the console you picked, and hands you a file that runs on that
+        console's own chip.</p>
+      <p>Not a web toy: a Wii gets a <code>boot.dol</code>, a PSP gets an
+        <code>EBOOT.PBP</code>, a cartridge console gets a ROM. Every game has a title screen,
+        levels that get harder, a boss, win and lose endings, lives, music and a saved high
+        score. The code is yours and never hidden: it sits in the game's folder, readable and
+        rebuildable, with a log of every step. Open any section below for the details.</p>
     </div>
 
+    <details class="fold">
+      <summary>Putting a game on an SD card — Wii</summary>
+      <div class="foldbody">
     <section class="panel faq block">
       <h2>Putting a game on an SD card — Wii</h2>
       <div>
@@ -109,7 +112,12 @@
         </dl>
       </div>
     </section>
+      </div>
+    </details>
 
+    <details class="fold">
+      <summary>Putting a game on an SD card — GameCube</summary>
+      <div class="foldbody">
     <section class="panel faq block">
       <h2>Putting a game on an SD card — GameCube</h2>
       <div>
@@ -147,7 +155,12 @@
           what the hardware does, not a session somebody has had.</p>
       </div>
     </section>
+      </div>
+    </details>
 
+    <details class="fold">
+      <summary>Playing a game — PlayStation</summary>
+      <div class="foldbody">
     <section class="panel faq block">
       <h2>Playing a game — PlayStation</h2>
       <div>
@@ -191,7 +204,12 @@
           correctly is not something anything here has checked.</p>
       </div>
     </section>
+      </div>
+    </details>
 
+    <details class="fold">
+      <summary>Playing a game — Game Boy Advance</summary>
+      <div class="foldbody">
     <section class="panel faq block">
       <h2>Playing a game — Game Boy Advance</h2>
       <div>
@@ -232,7 +250,12 @@
           that anything appeared.</p>
       </div>
     </section>
+      </div>
+    </details>
 
+    <details class="fold">
+      <summary>Playing a game — PSP</summary>
+      <div class="foldbody">
     <section class="panel faq block">
       <h2>Playing a game — PSP</h2>
       <div>
@@ -269,7 +292,12 @@
           project has checked what any of these games look like.</p>
       </div>
     </section>
+      </div>
+    </details>
 
+    <details class="fold">
+      <summary>Playing a game — Mega Drive</summary>
+      <div class="foldbody">
     <section class="panel faq block">
       <h2>Playing a game — Mega Drive</h2>
       <div>
@@ -306,7 +334,12 @@
           It still cannot say what was on screen.</p>
       </div>
     </section>
+      </div>
+    </details>
 
+    <details class="fold">
+      <summary>Playing a game — Nintendo 64</summary>
+      <div class="foldbody">
     <section class="panel faq block">
       <h2>Playing a game — Nintendo 64</h2>
       <div>
@@ -347,7 +380,12 @@
           two halves agree about where the program starts.</p>
       </div>
     </section>
+      </div>
+    </details>
 
+    <details class="fold">
+      <summary>Playing a game — Nintendo DS</summary>
+      <div class="foldbody">
     <section class="panel faq block">
       <h2>Playing a game — Nintendo DS</h2>
       <div>
@@ -385,7 +423,12 @@
           and not the game.</p>
       </div>
     </section>
+      </div>
+    </details>
 
+    <details class="fold">
+      <summary>Playing a game — Dreamcast</summary>
+      <div class="foldbody">
     <section class="panel faq block">
       <h2>Playing a game — Dreamcast</h2>
       <div>
@@ -424,7 +467,12 @@
           are proven to be the same game.</p>
       </div>
     </section>
+      </div>
+    </details>
 
+    <details class="fold">
+      <summary>What you need</summary>
+      <div class="foldbody">
     <section class="panel faq block">
       <h2>What you need</h2>
       <div>
@@ -452,7 +500,12 @@
           play. When one exists it appears as a second download on that game's page.</p>
       </div>
     </section>
+      </div>
+    </details>
 
+    <details class="fold">
+      <summary>What happens when you press build</summary>
+      <div class="foldbody">
     <section class="panel faq block">
       <h2>How it works</h2>
       <div>
@@ -473,11 +526,16 @@
           compiler's output, rather than a progress bar that means nothing.</p>
       </div>
     </section>
+      </div>
+    </details>
 
+    <details class="fold">
+      <summary>Driving it from Claude Code</summary>
+      <div class="foldbody">
     <section class="panel faq block">
       <h2>Driving it from Claude Code</h2>
       <div>
-        <p>Retro Forge can be used as a set of <b>tools an AI coding agent calls</b>,
+        <p>Quovel can be used as a set of <b>tools an AI coding agent calls</b>,
           rather than a website you click. It speaks the Model Context Protocol, so
           Claude Code — or any MCP client — can forge a game, watch it compile and
           download the package without you leaving your editor.</p>
@@ -490,7 +548,7 @@
           <li><b>Add the server, in one line.</b>
             <code class="cmd">claude mcp add --scope user --transport stdio retro-forge -- npx -y retroforge-mcp</code>
             It finds the token <code>forge login</code> stored. To point it somewhere
-            other than a Retro Forge on your own machine, add
+            other than a Quovel on your own machine, add
             <code>-e FORGE_SERVER=https://…</code> <b>after</b> the name <code>retro-forge</code> — <code>-e</code> takes everything that follows it, so it has to come after.</li>
           <li><b>Ask for a game.</b> “Make my roguelike idea run on a real Wii.” The
             agent plans it, calls <code>forge_game</code>, polls the log, and pulls the
@@ -519,7 +577,12 @@
           path with its own rules.</p>
       </div>
     </section>
+      </div>
+    </details>
 
+    <details class="fold">
+      <summary>Who can see what you make</summary>
+      <div class="foldbody">
     <section class="panel faq block">
       <h2>Who can see what you make</h2>
       <div>
@@ -538,13 +601,18 @@
         <p><b>Two things worth knowing rather than finding out.</b> A game's address comes
           from the words you typed, so two people who describe a game the same way want
           the same address and the second one is asked to reword it — that happens whether
-          or not the first game is one you can see. And games made before Retro Forge
+          or not the first game is one you can see. And games made before Quovel
           recorded an owner are public, because they already were: changing that
           retroactively would hide work people had done, and one of them is in this
           project's own source code.</p>
       </div>
     </section>
+      </div>
+    </details>
 
+    <details class="fold">
+      <summary>Limits</summary>
+      <div class="foldbody">
     <section class="panel faq block">
       <h2>Limits</h2>
       <div>
@@ -568,7 +636,12 @@
           stop the bill. It resumes at the start of the next month.</p>
       </div>
     </section>
+      </div>
+    </details>
 
+    <details class="fold">
+      <summary>Original content only</summary>
+      <div class="foldbody">
     <section class="panel faq block">
       <h2>Original content only</h2>
       <div>
@@ -577,12 +650,17 @@
           not in the prompts that produce them, and not on this page.</p>
         <p>This is a legal boundary rather than a style preference, and it is enforced
           where it matters: the artwork is synthesised locally from the game's own
-          description, and the toolchain is entirely open source. Retro Forge is a
+          description, and the toolchain is entirely open source. Quovel is a
           fan-made homebrew project and is not affiliated with Nintendo, Sony, Sega or
           any console manufacturer.</p>
       </div>
     </section>
+      </div>
+    </details>
 
+    <details class="fold">
+      <summary>Honest limitations</summary>
+      <div class="foldbody">
     <section class="panel faq block">
       <h2>Honest limitations</h2>
       <div>
@@ -630,6 +708,8 @@
           elsewhere. Making a game private again does take effect immediately.</p>
       </div>
     </section>
+      </div>
+    </details>
 
   </div>
 </main>
@@ -637,18 +717,12 @@
 <footer class="foot">
   <div class="shell">
     <div class="cols">
-      <div class="brandcol">
-        <div class="flogo"><svg viewBox="0 0 14 16" aria-hidden="true"><rect x="2" y="0" width="10" height="4"/><rect x="0" y="4" width="14" height="11"/><rect class="o" x="4" y="1" width="6" height="1"/><rect class="o" x="4" y="3" width="6" height="1"/><rect class="o" x="2" y="6" width="10" height="7"/><rect x="3" y="7" width="8" height="3"/><rect x="3" y="11" width="6" height="1"/><rect x="2" y="15" width="2" height="1"/><rect x="6" y="15" width="2" height="1"/><rect x="10" y="15" width="2" height="1"/></svg><b>RETRO&nbsp;FORGE</b></div>
-        <p>New games for classic consoles — written and compiled by AI, played on real hardware.</p>
-      </div>
-      <div><h4>Make</h4>
-        <a href="index.html">Make a game</a><a href="gallery.html">Gallery</a><a href="studio.html">Studio</a><a href="docs.html">API</a></div>
-      <div><h4>Playing</h4>
-        <a href="about.html#main">Putting a game on an SD card</a><a href="about.html#main">What you need</a></div>
-      <div><h4>About</h4>
-        <a href="about.html#main">How it works</a><a href="about.html#main">Original content only</a></div>
+      <div class="flogo"><b>quovel</b></div>
+      <a href="gallery.html">gallery</a>
+      <a href="about.html">how it works</a>
+      <a href="docs.html">for developers</a>
     </div>
-    <div class="base">© <span id="year">2026</span> Retro Forge. A fan-made homebrew project built with open-source tools. Not affiliated with Nintendo, Sony, Sega or any console manufacturer.</div>
+    <div class="base">© <span id="year">2026</span> Quovel. Original games for real consoles, built with open-source tools. A fan-made homebrew project, not affiliated with Nintendo, Sony, Sega or any console maker.</div>
   </div>
 </footer>
 

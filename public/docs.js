@@ -73,6 +73,9 @@ function operationCard(operation) {
     }
 
     const curl = el('pre', 'doccurl');
+    /* Focusable, so a keyboard user can scroll a long command sideways. */
+    curl.tabIndex = 0;
+    curl.setAttribute('aria-label', `Example request for ${operation.path}`);
     curl.append(el('code', null, curlFor(operation)));
     card.append(curl);
 

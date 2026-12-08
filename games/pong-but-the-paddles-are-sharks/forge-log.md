@@ -384,7 +384,7 @@ is backed by a test; every claim about *feel* is an intention.
 
 These are from the repository's CLAUDE.md and they bind what you write.
 
-# CLAUDE.md — Retro Forge
+# CLAUDE.md — Quovel
 
 **Mission:** an IDE for classic consoles with an AI pair — prompt in, a
 playable game out, and the generated source is ALWAYS visible, editable and
@@ -646,7 +646,7 @@ return.
 
 ## The rules still apply
 
-# CLAUDE.md — Retro Forge
+# CLAUDE.md — Quovel
 
 **Mission:** an IDE for classic consoles with an AI pair — prompt in, a
 playable game out, and the generated source is ALWAYS visible, editable and

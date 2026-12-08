@@ -1,4 +1,4 @@
-# Retro Forge build box — Wii and GameCube targets (devkitPPC + libogc).
+# Quovel build box — Wii and GameCube targets (devkitPPC + libogc).
 #
 # This image is the only thing that compiles console code. Nothing needs to be
 # installed on a developer machine except Docker.
@@ -214,7 +214,7 @@ RUN set -eux; \
 WORKDIR /game
 
 LABEL org.opencontainers.image.title="retroforge-toolchain" \
-      org.opencontainers.image.description="devkitPPC + libogc build box for the Retro Forge Wii and GameCube targets" \
+      org.opencontainers.image.description="devkitPPC + libogc build box for the Quovel Wii and GameCube targets" \
       org.opencontainers.image.source="https://github.com/Clarke-inc/retroforge"
 
 CMD ["make"]

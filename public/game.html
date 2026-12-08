@@ -3,26 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Retro Forge</title>
-<meta name="description" content="A game made with Retro Forge — download it and play it on real hardware.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,600;0,700;1,400&family=Press+Start+2P&display=swap">
+<title>Quovel</title>
+<meta name="description" content="A game made with Quovel — download it and play it on real hardware.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <!-- Two, because the band colour differs by theme and a browser picks the
      matching one; app.css's --band in each case. -->
-<meta name="theme-color" content="#eae7df" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0f0d12" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#FBFAF7">
 <!-- Unfurl tags. A game page's are REPLACED per game by the server before
      this file is sent (server/app.js) -- a scraper does not run the fetch
      that sets document.title, so static tags alone would unfurl every game
      as the same card. These are the fallback. -->
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Retro Forge">
-<meta property="og:title" content="Retro Forge">
-<meta property="og:description" content="A game made with Retro Forge — download it and play it on real hardware.">
+<meta property="og:site_name" content="Quovel">
+<meta property="og:title" content="Quovel">
+<meta property="og:description" content="A game made with Quovel — download it and play it on real hardware.">
 <meta property="og:image" content="favicon.svg">
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="Retro Forge">
-<meta name="twitter:description" content="A game made with Retro Forge — download it and play it on real hardware.">
+<meta name="twitter:title" content="Quovel">
+<meta name="twitter:description" content="A game made with Quovel — download it and play it on real hardware.">
 <link rel="stylesheet" href="app.css">
 <!-- Only this page has a file tree and a code viewer, so only this page loads
      the rules for them. The --code-* tokens they use live in app.css with
@@ -91,17 +90,20 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="site">
   <div class="shell">
-    <a class="logo" href="index.html" aria-label="Retro Forge home"><svg class="mark" viewBox="0 0 14 16" aria-hidden="true"><rect x="2" y="0" width="10" height="4"/><rect x="0" y="4" width="14" height="11"/><rect class="o" x="4" y="1" width="6" height="1"/><rect class="o" x="4" y="3" width="6" height="1"/><rect class="o" x="2" y="6" width="10" height="7"/><rect x="3" y="7" width="8" height="3"/><rect x="3" y="11" width="6" height="1"/><rect x="2" y="15" width="2" height="1"/><rect x="6" y="15" width="2" height="1"/><rect x="10" y="15" width="2" height="1"/></svg><b>RETRO&nbsp;<span>FORGE</span></b></a>
+    <a class="logo" href="index.html" aria-label="Quovel home"><b>quovel</b><i aria-hidden="true"></i></a>
     <nav id="nav" aria-label="Site">
-      <a href="index.html">Make a game</a>
-      <a href="gallery.html" aria-current="page">Gallery</a>
-      <a href="studio.html">Studio</a>
-      <a href="docs.html">API</a>
-      <a href="about.html">About</a>
+      <a href="index.html">make a game</a>
+      <a href="gallery.html" aria-current="page">gallery</a>
+      <details class="more">
+        <summary>more</summary>
+        <div class="menu">
+          <a href="studio.html"><b>studio</b><span>Bigger projects from your own GitHub repo</span></a>
+          <a href="docs.html"><b>for developers</b><span>The API, the terminal command and MCP</span></a>
+          <a href="about.html"><b>how it works</b><span>What you need for each console</span></a>
+        </div>
+      </details>
     </nav>
-    <div class="headctl">
-      <button class="chip" id="themeBtn" type="button" aria-label="Switch between light and dark">Light mode</button>
-    </div>
+    <div class="headctl"></div>
   </div>
 </header>
 
@@ -301,18 +303,12 @@
 <footer class="foot">
   <div class="shell">
     <div class="cols">
-      <div class="brandcol">
-        <div class="flogo"><svg viewBox="0 0 14 16" aria-hidden="true"><rect x="2" y="0" width="10" height="4"/><rect x="0" y="4" width="14" height="11"/><rect class="o" x="4" y="1" width="6" height="1"/><rect class="o" x="4" y="3" width="6" height="1"/><rect class="o" x="2" y="6" width="10" height="7"/><rect x="3" y="7" width="8" height="3"/><rect x="3" y="11" width="6" height="1"/><rect x="2" y="15" width="2" height="1"/><rect x="6" y="15" width="2" height="1"/><rect x="10" y="15" width="2" height="1"/></svg><b>RETRO&nbsp;FORGE</b></div>
-        <p>New games for classic consoles — written and compiled by AI, played on real hardware.</p>
-      </div>
-      <div><h4>Make</h4>
-        <a href="index.html">Make a game</a><a href="gallery.html">Gallery</a><a href="studio.html">Studio</a><a href="docs.html">API</a></div>
-      <div><h4>Playing</h4>
-        <a href="about.html#main">Putting a game on an SD card</a><a href="about.html#main">What you need</a></div>
-      <div><h4>About</h4>
-        <a href="about.html#main">How it works</a><a href="about.html#main">Original content only</a></div>
+      <div class="flogo"><b>quovel</b></div>
+      <a href="gallery.html">gallery</a>
+      <a href="about.html">how it works</a>
+      <a href="docs.html">for developers</a>
     </div>
-    <div class="base">© <span id="year">2026</span> Retro Forge. A fan-made homebrew project built with open-source tools. Not affiliated with Nintendo, Sony, Sega or any console manufacturer.</div>
+    <div class="base">© <span id="year">2026</span> Quovel. Original games for real consoles, built with open-source tools. A fan-made homebrew project, not affiliated with Nintendo, Sony, Sega or any console maker.</div>
   </div>
 </footer>
 

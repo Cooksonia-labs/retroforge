@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <app version="1">
   <name>PONG PADDLES SHARKS</name>
-  <coder>Retro Forge</coder>
+  <coder>Quovel</coder>
   <version>0.1</version>
   <release_date>20261016235723</release_date>
   <short_description>pong but the paddles are sharks</short_description>

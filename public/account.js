@@ -168,6 +168,7 @@ function drawLocal() {
         const block = el('div', 'block');
         block.appendChild(el('p', null, group.label));
         const pre = el('pre', 'code');
+        pre.tabIndex = 0;
         /* One <pre> per group with a newline between steps, so a copy takes
          * the whole sequence rather than one line of it. */
         pre.textContent = group.steps.join('\n');
@@ -204,7 +205,13 @@ async function loadKeys() {
          * two modes still work, so the forms go away and a sentence explains
          * why rather than leaving an empty panel.
          */
-        say(cause?.message ?? 'This server cannot store API keys.', { bad: true });
+        /* The server's sentence names an environment variable -- right for
+         * the operator, meaningless to everyone else -- so visitors get the
+         * plain version and the operator still finds the cause in the
+         * server log and in docs/COMPUTE.md. */
+        say(cause?.status === 501 || /RETROFORGE_TOKEN_KEY/.test(cause?.message ?? '')
+            ? "This site doesn't store personal API keys yet. The free tier and your own terminal still work."
+            : cause?.message ?? 'This server cannot store API keys.', { bad: true });
         $('a-keys').replaceChildren();
         return;
     }

@@ -1,4 +1,4 @@
-# Running Retro Forge output on real hardware
+# Running Quovel output on real hardware
 
 Emulators lie about timing, input feel and edge cases. Hardware is the truth.
 

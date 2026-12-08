@@ -1,6 +1,6 @@
-# The MCP server — Retro Forge from Claude Code
+# The MCP server — Quovel from Claude Code
 
-`retroforge-mcp` puts Retro Forge in front of a model as **tools**. Where `forge` is a
+`retroforge-mcp` puts Quovel in front of a model as **tools**. Where `forge` is a
 client a person types at, this is one an agent calls: the same HTTP API, the same
 personal access token, the same scopes, addressed by something that is writing code
 rather than reading a terminal.
@@ -11,7 +11,7 @@ claude mcp add --scope user --transport stdio retro-forge -- npx -y retroforge-m
 
 The loop it exists for: somebody in Claude Code says *"make my roguelike idea run on a
 real Wii"*. Claude Code is good at planning and writing a game locally and has no
-cross-compiler; Retro Forge has nine of them and is not where the person is sitting.
+cross-compiler; Quovel has nine of them and is not where the person is sitting.
 
 > **Three programs are now called some form of `forge`.** `node forge/cli.js` is the
 > pipeline, run locally, needing the checkout and Docker. `forge` is the terminal client
@@ -22,7 +22,7 @@ cross-compiler; Retro Forge has nine of them and is not where the person is sitt
 
 ## Connecting
 
-Two things have to be true: the server has to know which Retro Forge to talk to, and it
+Two things have to be true: the server has to know which Quovel to talk to, and it
 has to have a token.
 
 ```bash

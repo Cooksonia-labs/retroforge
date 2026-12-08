@@ -387,7 +387,7 @@ export function commitAll(dir, message, {
         /* A fresh clone on a server has no user identity configured, and git
          * refuses to commit without one. Set per-invocation rather than
          * written into the clone's config. */
-        '-c', 'user.name=Retro Forge agent',
+        '-c', 'user.name=Quovel agent',
         '-c', 'user.email=agent@retroforge.invalid',
         'commit', '--message', message,
     ], { cwd: dir });

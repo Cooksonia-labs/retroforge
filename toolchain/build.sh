@@ -2,7 +2,7 @@
 #
 # build.sh [--target wii|gc|ps1|gba|psp|genesis|n64|nds|dreamcast] <game-dir>
 #
-# Compiles a game in the Retro Forge toolchain container and copies the result
+# Compiles a game in the Quovel toolchain container and copies the result
 # where the console's loader expects it:
 #
 #     wii   dist/<game-name>/boot.dol        the Homebrew Channel's filename

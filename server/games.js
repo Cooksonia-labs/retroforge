@@ -718,7 +718,7 @@ function pendingSummary(job) {
          * in-flight remix being listed as a fresh forge. */
         parent: job.parent ?? null,
         createdAt: job.enqueuedAt ?? null,
-        status: job.state === 'running' ? STATUS_BUILDING : STATUS_QUEUED,
+        status: pendingStatus(job.state),
         download: null,
         discDownload: null,
         /*
@@ -732,6 +732,51 @@ function pendingSummary(job) {
          */
         ...ownership({ job }),
     };
+}
+
+/*
+ * A job with no directory is usually waiting or running -- but a child that
+ * dies before forge scaffolds anything (no Claude login, a missing tool, a
+ * crash on start) leaves a FAILED job with no folder. That used to fall
+ * through to "queued", so the page sat on "Waiting to start" forever for a
+ * run that was already over. A finished job here can only have ended badly:
+ * a successful run always writes its folder.
+ */
+export function pendingStatus(state) {
+    if (state === 'running') {
+        return STATUS_BUILDING;
+    }
+    if (state === 'failed' || state === 'done') {
+        return STATUS_FAILED;
+    }
+    return STATUS_QUEUED;
+}
+
+/*
+ * The last "Why it failed" line forge/log.js wrote into the result block, or
+ * null. Only the tail of the log is read: a long run's log is mostly agent
+ * transcript, and the result block is always at the end.
+ */
+export const FAILURE_TAIL_BYTES = 64 * 1024;
+const WHY_LINE = /^- \*\*Why it failed:\*\* (.+)$/gm;
+
+export function readFailureReason(dir) {
+    const path = join(dir, FORGE_LOG);
+    if (!existsSync(path)) {
+        return null;
+    }
+    let text;
+    try {
+        text = readFileSync(path, 'utf8');
+    } catch {
+        return null;
+    }
+    const tail = text.length > FAILURE_TAIL_BYTES ? text.slice(-FAILURE_TAIL_BYTES) : text;
+    let last = null;
+    for (const match of tail.matchAll(WHY_LINE)) {
+        last = match[1].trim();
+    }
+    return last ? last.slice(0, 500) : null;
 }
 
 /**
@@ -956,6 +1001,9 @@ export function readGameDetail({
             choices: [],
             browserPlay: null,
             desktopDownloads: [],
+            failureReason: pendingStatus(job.state) === STATUS_FAILED
+                ? 'the build process stopped before it wrote a log'
+                : null,
             hasLog: false,
             stream,
         };
@@ -1033,6 +1081,11 @@ export function readGameDetail({
             ? linkFor(base, `/play/${slug}/index.html`)
             : null,
         desktopDownloads: desktopDownloads(repoRoot, slug, base),
+        /* Plain words for the failure card. Only for a run that did not
+         * succeed: an OK game's log may contain old repair-attempt lines. */
+        failureReason: record?.status === STATUS_FAILED || (!record && !error)
+            ? readFailureReason(dir)
+            : null,
         /* So a client knows whether the stream will have anything in it. */
         hasLog: existsSync(join(dir, FORGE_LOG)),
         stream,

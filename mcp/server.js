@@ -40,7 +40,7 @@ import { TOOLS, runTool } from './tools.js';
 
 /** What the model is told about this server as a whole. */
 export const INSTRUCTIONS =
-    'Retro Forge compiles games for nine classic consoles -- Wii, GameCube, '
+    'Quovel compiles games for nine classic consoles -- Wii, GameCube, '
     + 'PlayStation, Game Boy Advance, PSP, Mega Drive, Nintendo 64, Nintendo '
     + 'DS and Dreamcast. A forge is slow (5-25 minutes) and rate-limited per '
     + 'day, so start one, then poll get_build_log rather than starting '

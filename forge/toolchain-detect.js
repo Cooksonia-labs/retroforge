@@ -139,7 +139,7 @@ export function supportedSummary() {
 
     const parts = groups.map(([kind, names]) =>
         `${kind === 'cmake' ? 'CMake' : 'make'} projects for the ${listWords(names)}`);
-    return `Retro Forge builds ${parts.join('; ')}.`;
+    return `Quovel builds ${parts.join('; ')}.`;
 }
 
 /*

@@ -48,7 +48,7 @@ import {
 import { milestonePullBody } from '../../forge/studio-report.js';
 
 const AS = [
-    '-c', 'user.name=Retro Forge Test',
+    '-c', 'user.name=Quovel Test',
     '-c', 'user.email=test@retroforge.invalid',
 ];
 const sh = (args, cwd) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();

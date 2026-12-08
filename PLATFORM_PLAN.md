@@ -1,4 +1,4 @@
-# Retro Forge — what this is
+# Quovel — what this is
 
 **One line:** describe a game in a sentence — or run a full project from your
 own repo — and get a real game compiled for the actual chip of a classic
@@ -35,7 +35,7 @@ title over a weekend.
 **The developer layer.** A `forge` terminal CLI with Claude-Code-style
 device-code login; a documented public API at `/api/v1` (capped free tier on
 the house key + bring-your-own-Anthropic-key for power users); and an MCP
-server so Claude Code itself can drive Retro Forge as tools.
+server so Claude Code itself can drive Quovel as tools.
 
 ## Consoles
 
@@ -152,11 +152,11 @@ console at their birthday.
 
 ## Reference
 
-- Full prompt pack + analysis (living doc): the "Retro Forge" doc on
+- Full prompt pack + analysis (living doc): the "Quovel" doc on
   claude.ai (and the two PDFs in this folder).
 - UI demo (build Prompt 22 to match): https://claude.ai/artifact/QfpTA5bC1hDAVPQwpSJgHT
 - Studio demo (build Prompt 35 to match): https://claude.ai/artifact/9hW1wngYPSUpgtagRGRURa
 
-*Retro Forge is a fan-made homebrew project built entirely with open-source
+*Quovel is a fan-made homebrew project built entirely with open-source
 tools. It is not affiliated with or endorsed by Nintendo, Sony, Sega, or any
 console manufacturer.*

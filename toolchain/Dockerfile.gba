@@ -1,4 +1,4 @@
-# Retro Forge build box — Game Boy Advance target (devkitARM + libtonc).
+# Quovel build box — Game Boy Advance target (devkitARM + libtonc).
 #
 # Named by SDK family and not by console, the rule toolchain/Dockerfile.ps1
 # states: one image per toolchain, however many consoles that toolchain serves.
@@ -147,7 +147,7 @@ RUN set -eux; \
     rm -rf /tmp/probe
 
 LABEL org.opencontainers.image.title="retroforge-toolchain-gba"
-LABEL org.opencontainers.image.description="devkitARM + libtonc build box for Retro Forge's Game Boy Advance target"
+LABEL org.opencontainers.image.description="devkitARM + libtonc build box for Quovel's Game Boy Advance target"
 
 # /game, matching toolchain/Dockerfile, because toolchain/build.sh mounts the
 # game directory there for every make-based target. (The PS1 image uses /work;

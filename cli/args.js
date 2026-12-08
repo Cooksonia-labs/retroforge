@@ -93,9 +93,9 @@ export const SUBCOMMANDS = [
     'tokens', 'install', 'burn',
 ];
 
-export const USAGE = `forge -- Retro Forge from your terminal.
+export const USAGE = `forge -- Quovel from your terminal.
 
-  forge login                        connect this terminal to a Retro Forge
+  forge login                        connect this terminal to a Quovel
   forge logout                       revoke this terminal's access token
   forge whoami                       who this terminal is, and what it may do
 
@@ -115,7 +115,7 @@ export const USAGE = `forge -- Retro Forge from your terminal.
                                      or print the one command that does
 
 Options:
-  --server <url>     which Retro Forge to talk to. Defaults to
+  --server <url>     which Quovel to talk to. Defaults to
                      $FORGE_SERVER, then whatever \`forge login\` last used,
                      then ${DEFAULT_SERVER}.
   --scope <list>     login only: what to grant, comma-separated. Any of

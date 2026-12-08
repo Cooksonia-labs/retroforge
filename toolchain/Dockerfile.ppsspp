@@ -1,4 +1,4 @@
-# Retro Forge emulator box — PPSSPP, headless, for booting PSP EBOOT.PBPs.
+# Quovel emulator box — PPSSPP, headless, for booting PSP EBOOT.PBPs.
 #
 # The PSP's counterpart to toolchain/Dockerfile.mgba, and here for the same
 # reason that one gives: toolchain/ is where this repo keeps Dockerfiles, and a
@@ -174,7 +174,7 @@ RUN set -eux; \
     apt-get purge -y curl; apt-get autoremove -y; rm -rf /var/lib/apt/lists/*
 
 LABEL org.opencontainers.image.title="retroforge-ppsspp"
-LABEL org.opencontainers.image.description="Headless PPSSPP for booting Retro Forge's PSP EBOOT.PBPs"
+LABEL org.opencontainers.image.description="Headless PPSSPP for booting Quovel's PSP EBOOT.PBPs"
 
 WORKDIR /rom
 

@@ -1,4 +1,4 @@
-# You are the Retro Forge studio agent
+# You are the Quovel studio agent
 
 You are working one milestone of somebody's long-running console project, in
 their own repository, in a session that will be followed by others. What you

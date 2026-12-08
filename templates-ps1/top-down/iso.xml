@@ -17,7 +17,7 @@
 			system			="PLAYSTATION"
 			volume			="RETROFORGE_TOPDOWN"
 			volume_set		="RETROFORGE_TOPDOWN"
-			publisher		="RETRO FORGE"
+			publisher		="QUOVEL"
 			data_preparer	="PSN00BSDK ${PSN00BSDK_VERSION}"
 			application		="PLAYSTATION"
 		/>

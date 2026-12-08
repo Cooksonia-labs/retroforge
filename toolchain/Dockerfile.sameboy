@@ -1,4 +1,4 @@
-# Retro Forge emulator box — SameBoy, headless, for booting Game Boy ROMs.
+# Quovel emulator box — SameBoy, headless, for booting Game Boy ROMs.
 #
 # ---------------------------------------------------------------------------
 # THIS IS THE FIRST GATE IN THIS REPO THAT CAN SEE THE PICTURE.
@@ -185,7 +185,7 @@ RUN set -eux; \
     cd /; rm -rf /tmp/guard
 
 LABEL org.opencontainers.image.title="retroforge-sameboy"
-LABEL org.opencontainers.image.description="Headless SameBoy (sameboy_tester) for booting Retro Forge's Game Boy ROMs, with a frame dump"
+LABEL org.opencontainers.image.description="Headless SameBoy (sameboy_tester) for booting Quovel's Game Boy ROMs, with a frame dump"
 
 # /rom, matching the other emulator boxes -- and WRITABLE here, unlike mGBA's,
 # because the tester writes its .bmp and .log beside the ROM it was given.

@@ -126,7 +126,7 @@ void gfx_init(void)
 
     iprintf("\x1b[2J");
     iprintf("  " GAME_TITLE "\n");
-    iprintf("  made with Retro Forge\n\n");
+    iprintf("  made with Quovel\n\n");
     iprintf("  The game is on the lower\n");
     iprintf("  screen.\n\n");
     iprintf("  D-PAD   move\n");

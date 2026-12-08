@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 #
-# sandbox.sh -- the flags every Retro Forge container runs under.
+# sandbox.sh -- the flags every Quovel container runs under.
 #
 # SOURCED, never executed:
 #

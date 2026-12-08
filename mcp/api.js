@@ -103,7 +103,7 @@ export function createClient({
              * nobody has looked at since they wrote it.
              */
             throw new McpServerError(
-                `could not reach a Retro Forge at ${base}. Is it running? `
+                `could not reach a Quovel at ${base}. Is it running? `
                 + `(${redact(cause.message)})`,
             );
         }

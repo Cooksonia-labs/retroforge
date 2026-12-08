@@ -83,8 +83,31 @@ async function loadConnection() {
      */
     const view = connectionView(info);
 
-    say(state, view.state);
-    say(detail, view.detail);
+    /*
+     * UNAVAILABLE IS AN OPERATOR'S PROBLEM, NOT A VISITOR'S. The reason the
+     * server gives names environment variables, which is exactly what the
+     * person running it needs and exactly what nobody else can use. So the
+     * visitor gets one plain sentence, and the reason moves behind a
+     * disclosure addressed to the operator.
+     */
+    if (view.kind === 'unavailable') {
+        say(state, "Studio isn't switched on for this site yet. Making games from the home page works as normal.");
+        detail.hidden = !view.detail;
+        detail.replaceChildren();
+        if (view.detail) {
+            const box = document.createElement('details');
+            box.className = 'operator';
+            const summary = document.createElement('summary');
+            summary.textContent = 'for the person running this server';
+            const text = document.createElement('p');
+            text.textContent = view.detail;
+            box.append(summary, text);
+            detail.append(box);
+        }
+    } else {
+        say(state, view.state);
+        say(detail, view.detail);
+    }
     connect.hidden = !view.showConnect;
     disconnect.hidden = !view.showDisconnect;
     taskSection.hidden = !view.showTask;

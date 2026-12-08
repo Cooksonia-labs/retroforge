@@ -326,7 +326,7 @@ export function createGitHubApi({ token, fetchImpl = globalThis.fetch }) {
              */
             const { body: pr } = await attempt(
                 `${title}\n\nThe agent's session log was too long for a pull request `
-                + 'description, so it is not included here. It is on the Retro Forge '
+                + 'description, so it is not included here. It is on the Quovel '
                 + 'server with this task.',
             );
             return { number: pr?.number, url: pr?.html_url, truncatedBody: true };
@@ -345,7 +345,7 @@ export function createGitHubApi({ token, fetchImpl = globalThis.fetch }) {
  * NOT /applications/{client_id}/grant, WHICH IS THE TRAP. That endpoint
  * deletes the app authorization and with it every token the user holds for
  * this OAuth app -- and this is the same OAuth app that performs sign-in. So
- * "Disconnect GitHub" would also, silently, sign the user out of Retro Forge
+ * "Disconnect GitHub" would also, silently, sign the user out of Quovel
  * and force them to re-authorize to get back in. Dropping repo access and
  * ending the session are different requests, and the user made the first one.
  *

@@ -5,7 +5,7 @@
  * a regex that matches nothing leaves the generic card in place and returns
  * perfectly valid HTML. From the outside that is indistinguishable from
  * success -- the page still works, the tags are still there, they are just
- * still about "Retro Forge" instead of about the game. So every test below
+ * still about "Quovel" instead of about the game. So every test below
  * asserts the substitution HAPPENED, not merely that the output parses.
  *
  * No HTTP and no filesystem: injectUnfurl is pure, which is the point of
@@ -65,11 +65,11 @@ test('public/game.html has every tag the injection targets', () => {
 
 test('the title replaces the generic one everywhere it appears', () => {
     const out = inject();
-    assert.match(out, /<title>LONE DIVER — Retro Forge<\/title>/);
-    assert.match(out, /<meta property="og:title" content="LONE DIVER — Retro Forge">/);
-    assert.match(out, /<meta name="twitter:title" content="LONE DIVER — Retro Forge">/);
+    assert.match(out, /<title>LONE DIVER — Quovel<\/title>/);
+    assert.match(out, /<meta property="og:title" content="LONE DIVER — Quovel">/);
+    assert.match(out, /<meta name="twitter:title" content="LONE DIVER — Quovel">/);
     /* And the generic one is GONE, not merely accompanied. */
-    assert.ok(!out.includes('<title>Retro Forge</title>'));
+    assert.ok(!out.includes('<title>Quovel</title>'));
 });
 
 test('the description comes from description.md, flattened', () => {
@@ -92,7 +92,7 @@ test('a game with no title falls back to its slug', () => {
         detail: detail({ title: null }),
         canonical: CANON,
     });
-    assert.match(out, /<title>a-lone-diver — Retro Forge<\/title>/);
+    assert.match(out, /<title>a-lone-diver — Quovel<\/title>/);
 });
 
 test('nothing else about the page is disturbed', () => {

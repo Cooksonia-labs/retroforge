@@ -1,4 +1,4 @@
-# Retro Forge build box — PSP target (pspdev / PSPSDK).
+# Quovel build box — PSP target (pspdev / PSPSDK).
 #
 # Named by SDK family and not by console, the rule toolchain/Dockerfile.ps1
 # states: one image per toolchain, however many consoles that toolchain serves.
@@ -119,7 +119,7 @@ RUN set -eux; \
     cd /; rm -rf /tmp/probe
 
 LABEL org.opencontainers.image.title="retroforge-toolchain-psp"
-LABEL org.opencontainers.image.description="pspdev/PSPSDK build box for Retro Forge's PSP target"
+LABEL org.opencontainers.image.description="pspdev/PSPSDK build box for Quovel's PSP target"
 
 # /game, matching toolchain/Dockerfile and Dockerfile.gba, because
 # toolchain/build.sh mounts the game directory there for every make-based

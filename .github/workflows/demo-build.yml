@@ -10,8 +10,26 @@ name: Demo downloads
 # direction: "both Godot processes passed 3 GB", and the walk-and-talk chapters
 # hold 1.4-1.6 GB each.
 #
-# A GitHub runner has 16 GB. So the zips are built here and uploaded as
-# artifacts, and whoever is deploying downloads them.
+# A GITHUB RUNNER HAS 16 GB ONLY IF THE REPOSITORY IS PUBLIC, AND THIS ONE IS
+# NOT. That sentence stood here unmeasured and the first real run died on it:
+# GitHub's standard runner is 4 cores and 16 GB for a public repository and
+# **2 cores and 7 GB for a private one**. Measured on this repo's own runners --
+# `docker system info` in ci.yml's smoke job reports `Total Memory: 7.747GiB`,
+# and run 48106302839 was SIGKILLed (exit 137) inside the self-test's
+# `show_menu`, which is the same place and the same signal as the development
+# Mac's 3.8 GB Docker VM.
+#
+# So 7.7 GB of RAM is barely twice the ceiling this workflow exists to escape,
+# and the self-test holding 31 avatars does not fit in it. The fix is SWAP, not
+# a smaller gate: `build-godot.sh` plays every game before it exports it, and
+# skipping that to make a build pass would throw away the only thing standing
+# between a broken demo and a stranger's download. The reclamation step above
+# leaves ~38 GB of disk, so 12 GB of it becomes swap below. The self-test gets
+# slower; it does not get weaker.
+#
+# When the repository is public this runner becomes 4 cores and 16 GB and the
+# swap is redundant rather than wrong, so it stays -- a private fork or a
+# visibility change back would otherwise reintroduce exactly this failure.
 #
 # MANUAL ONLY, and that is the cost control. This fetches about 3 GB of
 # character assets, builds the 1.15 GB Godot box and writes three ~300 MB zips;
@@ -54,6 +72,35 @@ jobs:
             echo "FATAL: only ${after} GiB free; the assets and three zips do not fit." >&2
             exit 1
           fi
+
+      # 12 GB of swap, out of the ~38 GB the step above leaves. See the header:
+      # a PRIVATE repository gets a 2-core/7 GB runner, not the 16 GB this
+      # workflow was written against, and run 48106302839 was SIGKILLed inside
+      # the self-test for exactly that reason.
+      #
+      # PROBED, not assumed: `swapon --show` must list the file afterwards and
+      # the total must actually have grown, because `swapon` can fail on a
+      # runner whose kernel or sandbox forbids it and the next useful signal
+      # would otherwise be another exit 137 forty minutes later.
+      - name: Add swap, because a private runner has 7 GB
+        run: |
+          free -g | awk '/Swap/ {print "swap before: " $2 " GiB"}'
+          sudo fallocate -l 12G /mnt/swapfile || sudo dd if=/dev/zero of=/mnt/swapfile bs=1M count=12288
+          sudo chmod 600 /mnt/swapfile
+          sudo mkswap /mnt/swapfile
+          sudo swapon /mnt/swapfile
+          swapon --show
+          swapon --show | grep -q '/mnt/swapfile' || {
+            echo "FATAL: swapon reported success but /mnt/swapfile is not active." >&2
+            exit 1
+          }
+          total=$(free -g | awk '/Swap/ {print $2}')
+          echo "swap after: ${total} GiB"
+          [ "$total" -ge 10 ] || {
+            echo "FATAL: only ${total} GiB of swap; the self-test needs the headroom." >&2
+            exit 1
+          }
+          free -g
 
       # Quoted through the environment rather than interpolated into the shell,
       # so the input cannot become part of the command.

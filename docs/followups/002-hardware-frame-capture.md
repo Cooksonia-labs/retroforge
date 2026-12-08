@@ -40,7 +40,7 @@ sd:/retroforge/stealth-3d-frames.csv
 Bring the card back and run:
 
 ```bash
-node forge/cli.js perf <card>/retroforge/stealth-3d-frames.csv Clarke-inc/retroforge
+node forge/cli.js perf <card>/retroforge/stealth-3d-frames.csv Cooksonia-labs/retroforge
 ```
 
 **Exit 0 means it held; exit 1 means it did not, and both are successes.** A

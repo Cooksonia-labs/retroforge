@@ -16,7 +16,7 @@
 
 [Unit]
 Description=Quovel (server + Caddy)
-Documentation=https://github.com/Clarke-inc/retroforge/blob/main/docs/DEPLOY.md
+Documentation=https://github.com/Cooksonia-labs/retroforge/blob/main/docs/DEPLOY.md
 # Docker must be up first: everything here is a compose call, and a build also
 # needs the daemon at request time for its own `docker run`.
 Requires=docker.service

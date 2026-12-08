@@ -129,7 +129,7 @@ export function pullRequestBody({ task, fullName, branch, log, cost = null, turn
     const header = [
         `**Task:** \`${oneLine(task)}\``,
         '',
-        `Opened by [Quovel](https://github.com/Clarke-inc/retroforge)'s agent on `
+        `Opened by [Quovel](https://github.com/Cooksonia-labs/retroforge)'s agent on `
         + `\`${branch}\` in \`${fullName}\`.`,
         cost !== null || turns !== null
             ? `Session: ${turns ?? '?'} turn(s)${cost !== null ? `, $${cost.toFixed(2)}` : ''}.`

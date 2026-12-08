@@ -191,7 +191,7 @@ exactly one on every frame *is* 60fps sustained. The HUD shows the tally and
 
 ```bash
 # after a run on a console, with the card in this machine
-node forge/cli.js perf <card>/retroforge/stealth-3d-frames.csv Clarke-inc/retroforge
+node forge/cli.js perf <card>/retroforge/stealth-3d-frames.csv Cooksonia-labs/retroforge
 ```
 
 That files it as a hardware finding in the project's memory, where every later

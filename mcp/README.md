@@ -7,7 +7,7 @@ the artifact — from Claude Code, or any Model Context Protocol client.
 claude mcp add --scope user --transport stdio retro-forge -- npx -y retroforge-mcp
 ```
 
-[Quovel](https://github.com/Clarke-inc/retroforge) is an IDE for classic consoles
+[Quovel](https://github.com/Cooksonia-labs/retroforge) is an IDE for classic consoles
 with an AI pair: a prompt in, a playable game out, and the generated C always visible and
 rebuildable. It builds for nine machines — Wii, GameCube, PlayStation, Game Boy Advance,
 PSP, Mega Drive, Nintendo 64, Nintendo DS and Dreamcast.
@@ -76,7 +76,7 @@ Node 20 or newer. Nothing else: the server owns the compilers.
 
 ## Documentation
 
-[docs/MCP.md](https://github.com/Clarke-inc/retroforge/blob/main/docs/MCP.md) — the full
+[docs/MCP.md](https://github.com/Cooksonia-labs/retroforge/blob/main/docs/MCP.md) — the full
 reference, including which route each tool calls and what each refusal means.
 
 MIT.

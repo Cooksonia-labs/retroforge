@@ -166,6 +166,6 @@ WORKDIR /work
 
 LABEL org.opencontainers.image.title="retroforge-toolchain-ps1" \
       org.opencontainers.image.description="PSn00bSDK + GCC mipsel-none-elf build box for the Quovel PlayStation 1 target" \
-      org.opencontainers.image.source="https://github.com/Clarke-inc/retroforge"
+      org.opencontainers.image.source="https://github.com/Cooksonia-labs/retroforge"
 
 CMD ["cmake", "--version"]

@@ -2,6 +2,12 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 56 — closing Quovel as a public portfolio project
+
+- **A front page, a licence and a status.** `README.md` is now what Quovel is: what it does, what is tested, what has never been verified, how to run it, and that it is finished and not actively maintained. MIT `LICENSE` and `THIRD_PARTY_NOTICES.md` beside it; the old front page -- a by-hand Wii build guide -- moves to `docs/BUILDING.md` with its history, and `test/mcp/forge-mcp.test.js` follows it there. `docs/followups/` is reframed as what would come next if the project reopened, and gains the item nothing covered: 016, the hardware playtest, because zero games built here have ever run on a console.
+- **The stack had been merged the wrong way round, and main held almost none of it.** PRs #58-#61 were merged in ascending order within 53 seconds, each into its PARENT BRANCH rather than forward into `main`, and no branch was deleted so GitHub never retargeted anything. `main` ended up with Prompt 48 alone while 74 files and 2,892 lines sat on branches: Prompt 51/52's routes-job fix, Prompt 53's demo and `demo-build.yml`, and the whole of Prompt 55. One PR from the chain tip landed the lot, with the only conflict (`docs/followups/README.md`, a strict superset) resolved to the branch.
+- **Three claims in the drafted front page were false and one document contradicted another.** Slack Water has five choices, not four (`m05`, `m12`, `m16`, `m19`, `m21`); no single Godot template exports to all four platforms; and "no emulator here can show the picture" reinstated a sentence `CLAUDE.md` had already corrected in Prompt 41, when the GBA's mGBA capture started working. `docs/HARDWARE.md` had the mirror-image error -- it named the Game Boy as the console that can be seen, whose template is blocked on floating point and has never had a game to photograph.
+
 ## Prompt 55 — the security sweep
 
 - **Critical:** games' web builds no longer run on the site's origin, where any game could act with the player's session: they play only from a separate play domain (`QUOVEL_PLAY_ORIGIN`) under a policy that lets them reach nothing but their own files, and browser play is off on a signed-in server without one.

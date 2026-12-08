@@ -5,10 +5,20 @@ Emulators lie about timing, input feel and edge cases. Hardware is the truth.
 **Nothing built by this repository has ever run on a real console.** That is
 not a hedge — it is the current state, and this document is the *path*, not a
 report of journeys taken. Every gate here proves something weaker than
-"it plays": four of the nine consoles can be *booted* under an emulator, one
-can be *seen* (the Game Boy, via SameBoy, whose template is blocked on
-floating point), and the rest prove only that the bytes are right. `CLAUDE.md`
+"it plays": four of the nine consoles can be *booted* under an emulator, and of
+those four exactly one can be *seen* — the **Game Boy Advance**, captured from
+mGBA's SDL frontend under Xvfb as a 240x160 frame. The other three (PSP, Mega
+Drive, Nintendo DS) prove only that the thing kept running, the N64 proves only
+that it loaded, and the rest prove only that the bytes are right. `CLAUDE.md`
 has the measurements and the dead ends in full.
+
+**This paragraph named the Game Boy until Prompt 56, and that was stale rather
+than wrong.** SameBoy's `tester` does write a frame to a BMP, and
+`toolchain/Dockerfile.sameboy` was the first picture-capable gate here — but
+the Game Boy template is blocked on floating point, so there has never been a
+Game Boy game for it to photograph. Prompt 41 added the GBA's capture, which
+runs against a template that actually builds. A gate with nothing to run is not
+the answer to "which console can be seen".
 
 So the six-point checklist below is the only thing that can tell you a game
 actually works, and it needs a person, a television and twenty minutes.

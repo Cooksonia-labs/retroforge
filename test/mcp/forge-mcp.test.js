@@ -235,7 +235,13 @@ test('every documented `claude mcp add` line puts -e AFTER the server name', () 
         'mcp/README.md',
         'mcp/forge-mcp.js',
         'public/about.html',
-        'README.md',
+        // Was 'README.md' until Prompt 56. The by-hand build guide that
+        // carried this line IS the old front page and moved wholesale to
+        // docs/BUILDING.md; the new README points at docs/MCP.md and carries
+        // no install line of its own. The `lines >= 4` floor below is what
+        // caught the move -- readFileSync threw ENOENT first, which is the
+        // louder half of the same guard.
+        'docs/BUILDING.md',
     ];
 
     let lines = 0;

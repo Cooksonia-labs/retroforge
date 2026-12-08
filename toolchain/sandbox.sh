@@ -43,8 +43,12 @@
 #                           Nothing in the container may gain privilege it did
 #                           not start with, setuid binary or not.
 #
-# Override the two numbers for a slow machine or a big game:
+# Override the numbers for a slow machine or a big game:
 #   RETROFORGE_BUILD_MEM=4g RETROFORGE_BUILD_CPUS=4 ./toolchain/build.sh <dir>
+#
+# RETROFORGE_BUILD_MEMSWAP raises --memory-swap on its own, which is the only
+# way a container here can touch host swap: see the note on that flag below.
+# Unset, it follows RETROFORGE_BUILD_MEM and the container gets no swap.
 #
 # Tested by scripts/check-sandbox.sh, which asserts the EFFECT of these flags
 # inside a real container rather than grepping for their presence here.
@@ -63,7 +67,23 @@
 # shellcheck disable=SC2034,SC2054
 RETROFORGE_SANDBOX=(
     --memory "${RETROFORGE_BUILD_MEM:-2g}"
-    --memory-swap "${RETROFORGE_BUILD_MEM:-2g}"
+    # SETTING --memory-swap EQUAL TO --memory GIVES THE CONTAINER NO SWAP AT
+    # ALL, which is docker's documented behaviour and was not obvious from this
+    # list. That is the right default -- a C build that starts swapping is a
+    # build that has gone wrong -- but it made a HOST swapfile useless to a
+    # container, which cost a wrong diagnosis: Prompt 56's demo build was
+    # SIGKILLed at exit 137, 12 GB of host swap was added to the runner, and it
+    # was SIGKILLed again in the same place, because the 2 GB cgroup cap below
+    # is what binds and no amount of host memory changes it.
+    #
+    # So the ceiling is now two knobs rather than one, and the DEFAULT IS
+    # UNCHANGED: with neither variable set this is still `--memory 2g
+    # --memory-swap 2g`, byte for byte what every one of the twelve callers got
+    # before. Raise MEMSWAP above MEM only where the host has swap and the
+    # workload genuinely needs it -- `.github/workflows/demo-build.yml` is the
+    # one caller that does, because a cinematic game's self-test loads 31
+    # motion-captured avatars and passes 3 GB.
+    --memory-swap "${RETROFORGE_BUILD_MEMSWAP:-${RETROFORGE_BUILD_MEM:-2g}}"
     --cpus "${RETROFORGE_BUILD_CPUS:-2}"
     --pids-limit 512
     --read-only

@@ -186,17 +186,35 @@ jobs:
           GAME: ${{ inputs.game }}
           RETROFORGE_BUILD_MEM: 6g
           RETROFORGE_BUILD_MEMSWAP: 14g
-          RETROFORGE_BUILD_CPUS: 4
         run: |
           . ./toolchain/sandbox.sh
           flags="${RETROFORGE_SANDBOX[*]}"
           echo "resolved sandbox flags: $flags"
-          for want in "--memory 6g" "--memory-swap 14g" "--cpus 4"; do
+          # Plumbing: the variables above are read inside a sourced file behind
+          # a nested default, so a misspelt name sets nothing and reports
+          # success.
+          for want in "--memory 6g" "--memory-swap 14g"; do
             case "$flags" in
               *"$want"*) echo "  ok: $want" ;;
               *) echo "FATAL: sandbox.sh did not take '$want' -- variable renamed?" >&2; exit 1 ;;
             esac
           done
+          # VALIDITY, which is a different question and the one that bit.
+          # RETROFORGE_BUILD_CPUS was set to 4 here while the header four lines
+          # up correctly said this runner has 2 cores; docker refuses --cpus
+          # above the host's count outright ("range of CPUs is from 0.01 to
+          # 2.00") and build-godot.sh surfaced it as exit 125. The plumbing
+          # assertion above passed, because the value WAS taken -- it was just
+          # impossible. So the override is gone (sandbox.sh already defaults to
+          # 2) and the rule is checked against the host rather than against the
+          # number I happened to write.
+          cpus=$(printf '%s\n' "$flags" | sed -n 's/.*--cpus \([0-9.]*\).*/\1/p')
+          have=$(nproc)
+          echo "  cpus requested=${cpus:-unset} host=${have}"
+          awk -v c="${cpus:-0}" -v h="$have" 'BEGIN{exit !(c>0 && c<=h)}' || {
+            echo "FATAL: --cpus ${cpus} exceeds this runner's ${have} cores; docker refuses it." >&2
+            exit 1
+          }
           ./toolchain/build-godot.sh --desktop --demo "$GAME"
 
       - name: Package the zips

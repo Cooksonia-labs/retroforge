@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>AI &amp; usage — Quovel</title>
 <meta name="description" content="Who pays for the AI that writes your games, and where the model runs.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="fonts.css">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#FBFAF7">
 <!-- Never indexed. This page shows one account's usage and the last four
@@ -92,6 +92,16 @@
       <p class="note">It produces a package, not a gallery page: no forge ran on
         this server, so there is nothing here to open. The artefacts land in
         <code>./dist</code> like any other build.</p>
+    </section>
+
+    <section class="panel block" aria-labelledby="a-sessions-h">
+      <h2 id="a-sessions-h">Where you are signed in</h2>
+      <p>Signing out only signs out this browser. If you used Quovel on a computer
+        that is not yours, or think somebody else has your session, end every
+        session at once. You will need to sign in again here too.</p>
+      <p><button class="btn" type="button" id="a-signout-all">Sign out everywhere</button></p>
+      <p class="note">Access tokens for the <code>forge</code> command are separate:
+        revoke them with <code>forge tokens</code>.</p>
     </section>
 
   </div>

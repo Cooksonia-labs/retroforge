@@ -25,16 +25,23 @@ die() { echo "package-godot.sh: $*" >&2; exit 1; }
 [[ -d "$1" ]] || die "no such directory: $1"
 game_name="$(basename "$(cd "$1" && pwd -P)")"
 export_dir="$REPO_ROOT/dist/$game_name/godot"
-[[ -f "$export_dir/index.html" ]] \
-    || die "no export at dist/$game_name/godot -- run ./toolchain/build-godot.sh $1 first"
-python3 "$SCRIPT_DIR/check-godot.py" "$export_dir"
+desktop_dir="$REPO_ROOT/dist/$game_name/desktop"
+# A desktop-only game (the cinematic template) has no web export at all, so
+# the web zip is made when there is one, and the run fails only when there is
+# nothing to package of either kind.
+[[ -f "$export_dir/index.html" || -d "$desktop_dir" ]] \
+    || die "no export at dist/$game_name/godot or dist/$game_name/desktop -- run ./toolchain/build-godot.sh [--desktop] $1 first"
 command -v zip >/dev/null 2>&1 || die "zip is not installed or not on PATH"
 
 stage="$(mktemp -d -t quovel-godot-pkg.XXXXXX)"
 trap 'rm -rf "$stage"' EXIT
-mkdir -p "$stage/$game_name"
-cp -f "$export_dir"/* "$stage/$game_name/"
-cat >"$stage/$game_name/README.txt" <<TXT
+
+if [[ -f "$export_dir/index.html" ]]; then
+    python3 "$SCRIPT_DIR/check-godot.py" "$export_dir"
+
+    mkdir -p "$stage/$game_name"
+    cp -f "$export_dir"/* "$stage/$game_name/"
+    cat >"$stage/$game_name/README.txt" <<TXT
 $game_name -- a game made with Quovel, built with the Godot engine (MIT).
 
 Play it in a browser. Browsers will not run it from a double-clicked file,
@@ -48,13 +55,12 @@ then open http://localhost:8000. Or upload the folder to any static host
 High scores are saved in the browser.
 TXT
 
-zip_path="$REPO_ROOT/dist/$game_name-godot.zip"
-rm -f "$zip_path"
-( cd "$stage" && zip -q -r "$zip_path" "$game_name" )
-echo "package-godot.sh: $game_name -> dist/$game_name-godot.zip"
+    zip_path="$REPO_ROOT/dist/$game_name-godot.zip"
+    rm -f "$zip_path"
+    ( cd "$stage" && zip -q -r "$zip_path" "$game_name" )
+    echo "package-godot.sh: $game_name -> dist/$game_name-godot.zip"
+fi
 
-
-desktop_dir="$REPO_ROOT/dist/$game_name/desktop"
 if [[ -d "$desktop_dir" ]]; then
     python3 "$SCRIPT_DIR/check-godot-desktop.py" "$desktop_dir"
     for platform in linux windows macos; do

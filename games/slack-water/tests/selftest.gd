@@ -50,12 +50,17 @@ func _main() -> void:
 	await process_frame
 	game.intro_enabled = false
 	game.set_physics_process(false)
-	_check_missions()
-	_check_catalogue()
-	await _check_rules()
-	await _check_story()
-	await _check_new_rules()
-	await _check_more_rules()
+	if game.is_demo_build():
+		# `-- --demo`: only the demo cut is under test; the full suite runs without it.
+		await _check_demo()
+	else:
+		_check_not_demo()
+		_check_missions()
+		_check_catalogue()
+		await _check_rules()
+		await _check_story()
+		await _check_new_rules()
+		await _check_more_rules()
 	for error in catcher.errors:
 		failures.append("engine error: " + error)
 	if failures.is_empty():
@@ -64,6 +69,64 @@ func _main() -> void:
 		for failure in failures:
 			printerr("quovel selftest: FAIL -- ", failure)
 	quit(0 if failures.is_empty() else 1)
+
+
+## Run with `-- --demo`: the campaign's "demo" block cuts it to its first N
+## missions, saves apart, and ends on the demo's end card instead of the epilogue.
+func _check_demo() -> void:
+	var block = game.campaign.get("demo", null)
+	check(block is Dictionary, "demo: campaign.json has no \"demo\" block")
+	if not block is Dictionary:
+		return
+	var keep := int(block.get("missions", 0))
+	var listed: int = game.campaign.get("missions", []).size()
+	check(keep >= 1 and keep <= listed, "demo: \"missions\" must be 1..%d, is %d" % [listed, keep])
+	check(game.missions.size() == mini(keep, listed), "demo: plays %d missions, not %d" % [game.missions.size(), keep])
+	check(game.save_path == game.DEMO_SAVE_PATH, "demo: saves to " + game.save_path)
+	var card: Array = block.get("end_card", [])
+	check(not card.is_empty(), "demo: no end_card words")
+	# Nothing past the cut is reachable: the menu lists only these, and a save
+	# that claims more is clamped on load.
+	game.unlocked = 99
+	game._save()
+	game._load_save()
+	check(game.unlocked <= game.missions.size(), "demo: a save unlocked %d chapters" % game.unlocked)
+	game.choose_mission(99)
+	check(game.mission_index == game.missions.size() - 1, "demo: chose a mission past the cut")
+	await process_frame
+	# Finishing the last demo mission ends on the end card, not the epilogue.
+	game.mission_index = game.missions.size() - 1
+	game.next_mission()
+	await process_frame
+	var words := _overlay_text()
+	check("END OF THE DEMO" in words, "demo: the last mission did not end on the demo card")
+	for line in card:
+		check(str(line) in words, "demo: the end card is missing \"%s\"" % line)
+	check(not "THANK YOU FOR PLAYING" in words, "demo: rolled the full game's credits")
+	check(not "Qwen3-TTS" in words or not game.cutscene.voices.is_empty(), "demo: credits a voice engine with no voices")
+	game.show_menu()
+	await process_frame
+
+
+## Without `--demo`, a demo block changes nothing: every mission plays.
+func _check_not_demo() -> void:
+	check(game.demo.is_empty(), "not a demo build, but the demo cut is on")
+	check(game.save_path == game.SAVE_PATH, "not a demo build, but it saves to " + game.save_path)
+	check(game.missions.size() == game.campaign.get("missions", []).size(), "not a demo build, but missions were cut")
+
+
+func _overlay_text() -> String:
+	var out := PackedStringArray()
+	var stack: Array[Node] = [game.hud]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is Label and n.is_visible_in_tree():
+			out.append(n.text)
+		if n is Button and n.is_visible_in_tree():
+			out.append(n.text)
+		for c in n.get_children():
+			stack.append(c)
+	return "\n".join(out)
 
 
 func check(ok: bool, what: String) -> void:

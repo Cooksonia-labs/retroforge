@@ -5,6 +5,7 @@
 #     ./toolchain/build-godot.sh templates-godot/top-down
 #     ./toolchain/build-godot.sh games/<slug>
 #     ./toolchain/build-godot.sh --desktop templates-godot/stealth
+#     ./toolchain/build-godot.sh --desktop --demo games/slack-water
 #
 # --desktop ALSO exports every desktop preset the game declares ("Linux",
 # "Windows Desktop", "macOS") to dist/<game>/desktop/<platform>/ and checks
@@ -26,6 +27,15 @@
 # it (every wave, the boss, both endings, the save) and is not exported if it
 # fails. The template ships one; the export leaves tests/ out of the build.
 #
+# --demo (with --desktop) exports the "<platform> Demo" twins of the desktop
+# presets instead: the same game with the "demo" feature tag, which makes it
+# honour the "demo" block in missions/campaign.json -- its first N missions,
+# then an end card. The demo lands where the full build would, in
+# dist/<game>/desktop/, so scripts/package-godot.sh and the game page's
+# downloads need nothing new: whichever build was made last is the download.
+# A game with no "demo" block is refused rather than exported as a full game
+# with "demo" in its name.
+#
 # The container runs under toolchain/sandbox.sh's flags and with NO network,
 # exactly like every console build: a game is untrusted code.
 set -euo pipefail
@@ -41,11 +51,17 @@ source "$SCRIPT_DIR/sandbox.sh"
 die() { echo "build-godot.sh: $*" >&2; exit 1; }
 
 desktop=0
-if [[ "${1:-}" == "--desktop" ]]; then
-    desktop=1
+demo=0
+while [[ "${1:-}" == --* ]]; do
+    case "$1" in
+        --desktop) desktop=1 ;;
+        --demo) demo=1 ;;
+        *) die "unknown option $1 (usage: toolchain/build-godot.sh [--desktop [--demo]] <game-dir>)" ;;
+    esac
     shift
-fi
-[[ $# -eq 1 ]] || die "usage: toolchain/build-godot.sh [--desktop] <game-dir>"
+done
+[[ $# -eq 1 ]] || die "usage: toolchain/build-godot.sh [--desktop [--demo]] <game-dir>"
+[[ $demo -eq 0 || $desktop -eq 1 ]] || die "--demo is a desktop build: use --desktop --demo"
 [[ -d "$1" ]] || die "no such directory: $1"
 game_dir="$(cd "$1" && pwd -P)"
 game_name="$(basename "$game_dir")"
@@ -55,6 +71,21 @@ web=1
 if ! grep -q '^platform="Web"' "$game_dir/export_presets.cfg"; then
     web=0
     [[ $desktop -eq 1 ]] || die "$1 is desktop-only (no Web preset): build it with --desktop"
+fi
+preset_suffix=""
+desk_build="build/desktop"
+if [[ $demo -eq 1 ]]; then
+    grep -q '"demo"' "$game_dir/missions/campaign.json" 2>/dev/null \
+        || die "--demo: $1 has no \"demo\" block in missions/campaign.json, so a demo build would be the full game"
+    grep -q '^name="[^"]* Demo"' "$game_dir/export_presets.cfg" \
+        || die "--demo: $1 declares no \"... Demo\" export presets (custom_features=\"demo\")"
+    if [[ -f "$game_dir/tools/demo_filter.py" ]]; then
+        python3 "$game_dir/tools/demo_filter.py" --check \
+            || die "--demo: the Demo presets do not match the demo's chapters -- run python3 $1/tools/demo_filter.py"
+    fi
+    preset_suffix=" Demo"
+    desk_build="build/desktop-demo"
+    web=0
 fi
 if [[ -f "$game_dir/tools/fetch_assets.py" ]] && ! python3 "$game_dir/tools/fetch_assets.py" --check >/dev/null; then
     die "$1 is cast with downloaded people that are not there yet: run python3 $1/tools/fetch_assets.py first (the build box has no network)"
@@ -70,7 +101,7 @@ fi
 log="$(mktemp -t quovel-godot.XXXXXX)"
 trap 'rm -f "$log"' EXIT
 
-echo "build-godot.sh: exporting $game_name in $IMAGE ($([[ $web -eq 1 ]] && echo web)$([[ $web -eq 1 && $desktop -eq 1 ]] && echo ' + ')$([[ $desktop -eq 1 ]] && echo desktop))"
+echo "build-godot.sh: exporting $game_name$([[ $demo -eq 1 ]] && echo ' (demo)') in $IMAGE ($([[ $web -eq 1 ]] && echo web)$([[ $web -eq 1 && $desktop -eq 1 ]] && echo ' + ')$([[ $desktop -eq 1 ]] && echo desktop))"
 set +e
 # HOME on the tmpfs, because the image is read-only and Godot keeps its
 # editor data under $HOME. The templates are linked in from the image.
@@ -83,6 +114,9 @@ docker run --rm \
     -e QUOVEL_DESKTOP="$desktop" \
     -e QUOVEL_WEB="$web" \
     -e QUOVEL_GAME="$game_name" \
+    -e QUOVEL_SUFFIX="$preset_suffix" \
+    -e QUOVEL_DESK="$desk_build" \
+    -e QUOVEL_DEMO="$demo" \
     --user "$(id -u):$(id -g)" \
     "$IMAGE" sh -c 'set -e
         rm -rf build
@@ -91,22 +125,25 @@ docker run --rm \
         godot --headless --path . --import
         if [ -f tests/selftest.gd ]; then
             godot --headless --path . --script res://tests/selftest.gd
+            if [ "$QUOVEL_DEMO" = 1 ]; then
+                godot --headless --path . --script res://tests/selftest.gd -- --demo
+            fi
         fi
         if [ "$QUOVEL_WEB" = 1 ]; then
             godot --headless --path . --export-release Web build/index.html
         fi
         if [ "$QUOVEL_DESKTOP" = 1 ]; then
-            if grep -q "^name=\"Linux\"" export_presets.cfg; then
-                mkdir -p build/desktop/linux
-                godot --headless --path . --export-release Linux "build/desktop/linux/$QUOVEL_GAME.x86_64"
+            if grep -q "^name=\"Linux$QUOVEL_SUFFIX\"" export_presets.cfg; then
+                mkdir -p "$QUOVEL_DESK/linux"
+                godot --headless --path . --export-release "Linux$QUOVEL_SUFFIX" "$QUOVEL_DESK/linux/$QUOVEL_GAME.x86_64"
             fi
-            if grep -q "^name=\"Windows Desktop\"" export_presets.cfg; then
-                mkdir -p build/desktop/windows
-                godot --headless --path . --export-release "Windows Desktop" "build/desktop/windows/$QUOVEL_GAME.exe"
+            if grep -q "^name=\"Windows Desktop$QUOVEL_SUFFIX\"" export_presets.cfg; then
+                mkdir -p "$QUOVEL_DESK/windows"
+                godot --headless --path . --export-release "Windows Desktop$QUOVEL_SUFFIX" "$QUOVEL_DESK/windows/$QUOVEL_GAME.exe"
             fi
-            if grep -q "^name=\"macOS\"" export_presets.cfg; then
-                mkdir -p build/desktop/macos
-                godot --headless --path . --export-release macOS "build/desktop/macos/$QUOVEL_GAME.zip"
+            if grep -q "^name=\"macOS$QUOVEL_SUFFIX\"" export_presets.cfg; then
+                mkdir -p "$QUOVEL_DESK/macos"
+                godot --headless --path . --export-release "macOS$QUOVEL_SUFFIX" "$QUOVEL_DESK/macos/$QUOVEL_GAME.zip"
             fi
         fi' >"$log" 2>&1
 status=$?
@@ -136,11 +173,11 @@ if [[ $web -eq 1 ]]; then
 fi
 
 if [[ $desktop -eq 1 ]]; then
-    [[ -d "$game_dir/build/desktop" ]] || die "--desktop: $game_name declares no Linux, Windows Desktop or macOS preset"
+    [[ -d "$game_dir/$desk_build" ]] || die "--desktop: $game_name declares no Linux, Windows Desktop or macOS preset"
     desk_rel="dist/$game_name/desktop"
     rm -rf "${REPO_ROOT:?}/$desk_rel"
     mkdir -p "$REPO_ROOT/$desk_rel"
-    cp -R "$game_dir/build/desktop/." "$REPO_ROOT/$desk_rel/"
+    cp -R "$game_dir/$desk_build/." "$REPO_ROOT/$desk_rel/"
     python3 "$REPO_ROOT/scripts/check-godot-desktop.py" "$REPO_ROOT/$desk_rel"
     for platform_dir in "$REPO_ROOT/$desk_rel"/*/; do
         echo "build-godot.sh: $(basename "$platform_dir") -> $desk_rel/$(basename "$platform_dir")/" \

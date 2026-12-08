@@ -25,6 +25,9 @@ extends Node3D
 enum State { MENU, BRIEFING, PLAYING, PAUSED, FAILED, COMPLETE, CUTSCENE }
 
 const SAVE_PATH := "user://quovel_cinematic.cfg"
+## A demo build saves apart from the full game, so a player who later gets the
+## full build starts clean rather than inside the demo's progress.
+const DEMO_SAVE_PATH := "user://demo/quovel_cinematic.cfg"
 const SETTINGS_PATH := "user://quovel_settings.cfg"
 const CAMPAIGN_PATH := "res://missions/campaign.json"
 const STORY_PATH := "res://story.json"
@@ -50,6 +53,10 @@ const REGEN := 4.0                 # health a second, once nobody is shooting
 
 var state: State = State.MENU
 var campaign := {}
+## The campaign's optional "demo" block, when this build is a demo: the first
+## N missions, then an end card instead of the epilogue. Empty otherwise.
+var demo := {}
+var save_path := SAVE_PATH
 var missions: Array[Dictionary] = []
 var mission := {}
 var mission_index := 0
@@ -129,6 +136,8 @@ func _ready() -> void:
 	_load_save()
 	_load_settings()
 	print("quovel: ready")
+	if not demo.is_empty():
+		print("quovel: demo cut, %d missions" % missions.size())
 	show_menu()
 
 
@@ -211,6 +220,21 @@ func _load_campaign() -> void:
 		var m := _read_json("res://missions/" + str(file))
 		if not m.is_empty():
 			missions.append(m)
+	demo = {}
+	save_path = SAVE_PATH
+	var block = campaign.get("demo", null)
+	if block is Dictionary and is_demo_build() and not missions.is_empty():
+		demo = block
+		var keep := clampi(int(block.get("missions", 1)), 1, missions.size())
+		missions = missions.slice(0, keep)
+		save_path = DEMO_SAVE_PATH
+
+
+## A demo build is one exported with the "demo" feature tag (the "... Demo"
+## export presets), or run with `-- --demo`, which is how a headless test
+## reaches the same path without exporting anything.
+static func is_demo_build() -> bool:
+	return OS.has_feature("demo") or OS.get_cmdline_user_args().has("--demo")
 
 
 func _read_json(path: String) -> Dictionary:
@@ -337,9 +361,9 @@ func sight_scale() -> float:
 
 func _load_save() -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(SAVE_PATH) != OK:
+	if cfg.load(save_path) != OK:
 		return
-	unlocked = int(cfg.get_value("progress", "unlocked", 1))
+	unlocked = clampi(int(cfg.get_value("progress", "unlocked", 1)), 1, maxi(missions.size(), 1))
 	best = cfg.get_value("progress", "best", {})
 	flags.clear()
 	flags.merge(cfg.get_value("story", "flags", {}))
@@ -350,7 +374,8 @@ func _save() -> void:
 	cfg.set_value("progress", "unlocked", unlocked)
 	cfg.set_value("progress", "best", best)
 	cfg.set_value("story", "flags", flags)
-	cfg.save(SAVE_PATH)
+	DirAccess.make_dir_recursive_absolute(save_path.get_base_dir())
+	cfg.save(save_path)
 
 
 # ------------------------------------------------------------------ screens
@@ -543,6 +568,12 @@ func next_mission() -> void:
 
 
 func _ending() -> void:
+	if not demo.is_empty():
+		_clear_world()
+		state = State.MENU
+		audio.music("theme")
+		hud.show_demo_end(story, demo, show_menu)
+		return
 	var epilogue: Array = story.get("epilogue", [])
 	var roll := func():
 		_clear_world()

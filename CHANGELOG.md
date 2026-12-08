@@ -2,6 +2,12 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 53 — Slack Water's demo, on the site
+
+- **A demo cut:** a campaign's optional `"demo"` block (first N missions, then an end card) applies only to a build with the `demo` feature tag; `build-godot.sh --desktop --demo` exports the "... Demo" presets, and `games/slack-water/tools/demo_filter.py` keeps the demo to the 10 people its chapters use (about 330 MB a platform instead of 720).
+- **Godot games on the site:** a game folder with `project.godot` is `platform: "desktop"`, with no console rows or SD link, and its card says PC · Mac · Linux; Slack Water (prologue + chapters 1–3) is listed with a record and a description.
+- **Found on the way:** the cinematic export presets paired each platform with the NEXT one's options, so the Mac build ignored its own bundle id; `package-godot.sh` refused every desktop-only game; and the credits named a voice engine in builds with no voices. All three fixed and tested.
+
 ## Prompt 52 — the code audit's fixes
 
 - **CI ran none of the server's routes:** with no `npm install`, 303 server tests skip themselves; a new `routes` job installs from the lockfile, runs them with a ceiling on skips, and runs `npm audit` on runtime dependencies.

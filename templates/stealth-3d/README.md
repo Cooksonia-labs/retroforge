@@ -85,7 +85,7 @@ honest measurement available here. The HUD shows the running tally; **B** writes
 it to the card.
 
 ```bash
-node forge/cli.js perf <card>/retroforge/stealth-3d-frames.csv Clarke-inc/retroforge
+node forge/cli.js perf <card>/retroforge/stealth-3d-frames.csv Cooksonia-labs/retroforge
 ```
 
 Exits 0 if it held and 1 if it did not, and files the result as a hardware

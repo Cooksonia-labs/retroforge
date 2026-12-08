@@ -215,6 +215,6 @@ WORKDIR /game
 
 LABEL org.opencontainers.image.title="retroforge-toolchain" \
       org.opencontainers.image.description="devkitPPC + libogc build box for the Quovel Wii and GameCube targets" \
-      org.opencontainers.image.source="https://github.com/Clarke-inc/retroforge"
+      org.opencontainers.image.source="https://github.com/Cooksonia-labs/retroforge"
 
 CMD ["make"]

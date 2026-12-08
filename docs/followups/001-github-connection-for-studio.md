@@ -23,7 +23,7 @@ So `connectionFor()` in `forge/cli.js` refuses, correctly and by name.
 ## Why a session cannot do it
 
 `gh auth status` shows a usable token — account `Linc138`, scopes
-`gist, read:org, repo, workflow`, with push on `Clarke-inc/retroforge`. Piping
+`gist, read:org, repo, workflow`, with push on `Cooksonia-labs/retroforge`. Piping
 it out of the keyring and into the store is two lines, and **the permission
 classifier denied it.**
 
@@ -87,13 +87,13 @@ link with no further work.
 ## What becomes unblocked
 
 ```bash
-node forge/cli.js studio Clarke-inc/retroforge \
+node forge/cli.js studio Cooksonia-labs/retroforge \
   --plan templates/stealth-3d/PLAN.md --milestone M3
 ```
 
 a real `agent/m3-*` pull request on GitHub, with CI running on it -- from the
 command line, and from the **Run the next milestone** button on
-`studio.html?repo=Clarke-inc/retroforge`, which is Prompt 35's done-when in
+`studio.html?repo=Cooksonia-labs/retroforge`, which is Prompt 35's done-when in
 full.
 
 ## What is NOT blocked by this

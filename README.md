@@ -31,7 +31,7 @@ a playable package. The source is always yours to read, edit and rebuild.
 [`games/slack-water/`](games/slack-water/) is a cinematic stealth story built on the Godot
 template: 21 chapters, four acts, five choices and two endings. Ready-to-play demo builds for
 Windows, Mac and Linux (the prologue and the first three chapters, about 40 minutes) are on the
-repository's **[Releases](https://github.com/Clarke-inc/retroforge/releases)** page. They are unsigned, so the first launch needs one extra click; the
+repository's **[Releases](https://github.com/Cooksonia-labs/retroforge/releases)** page. They are unsigned, so the first launch needs one extra click; the
 README inside each download says how.
 
 ## What is true and what is not
@@ -88,4 +88,4 @@ not a public issue.
 MIT. See [LICENSE](LICENSE). Third-party parts and their licences are listed in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-Built by Clarke Inc. with Claude Code.
+Built by Cooksonia-Labs with Claude Code.

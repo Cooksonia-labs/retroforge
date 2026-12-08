@@ -95,7 +95,7 @@ jobs:
   #
   # What makes it safe is a repository SETTING rather than anything in this
   # file, so it cannot be verified by reading the workflow. Read on 2026-12-04
-  # from `repos/Clarke-inc/retroforge/branches/main/protection`:
+  # from `repos/Cooksonia-labs/retroforge/branches/main/protection`:
   #
   #     required_status_checks.contexts = [
   #       "scripts/smoke.sh",

@@ -170,11 +170,24 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
 
       - name: server tests, none skipped for want of a package
+        # NEVER PIPE THE THING YOU ARE GATING ON. `node --test | tee` makes
+        # this step's status tee's, and ci.yml sets no defaults.run.shell, so
+        # GitHub's `bash -e` runs WITHOUT -o pipefail -- a failing server test
+        # left this job green, which is precisely what the job exists to
+        # catch. Redirect, keep the real status, print the log, and exit on it.
+        #
+        # The skip count is guarded too: `^# skipped` is TAP, which Node 20
+        # emits only because CI is not a TTY. On Node 22+ the default reporter
+        # is `spec` and the pattern matches nothing, which would make
+        # `test "" -le 3` an unreadable error rather than a clear one.
         run: |
-          node --test test/server/*.test.js | tee /tmp/routes.tap
+          node --test test/server/*.test.js > /tmp/routes.tap 2>&1; status=$?
+          cat /tmp/routes.tap
           skipped=$(grep -E '^# skipped' /tmp/routes.tap | awk '{print $3}')
-          echo "skipped: $skipped"
+          echo "skipped: ${skipped:-<unreadable>}"
+          test -n "$skipped" || { echo "could not read a skip count -- has the reporter changed?"; exit 1; }
           test "$skipped" -le 3
+          exit "$status"
 
   smoke:
     name: scripts/smoke.sh

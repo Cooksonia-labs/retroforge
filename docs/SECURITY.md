@@ -33,6 +33,9 @@ content from `githubusercontent.com`. The `Caddyfile` has the block to uncomment
 | 8 | Medium | **Child processes inherited every server secret**: `SESSION_SECRET`, `GITHUB_CLIENT_SECRET`, `RETROFORGE_TOKEN_KEY`. | `childEnv()`: a forge run gets its model key and nothing else; a build gets neither. Only a repository build and a Studio ask keep the token key, because they decrypt the connection they push with. |
 | 9 | Medium | **No Content-Security-Policy** beyond `frame-ancestors`. | A full policy: scripts only from the site and the pinned CDN host, no inline script, no plugins, no `<base>`, forms only to the site. Also `Permissions-Policy` and `Cross-Origin-Opener-Policy`. |
 | 10 | Low | **Fonts came from Google:** every visitor's address went to a third party, and that stylesheet could not be pinned. | Inter and JetBrains Mono (SIL OFL) are served from `public/fonts/`. |
+| 11 | **Critical** | **A Studio save into `.git/` ran any command on the server** (December 2026 review). The editor's path was jailed to the user's clone, and `.git/config` is inside it, so `[core] fsmonitor = "<command>"` could be saved there -- and the git commit that follows every save runs it. On the compose deployment that process holds the Docker socket: root on the host, for anyone who signs in and connects a repository. The agent's `write_file` had the same hole, reachable by a prompt injected into a repository. | `forge/jail.js` refuses any path that lands inside a `.git` directory, after symlinks, at any depth, in any letter case -- for every caller. And every git command Quovel runs passes `-c core.fsmonitor=false -c core.hooksPath=/dev/null`, so a config or hook that gets there another way still does not run. |
+| 12 | **Critical** | **A build could read every server secret** (December 2026 review). A build of anything inside the checkout -- a forged game, a user's clone, an uploaded project -- mounted the whole checkout read-only at `/work`. On a server the checkout is the deployment directory, so the user's own Makefile (or a C file the agent wrote from a stranger's prompt) could print `.env` -- the session secret, the token key, the house API key -- into the build log its owner reads. | `toolchain/build.sh` mounts an allow-list: `templates/` and `templates-*/` read-only, a game's own root or an upload's own directory read-only when the build needs it, and the game directory writable. The checkout root, `.env`, `state/` and `workspace/` are never mounted; `scripts/check-build-mounts.sh` asserts it. |
+| 13 | Medium | **Two users' repository builds shared one output folder** (December 2026 review). A clone's output went to `dist/<repository name>`, so two users with a repo called `my-game` overwrote each other, and one's build page could serve the other's binary as their own. | Repository builds write to `dist/<build id>` (`RETROFORGE_OUT_NAME`), like uploaded builds already did. |
 
 ## What is still true: residual risk, said plainly
 
@@ -47,6 +50,9 @@ content from `githubusercontent.com`. The `Caddyfile` has the block to uncomment
   The page says both.
 - **The MCP package depends on its SDK by caret range**, as a published library normally does.
   Its own users' lockfiles pin it.
+- **`FORGE_HEADLESS=1` gives the agent Claude Code's own tools**, which this repository's jail
+  does not control. It exists for the smoke test's stub; leave it off on a public server, where
+  the default Agent SDK path uses only the jailed tools.
 - **Nothing here has had an outside penetration test.** This sweep is a careful read plus
   tests, not an audit by a third party.
 

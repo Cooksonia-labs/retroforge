@@ -2271,16 +2271,22 @@ done_when_ide() {
 
     say "stage 11: the exported source compiles, breaks and recovers"
 
-    local game="games/pong-but-the-paddles-are-sharks"
-    if [ ! -d "$game" ]; then
-        skip "the IDE done-when (stage 12)" "no forged game in this checkout"
-        return
-    fi
+    # A C game to export. This used to be the committed
+    # games/pong-but-the-paddles-are-sharks, and the stage SKIPPED when it was
+    # absent -- which on the required gate is a silent pass. That game left the
+    # repository, so the stage now makes its own: a forged game is a copy of
+    # templates/top-down, so a copy of templates/top-down is the same tree.
+    # It is removed again on return, whatever happens.
+    local slug="smoke-ide-done-when-$$"
+    local game="games/$slug"
+    rm -rf "$game"
+    cp -R templates/top-down "$game"
+    rm -rf "$game/build" "$game/icon.png" "$game"/*.dol "$game"/*.elf
 
     local out
     out="$(mktemp -d "${TMPDIR:-/tmp}/retroforge-donewhen.XXXXXX")"
     # shellcheck disable=SC2064
-    trap "rm -rf '$out'" RETURN
+    trap "rm -rf '$out' '$game'" RETURN
 
     # 1. The export, through the SAME function the route and the CLI use.
     node -e '
@@ -2288,7 +2294,7 @@ done_when_ide() {
         .then(([src, fs, path]) => {
           const files = src.collectSource({
             repoRoot: process.cwd(),
-            slug: "pong-but-the-paddles-are-sharks",
+            slug: process.argv[2],
           });
           if (files.length < 20) {
             throw new Error(`expected a whole tree, got ${files.length} files`);
@@ -2303,7 +2309,7 @@ done_when_ide() {
           }
           process.stdout.write(`${files.length}\n`);
         }).catch((e) => { console.error(e.message); process.exit(1); });
-    ' "$out" > "$out/.count" \
+    ' "$out" "$slug" > "$out/.count" \
         || die "stage 11: the source export failed"
     say "stage 11: exported $(cat "$out/.count") files to a scratch directory"
 
@@ -2352,7 +2358,7 @@ done_when_ide() {
           // row clickable rather than decorative.
           const paths = src.collectSource({
             repoRoot: process.cwd(),
-            slug: "pong-but-the-paddles-are-sharks",
+            slug: process.argv[2],
           }).map((f) => f.path);
           const at = pb.locate(first.file, paths);
           if (at === null) {
@@ -2360,7 +2366,7 @@ done_when_ide() {
           }
           process.stdout.write(`${errors} error(s); start at ${at}:${first.line}\n`);
         }).catch((e) => { console.error(e.message); process.exit(1); });
-    ' "$out" \
+    ' "$out" "$slug" \
         || die "stage 11: the Problems parser did not read the real build output"
 
     # 5. Fix it, and compile once more.

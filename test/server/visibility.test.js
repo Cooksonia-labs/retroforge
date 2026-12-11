@@ -88,8 +88,8 @@ test('only the owner may change a visibility', () => {
 
 test('an unowned game is readable by everyone and changeable by nobody', () => {
     /*
-     * games/pong-but-the-paddles-are-sharks is exactly this, and it is the
-     * only game in a fresh clone: no game.json, so nothing to hold an owner,
+     * games/pong-but-the-paddles-are-sharks was exactly this (it left the
+     * repository in December 2026, and a fresh clone used to hold only it): no game.json, so nothing to hold an owner,
      * and nothing a reconcile will invent for it. It is in version control and
      * readable by anyone who clones, so public is the truth -- and with no
      * owner there is nobody the change check could match.

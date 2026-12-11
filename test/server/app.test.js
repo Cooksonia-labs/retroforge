@@ -441,7 +441,8 @@ test('POST /api/games/:slug/remix enqueues against the parent', { skip: !express
 
 test('a parent with no record is refused, in words somebody can act on', { skip: !expressAvailable }, async () => {
     /*
-     * games/pong-but-the-paddles-are-sharks is exactly this: forged before
+     * games/pong-but-the-paddles-are-sharks was exactly this (removed from the
+     * repository in December 2026): forged before
      * Prompt 18 invented game.json. forge refuses it too, but only from
      * inside the child twenty minutes later, where it becomes a run with no
      * record -- reported as `interrupted`, which says nothing useful.

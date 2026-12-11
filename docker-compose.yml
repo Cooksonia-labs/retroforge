@@ -89,7 +89,7 @@ services:
       # The toolchain tag to build with. Named here so the server and whoever
       # pre-pulled the image agree; build.sh will build it on first use
       # otherwise, inside the build timeout.
-      RETROFORGE_IMAGE: retroforge/wii-toolchain:dev
+      RETROFORGE_IMAGE: retroforge/toolchain:dev
 
       # Secrets come from .env, which is gitignored and always was. Nothing
       # secret is written in this file.

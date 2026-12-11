@@ -101,8 +101,8 @@ async function serve(repoRoot, seen, spawned) {
          * exactly like a route that never spawned.
          */
         buildOptions: {
-            spawnBuild: ({ dir, target }) => {
-                spawned.push({ dir, target, argv: buildArgv({ dir, target }) });
+            spawnBuild: ({ dir, target, outName = null }) => {
+                spawned.push({ dir, target, outName, argv: buildArgv({ dir, target }) });
                 return { on: () => {}, kill: () => {} };
             },
         },
@@ -196,20 +196,35 @@ test('the argv names NO ref, branch or reset -- that is the whole difference',
         assert.equal(spawned[0].argv[1], 'import');
     });
 
-test('artefacts land under the project name, not the build id',
+test('a forged game lands under its slug; a clone under its build id, never its repo name',
     { skip: !expressAvailable }, async () => {
-        /* build.sh derives a game's name from its directory's basename, so
-         * `artifactsAt` must agree or the done event and the artefact route
-         * both look in an empty folder. */
+        /*
+         * build.sh derives the output directory from the compiled directory's
+         * basename, so `artifactsAt` must agree or the done event and the
+         * artefact route both look in an empty folder.
+         *
+         * A slug is unique, so a forged game keeps dist/<slug>. A clone's
+         * basename is the REPOSITORY's name, which is not: before the December
+         * 2026 security review two users with a repo called demo-project
+         * shared dist/demo-project/, and one's build page served the other's
+         * binary. So a clone build passes its id down (RETROFORGE_OUT_NAME)
+         * and reads its artefacts from dist/<id>.
+         */
         const seen = [];
+        const spawned = [];
         const root = scratch();
-        const base = await serve(root, seen, []);
+        const base = await serve(root, seen, spawned);
 
         await build(base, { slug: 'a-game' });
         assert.equal(seen[0].artifactsAt, join(root, 'dist', 'a-game'));
+        seen[0].spawn();
+        assert.equal(spawned[0].outName, null);
 
         await build(base, { repo: REPO });
-        assert.equal(seen[1].artifactsAt, join(root, 'dist', 'demo-project'));
+        assert.equal(seen[1].artifactsAt, join(root, 'dist', seen[1].id));
+        assert.notEqual(seen[1].artifactsAt, join(root, 'dist', 'demo-project'));
+        seen[1].spawn();
+        assert.equal(spawned[1].outName, seen[1].id);
     });
 
 test('it rides the same queue, with the same verdict', { skip: !expressAvailable },

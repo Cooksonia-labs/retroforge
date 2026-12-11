@@ -275,9 +275,9 @@ export function registerBuildRoutes({
 
         const id = newBuildId();
         const log = logFor(repoRoot, who, id);
-        /* dist/<repo name>, because that is where build.sh puts a clone's
-         * output -- see the comment above. */
-        const out = join(repoRoot, 'dist', repo.split('/')[1]);
+        /* dist/<build id>, NOT dist/<repo name>: repository names are not
+         * unique across users -- see outEnv in server/build-jobs.js. */
+        const out = outputDir(repoRoot, id);
 
         try {
             const { position } = queue.enqueueBuild({
@@ -286,7 +286,7 @@ export function registerBuildRoutes({
                 target: target ?? null,
                 artifactsAt: out,
                 spawn: () => spawnRepoBuild({
-                    repoRoot, repo, owner: who, target: target ?? null, log,
+                    repoRoot, repo, owner: who, target: target ?? null, log, outName: id,
                 }),
                 decide: buildVerdict,
             });

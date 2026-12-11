@@ -156,6 +156,24 @@ if [[ "$(basename "$(dirname "$(dirname "$game_dir")")")" == games ]]; then
     game_name="$(basename "$(dirname "$game_dir")")"
 fi
 [[ -n "$game_name" ]] || die "could not derive a game name from: $game_arg"
+
+# RETROFORGE_OUT_NAME: the dist/ directory, when it must not be the game's name.
+#
+# dist/<game_name>/ is right for a forged game, whose slug is unique. It is
+# WRONG for a build of somebody's own repository, whose directory name is the
+# repository's name: two users with a repo called `my-game` wrote to the same
+# dist/my-game/, so one user's build page could hand over the other user's
+# binary as their own (found in the December 2026 security review). The server
+# therefore sets this to the build's own id for every repository build. It
+# renames the OUTPUT directory only -- the Makefile's TARGET and the artifact's
+# file name stay the game's name, because the project's own Makefile chose them.
+out_name="$game_name"
+if [[ -n "${RETROFORGE_OUT_NAME:-}" ]]; then
+    [[ "$RETROFORGE_OUT_NAME" =~ ^[A-Za-z0-9._-]+$ \
+        && "$RETROFORGE_OUT_NAME" != . && "$RETROFORGE_OUT_NAME" != .. ]] \
+        || die "RETROFORGE_OUT_NAME must be a plain directory name, got '$RETROFORGE_OUT_NAME'"
+    out_name="$RETROFORGE_OUT_NAME"
+fi
 # WHAT MAKES A DIRECTORY A GAME DEPENDS ON THE CONSOLE. devkitPPC builds are
 # a Makefile; PSn00bSDK builds are CMake. Checking the right one means a
 # missing file is reported as a missing file rather than as a build failure
@@ -511,9 +529,9 @@ echo "$target" >"$stamp"
 # The Wii keeps dist/<game>/boot.dol -- see the note at the top of this file
 # for why the default target's path is the one that does not move.
 if [[ "$target" == wii ]]; then
-    out_rel="dist/$game_name"
+    out_rel="dist/$out_name"
 else
-    out_rel="dist/$game_name/$target"
+    out_rel="dist/$out_name/$target"
 fi
 out_dir="$REPO_ROOT/$out_rel"
 mkdir -p "$out_dir"

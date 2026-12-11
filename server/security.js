@@ -26,6 +26,8 @@
  *                    the one an untrusted game's web build runs under.
  */
 
+import { API_CODES } from './codes.js';
+
 const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 
@@ -174,7 +176,7 @@ export function createRateLimiter({ now = () => Date.now(), enabled = true } = {
             res.setHeader('Retry-After', String(retryAfterS));
             res.status(429).json({
                 error: `too many requests of this kind -- try again in ${retryAfterS} seconds`,
-                code: 'rate-limited',
+                code: API_CODES.RATE_LIMITED,
                 retryAfterS,
             });
         };

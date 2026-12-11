@@ -41,7 +41,7 @@ import { DEVICE_CODES } from './device.js';
  *                          BODY_TOO_LARGE, NOT_CONFIGURED
  *   fix the repository     BRANCH_REFUSED
  *   wait and retry         ALREADY_FORGING, SLUG_TAKEN, QUEUE_FULL, STREAM_BUSY,
- *                          FREE_TIER_EXHAUSTED, FREE_TIER_PAUSED
+ *                          RATE_LIMITED, FREE_TIER_EXHAUSTED, FREE_TIER_PAUSED
  *   change the account     STORED_GAMES_LIMIT, BYOK_*
  *   not your problem       SERVER_ERROR
  */
@@ -73,6 +73,10 @@ export const API_CODES = Object.freeze({
     SLUG_TAKEN: 'slug_taken',
     QUEUE_FULL: 'queue_full',
     STREAM_BUSY: 'stream_busy',
+    /* Prompt 55's per-caller windows (server/security.js). It answered
+     * `rate-limited` -- hyphenated, and in no list a client could read --
+     * until the December 2026 review. Retry-After says when. */
+    RATE_LIMITED: 'rate_limited',
 
     /* Money. FREE_TIER_EXHAUSTED is the caller's own daily allowance and
      * resets at midnight UTC; FREE_TIER_PAUSED is the instance's monthly cap

@@ -873,6 +873,9 @@ child process inherits. Four rules that are not up for re-deciding:
 ## Railway: the site without builds (December 2026)
 
 **BELOW the first `---`, like the blocks above it, and for their reason.**
+**The MAIN deployment is one VPS** running `docker-compose.yml`
+(`docs/DEPLOY.md` section 0, DigitalOcean step by step), because only a host
+with Docker can build games. Railway is kept as a site-only fallback.
 Read **`docs/DEPLOY.md` section 13** before touching `railway.json`,
 `deploy/railway-start.sh`, `/healthz` or `QUOVEL_BUILDS`. Three rules:
 

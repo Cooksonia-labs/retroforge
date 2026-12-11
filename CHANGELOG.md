@@ -2,6 +2,11 @@
 
 Three lines per prompt, newest first.
 
+## December 2026 — one VPS is the main deployment, and a security and bug review
+
+- **DigitalOcean, step by step.** `docs/DEPLOY.md` §0 walks a beginner from an SSH key to a running site on one 8 GB droplet; Railway (§13) stays as a site-only fallback. `scripts/prebuild-images.sh` builds every console's image once before the site opens (the Dreamcast one alone is about an hour), and `test/scripts/prebuild-images.test.js` keeps its tags equal to the ones `build.sh`, `build-godot.sh` and `verify.sh` look for.
+- **`docker-compose.yml` named the old `retroforge/wii-toolchain:dev` image**, so a server built the Wii/GameCube toolchain a second time under a name nothing else uses; it is `retroforge/toolchain:dev` now.
+
 ## December 2026 — Railway, and the audit's fixes
 
 - **Ready for Railway, site only.** Railway gives a service no Docker, so it cannot build: `QUOVEL_BUILDS=off` makes every build route answer `501 not_configured` and greys out the home page's prompt; `railway.json` + `deploy/railway-start.sh` put `games/`, `state/`, `workspace/` and `dist/` on the one volume (and refuse to start without it); `GET /healthz` answers Railway's checker past the host guard. `docs/DEPLOY.md` §13 is the walkthrough; `test/server/railway.test.js` pins it.

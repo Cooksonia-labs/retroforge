@@ -56,8 +56,8 @@ Building games needs Docker; the first build of each console's toolbox takes a w
 needs a model: an Anthropic or OpenAI API key, or `forge new --local` through your own signed-in
 CLI ([docs/COMPUTE.md](docs/COMPUTE.md)).
 
-To deploy it for other people, read [docs/DEPLOY.md](docs/DEPLOY.md) (a VPS with Docker; or
-Railway, which serves the site but cannot build games -- its section 13), then
+To deploy it for other people, read [docs/DEPLOY.md](docs/DEPLOY.md) -- start at its section 0,
+one DigitalOcean server step by step (Railway, section 13, serves the site but cannot build games), then
 [docs/SECURITY.md](docs/SECURITY.md). A public deployment needs `QUOVEL_PUBLIC_ORIGIN`, and browser
 play needs a second domain (`QUOVEL_PLAY_ORIGIN`), for a reason that page explains. Without it,
 games still build and download, but they don't play in the browser.

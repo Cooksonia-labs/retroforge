@@ -1,5 +1,7 @@
 # Putting Quovel on one VPS
 
+> **New to servers?** Start at [§0](#0-start-here-digitalocean-step-by-step): one DigitalOcean server, step by step. This is the main way to run Quovel, because it is the one where games can be built.
+>
 > **Deploying to Railway instead?** Jump to [§13](#13-railway-the-site-without-builds). Railway gives a service no Docker, so it serves the site but cannot build games.
 >
 > **Read [SECURITY.md](SECURITY.md) first.** Since Prompt 55 a signed-in server off loopback needs `QUOVEL_PUBLIC_ORIGIN` (docker-compose.yml derives it), and browser play needs a separate play domain (`QUOVEL_PLAY_ORIGIN`).
@@ -13,6 +15,139 @@ One machine, two containers, TLS from Let's Encrypt, and `rsync` for backup.
 No Kubernetes, no serverless — **a forge run is 5 to 25 minutes of one
 process**, measured at 770, 1379 and 1451 seconds, and there is no function
 platform that holds a request open that long.
+
+---
+
+## 0. Start here: DigitalOcean, step by step
+
+The main deployment (December 2026): one DigitalOcean server running the
+`docker-compose.yml` stack. It is the one host where everything works,
+building games included, because the server can reach Docker. Railway (§13)
+is kept as a site-only fallback.
+
+**These steps were written from the sections below and from Docker's and
+DigitalOcean's own instructions, and have not yet been run end to end on a
+real droplet.** The sections they link to were. If a step fails, the section
+it links to has the detail.
+
+**What it costs.** The server (DigitalOcean's 8 GB "Basic" plan was $48 a
+month in December 2026, with $200 of credit for a new account's first 60
+days), a domain (a few dollars a year), and an Anthropic API key if forging
+should work (§1). Check the prices when you buy; they change.
+
+**What it asks of you.** On a server you are the administrator: keep it
+updated, keep backups, and know that the server container can control Docker,
+which is root on the machine (§1). Use this server for Quovel and nothing else.
+
+1. **Make an SSH key on your Mac**, if you do not have one (`ls ~/.ssh/*.pub`
+   shows any you have):
+
+   ```bash
+   ssh-keygen -t ed25519
+   cat ~/.ssh/id_ed25519.pub        # copy this whole line
+   ```
+
+2. **Create the server (a "Droplet")** in DigitalOcean:
+   - Image: **Ubuntu 24.04 LTS** (a newer LTS also works).
+   - Region: the one nearest your players, e.g. **Toronto**.
+   - Size: **Basic, 8 GB RAM / 4 vCPUs / 160 GB disk**. Less memory works for
+     the site alone, but builds need it (§2), and the console images are large.
+   - Authentication: **SSH key** -- paste the line from step 1. Not a password.
+   - Turn on **backups** if you can afford them; they cover the disk, which is
+     where every game and every sign-in lives (§10).
+
+   Note the server's **IP address** when it is created.
+
+3. **Point your domain at it.** At the company you bought the domain from, add
+   an **A record**: name `@` (or a subdomain), value = the IP address. Caddy
+   asks Let's Encrypt for a certificate on first start, which only works once
+   this record is live -- check with `dig +short your.domain` on your Mac.
+
+4. **Log in and make a normal user** (do the rest as that user, not root):
+
+   ```bash
+   ssh root@YOUR_IP
+   adduser quovel
+   usermod -aG sudo quovel
+   rsync --archive --chown=quovel:quovel ~/.ssh /home/quovel
+   exit
+   ssh quovel@YOUR_IP
+   ```
+
+5. **Turn on the firewall**, leaving SSH, HTTP and HTTPS open:
+
+   ```bash
+   sudo ufw allow OpenSSH
+   sudo ufw allow 80/tcp
+   sudo ufw allow 443/tcp
+   sudo ufw allow 443/udp
+   sudo ufw enable
+   ```
+
+   Ubuntu installs security updates by itself (`unattended-upgrades`); leave
+   that on. Reboot now and then with `sudo reboot` when it asks.
+
+6. **Install Docker** with Docker's own apt repository steps, from
+   <https://docs.docker.com/engine/install/ubuntu/> (not the one-line
+   "convenience script", which Docker says is not for production). Then let
+   your user run it and check it works:
+
+   ```bash
+   sudo usermod -aG docker quovel
+   exit                              # log out and back in for the group
+   ssh quovel@YOUR_IP
+   docker run hello-world
+   docker compose version
+   ```
+
+7. **Get the code** into `/srv/retroforge` -- exactly that path; §3 says why:
+
+   ```bash
+   sudo mkdir -p /srv/retroforge
+   sudo chown quovel:quovel /srv/retroforge
+   git clone https://github.com/Cooksonia-labs/retroforge.git /srv/retroforge
+   cd /srv/retroforge
+   ```
+
+8. **Make the GitHub OAuth app** (§4), with the callback
+   `https://your.domain/auth/callback`, and note your numeric GitHub id.
+
+9. **Fill in `.env`** (§5): `cp .env.example .env`, then `nano .env`. At least
+   `RETROFORGE_DOMAIN`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`,
+   `SESSION_SECRET`, `RETROFORGE_ADMINS`, and `ANTHROPIC_API_KEY` if games
+   should be forged. Leave `QUOVEL_BUILDS` empty -- this server can build.
+   Then `chmod 600 .env`, so only your user can read the secrets.
+
+10. **Build every console's image once** -- about an hour or more, so in
+    `tmux`, which keeps it running if your connection drops:
+
+    ```bash
+    sudo apt install -y tmux
+    tmux new -s images
+    ./scripts/prebuild-images.sh --emulators
+    ```
+
+    Detach with `Ctrl-b` then `d`; come back with `tmux attach -t images`.
+
+11. **Start it, and make it start on every boot** (§6, §7):
+
+    ```bash
+    docker compose up -d --build
+    sudo cp deploy/retroforge.service /etc/systemd/system/
+    sudo systemctl daemon-reload
+    sudo systemctl enable --now retroforge
+    ```
+
+12. **Check it.** `docker compose ps` shows both services and the server as
+    healthy; `https://your.domain` shows the site; `https://your.domain/healthz`
+    says `ok`. Sign in with GitHub, open `/admin`, and forge one small game.
+
+13. **Back it up.** `games/` and `state/` are everything that cannot be rebuilt
+    (§10). Droplet backups cover them; so does copying them off the server.
+
+**Before telling strangers about it**, read the two launch rules at the end of
+`CLAUDE.md` -- all three ways of paying for a forge working end to end, and the
+Wii's three templates run on a real Wii. Neither is true yet.
 
 ---
 
@@ -299,12 +434,15 @@ lists every platform's build, so the image now installs exactly what is
 locked. If `npm ci` ever refuses the lockfile again, regenerate it rather than
 going back to `npm install`.
 
-**The toolchain image is built on first use if absent**, inside the build
-timeout, and it is 607 MB. Pre-pull or pre-build it so the first forge is not
-also an image build:
+**Each console's toolchain image is built on first use if absent**, inside
+that build's timeout. The Wii/GameCube one is 607 MB; the Dreamcast one
+compiles two GCC toolchains from source and took 51 minutes on a CI runner.
+Build them all once, before the site is open, so no forge is also an image
+build:
 
 ```bash
-docker build -t retroforge/wii-toolchain:dev toolchain/
+./scripts/prebuild-images.sh              # every console, and Godot
+./scripts/prebuild-images.sh --emulators  # also the optional boot checks
 ```
 
 **No disc images from a container.** `scripts/make-disc.sh` is run by hand on

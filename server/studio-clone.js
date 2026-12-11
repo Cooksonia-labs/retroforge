@@ -117,7 +117,14 @@ export function studioFile({ repoRoot, who, req, from = null }) {
          * make: it canonicalises through symlinks, so a link planted inside
          * the clone pointing at /etc cannot be followed. */
         file = resolveInside(dir, asked, { what: 'the file path' });
-    } catch {
+    } catch (cause) {
+        /* The .git refusal (forge/jail.js) names no server path, so it can
+         * say what it is rather than "outside this project". */
+        if (String(cause?.message ?? '').includes('inside a .git directory')) {
+            throw new StudioRequestError(
+                `"${asked}" is inside the repository's .git directory, which Studio does not open or save`,
+            );
+        }
         /* Rewritten rather than forwarded -- resolveInside names absolute
          * server paths in its message. */
         throw refuseOutside('the file path', asked);

@@ -101,6 +101,17 @@ export function git(args, { cwd = process.cwd(), token = null, timeoutMs = 120_0
          * repo's control. See rule 1.
          */
         '-c', 'credential.helper=',
+        /*
+         * And no command the REPOSITORY'S OWN config names. A clone here is a
+         * stranger's checkout, and `core.fsmonitor` or a hook in it runs on
+         * the next ordinary git call -- the December 2026 review turned that
+         * into code execution through a Studio save into .git/config. The
+         * jail now refuses that write (forge/jail.js); these two flags are
+         * the second wall, for any other way a config or hook gets there.
+         * Command-line -c outranks every config file.
+         */
+        '-c', 'core.fsmonitor=false',
+        '-c', 'core.hooksPath=/dev/null',
         ...args,
     ], {
         cwd,

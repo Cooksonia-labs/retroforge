@@ -331,6 +331,47 @@ download the package without leaving your editor — see
 **[docs/MCP.md](MCP.md)**. Both authenticate with the same personal access
 token and honour the same scopes.
 
+## macOS: every link fails with "unknown architecture"
+
+`make test-c` (and `make test`) runs host C tests with your Mac's own
+compiler. If every link fails -- even `cc hello.c -o hello` in an empty
+folder -- with:
+
+```
+ld: tapi error: malformed file
+.../MacOSX27.2.sdk/usr/lib/libSystem.B.tbd:4:20: error: unknown architecture
+```
+
+then the Command Line Tools installed an SDK whose library stubs name a target
+(`arm64e.x1`) that the linker shipped beside them does not understand. This is
+the machine, not Quovel: compiles work, only the link dies, in any project.
+Found by the December 2026 audit on Command Line Tools installed Dec 9 2026.
+
+**Quick workaround** (one terminal). Point the compiler at an older SDK that is
+already on disk:
+
+```
+ls /Library/Developer/CommandLineTools/SDKs/
+export SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk
+make test-c
+```
+
+Use whichever `MacOSX26.*.sdk` the `ls` shows. Xcode's
+`/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.sdk`
+also links.
+
+**Durable fix.** Reinstall the Command Line Tools so the SDK and linker match:
+
+```
+sudo rm -rf /Library/Developer/CommandLineTools
+xcode-select --install
+```
+
+Until one of these is done, `test/forge/perf.test.js` skips its twelve
+frame-capture and renderer tests locally and says why. In CI the same
+condition fails the run instead of skipping, so a broken compiler can never
+turn twelve tests into a quiet green.
+
 ## 4. Where to go next
 
 - Real graphics: add **GRRLIB** (`dkp-pacman` has it, or build from GitHub) —

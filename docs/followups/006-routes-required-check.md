@@ -28,8 +28,14 @@ match exactly.
 
 ## Why it matters, measured
 
-Every server test that needs `express` skips itself when the package is
-absent, and CI installs nothing. The same suite, on the Prompt 52 branch:
+**The tests no longer skip; the gap is only that the job is not required.**
+The December 2026 audit read the last run of this job on `main`: 798 ran,
+798 passed, 0 skipped. So the job itself works. But the required checks on
+`main` are only `scripts/smoke.sh` and `smoke.sh stages 1-4`, so a red run of
+`server routes with dependencies` still lets a pull request merge.
+
+Why the job exists (Prompt 52): every server test that needs `express` skips
+itself when the package is absent. On the Prompt 52 branch:
 
 | | tests | pass | skipped |
 |---|---|---|---|
@@ -37,8 +43,8 @@ absent, and CI installs nothing. The same suite, on the Prompt 52 branch:
 | with `node_modules` moved aside | 771 | 469 | **302** |
 
 Those 302 cover authentication, the device flow, API keys, Studio's file jail
-and the downloads. CI has been green that whole time. `AUDIT.md` #1 is the
-finding; the job is the fix; this setting is what gives the job teeth.
+and the downloads. This job installs the packages so they run; this setting
+is what makes a failure block the merge.
 
 ## What becomes unblocked
 

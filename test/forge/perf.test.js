@@ -112,10 +112,29 @@ function capture({ frames = 600, dropped = 0, doubled = 0, label = 'LAMPLIGHT' }
     return { text, path };
 }
 
-/* A guard that SKIPS LOUDLY rather than passing. */
+/*
+ * A guard that SKIPS LOUDLY rather than passing -- and in CI does not skip
+ * at all.
+ *
+ * A skip is still a green run. The December 2026 audit found these twelve
+ * tests skipping on a Mac whose Command Line Tools shipped an SDK its own
+ * linker could not read: every frame-capture and renderer assertion went
+ * quiet and `make test` still said nothing was wrong. Locally a broken
+ * compiler is the machine's problem, so it stays a skip -- but the message
+ * now names the fix. In CI the compiler is part of the environment we own,
+ * so an unusable one fails the run instead of hiding twelve tests.
+ */
 function needTool(t) {
     if (captureTool() === null) {
-        t.skip(`the host C toolchain is not usable here: ${generatorError?.split('\n')[0]}`);
+        const first = generatorError?.split('\n').find((line) => line.trim() !== '') ?? '';
+        if (process.env.CI) {
+            assert.fail(`the host C toolchain is not usable in CI: ${first}`);
+        }
+        const hint = /tapi|unknown architecture|libSystem/.test(generatorError ?? '')
+            ? ' -- macOS SDK and linker do not match; see docs/BUILDING.md, '
+              + '"macOS: every link fails"'
+            : '';
+        t.skip(`the host C toolchain is not usable here: ${first}${hint}`);
         return false;
     }
     return true;

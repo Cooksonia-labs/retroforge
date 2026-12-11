@@ -1,5 +1,7 @@
 # Putting Quovel on one VPS
 
+> **Deploying to Railway instead?** Jump to [§13](#13-railway-the-site-without-builds). Railway gives a service no Docker, so it serves the site but cannot build games.
+>
 > **Read [SECURITY.md](SECURITY.md) first.** Since Prompt 55 a signed-in server off loopback needs `QUOVEL_PUBLIC_ORIGIN` (docker-compose.yml derives it), and browser play needs a separate play domain (`QUOVEL_PLAY_ORIGIN`).
 
 Written for somebody who can use a shell and has a domain, but has not seen
@@ -208,6 +210,9 @@ a line appended to the log mid-stream reached the attached client
 And query strings survive the proxy, which is worth checking rather than
 assuming — a Caddy config that rewrote paths once dropped them silently:
 
+(Recorded while that game was still in the repository; it was removed in
+December 2026. Use any slug your gallery holds.)
+
 ```
 GET /game.html?slug=pong-but-the-paddles-are-sharks  through Caddy
   og:title content="pong-but-the-paddles-are-sharks — Quovel"
@@ -307,3 +312,87 @@ docker build -t retroforge/wii-toolchain:dev toolchain/
 **No disc images from a container.** `scripts/make-disc.sh` is run by hand on
 a machine with the tooling; the download link only appears when the file is
 really on disk.
+
+## 13. Railway: the site without builds
+
+Railway runs the server well, but **it cannot build games**. Every build is
+`docker run` against a Docker daemon (`toolchain/build.sh`), and a Railway
+service has no Docker socket and cannot run Docker inside itself. So on
+Railway, Quovel runs in "site only" mode:
+
+| Works | Does not work |
+|---|---|
+| gallery, game pages, sign-in with GitHub, `/admin` | forging a new game, remix, surprise |
+| downloads, once the files are on the volume (step 7) | `forge new --local` (its build happens on the server) |
+| the API and the CLI for everything above | Studio's rebuild and "ask the agent" |
+
+`QUOVEL_BUILDS=off` is what turns builds off. Every build route then answers
+`501 not_configured` with a sentence that says why, and the home page greys
+out the prompt box instead of letting somebody wait ten minutes for a failure.
+To build games for this site, run Quovel on a machine with Docker (§1-§12), or
+see `docs/followups/014-builds-on-a-separate-machine.md`.
+
+Three files make the repository ready for it:
+
+- `railway.json` -- builds the existing `Dockerfile`, starts with
+  `deploy/railway-start.sh`, and health-checks `GET /healthz`.
+- `deploy/railway-start.sh` -- puts `games/`, `state/`, `workspace/` and
+  `dist/` on the volume, copies the committed games onto it the first time,
+  and **refuses to start without a volume**, because without one every deploy
+  would silently wipe every game, sign-in and stored key.
+- `GET /healthz` in `server/app.js` -- answers Railway's checker, which sends
+  `Host: healthcheck.railway.app`. Every other route still refuses that host
+  name (DNS rebinding, see SECURITY.md), and `/healthz` returns one word.
+
+### Steps
+
+1. **Create the service from GitHub.** In Railway, make a new project from the
+   GitHub repository `Cooksonia-labs/retroforge`, branch `main`. Railway reads
+   `railway.json` and builds the `Dockerfile`.
+2. **Attach a volume** to the service, mount path **`/data`**. One volume is
+   all Railway allows per service, and the start script needs exactly one.
+3. **Give it a domain**: a generated `*.up.railway.app` domain, or your own.
+   Point it at port **3000**.
+4. **Make a GitHub OAuth app** as in §4, with the callback
+   `https://<that domain>/auth/callback`.
+5. **Set the variables** on the service:
+
+   | Variable | Value |
+   |---|---|
+   | `QUOVEL_BUILDS` | `off` |
+   | `PORT` | `3000` (set it, so the domain, the health check and the server agree) |
+   | `TRUST_PROXY` | `1` -- Railway ends TLS in front of the server; without this, sign-in breaks (§8) |
+   | `QUOVEL_PUBLIC_ORIGIN` | `https://${{RAILWAY_PUBLIC_DOMAIN}}`, or `https://` plus your own domain |
+   | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | from step 4 |
+   | `SESSION_SECRET` | 32+ characters: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
+   | `RETROFORGE_ADMINS` | your numeric id, `github:<id>` (§4) |
+   | `RETROFORGE_TOKEN_KEY` | optional; see `.env.example` |
+   | `QUOVEL_PLAY_ORIGIN` | optional; a separate site for browser play. Unset, browser play is off (SECURITY.md) |
+
+   `HOST=0.0.0.0` and `NODE_ENV=production` come from the `Dockerfile`. No
+   `ANTHROPIC_API_KEY` is needed: with builds off nothing calls the agent
+   except a GitHub repository task, which works only if you set one.
+6. **Deploy, and check it.** The deploy log should say
+   `railway-start: seeded games/slack-water onto the volume` the first time,
+   and `server: QUOVEL_BUILDS=off`. Then `https://<domain>/healthz` says `ok`,
+   the gallery shows Slack Water, and the home page says this server cannot
+   build new games.
+7. **Downloads.** The download buttons read `dist/<slug>-<platform>.zip`, which
+   is never in git. On Railway that folder is `/data/dist`. Put Slack Water's
+   three zips there (`docs/followups/011-slack-water-demo-on-the-public-site.md`
+   has where they come from) and their buttons appear.
+
+### What to know
+
+- **A deploy has a short outage.** Railway will not run two deployments on one
+  volume at once, so the old one stops before the new one starts. No replicas
+  either, for the same reason.
+- **Committed games are copied once.** `.seeded-games` on the volume lists
+  them, so a game you delete stays deleted. A later change to a committed
+  game in git does not reach the volume by itself; delete that game's name
+  from `/data/.seeded-games` and its folder from `/data/games/`, then redeploy.
+- **Deploy from GitHub, not from a laptop.** The image carries the committed
+  games as the seed, and `railway up` from a checkout with untracked games in
+  it would carry those too (`.dockerignore` says so).
+- **Back up the volume.** `/data/games` is the gallery and `/data/state` is
+  every session, connection and stored key. §10's reasoning applies unchanged.

@@ -77,6 +77,18 @@ const SHUTDOWN_GRACE_MS = 2000;
 
 export class StartupError extends Error {}
 
+/*
+ * QUOVEL_BUILDS=off for a host with no Docker daemon (Railway). Unset or any
+ * other value means on, so an existing deployment changes nothing. A typo
+ * that meant "off" leaves builds ON and they fail at `docker run` -- loud,
+ * which is the right direction to be wrong in for a switch that hides a
+ * feature.
+ */
+export function readBuilds(env = process.env) {
+    const value = (env.QUOVEL_BUILDS ?? '').trim().toLowerCase();
+    return !['off', '0', 'false', 'no'].includes(value);
+}
+
 /* Loopback, by any of the three spellings a person might use. */
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1']);
 
@@ -368,7 +380,11 @@ export async function start({
          * scheme and GitHub refuses the exchange -- see createApp.
          */
         trustProxy: env.TRUST_PROXY === '1',
+        buildsAvailable: readBuilds(env),
     });
+    if (!readBuilds(env)) {
+        log('server: QUOVEL_BUILDS=off -- build routes answer 501; browsing and downloads work');
+    }
     const server = app.listen(port, host);
 
     await new Promise((resolve, reject) => {

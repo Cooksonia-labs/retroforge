@@ -13,9 +13,15 @@
 #                 broken gitdir it returns null -- which guards.js treats as
 #                 "cannot tell" and the templates guard GOES DARK rather than
 #                 failing. A broken .git is worse than none.
-#   games/        is the runtime database and lives on the volume. Baking a
-#                 copy in would shadow the volume's contents on some mount
-#                 orders and confuse the question of which one is real.
+#   games/        is the runtime database and lives on the volume. ONLY the
+#                 committed games are baked in, and only as a SEED:
+#                 docker-compose.yml bind-mounts the host checkout over the
+#                 whole of /srv/retroforge, so the image's copy is never seen
+#                 there; on Railway, deploy/railway-start.sh copies each one
+#                 onto the volume the first time it sees it. Generated output
+#                 inside games/ is excluded below, the same as in .gitignore.
+#                 Deploying from a laptop with `railway up` would also carry
+#                 any UNTRACKED games on that laptop -- deploy from GitHub.
 node_modules
 .git
 .gitignore
@@ -25,8 +31,18 @@ node_modules
 build/
 dist/
 
-# The games volume owns this; see above.
-games/
+# Generated inside games/ -- never source, never a seed. See above.
+games/*/preview/
+games/**/build/
+games/**/.godot/
+games/**/*.import
+games/**/*.uid
+games/**/*.dol
+games/**/*.elf
+games/*/assets/rocketbox/
+games/*/.voice-models/
+games/*/.voice-refs/
+games/*/.venv-voices/
 
 # Local and editor noise.
 .env

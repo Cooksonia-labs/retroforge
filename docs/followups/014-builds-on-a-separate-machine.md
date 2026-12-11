@@ -11,6 +11,12 @@ sandboxing that exists (`toolchain/sandbox.sh`, no network in the build box, a
 read-only mount of the game) limits what a *build* can do. It does not change
 what the *server* could do if it were compromised.
 
+**December 2026: this now also decides whether the Railway deployment can
+build at all.** Railway gives a service no Docker socket, so the site there
+runs with `QUOVEL_BUILDS=off` (`docs/DEPLOY.md` §13). The first option below --
+a separate build machine reached over a queue -- is the one that would let a
+Railway-hosted site forge games again.
+
 ## Why a session cannot do it
 
 This is an **infrastructure choice with a cost**, and the three answers are

@@ -22,7 +22,7 @@ import { securityHeaders } from './headers.js';
 import {
     RATE_LIMITS, createRateLimiter, hostGuard, hostOf, originGuard, originOf, playCsp,
 } from './security.js';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
@@ -95,6 +95,41 @@ function tailSize(raw) {
         return DEFAULT_TAIL_LINES;
     }
     return Math.min(Math.floor(value), MAX_TAIL_LINES);
+}
+
+/*
+ * Every route that starts a toolchain build, as it looks after the v1
+ * rewriter. A build is `docker run` against the host daemon (toolchain/
+ * build.sh), so on a host without one these can only fail -- after a queue
+ * wait and, for the agent routes, after spending money on the agent.
+ *
+ * POST /api/github/task is NOT here: it edits a repository and has no build
+ * step (forge/repo-task.js runs with buildBudget 0).
+ */
+export const BUILD_ROUTES = Object.freeze([
+    /^\/api\/forge\/?$/,
+    /^\/api\/forge\/local\/?$/,
+    /^\/api\/surprise\/?$/,
+    /^\/api\/games\/[^/]+\/remix\/?$/,
+    /^\/api\/build\/?$/,
+    /^\/api\/build\/repo\/?$/,
+    /^\/api\/build\/project\/?$/,
+    /^\/api\/studio\/ask\/?$/,
+]);
+
+export const BUILDS_OFF_MESSAGE = 'This Quovel server cannot build games: it runs on a host '
+    + 'with no Docker, so the toolchain has nowhere to run. Browsing, playing and '
+    + 'downloading still work.';
+
+/** 501 not_configured for every build route: nothing is broken, it is off. */
+export function buildsOffGuard() {
+    return (req, res, next) => {
+        if (req.method === 'POST' && BUILD_ROUTES.some((route) => route.test(req.path))) {
+            fail(res, 501, BUILDS_OFF_MESSAGE, { code: API_CODES.NOT_CONFIGURED });
+            return;
+        }
+        next();
+    };
 }
 
 /**
@@ -229,10 +264,20 @@ export async function createApp({
     playOrigin = null,
     rateLimits = true,
     hostCheck = null,
+    /*
+     * False on a host that cannot run the toolchain -- Railway, or any
+     * platform without a Docker socket. Every route that would start a build
+     * answers 501 not_configured, and GET /api/me says so, so the page can
+     * grey out the form instead of letting somebody wait for a failure.
+     * index.js reads it from QUOVEL_BUILDS. See docs/DEPLOY.md, "Railway".
+     */
+    buildsAvailable = true,
 }) {
     const express = await loadExpress({ specifier: expressSpecifier });
     const app = express();
-    const authn = createAuth({ ...auth, publicOrigin: originOf(publicOrigin) });
+    const authn = createAuth({
+        ...auth, publicOrigin: originOf(publicOrigin), buildsAvailable,
+    });
 
     app.disable('x-powered-by');
     if (trustProxy) {
@@ -260,6 +305,29 @@ export async function createApp({
      */
     const signInConfigured = Boolean(auth?.sessions);
     const playHost = hostOf(playOrigin);
+    /*
+     * GET /healthz -- for a platform health check, and mounted BEFORE the
+     * host check on purpose. Railway's checker sends Host:
+     * healthcheck.railway.app, which the host guard below would answer 421,
+     * and a deploy whose health check can never pass is never promoted.
+     *
+     * Safe to answer for any Host because it says nothing: "ok" or
+     * "unavailable", no data, no cookies read. DNS rebinding is an attack on
+     * what a response CONTAINS, and this one contains one word.
+     *
+     * It still checks something real: that games/ can be listed. On Railway
+     * that directory is a link onto the volume (deploy/railway-start.sh), so
+     * a volume that failed to mount fails the check instead of serving an
+     * empty gallery that looks healthy.
+     */
+    app.get('/healthz', (req, res) => {
+        try {
+            readdirSync(join(repoRoot, 'games'));
+            res.type('text/plain').send('ok\n');
+        } catch {
+            res.status(503).type('text/plain').send('unavailable\n');
+        }
+    });
     /* Host check: on whenever the operator named the origins, and always on
      * loopback (DNS rebinding is a loopback attack). index.js passes
      * hostCheck explicitly; a test that omits it keeps the old behaviour. */
@@ -291,6 +359,11 @@ export async function createApp({
     }));
     app.use(createV1Rewriter());
     app.use(createV1BearerGuard({ principal: authn.principal }));
+    /* AFTER the v1 rewriter, so /api/v1/forge and /api/forge are one path
+     * here, and BEFORE every registrar, so no build route is reached. */
+    if (!buildsAvailable) {
+        app.use(buildsOffGuard());
+    }
 
     const limiter = createRateLimiter({ enabled: rateLimits !== false });
     const caller = (req) => {

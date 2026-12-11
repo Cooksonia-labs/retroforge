@@ -349,6 +349,19 @@ function escapeC(text) {
  * from "the pattern no longer matches anything", which means the templates have
  * moved and this file is silently doing nothing.
  */
+/*
+ * A value written LITERALLY into a substitute() replacement string.
+ *
+ * In String.replace's replacement, $$ $& $` $' and $<n> are patterns, and the
+ * titles and descriptions spliced in here come from a stranger's prompt. The
+ * December 2026 review found "steal $$$" losing a dollar sign in meta.xml, and
+ * "$'" pasting the rest of a file into itself -- after which the next rename
+ * found two SAVE_NAME lines and the forge stopped. Doubling every $ makes the
+ * replacement write the value exactly as given; the $1 the patterns use on
+ * purpose is in the literal around it, not in the value.
+ */
+const lit = (text) => String(text).replace(/\$/g, '$$$$');
+
 function substitute(path, { pattern, replacement, what, required = true }) {
     const before = readFileSync(path, 'utf8');
     const flags = pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`;
@@ -542,7 +555,7 @@ export function applyRename({
          * fallback path. */
         record(substitute(makefile, {
             pattern: /^(TARGET\s*:=\s*)\S+$/m,
-            replacement: `$1${slug}`,
+            replacement: `$1${lit(slug)}`,
             what: 'Makefile TARGET',
         }));
     }
@@ -560,12 +573,12 @@ export function applyRename({
     if (devkitPpcProject) {
     record(substitute(metaXml, {
         pattern: /<name>[\s\S]*?<\/name>/,
-        replacement: `<name>${escapeXml(title)}</name>`,
+        replacement: `<name>${lit(escapeXml(title))}</name>`,
         what: 'meta.xml <name>',
     }));
     record(substitute(metaXml, {
         pattern: /<coder>[\s\S]*?<\/coder>/,
-        replacement: `<coder>${escapeXml(coder)}</coder>`,
+        replacement: `<coder>${lit(escapeXml(coder))}</coder>`,
         what: 'meta.xml <coder>',
         required: false,
     }));
@@ -583,12 +596,12 @@ export function applyRename({
      */
     record(substitute(metaXml, {
         pattern: /<short_description>[\s\S]*?<\/short_description>/,
-        replacement: `<short_description>${escapeXml(shortDescription)}</short_description>`,
+        replacement: `<short_description>${lit(escapeXml(shortDescription))}</short_description>`,
         what: 'meta.xml <short_description>',
     }));
     record(substitute(metaXml, {
         pattern: /<long_description>[\s\S]*?<\/long_description>/,
-        replacement: `<long_description>${escapeXml(longDescription)}</long_description>`,
+        replacement: `<long_description>${lit(escapeXml(longDescription))}</long_description>`,
         what: 'meta.xml <long_description>',
     }));
     } else if (cmakeProject) {
@@ -633,7 +646,7 @@ export function applyRename({
          */
         record(substitute(isoXml, {
             pattern: /(volume\s*=\s*")[^"]*"/,
-            replacement: `$1${escapeXml(slug).slice(0, 32)}"`,
+            replacement: `$1${lit(escapeXml(slug).slice(0, 32))}"`,
             what: 'iso.xml volume label',
             required: false,
         }));
@@ -643,7 +656,7 @@ export function applyRename({
      * (CUSTOMIZING.md:49). */
     record(substitute(reskinH, {
         pattern: /^(#define\s+GAME_TITLE\s+)"(?:[^"\\]|\\.)*"/m,
-        replacement: `$1"${escapeC(title)}"`,
+        replacement: `$1"${lit(escapeC(title))}"`,
         what: `${reskinName} GAME_TITLE`,
     }));
 
@@ -655,7 +668,7 @@ export function applyRename({
      */
     const savedViaConfig = substitute(reskinH, {
         pattern: /^(#define\s+SAVE_NAME\s+)"(?:[^"\\]|\\.)*"/m,
-        replacement: `$1"${escapeC(slug)}"`,
+        replacement: `$1"${lit(escapeC(slug))}"`,
         what: `${reskinName} SAVE_NAME`,
         required: false,
     });
@@ -667,7 +680,7 @@ export function applyRename({
             /* Only a literal. `hiscore_mount(SAVE_NAME)` is already covered by
              * the config.h branch and must not be turned into a string. */
             pattern: /(hiscore_mount\()"(?:[^"\\]|\\.)*"/,
-            replacement: `$1"${escapeC(slug)}"`,
+            replacement: `$1"${lit(escapeC(slug))}"`,
             what: 'main.c hiscore_mount() name',
             required: false,
         });

@@ -423,3 +423,43 @@ test('applyRename refuses a directory missing the files it has to edit', () => {
         now: FIXED_NOW,
     }), ScaffoldError);
 });
+
+/*
+ * December 2026 review. substitute() takes a replacement STRING, and in one
+ * of those $$ $' $` and $& are patterns -- so a title from a stranger's prompt
+ * was not written as typed. "Make $$$ Fast" lost a dollar sign in meta.xml,
+ * and "$'" pasted the rest of the file into the in-game title's C string,
+ * which then does not compile. Every value is now written literally.
+ */
+test('a title, coder or description with $ in it is written exactly as given', () => {
+    const dir = join(scratch(), 'cash-game');
+    copyTemplate({ from: join(REPO, 'templates', 'top-down'), to: dir });
+    const title = "Make $$$ Fast $' $& $` $1";
+    applyRename({
+        dir,
+        slug: 'cash-game',
+        title,
+        coder: 'Pay $$ Me',
+        shortDescription: 'Short $& one',
+        longDescription: "Long $' one",
+        now: FIXED_NOW,
+    });
+    const meta = read(dir, 'meta.xml');
+    assert.ok(meta.includes('<name>Make $$$ Fast $&apos; $&amp; $` $1</name>'), meta);
+    assert.ok(meta.includes('<coder>Pay $$ Me</coder>'), meta);
+    assert.ok(meta.includes('Long $&apos; one'), meta);
+    assert.ok(meta.includes('Short $&amp; one'), meta);
+    assert.equal(meta.split('<name>').length, 2, 'the file was pasted into itself');
+    const theme = read(dir, 'source/theme.h');
+    assert.ok(theme.includes('#define GAME_TITLE "Make $$$ Fast $\' $& $` $1"'), 'the C string holds the title as typed');
+    assert.equal(theme.split('#define').length, read(join(REPO, 'templates', 'top-down'), 'source/theme.h').split('#define').length,
+        'theme.h was not pasted into itself');
+});
+
+test('a prompt with $ in it forges a game whose metadata says what was typed', () => {
+    /* The real path: deriveTitle drops $, but both descriptions keep it. */
+    const { dir } = forge('top-down', "a heist where you steal $$$ and $' coins");
+    const meta = read(dir, 'meta.xml');
+    assert.ok(meta.includes('steal $$$ and $&apos; coins'), meta);
+    assert.equal(meta.split('<long_description>').length, 2);
+});

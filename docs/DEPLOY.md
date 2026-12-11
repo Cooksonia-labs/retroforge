@@ -293,13 +293,11 @@ the way `game.json` is written last and atomically is what makes it safe.
 
 ## 12. Known rough edges
 
-**`npm install`, not `npm ci`, in the image.** `package-lock.json` was
-generated on macOS and pins `@anthropic-ai/claude-agent-sdk-darwin-arm64` with
-an `"os": ["darwin"]` constraint, so `npm ci` on Linux refuses a lockfile
-whose optional set does not apply. The image therefore resolves dependencies
-rather than reproducing them exactly. The proper fix is regenerating the
-lockfile on Linux and committing it, which needs somebody in a position to do
-that.
+**`npm ci` in the image, since December 2026.** It was `npm install` while
+the lockfile pinned only macOS builds of the Agent SDK; the current lockfile
+lists every platform's build, so the image now installs exactly what is
+locked. If `npm ci` ever refuses the lockfile again, regenerate it rather than
+going back to `npm install`.
 
 **The toolchain image is built on first use if absent**, inside the build
 timeout, and it is 607 MB. Pre-pull or pre-build it so the first forge is not

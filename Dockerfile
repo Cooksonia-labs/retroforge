@@ -89,18 +89,18 @@ WORKDIR /srv/retroforge
 
 # Dependencies first, so a code change does not re-resolve the tree.
 #
-# `npm install --omit=dev` rather than `npm ci`, deliberately and with a cost.
-# package-lock.json was generated on macOS and pins
-# @anthropic-ai/claude-agent-sdk-darwin-arm64 and -darwin-x64 with
-# "os": ["darwin"] constraints, so `npm ci` on linux/amd64 refuses to honour a
-# lockfile whose optional set does not apply. The cost is that this resolves
-# rather than reproduces; DEPLOY.md says so, and regenerating the lockfile on
-# Linux is the proper fix whenever somebody is in a position to commit it.
+# `npm ci`, so the image installs exactly what package-lock.json pins. This
+# was `npm install` until December 2026, because an older lockfile pinned
+# only the darwin builds of @anthropic-ai/claude-agent-sdk and `npm ci` on
+# Linux refused it. The current lockfile lists all eight platform builds as
+# optional dependencies, and `npm ci --omit=dev` was measured to succeed on
+# linux/x64 with npm 10 (the major this base image ships) -- so the image now
+# reproduces the tree rather than re-resolving it.
 COPY package.json package-lock.json ./
 # The cache is cleaned in the SAME layer, or it stays in the image: measured
 # at 490 MB for the layer against 333 MB of node_modules, so ~150 MB of it was
 # npm's download cache that nothing at runtime reads.
-RUN npm install --omit=dev --no-audit --no-fund \
+RUN npm ci --omit=dev --no-audit --no-fund \
     && npm cache clean --force
 
 # Then the code. games/ and dist/ are deliberately absent -- see

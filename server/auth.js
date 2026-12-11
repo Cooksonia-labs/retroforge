@@ -346,6 +346,9 @@ export function createAuth({
      * an auth hole ships to production. index.js builds the real one.
      */
     tokens = null,
+    /* Whether this server can build games at all; see createApp. Reported
+     * by GET /api/me so a page can say so before anybody types a prompt. */
+    buildsAvailable = true,
 } = {}) {
     const configured = Boolean(sessions && provider);
     /*
@@ -496,6 +499,7 @@ export function createAuth({
                  * server. */
                 via: who.via,
                 scopes: who.scopes,
+                buildsAvailable,
             });
         });
 

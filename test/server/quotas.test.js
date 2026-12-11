@@ -561,8 +561,8 @@ test('a level that is not one of the three is refused by name',
 
 test('an unowned game says so rather than claiming it belongs to somebody else',
     { skip: !expressAvailable }, async () => {
-        /* games/pong-but-the-paddles-are-sharks, the only committed game: no
-         * record, so nothing to hold an owner. "You do not own this" would be
+        /* Like games/pong-but-the-paddles-are-sharks, once the only committed
+         * game (removed in December 2026): no record, so nothing to hold an owner. "You do not own this" would be
          * misleading when the truth is that nobody does. */
         const repoRoot = scratch();
         writeGame(repoRoot, 'ancient-game', { record: false });

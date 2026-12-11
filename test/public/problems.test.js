@@ -2,9 +2,10 @@
  * problems.test.js -- the Problems panel's parser, against real output.
  *
  * THE FIXTURE IS READ OFF DISK, NOT TRANSCRIBED. The failing build it parses
- * is games/pong-but-the-paddles-are-sharks/forge-log.md, which is committed
- * to this repository, so the test cannot drift from the format the toolchain
- * actually prints. A parser verified against a copy of the output that was
+ * is test/fixtures/failed-wii-build-forge-log.md -- the real forge log of
+ * games/pong-but-the-paddles-are-sharks, kept byte for byte when that game
+ * left the repository -- so the test cannot drift from the format the
+ * toolchain actually prints. A parser verified against a copy of the output that was
  * pasted into the test is verified against the author's memory of it.
  *
  * AND THERE IS A NEGATIVE CONTROL, because the easiest way to write this
@@ -26,7 +27,7 @@ import {
 } from '../../public/problems.js';
 
 const REAL_LOG = readFileSync(fileURLToPath(new URL(
-    '../../games/pong-but-the-paddles-are-sharks/forge-log.md', import.meta.url,
+    '../fixtures/failed-wii-build-forge-log.md', import.meta.url,
 )), 'utf8');
 
 /* ------------------------------------------------ against the real build */

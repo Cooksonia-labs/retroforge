@@ -205,6 +205,9 @@ writes: the game's own files plus the shared engine it compiles against, flatten
 `source/` so `toolchain/build.sh` and `forge build` both work on it anywhere, not only
 inside a checkout.
 
+A transcript recorded while `pong-but-the-paddles-are-sharks` was still in the repository
+(it was removed in December 2026); any C game gives the same shape:
+
 ```
 $ forge open pong-but-the-paddles-are-sharks
 pong-but-the-paddles-are-sharks: 46 files -> /tmp/pong-but-the-paddles-are-sharks

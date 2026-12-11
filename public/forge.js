@@ -13,8 +13,31 @@ import { wireInstallToCard } from './install-card-view.js';
 import { DEFAULT_TARGET, TARGETS, installNote, templateSupports } from './install.js';
 import { appendLogLine } from './logview.js';
 import { explainFailure } from './failure.js';
+import { loadMe } from './auth.js';
 
 initChrome();
+
+/*
+ * A server with no toolchain (QUOVEL_BUILDS=off, e.g. on Railway) says so in
+ * GET /api/me. Say it here, before somebody types a prompt and waits for a
+ * 501 -- and keep the rest of the page, because the gallery still works.
+ * `=== false` on purpose: an older server that does not send the field can
+ * still build.
+ */
+loadMe().then((me) => {
+    if (me.buildsAvailable !== false) {
+        return;
+    }
+    els.go.disabled = true;
+    els.prompt.disabled = true;
+    const note = document.createElement('p');
+    note.className = 'meta';
+    note.id = 'builds-off';
+    note.setAttribute('role', 'status');
+    note.textContent = 'This server cannot build new games. You can still play and '
+        + 'download every game in the gallery.';
+    els.prompt.closest('section')?.querySelector('.lede')?.after(note);
+});
 
 /*
  * The stages, and how a log line is recognised as reaching one.

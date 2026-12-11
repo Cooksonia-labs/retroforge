@@ -35,6 +35,9 @@ found and the download button does not appear.
 
 1. Decide where the public site actually runs, and say so — ideally by adding a
    line to `docs/DEPLOY.md`, so the next session does not have to ask again.
+   **December 2026: Railway, in site-only mode** (`docs/DEPLOY.md` §13). There
+   the zips go in `/data/dist/` on the service's volume, and the screenshots in
+   `/data/games/slack-water/preview/`.
 2. Merge this branch's chain into `main` (see the PR bodies for the order).
 3. Get the three zips. **The easiest route is the `Demo downloads` workflow**
    (`.github/workflows/demo-build.yml`): run it from the Actions tab and

@@ -870,6 +870,24 @@ child process inherits. Four rules that are not up for re-deciding:
 - **A child process gets `childEnv()`, never `process.env`.** Keep the token key only for a
   child that decrypts a connection itself.
 
+## Railway: the site without builds (December 2026)
+
+**BELOW the first `---`, like the blocks above it, and for their reason.**
+Read **`docs/DEPLOY.md` section 13** before touching `railway.json`,
+`deploy/railway-start.sh`, `/healthz` or `QUOVEL_BUILDS`. Three rules:
+
+- **Railway has no Docker, so it cannot build.** `QUOVEL_BUILDS=off` makes
+  `BUILD_ROUTES` in `server/app.js` answer 501 `not_configured`. A new route
+  that starts a build must be added to that list and to
+  `test/server/railway.test.js`, or it will queue a build that can only fail.
+- **The data lives on ONE volume, through symlinks.** `games/`, `state/`,
+  `workspace/` and `dist/` are links onto it, made by the start script, which
+  refuses to start with no volume. A new directory the server writes at
+  runtime must be added to that script's list, or it is wiped on every deploy.
+- **`/healthz` is mounted before the host guard on purpose** (Railway's
+  checker sends `Host: healthcheck.railway.app`). It must keep returning one
+  word and nothing else.
+
 ## Anything blocked on Linden goes in `docs/followups/` as a doc
 
 **If a session ends with something outstanding that only Linden can do, it is a

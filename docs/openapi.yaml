@@ -880,7 +880,7 @@ paths:
         is the distinction `forge login` verifies a fresh token against.
       responses:
         "200":
-          description: "user, via, scopes and signInAvailable."
+          description: "user, via, scopes, signInAvailable and buildsAvailable (false on a server with QUOVEL_BUILDS=off, where every build route answers 501 not_configured)."
         "401":
           description: "A token code."
 

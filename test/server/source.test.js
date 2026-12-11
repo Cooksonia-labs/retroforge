@@ -30,7 +30,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
-    copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync,
+    copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -208,14 +208,24 @@ test('build artefacts are skipped at any depth', () => {
     assert.deepEqual(paths, ['source/main.c']);
 });
 
-test('the real committed game yields a complete, engine-bearing tree', () => {
+test('a game copied from a shipped template yields a complete, engine-bearing tree', () => {
     /*
-     * Against the checkout rather than a fixture, because the fixtures above
-     * describe shapes I chose and this describes the one real forged game --
-     * the case the feature actually has to serve.
+     * Against the real templates rather than a hand-written fixture, because
+     * the fixtures above describe shapes I chose and this describes what a
+     * forge run actually starts from. Until December 2026 this read the one
+     * committed C game, games/pong-but-the-paddles-are-sharks; that game left
+     * the repository (it had no build record, so its page offered nothing to
+     * download), and a forged game is a copy of templates/top-down with its
+     * TARGET renamed -- so a copy of templates/top-down is the same tree.
      */
-    const slug = 'pong-but-the-paddles-are-sharks';
-    const files = collectSource({ repoRoot: REPO, slug });
+    const slug = 'a-game-from-the-top-down-template';
+    const root = scratch('template-game');
+    cpSync(join(REPO, 'templates'), join(root, 'templates'), {
+        recursive: true,
+        filter: (from) => !/[\\/](build|icon\.png|[^\\/]+\.(dol|elf))$/.test(from),
+    });
+    cpSync(join(root, 'templates', 'top-down'), join(root, 'games', slug), { recursive: true });
+    const files = collectSource({ repoRoot: root, slug });
     const own = files.filter((file) => !file.shared);
     const engine = files.filter((file) => file.shared);
 

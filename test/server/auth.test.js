@@ -479,11 +479,15 @@ test('/api/me says who you are and whether signing in is even possible',
          * print back what a terminal is actually allowed to do. Still
          * deepEqual rather than a field-by-field check: this body is a
          * contract two clients read, and a field appearing in it by accident
-         * is exactly what that catches. */
+         * is exactly what that catches.
+         *
+         * `buildsAvailable` joined in December 2026 (QUOVEL_BUILDS=off, for
+         * Railway), so a page can grey out the forge before anybody types. */
         const configured = await serveAuth();
         assert.deepEqual(await (await configured.go('/api/me')).json(),
             {
                 user: null, signInAvailable: true, via: 'session', scopes: [],
+                buildsAvailable: true,
             });
 
         const solo = await serveAuth({ configured: false });
@@ -496,6 +500,7 @@ test('/api/me says who you are and whether signing in is even possible',
                 via: 'local',
                 /* Full authority. A scope narrows a token, not a person. */
                 scopes: ['forge', 'build', 'publish'],
+                buildsAvailable: true,
             });
     });
 

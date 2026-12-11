@@ -166,8 +166,9 @@ test('a failed game offers no download even though it has a .dol', () => {
 });
 
 test('no record but a finished log is a game older than the record format', () => {
-    /* games/pong-but-the-paddles-are-sharks is exactly this: forged before
-     * Prompt 18, log says FORGED, no game.json. It is not broken. */
+    /* games/pong-but-the-paddles-are-sharks was exactly this (removed from the
+     * repository in December 2026): forged before Prompt 18, log says FORGED,
+     * no game.json. A game like it on an older server is not broken. */
     const root = scratch();
     makeGame(root, 'legacy-game', { log: FINISHED_LOG });
     assert.equal(statusOf(root, 'legacy-game'), STATUS_NO_RECORD);

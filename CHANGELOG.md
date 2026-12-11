@@ -2,6 +2,12 @@
 
 Three lines per prompt, newest first.
 
+## December 2026 — Railway, and the audit's fixes
+
+- **Ready for Railway, site only.** Railway gives a service no Docker, so it cannot build: `QUOVEL_BUILDS=off` makes every build route answer `501 not_configured` and greys out the home page's prompt; `railway.json` + `deploy/railway-start.sh` put `games/`, `state/`, `workspace/` and `dist/` on the one volume (and refuse to start without it); `GET /healthz` answers Railway's checker past the host guard. `docs/DEPLOY.md` §13 is the walkthrough; `test/server/railway.test.js` pins it.
+- **The dead-end game is gone.** `games/pong-but-the-paddles-are-sharks` had no build record, so its page offered nothing to download. Its real failed-build log stays as `test/fixtures/failed-wii-build-forge-log.md`; `source.test.js` and smoke stage 11 now build their C game from `templates/top-down` -- stage 11 used to SKIP without pong, a silent pass on the required gate.
+- **Smaller findings.** `perf.test.js`'s twelve toolchain-gated tests now FAIL in CI instead of skipping, and locally the skip names the macOS SDK/linker mismatch (`docs/BUILDING.md`); `pointer-lock` dropped from the play iframe's `allow` (not a Permissions-Policy feature); followup 006 says what is actually left -- the routes job no longer skips, it is just not required. The server image now uses `npm ci`: the lockfile lists every platform's Agent SDK build, so the old macOS-only reason for `npm install` is gone.
+
 ## Prompt 56 — closing Quovel as a public portfolio project
 
 - **A front page, a licence and a status.** `README.md` is now what Quovel is: what it does, what is tested, what has never been verified, how to run it, and that it is finished and not actively maintained. MIT `LICENSE` and `THIRD_PARTY_NOTICES.md` beside it; the old front page -- a by-hand Wii build guide -- moves to `docs/BUILDING.md` with its history, and `test/mcp/forge-mcp.test.js` follows it there. `docs/followups/` is reframed as what would come next if the project reopened, and gains the item nothing covered: 016, the hardware playtest, because zero games built here have ever run on a console.

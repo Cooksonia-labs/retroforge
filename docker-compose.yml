@@ -30,13 +30,11 @@ services:
     #    /srv/retroforge is what makes that true. A named volume has no host
     #    path to speak of and the inner mount would resolve to nothing.
     #
-    # 2. THE COMMITTED GAME. games/ is TRACKED -- 21 files, the
-    #    pong-but-the-paddles-are-sharks directory -- so it is both source and
-    #    the runtime database. A named volume mounted over games/ starts empty
-    #    and hides it, which would be the first time anything here removed a
-    #    game from the gallery. That game is not incidental: it is the
-    #    recordless one every legacy-visibility decision was reasoned from,
-    #    and test/forge/surprise.test.js leans on it being there.
+    # 2. THE COMMITTED GAME. games/ is TRACKED -- the slack-water directory
+    #    -- so it is both source and the runtime database. A named volume
+    #    mounted over games/ starts empty and hides it. (Railway cannot do a
+    #    bind mount at all; see deploy/railway-start.sh for how it seeds its volume
+    #    from the image instead.)
     #
     # The deployment directory IS the checkout, which is also what makes the
     # backup story in DEPLOY.md a plain rsync of games/.

@@ -157,18 +157,52 @@ wantnot "an unrelated sibling does not mount the parent" "$argv" "-v $other:/gam
 # The case that existed before any of this, asserted so the new branch cannot
 # have captured it. templates/top-down is a real game in this repo.
 argv="$(capture "$REPO_ROOT/templates/top-down")"
-want "in-repo: the repo root is mounted read-only" "$argv" "-v $REPO_ROOT:/work:ro"
+want "in-repo: templates/ is mounted read-only at its own path" \
+    "$argv" "-v $REPO_ROOT/templates:/work/templates:ro"
 want "in-repo: the game is writable at its own path" \
     "$argv" "-v $REPO_ROOT/templates/top-down:/work/templates/top-down"
 want "in-repo: the workdir is the game's path in the repo" \
     "$argv" "-w /work/templates/top-down"
 wantnot "in-repo: /game is not used at all" "$argv" ":/game"
 
-# ----------------------------------------------------------------- verdict
+# THE CHECKOUT ITSELF IS NEVER MOUNTED (December 2026 security review). On a
+# server the checkout is the deployment directory: .env, state/ and every
+# user's clone under workspace/. A build's Makefile is the user's own, and its
+# log is theirs to read, so a mount of the root was every secret on the server.
+wantnot "in-repo: the repository root is NOT mounted" "$argv" "-v $REPO_ROOT:/work"
+wantnot "in-repo: .env is not reachable" "$argv" "/work/.env"
+wantnot "in-repo: state/ is not reachable" "$argv" "/work/state"
+wantnot "in-repo: workspace/ is not reachable" "$argv" "/work/workspace:"
 
-# A zero means the captures stopped working and this run proved nothing --
-# check-doc-references.sh's rule, and it matters more here than usual because
-# every assertion is a substring search over text that could be empty.
+# A per-console tree of a forged game reads ../source, so its game ROOT is
+# mounted read-only -- and nothing else under games/. Made inside the checkout,
+# because the in-repo shape is decided by the path; removed again on exit.
+probe="$REPO_ROOT/games/zz-check-build-mounts-$$"
+cleanup_probe() {
+    rm -rf "$probe" "$REPO_ROOT/workspace/builds/zz-check-build-mounts-$$"
+    # Only if now empty: on a server these hold real builds and stay.
+    rmdir "$REPO_ROOT/workspace/builds" "$REPO_ROOT/workspace" 2>/dev/null || true
+}
+trap 'cleanup_probe; rm -rf "$work"' EXIT
+make_game "$probe/gba"
+mkdir -p "$probe/source"
+argv="$(capture "$probe/gba")"
+want "tree: the game root is mounted read-only" "$argv" "-v $probe:/work/games/${probe##*/}:ro"
+want "tree: the tree is writable on top" "$argv" "-v $probe/gba:/work/games/${probe##*/}/gba"
+wantnot "tree: the rest of games/ is not mounted" "$argv" "-v $REPO_ROOT/games:/work/games"
+
+# A staged upload lives under workspace/builds/<owner>/<id>/<id> with its
+# common/ sibling, so its own directory is mounted read-only -- not workspace/.
+upload="$REPO_ROOT/workspace/builds/zz-check-build-mounts-$$/build_0/build_0"
+make_game "$upload"
+mkdir -p "$(dirname "$upload")/common"
+argv="$(capture "$upload")"
+want "upload: its own directory is mounted read-only" \
+    "$argv" "-v $(dirname "$upload"):/work/workspace/builds/zz-check-build-mounts-$$/build_0:ro"
+want "upload: the project is writable on top" \
+    "$argv" "-v $upload:/work/workspace/builds/zz-check-build-mounts-$$/build_0/build_0"
+wantnot "upload: workspace/ itself is not mounted" "$argv" "-v $REPO_ROOT/workspace:/work/workspace"
+
 if [[ "$checks" -lt 12 ]]; then
     fail "only $checks checks ran; this gate proves nothing"
 fi
@@ -177,4 +211,4 @@ if [[ "$problems" -gt 0 ]]; then
     printf 'check-build-mounts.sh: %d check(s), %d problem(s)\n' "$checks" "$problems" >&2
     exit 1
 fi
-printf 'check-build-mounts.sh: %d checks, 3 mount shapes -- all as expected\n' "$checks"
+printf 'check-build-mounts.sh: %d checks, 5 mount shapes -- all as expected\n' "$checks"

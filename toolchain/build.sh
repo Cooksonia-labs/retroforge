@@ -354,8 +354,55 @@ trap 'rm -f "$log"' EXIT
 # different bug for every Docker version.
 case "$game_dir" in
     "$REPO_ROOT"/*)
+        # IN-REPO: AN ALLOW-LIST OF WHAT A BUILD READS, NEVER THE WHOLE CHECKOUT.
+        #
+        # This mounted "$REPO_ROOT":/work:ro until the December 2026 security
+        # review -- and on a server the checkout IS the deployment directory,
+        # so /work held .env (the session secret, the token key, the house
+        # API key), state/ (every user's encrypted GitHub token and stored
+        # key) and workspace/ (every user's clones). The Makefile that runs
+        # here is the user's own for a repository build, and is written from
+        # a stranger's prompt for a forged game; with no network it still
+        # had the build LOG, which its owner reads. `cat /work/.env` in a
+        # Makefile, or `#include "/work/.env"` in a C file the compiler then
+        # quotes, was every secret on the server.
+        #
+        # So only what a build is measured to reach is mounted, each at the
+        # path it has always had under /work, so every relative path in every
+        # Makefile still resolves:
+        #   templates/, templates-*/   read-only: the shared engine and the
+        #                              shared game logic (../../templates,
+        #                              ../../../templates, RF_REPO)
+        #   the game's own root        read-only, for a per-console tree
+        #                              games/<slug>/<tree> (../source)
+        #   an upload's own directory  read-only, when it carries the
+        #                              common/ or templates/ sibling a staged
+        #                              upload has (the out-of-repo rule below)
+        #   the game directory         writable, on top
+        # A path that needs anything else now fails to compile -- loudly, as a
+        # missing file -- rather than reading what it should not.
         workdir="/work/${game_dir#"$REPO_ROOT"/}"
-        mount_args=(-v "$REPO_ROOT":/work:ro -v "$game_dir":"$workdir")
+        mount_args=()
+        ro_mounted=()
+        mount_ro() {
+            local dir="$1" seen
+            for seen in "${ro_mounted[@]+"${ro_mounted[@]}"}"; do
+                [[ "$dir" == "$seen" || "$dir" == "$seen"/* ]] && return 0
+            done
+            ro_mounted+=("$dir")
+            mount_args+=(-v "$dir":"/work/${dir#"$REPO_ROOT"/}":ro)
+        }
+        for shared in "$REPO_ROOT"/templates "$REPO_ROOT"/templates-*; do
+            [[ -d "$shared" ]] && mount_ro "$shared"
+        done
+        game_parent="$(dirname "$game_dir")"
+        if [[ "$(basename "$(dirname "$game_parent")")" == games ]]; then
+            mount_ro "$game_parent"
+        elif [[ "$game_parent" != "$REPO_ROOT" \
+                && ( -d "$game_parent/common" || -d "$game_parent/templates" ) ]]; then
+            mount_ro "$game_parent"
+        fi
+        mount_args+=(-v "$game_dir":"$workdir")
         ;;
     *)
         # `../common` is the devkitPPC trees' shared layer; `../templates` is

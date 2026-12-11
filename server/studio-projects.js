@@ -78,7 +78,7 @@ export function listStudioProjects({ repoRoot, owner }) {
     return found.sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')));
 }
 
-function safeMtime(path) {
+export function safeMtime(path) {
     try {
         return statSync(path).mtime.toISOString();
     } catch {

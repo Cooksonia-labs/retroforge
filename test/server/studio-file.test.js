@@ -501,3 +501,30 @@ test('saving into .git/ is refused, and the command it names never runs', { skip
     assert.equal(readFileSync(join(clone, '.git', 'config'), 'utf8'), config, '.git/config was changed');
     assert.throws(() => readFileSync(marker), 'the command in core.fsmonitor ran');
 });
+
+/* --------------------------------------------- the last session's log */
+
+/*
+ * GET /api/studio/log called safeMtime(), which studio.js never imported, so
+ * the route threw a ReferenceError -- but only when a log EXISTS, which is the
+ * one case it exists to serve. No test reached it. Found by a lint pass in
+ * the December 2026 review.
+ */
+test('the last session\'s log is served once there is one', { skip: !ready }, async () => {
+    const { root, clone } = workspace();
+    const base = await serve(root);
+    const at = (path) => fetch(`${base}/api/v1/studio/log?repo=${encodeURIComponent(REPO)}`).then(async (r) => ({
+        status: r.status, body: await r.json(),
+    }));
+
+    const none = await at();
+    assert.equal(none.status, 200, JSON.stringify(none.body));
+    assert.equal(none.body.exists, false);
+
+    writeFileSync(`${clone}.task-log.md`, '# Task log\n\nline one\nline two\n');
+    const some = await at();
+    assert.equal(some.status, 200, JSON.stringify(some.body));
+    assert.equal(some.body.exists, true);
+    assert.ok(some.body.lines.includes('line two'));
+    assert.match(some.body.modifiedAt, /^\d{4}-\d\d-\d\dT/);
+});

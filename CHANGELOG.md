@@ -2,6 +2,12 @@
 
 Three lines per prompt, newest first.
 
+## December 2026 — one VPS is the main deployment, and a security and bug review
+
+- **DigitalOcean, step by step.** `docs/DEPLOY.md` §0 walks a beginner from an SSH key to a running site on one 8 GB droplet; Railway (§13) stays as a site-only fallback. `scripts/prebuild-images.sh` builds every console's image once before the site opens (the Dreamcast one alone is about an hour), and `test/scripts/prebuild-images.test.js` keeps its tags equal to the ones `build.sh`, `build-godot.sh` and `verify.sh` look for.
+- **`docker-compose.yml` named the old `retroforge/wii-toolchain:dev` image**, so a server built the Wii/GameCube toolchain a second time under a name nothing else uses; it is `retroforge/toolchain:dev` now.
+- **The review found two critical holes and fixed both**, with the attacks as tests: a Studio save into `.git/config` ran any command on the server (the jail now refuses `.git`, and Quovel's git ignores a repository's fsmonitor and hooks), and an in-repo build mounted the whole checkout, so a Makefile could print `.env` into its own log (now an allow-list of `templates*/` and the game). Also: repository builds shared `dist/<repo name>` across users, a `$` in a title or description was read as a replacement pattern, the 429 code was undocumented, and the Studio log route crashed whenever there was a log. `docs/SECURITY.md` rows 11-13.
+
 ## December 2026 — Railway, and the audit's fixes
 
 - **Ready for Railway, site only.** Railway gives a service no Docker, so it cannot build: `QUOVEL_BUILDS=off` makes every build route answer `501 not_configured` and greys out the home page's prompt; `railway.json` + `deploy/railway-start.sh` put `games/`, `state/`, `workspace/` and `dist/` on the one volume (and refuse to start without it); `GET /healthz` answers Railway's checker past the host guard. `docs/DEPLOY.md` §13 is the walkthrough; `test/server/railway.test.js` pins it.

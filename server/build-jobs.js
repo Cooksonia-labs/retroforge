@@ -109,6 +109,20 @@ export const sourceDir = (repoRoot, owner, id) => join(
 /** Where build.sh leaves what it produced: dist/<basename of the source dir>. */
 export const outputDir = (repoRoot, id) => join(repoRoot, 'dist', id);
 
+/*
+ * A REPOSITORY build writes to dist/<build id>, never dist/<repository name>.
+ *
+ * toolchain/build.sh names its output directory after the directory it
+ * compiles, and for a clone that is the repository's name -- shared by every
+ * user whose repo is called `my-game`. So one user's finished build page
+ * listed, and served, whatever the last same-named build left there: another
+ * user's binary, as their own (December 2026 security review). build.sh now
+ * takes RETROFORGE_OUT_NAME for the directory alone, and every repository
+ * build passes its id -- the same dist/<id> an uploaded build already uses,
+ * which the reclaimer below already cleans up.
+ */
+export const outEnv = (env, outName) => (outName ? { ...env, RETROFORGE_OUT_NAME: outName } : env);
+
 /** Where the log goes. A SIBLING of the source tree, never inside it. */
 export const logFor = (repoRoot, owner, id) => join(
     repoRoot, BUILDS_DIR, ownerDir(owner), `${id}.${BUILD_LOG}`,
@@ -411,13 +425,13 @@ function spawnWithLog({ repoRoot, argv, log, header, env = childEnv(process.env,
  * with the spawn injected in the tests. Said plainly rather than implied by a
  * green suite.
  */
-export function defaultSpawnRepoBuild({ repoRoot, repo, owner, target, log }) {
+export function defaultSpawnRepoBuild({ repoRoot, repo, owner, target, log, outName = null }) {
     return spawnWithLog({
         repoRoot,
         argv: repoBuildArgv({ repo, owner, target }),
         log,
         /* Clones a connected repository, so it decrypts the connection. */
-        env: childEnv(process.env, { modelKeys: false, tokenKey: true }),
+        env: outEnv(childEnv(process.env, { modelKeys: false, tokenKey: true }), outName),
         header: `# Build log\n\n- **Started:** ${new Date().toISOString()}\n`
             + `- **Repository:** ${repo}\n`
             + `- **Target:** ${target ?? 'detected from the project'}\n\n`,
@@ -427,11 +441,12 @@ export function defaultSpawnRepoBuild({ repoRoot, repo, owner, target, log }) {
 /**
  * Spawns `node forge/cli.js import <dir>` with its output going to the log.
  */
-export function defaultSpawnBuild({ repoRoot, dir, target, log, project = null }) {
+export function defaultSpawnBuild({ repoRoot, dir, target, log, project = null, outName = null }) {
     return spawnWithLog({
         repoRoot,
         argv: buildArgv({ dir, target, project }),
         log,
+        env: outEnv(childEnv(process.env, { modelKeys: false }), outName),
         /*
          * The log is TRUNCATED at the start rather than appended to. A build
          * id is random so a collision is not reachable, and createTail

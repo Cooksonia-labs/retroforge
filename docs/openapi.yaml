@@ -1268,6 +1268,7 @@ x-forge-error-codes:
   slug_taken: "That name is taken, or its record cannot be read."
   queue_full: "The queue is full. Try again shortly."
   stream_busy: "Too many log streams are open. Try again shortly."
+  rate_limited: "Too many requests of this kind from you. Retry-After says when."
   free_tier_exhausted: "Your free runs for today. Resets at midnight UTC."
   free_tier_paused: "The instance hit its monthly cap. Bring your own key, or wait."
   stored_games_limit: "You are at your stored-games limit. Delete one."

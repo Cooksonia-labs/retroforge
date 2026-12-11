@@ -193,3 +193,45 @@ test('the refusal says where it resolved to and what the limits are', () => {
         assert.match(error.message, /relative to the game directory/);
     }
 });
+
+/* ------------------------------------------------------------- .git/ */
+
+/*
+ * December 2026 security review: a write into .git/config was code
+ * execution, because the next git command runs whatever core.fsmonitor names.
+ * Every spelling of "inside .git" is refused, for reads as well as writes,
+ * and the ordinary neighbours of .git still resolve.
+ */
+test('nothing inside a .git directory resolves, however it is spelled', () => {
+    const { game } = gameDir();
+    mkdirSync(join(game, '.git', 'hooks'), { recursive: true });
+    writeFileSync(join(game, '.git', 'config'), '[core]\n');
+    mkdirSync(join(game, 'vendor', 'lib', '.git'), { recursive: true });
+
+    for (const path of [
+        '.git', '.git/config', './.git/config', 'source/../.git/config',
+        '.git/hooks/pre-commit', '.GIT/config', '.Git',
+        'vendor/lib/.git/config', join(game, '.git', 'config'),
+    ]) {
+        assert.throws(() => resolveInside(game, path), /inside a \.git directory/, path);
+    }
+});
+
+test('a symlink into .git is caught after it is followed', () => {
+    /* A link committed to a repository is followed by canonicalise -- so the
+     * check has to look at where the path LANDS, not how it was spelled. */
+    const { game } = gameDir();
+    mkdirSync(join(game, '.git'), { recursive: true });
+    writeFileSync(join(game, '.git', 'config'), '[core]\n');
+    symlinkSync(join(game, '.git', 'config'), join(game, 'notes.txt'));
+    symlinkSync(join(game, '.git'), join(game, 'meta'));
+    assert.throws(() => resolveInside(game, 'notes.txt'), /inside a \.git directory/);
+    assert.throws(() => resolveInside(game, 'meta/config'), /inside a \.git directory/);
+});
+
+test('names that merely start with .git still resolve', () => {
+    const { game } = gameDir();
+    for (const path of ['.gitignore', '.gitattributes', '.github/workflows/ci.yml', 'docs/.gitkeep', 'my.git']) {
+        assert.equal(resolveInside(game, path), join(game, path), path);
+    }
+});

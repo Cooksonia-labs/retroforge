@@ -32,6 +32,7 @@ import {
     mkdirSync,
     mkdtempSync,
     readdirSync,
+    readFileSync,
     rmSync,
     writeFileSync,
 } from 'node:fs';
@@ -728,7 +729,23 @@ test('repo: the argv is `forge import <repo> --owner --no-plan`',
             repoBuildArgv({ repo: spawned[0].repo, owner: spawned[0].owner }),
             ['forge/cli.js', 'import', 'octocat/hello-world', '--owner', ALICE, '--no-plan'],
         );
+        /* Its output goes to dist/<build id>, not dist/hello-world: a repo
+         * name is not unique across users (December 2026 security review). */
+        assert.equal(spawned[0].outName, body.id);
     });
+
+test('repo builds name their output directory after the build, through the environment', async () => {
+    const { outEnv } = await import('../../server/build-jobs.js');
+    const env = { PATH: '/bin' };
+    assert.equal(outEnv(env, null), env, 'no name, no change');
+    assert.deepEqual(outEnv(env, 'build_0123456789abcdef'),
+        { PATH: '/bin', RETROFORGE_OUT_NAME: 'build_0123456789abcdef' });
+    assert.equal(env.RETROFORGE_OUT_NAME, undefined, 'the caller\'s object is not mutated');
+    /* And build.sh reads exactly that variable for exactly that directory. */
+    const sh = readFileSync(new URL('../../toolchain/build.sh', import.meta.url), 'utf8');
+    assert.match(sh, /out_rel="dist\/\$out_name"/);
+    assert.match(sh, /out_name="\$RETROFORGE_OUT_NAME"/);
+});
 
 test('repo: --no-plan is in the argv, so a build does not open a pull request', () => {
     /*

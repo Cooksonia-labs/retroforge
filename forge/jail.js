@@ -92,7 +92,8 @@ export function resolveInside(roots, requested, { what = 'that path' } = {}) {
     const base = list[0];
     const candidate = canonicalise(isAbsolute(requested) ? requested : join(base, requested));
 
-    if (!list.some((root) => isInside(root, candidate))) {
+    const root = list.find((r) => isInside(r, candidate));
+    if (root === undefined) {
         throw new JailError(
             `${what} resolves to ${candidate}, which is outside the ` +
             `${list.length === 1 ? 'directory' : 'directories'} this tool may touch ` +
@@ -100,5 +101,38 @@ export function resolveInside(roots, requested, { what = 'that path' } = {}) {
             'nothing above it can be reached.',
         );
     }
+    if (insideGitDir(root, candidate)) {
+        throw new JailError(
+            `${what} is inside a .git directory. That holds the repository's own ` +
+            'configuration and history, which nothing here may read or write -- ' +
+            'only the files of the project itself.',
+        );
+    }
     return candidate;
+}
+
+/*
+ * THE .git RULE, AND WHY IT IS HERE RATHER THAN IN EACH ROUTE.
+ *
+ * Found in the December 2026 security review, as remote code execution.
+ * Studio's PUT /api/studio/file jailed its path to the clone, and .git/config
+ * is inside the clone -- so a signed-in stranger could write
+ * `[core] fsmonitor = "<any command>"` into it, and the commitAll that runs
+ * straight after every save is a git command, which runs that command. On the
+ * compose deployment the server holds the Docker socket: root on the host.
+ * The agent's write_file had the same hole, reachable by a prompt injected
+ * into a repository it was asked to work on.
+ *
+ * Every caller of resolveInside is a path an agent or a user named, and none
+ * has a reason to reach a repository's own metadata -- so the rule lives in
+ * the one function they all share, and a new caller gets it for nothing.
+ *
+ * Checked on the CANONICAL path, after symlinks: a committed symlink
+ * `notes -> .git/config` canonicalises into .git and is caught. Any segment,
+ * so a nested repository's .git is caught too. Case-insensitive, because on
+ * macOS's default filesystem `.GIT/config` IS `.git/config`.
+ */
+function insideGitDir(root, candidate) {
+    const rest = candidate === root ? '' : candidate.slice(root.length);
+    return rest.split(/[\\/]+/).some((part) => part.toLowerCase() === '.git');
 }

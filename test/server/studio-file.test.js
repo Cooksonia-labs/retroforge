@@ -466,3 +466,65 @@ test('both routes are reachable on the legacy base too', { skip: !ready }, async
     assert.equal(response.status, 200);
     assert.equal((await response.json()).content, '#define LIVES 3\n');
 });
+
+/* ------------------------------------- .git is not a file Studio can touch */
+
+/*
+ * A SAVE INTO .git/ WAS REMOTE CODE EXECUTION ON THE SERVER. Found in the
+ * December 2026 security review. The path was jailed to the clone, and
+ * .git/config is inside the clone -- so PUT path=.git/config wrote it, and
+ * the commitAll that runs straight after the save is a git command, which
+ * runs whatever `core.fsmonitor` names. On the compose deployment that
+ * process holds the Docker socket, so it was root on the host, for any
+ * stranger who signs in and connects a repository.
+ *
+ * The marker file is the proof: the command must never run.
+ */
+test('saving into .git/ is refused, and the command it names never runs', { skip: !ready }, async () => {
+    const { root, clone } = workspace();
+    const base = await serve(root);
+    const marker = join(root, 'PWNED');
+    const config = readFileSync(join(clone, '.git', 'config'), 'utf8');
+    const evil = `${config}[core]\n\tfsmonitor = "touch '${marker}'; false"\n`;
+
+    for (const path of ['.git/config', './.git/config', 'source/../.git/config', '.GIT/config', '.git']) {
+        const { status, body } = await put(base, { path, content: evil });
+        assert.equal(status, 400, `${path}: ${JSON.stringify(body)}`);
+        assert.match(body.error, /\.git/i, path);
+    }
+    /* And the read side: nothing under .git is offered to the editor either. */
+    assert.equal((await get(base, '.git/config')).status, 400);
+
+    /* A legitimate save still works afterwards, which runs git again. */
+    const ok = await put(base, { path: 'source/config.h', content: '#define LIVES 4\n' });
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    assert.equal(readFileSync(join(clone, '.git', 'config'), 'utf8'), config, '.git/config was changed');
+    assert.throws(() => readFileSync(marker), 'the command in core.fsmonitor ran');
+});
+
+/* --------------------------------------------- the last session's log */
+
+/*
+ * GET /api/studio/log called safeMtime(), which studio.js never imported, so
+ * the route threw a ReferenceError -- but only when a log EXISTS, which is the
+ * one case it exists to serve. No test reached it. Found by a lint pass in
+ * the December 2026 review.
+ */
+test('the last session\'s log is served once there is one', { skip: !ready }, async () => {
+    const { root, clone } = workspace();
+    const base = await serve(root);
+    const at = (path) => fetch(`${base}/api/v1/studio/log?repo=${encodeURIComponent(REPO)}`).then(async (r) => ({
+        status: r.status, body: await r.json(),
+    }));
+
+    const none = await at();
+    assert.equal(none.status, 200, JSON.stringify(none.body));
+    assert.equal(none.body.exists, false);
+
+    writeFileSync(`${clone}.task-log.md`, '# Task log\n\nline one\nline two\n');
+    const some = await at();
+    assert.equal(some.status, 200, JSON.stringify(some.body));
+    assert.equal(some.body.exists, true);
+    assert.ok(some.body.lines.includes('line two'));
+    assert.match(some.body.modifiedAt, /^\d{4}-\d\d-\d\dT/);
+});

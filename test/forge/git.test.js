@@ -384,3 +384,39 @@ test('stageable narrows to the paths it is given', () => {
     assert.deepEqual(stageable(repo.work, { paths: ['README.md'] }).all, ['README.md']);
     assert.deepEqual(stageable(repo.work).all.sort(), ['README.md', 'other.c']);
 });
+
+/*
+ * The second wall (December 2026 security review). forge/jail.js now refuses
+ * any write into .git/, but if a config or hook gets there some other way,
+ * the commands Quovel itself runs must still not execute it: forge/git.js
+ * passes `-c core.fsmonitor=false -c core.hooksPath=/dev/null`, which outrank
+ * every config file. The control proves the planted config is live -- plain
+ * git DOES run it -- so a pass below is not a config git simply ignored.
+ */
+test('a command planted in a clone\'s own config or hooks never runs through git()', async () => {
+    const { git: quovelGit } = await import('../../forge/git.js');
+    const dir = mkdtempSync(join(tmpdir(), 'retroforge-gitwall-'));
+    test.after(() => rmSync(dir, { recursive: true, force: true }));
+    const plain = (args) => execFileSync('git', args, {
+        cwd: dir,
+        encoding: 'utf8',
+        env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' },
+    });
+    plain(['init', '-q']);
+    plain(['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'i']);
+    const marker = join(dir, 'RAN');
+    writeFileSync(join(dir, '.git', 'config'),
+        `${readFileSync(join(dir, '.git', 'config'), 'utf8')}[core]\n\tfsmonitor = "touch '${marker}'; false"\n`);
+    mkdirSync(join(dir, '.git', 'hooks'), { recursive: true });
+    writeFileSync(join(dir, '.git', 'hooks', 'pre-commit'), `#!/bin/sh\ntouch '${marker}'\n`, { mode: 0o755 });
+    writeFileSync(join(dir, 'a.txt'), 'a\n');
+
+    quovelGit(['status', '--short'], { cwd: dir });
+    quovelGit(['add', 'a.txt'], { cwd: dir });
+    quovelGit(['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', 'commit', '-q', '-m', 'a'], { cwd: dir });
+    assert.throws(() => readFileSync(marker), 'a planted command ran through forge/git.js');
+
+    /* The control: the same repository, through plain git, does run it. */
+    try { plain(['status', '--short']); } catch { /* fsmonitor exits 1 by design */ }
+    assert.doesNotThrow(() => readFileSync(marker), 'control: the planted config was not live');
+});

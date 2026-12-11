@@ -183,3 +183,17 @@ test('an ok game with nothing written about it still says something true', () =>
     assert.doesNotMatch(text, /\bWii\b/,
         'an unfurl cannot know which console, so it must not claim one');
 });
+
+test('a title holding $\' $` or $& is written as text, not as a replacement pattern', () => {
+    /* December 2026 review: the <title> replacement was a STRING, so "$'"
+     * pasted the rest of the page into it. The title is a stranger's. */
+    const html = readFileSync(fileURLToPath(new URL('../../public/game.html', import.meta.url)), 'utf8');
+    for (const title of ["Grab $' it", 'Grab $` it', 'Grab $& it', 'Grab $1 it']) {
+        const out = injectUnfurl({
+            html, detail: { slug: 'a-game', title, status: 'ok' }, canonical: 'https://quovel.example/game.html?slug=a-game',
+        });
+        const inTitle = out.match(/<title>([^<]*)<\/title>/)[1];
+        assert.equal(inTitle, `${escapeHtml(title)} — Quovel`, title);
+        assert.equal(out.split('<title>').length, 2, `${title}: one <title> only`);
+    }
+});

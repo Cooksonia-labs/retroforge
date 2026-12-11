@@ -322,3 +322,25 @@ test('originOf normalises and refuses the opaque origin', () => {
     assert.equal(originOf('null'), null);
     assert.equal(originOf(''), null);
 });
+
+test('a rate-limited request answers with a code from server/codes.js', async () => {
+    /* December 2026 review: it said `rate-limited`, which no list held, so a
+     * client branching on codes could not recognise it. */
+    const { API_CODES, isApiCode } = await import('../../server/codes.js');
+    const limiter = createRateLimiter({ now: () => 0 });
+    const mw = limiter.limit('test', { max: 1, windowMs: 60_000 }, () => 'caller');
+    const res = {
+        headers: {}, statusCode: 0, body: null,
+        setHeader(k, v) { this.headers[k] = v; },
+        status(code) { this.statusCode = code; return this; },
+        json(body) { this.body = body; return this; },
+    };
+    let passed = 0;
+    mw({}, res, () => { passed += 1; });
+    mw({}, res, () => { passed += 1; });
+    assert.equal(passed, 1);
+    assert.equal(res.statusCode, 429);
+    assert.equal(res.body.code, API_CODES.RATE_LIMITED);
+    assert.ok(isApiCode(res.body.code));
+    assert.equal(res.headers['Retry-After'], '60');
+});

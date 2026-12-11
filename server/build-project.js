@@ -45,6 +45,7 @@ import { join } from 'node:path';
 
 import { TARGETS, readGameJson } from '../forge/game-json.js';
 import { gameDir, isValidSlug } from './games.js';
+import { outputDir } from './build-jobs.js';
 import { canChange, canReach, ownership } from './visibility.js';
 import { cloneFor } from './studio-clone.js';
 import { API_CODES } from './codes.js';
@@ -108,9 +109,15 @@ export function registerProjectBuildRoute({
                  * read time: `artifactsAt` is what the done event and the
                  * artefact route both resolve against.
                  */
-                artifactsAt: join(repoRoot, 'dist', resolved.name),
+                artifactsAt: resolved.clone ? outputDir(repoRoot, id) : join(repoRoot, 'dist', resolved.name),
                 spawn: () => spawnBuild({
-                    repoRoot, dir: resolved.dir, target: target ?? null, log,
+                    repoRoot,
+                    dir: resolved.dir,
+                    target: target ?? null,
+                    log,
+                    /* A clone's name is the repository's, which is not unique
+                     * across users; see outEnv in server/build-jobs.js. */
+                    outName: resolved.clone ? id : null,
                 }),
                 decide: buildVerdict,
             });
@@ -202,7 +209,7 @@ function resolveClone({ repoRoot, who, repo, res, fail }) {
             { code: API_CODES.BAD_REQUEST });
         return null;
     }
-    return { dir, name: String(repo).split('/')[1] };
+    return { dir, name: String(repo).split('/')[1], clone: true };
 }
 
 /**

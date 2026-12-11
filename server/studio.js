@@ -37,7 +37,9 @@ import {
     MAX_FILE_BYTES, StudioBranchError, StudioRequestError, cloneFor, refuseOutside,
     studioFile,
 } from './studio-clone.js';
-import { SESSION_MONTHS, listStudioProjects, studioSessions } from './studio-projects.js';
+import {
+    SESSION_MONTHS, listStudioProjects, safeMtime, studioSessions,
+} from './studio-projects.js';
 import { listProjectFiles } from '../forge/tools.js';
 import { createStudioStreamHandler } from './studio-stream.js';
 import { createStudioRunner, sessionLogPathFor } from './studio-runner.js';

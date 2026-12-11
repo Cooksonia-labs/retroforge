@@ -83,7 +83,13 @@ export function injectUnfurl({ html, detail, canonical }) {
     const description = unfurlDescription(detail);
 
     return html
-        .replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(title)}</title>`)
+        /*
+         * A FUNCTION, not a string, for the replacement -- like the two below.
+         * In a replacement STRING, $' $` and $& are patterns, and the title
+         * comes from a stranger's prompt: "Grab $' it" pasted the rest of the
+         * page into <title> (December 2026 review).
+         */
+        .replace(/<title>[^<]*<\/title>/, () => `<title>${escapeHtml(title)}</title>`)
         .replace(
             /(<meta (?:property="og:title"|name="twitter:title") content=")[^"]*(">)/g,
             (match, open, close) => `${open}${escapeAttr(title)}${close}`,

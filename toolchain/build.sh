@@ -156,6 +156,24 @@ if [[ "$(basename "$(dirname "$(dirname "$game_dir")")")" == games ]]; then
     game_name="$(basename "$(dirname "$game_dir")")"
 fi
 [[ -n "$game_name" ]] || die "could not derive a game name from: $game_arg"
+
+# RETROFORGE_OUT_NAME: the dist/ directory, when it must not be the game's name.
+#
+# dist/<game_name>/ is right for a forged game, whose slug is unique. It is
+# WRONG for a build of somebody's own repository, whose directory name is the
+# repository's name: two users with a repo called `my-game` wrote to the same
+# dist/my-game/, so one user's build page could hand over the other user's
+# binary as their own (found in the December 2026 security review). The server
+# therefore sets this to the build's own id for every repository build. It
+# renames the OUTPUT directory only -- the Makefile's TARGET and the artifact's
+# file name stay the game's name, because the project's own Makefile chose them.
+out_name="$game_name"
+if [[ -n "${RETROFORGE_OUT_NAME:-}" ]]; then
+    [[ "$RETROFORGE_OUT_NAME" =~ ^[A-Za-z0-9._-]+$ \
+        && "$RETROFORGE_OUT_NAME" != . && "$RETROFORGE_OUT_NAME" != .. ]] \
+        || die "RETROFORGE_OUT_NAME must be a plain directory name, got '$RETROFORGE_OUT_NAME'"
+    out_name="$RETROFORGE_OUT_NAME"
+fi
 # WHAT MAKES A DIRECTORY A GAME DEPENDS ON THE CONSOLE. devkitPPC builds are
 # a Makefile; PSn00bSDK builds are CMake. Checking the right one means a
 # missing file is reported as a missing file rather than as a build failure
@@ -336,8 +354,55 @@ trap 'rm -f "$log"' EXIT
 # different bug for every Docker version.
 case "$game_dir" in
     "$REPO_ROOT"/*)
+        # IN-REPO: AN ALLOW-LIST OF WHAT A BUILD READS, NEVER THE WHOLE CHECKOUT.
+        #
+        # This mounted "$REPO_ROOT":/work:ro until the December 2026 security
+        # review -- and on a server the checkout IS the deployment directory,
+        # so /work held .env (the session secret, the token key, the house
+        # API key), state/ (every user's encrypted GitHub token and stored
+        # key) and workspace/ (every user's clones). The Makefile that runs
+        # here is the user's own for a repository build, and is written from
+        # a stranger's prompt for a forged game; with no network it still
+        # had the build LOG, which its owner reads. `cat /work/.env` in a
+        # Makefile, or `#include "/work/.env"` in a C file the compiler then
+        # quotes, was every secret on the server.
+        #
+        # So only what a build is measured to reach is mounted, each at the
+        # path it has always had under /work, so every relative path in every
+        # Makefile still resolves:
+        #   templates/, templates-*/   read-only: the shared engine and the
+        #                              shared game logic (../../templates,
+        #                              ../../../templates, RF_REPO)
+        #   the game's own root        read-only, for a per-console tree
+        #                              games/<slug>/<tree> (../source)
+        #   an upload's own directory  read-only, when it carries the
+        #                              common/ or templates/ sibling a staged
+        #                              upload has (the out-of-repo rule below)
+        #   the game directory         writable, on top
+        # A path that needs anything else now fails to compile -- loudly, as a
+        # missing file -- rather than reading what it should not.
         workdir="/work/${game_dir#"$REPO_ROOT"/}"
-        mount_args=(-v "$REPO_ROOT":/work:ro -v "$game_dir":"$workdir")
+        mount_args=()
+        ro_mounted=()
+        mount_ro() {
+            local dir="$1" seen
+            for seen in "${ro_mounted[@]+"${ro_mounted[@]}"}"; do
+                [[ "$dir" == "$seen" || "$dir" == "$seen"/* ]] && return 0
+            done
+            ro_mounted+=("$dir")
+            mount_args+=(-v "$dir":"/work/${dir#"$REPO_ROOT"/}":ro)
+        }
+        for shared in "$REPO_ROOT"/templates "$REPO_ROOT"/templates-*; do
+            [[ -d "$shared" ]] && mount_ro "$shared"
+        done
+        game_parent="$(dirname "$game_dir")"
+        if [[ "$(basename "$(dirname "$game_parent")")" == games ]]; then
+            mount_ro "$game_parent"
+        elif [[ "$game_parent" != "$REPO_ROOT" \
+                && ( -d "$game_parent/common" || -d "$game_parent/templates" ) ]]; then
+            mount_ro "$game_parent"
+        fi
+        mount_args+=(-v "$game_dir":"$workdir")
         ;;
     *)
         # `../common` is the devkitPPC trees' shared layer; `../templates` is
@@ -511,9 +576,9 @@ echo "$target" >"$stamp"
 # The Wii keeps dist/<game>/boot.dol -- see the note at the top of this file
 # for why the default target's path is the one that does not move.
 if [[ "$target" == wii ]]; then
-    out_rel="dist/$game_name"
+    out_rel="dist/$out_name"
 else
-    out_rel="dist/$game_name/$target"
+    out_rel="dist/$out_name/$target"
 fi
 out_dir="$REPO_ROOT/$out_rel"
 mkdir -p "$out_dir"

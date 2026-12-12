@@ -487,17 +487,28 @@ test('every tool name in every set has a description, and no description is an o
     assert.deepEqual(Object.keys(TOOL_DESCRIPTIONS).sort(), everyName.sort());
 });
 
-test('the studio set is the game set plus record_note, and nothing else', () => {
+test('the studio set is the game set plus record_note and run_playtest, and nothing else', () => {
     /*
      * Derived rather than written out, so a tool added to TOOL_NAMES reaches
      * both pipelines. This asserts the derivation, which is the thing that
      * would silently stop being true if somebody replaced it with a literal.
      */
+    const STUDIO_ONLY = ['record_note', 'run_playtest'];
     assert.deepEqual(
-        STUDIO_TOOL_NAMES.filter((n) => n !== 'record_note'),
+        STUDIO_TOOL_NAMES.filter((n) => !STUDIO_ONLY.includes(n)),
         TOOL_NAMES,
     );
-    assert.equal(STUDIO_TOOL_NAMES.length, TOOL_NAMES.length + 1);
+    assert.equal(STUDIO_TOOL_NAMES.length, TOOL_NAMES.length + STUDIO_ONLY.length);
+    /* The game set never gets them: a forge has no next session to carry a
+     * note to, and builds consoles, not Godot games. */
+    for (const name of STUDIO_ONLY) {
+        assert.ok(!TOOL_NAMES.includes(name), `${name} leaked into the game set`);
+    }
+    /* Beside run_build (Prompt 57): both are how the agent checks its work. */
+    assert.equal(
+        STUDIO_TOOL_NAMES.indexOf('run_playtest'),
+        STUDIO_TOOL_NAMES.indexOf('run_build') + 1,
+    );
     /* Beside done, because both are things the agent does at the end. */
     assert.equal(
         STUDIO_TOOL_NAMES.indexOf('record_note'),

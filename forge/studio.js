@@ -96,6 +96,13 @@ export const DEFAULT_STUDIO_TIMEOUT_MS = 90 * 60 * 1000;
  * measurement, and the knob is FORGE_STUDIO_BUILDS.
  */
 export const DEFAULT_STUDIO_BUILDS = 6;
+/*
+ * Prompt 57: play-tests per session. More than builds, because a play-test of
+ * a stealth game is seconds and the loop it serves -- change, play, read, fix
+ * -- needs several turns to converge; still capped, because nothing else
+ * stops an agent that cannot fix a failure from playing forever.
+ */
+export const DEFAULT_STUDIO_PLAYTESTS = 8;
 
 const STUDIO_WORKER_PATH = fileURLToPath(new URL('./studio-worker.js', import.meta.url));
 
@@ -278,6 +285,7 @@ export async function studioSession({
     const maxUsd = numberOr(env.FORGE_STUDIO_MAX_USD, DEFAULT_STUDIO_MAX_USD);
     const timeoutMs = numberOr(env.FORGE_STUDIO_TIMEOUT_MS, DEFAULT_STUDIO_TIMEOUT_MS);
     const buildBudget = numberOr(env.FORGE_STUDIO_BUILDS, DEFAULT_STUDIO_BUILDS);
+    const playtestBudget = numberOr(env.FORGE_STUDIO_PLAYTESTS, DEFAULT_STUDIO_PLAYTESTS);
 
     const driveAgent = deps.runAgent ?? (({ cwd, repoRoot: root, instructions }) =>
         runClaudeViaSdk({
@@ -289,6 +297,7 @@ export async function studioSession({
              * THIS repository, the templates are already in the checkout. */
             readRoots: [],
             buildBudget,
+            playtestBudget,
             workerPath: STUDIO_WORKER_PATH,
             /* The studio prompt, not the game one. See STUDIO_PROMPT_PATH in
              * forge/exec.js for why they are separate files. */

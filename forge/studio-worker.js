@@ -24,6 +24,11 @@
  *   repository rather than of the request. Detected per CALL, because the
  *   agent can create the thing that makes a project detectable.
  *
+ *   run_playtest EXISTS HERE TOO (Prompt 57). It plays a Godot game headless
+ *   with its own self-test and reports what failed, which is the acceptance
+ *   line story mode writes into every milestone. Found per call, like the
+ *   toolchain, and it refuses without counting when there is no game.
+ *
  *   request_art is NOT WIRED, for the same reason it is not in a repo task:
  *   `art: null` is the supported shape and createTools turns it into a tool
  *   that refuses legibly.
@@ -41,6 +46,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { loadSdk, loadZod, runSdkQuery } from './agent-sdk.js';
 import { buildGame } from './exec.js';
 import { DESCRIBE_MILESTONE, STUDIO_TOOL_NAMES } from './tools.js';
+import { runPlaytest } from './playtest.js';
 import { detectToolchain } from './toolchain-detect.js';
 import { createSessionLog } from './session-log.js';
 
@@ -62,7 +68,7 @@ async function main() {
     const request = JSON.parse(readFileSync(requestPath, 'utf8'));
     const {
         gameDir, repoRoot, instructions, readRoots, buildBudget, maxUsd, model,
-        systemPromptPath, sessionLogPath = null,
+        systemPromptPath, sessionLogPath = null, playtestBudget = 0,
     } = request;
 
     /*
@@ -132,6 +138,16 @@ async function main() {
                 output: `[${detected.target}, from ${detected.file}]\n${build.output ?? ''}`,
             };
         },
+
+        /*
+         * Prompt 57: the play-test loop. The game is found in the CHECKOUT
+         * (gameDir), and the script that plays it is QUOVEL's, so it runs from
+         * repoRoot -- the same split as run_build above.
+         */
+        runPlaytest: ({ attempt, budget }) => runPlaytest({
+            root: gameDir, repoRoot, attempt, budget,
+        }),
+        playtestBudget,
 
         art: null,
     });

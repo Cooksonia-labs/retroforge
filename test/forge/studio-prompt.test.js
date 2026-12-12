@@ -266,7 +266,13 @@ test('it tells the agent to verify, and how not to be fooled by a wrapper', () =
      */
     assert.match(FLAT, /\*\*You have no shell\.\*\*/);
     assert.match(FLAT, /cannot run the test suite at all/);
-    assert.match(FLAT, /`run_build` is the one thing you can execute/);
+    assert.match(FLAT, /`run_build` is the one thing you can execute for a console project/);
+    /* Prompt 57: and the Godot half, as a LOOP with an honest verdict -- the
+     * prompt must say a failed last play-test means the milestone is not met,
+     * because that is the claim the pull request body checks it against. */
+    assert.match(FLAT, /`run_playtest` is the one thing you can execute for a Godot game/);
+    assert.match(FLAT, /Use it as a loop/);
+    assert.match(FLAT, /last play-test failed is \*\*not met\*\*/);
     assert.match(FLAT, /refuses legibly/);
     assert.match(FLAT, /Say what you did not verify, by name/);
     /*

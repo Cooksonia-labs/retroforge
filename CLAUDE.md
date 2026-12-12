@@ -870,6 +870,28 @@ child process inherits. Four rules that are not up for re-deciding:
 - **A child process gets `childEnv()`, never `process.env`.** Keep the token key only for a
   child that decrypts a connection itself.
 
+## The play-test loop (Prompt 57)
+
+**BELOW the first `---`, like the blocks above it, and for their reason.**
+Read **`docs/STUDIO.md`, "The play-test loop"** before touching
+`forge/playtest.js`, `toolchain/playtest-godot.sh` or `run_playtest`. Four rules:
+
+- **`run_playtest` is on the STUDIO set only**, beside `run_build`, and is
+  absent (not refusing) elsewhere -- the `record_note` rule. `runSdkQuery`
+  throws if a set names it with nothing to run it.
+- **Exit 2 means nothing was played** (no game, no self-test, no Docker) and
+  costs the agent nothing; exit 1 means played and failed. Keep the two apart.
+- **The exit code decides, the parse explains.** A zero exit with no
+  `quovel selftest: PASS` line is a failure.
+- **The import runs in the checkout**, so an untracked `.godot/` is build
+  output in `forge/git.js`. Do not add `*.import` or `*.uid` to that list:
+  Godot's guidance is to commit them.
+
+**Measured 2026-12-11** with the official 4.7.2 x86-64 binary and a stand-in
+for `docker run`: the real studio worker played `templates-godot/stealth`,
+failed with 8 failures after a scripted break, and passed after the fix.
+**Not run:** the script inside the real Godot image, and a live agent session.
+
 ## Railway: the site without builds (December 2026)
 
 **BELOW the first `---`, like the blocks above it, and for their reason.**

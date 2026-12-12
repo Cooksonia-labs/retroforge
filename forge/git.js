@@ -275,6 +275,17 @@ export const BUILD_ARTIFACT_PATTERNS = Object.freeze([
     /* The linked outputs, one per console. */
     /\.(elf|dol|gba|nds|z64|gen|bin|cue|iso|pbp)$/i,
     /^EBOOT\.PBP$/, /^1ST_READ\.BIN$/,
+    /*
+     * Prompt 57: Godot's import cache. run_playtest imports the project IN
+     * PLACE before it plays, exactly as run_build compiles in place, and the
+     * import writes hundreds of generated files under .godot/. A project that
+     * ignores it (Slack Water does) never shows them; one that does not would
+     * have had the whole cache in its pull request. At ANY depth, because the
+     * game can live in a folder of the checkout. *.import and *.uid are NOT
+     * here: Godot's own guidance is to commit those, so they are the
+     * project's call.
+     */
+    /(^|\/)\.godot\//,
 ]);
 
 /** Is this untracked path something a build produced rather than the user? */

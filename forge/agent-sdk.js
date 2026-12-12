@@ -128,6 +128,8 @@ export function toolSchemas(z, { describe = DESCRIBE_GAME } = {}) {
         /* No arguments: forge decides what and where to build, which is what
          * keeps one build entry point and one record of the output. */
         run_build: {},
+        /* No arguments either: forge finds the game in the checkout. */
+        run_playtest: {},
         record_note: {
             kind: z.enum(['decision', 'constant', 'hardware'])
                 .describe('decision, constant, or hardware.'),
@@ -252,6 +254,9 @@ export async function runSdkQuery({
     readRoots = [],
     runBuild,
     buildBudget,
+    /* Prompt 57: required exactly when `toolNames` offers run_playtest. */
+    runPlaytest = null,
+    playtestBudget = 0,
     maxUsd = DEFAULT_MAX_USD,
     model = null,
     toolTimeoutMs = DEFAULT_TOOL_TIMEOUT_MS,
@@ -270,6 +275,14 @@ export async function runSdkQuery({
     toolNames = TOOL_NAMES,
 }) {
     const z = zod?.z ?? zod;
+    /*
+     * A tool set that names run_playtest with nothing to run it would register
+     * a tool whose handler does not exist, and the failure would surface as a
+     * crash inside the SDK mid-session. Refused here, before anything is spent.
+     */
+    if (toolNames.includes('run_playtest') && typeof runPlaytest !== 'function') {
+        throw new Error('internal: run_playtest is in the tool set but no runPlaytest was given');
+    }
     const toolCalls = [];
     const recorded = [];
     const { handlers, state } = createTools({
@@ -295,6 +308,8 @@ export async function runSdkQuery({
         /* Only the studio pipeline asks for a note sink, and only then does
          * record_note exist. See createTools. */
         notes: toolNames.includes('record_note') ? (n) => recorded.push(n) : null,
+        runPlaytest: toolNames.includes('run_playtest') ? runPlaytest : null,
+        playtestBudget,
     });
 
     const schemas = toolSchemas(z, { describe });
@@ -371,6 +386,9 @@ export async function runSdkQuery({
          */
         notes: recorded,
         acceptanceMet: state.acceptanceMet,
+        /* Prompt 57: every play-test this session ran, in order. Always an
+         * array, for the same reason `notes` is. */
+        playtests: state.playtests,
         /*
          * THE TOOLS THIS SESSION ACTUALLY HAD, reported by the process that
          * registered them -- the same principle as `pipeline`, and for a
@@ -431,6 +449,8 @@ export function runClaudeViaSdk({
     repoRoot,
     readRoots = [],
     buildBudget,
+    /* Prompt 57: forwarded to the worker; only the studio worker reads it. */
+    playtestBudget = 0,
     target = null,
     env = process.env,
     timeoutMs = numberOr(env.FORGE_CLAUDE_TIMEOUT_MS, DEFAULT_CLAUDE_TIMEOUT_MS),
@@ -467,6 +487,7 @@ export function runClaudeViaSdk({
             instructions,
             readRoots,
             buildBudget,
+            playtestBudget,
             target,
             maxUsd,
             model,

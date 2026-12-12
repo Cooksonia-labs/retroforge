@@ -796,7 +796,8 @@ export function storyPlan(story, shape) {
             '',
             `**Acceptance:** missions/${file} exists and is listed in missions/campaign.json, `
             + 'and `godot --headless --path . --script res://tests/selftest.gd` passes -- which '
-            + 'proves every objective and guard route can be reached and the mission runs.',
+            + 'proves every objective and guard route can be reached and the mission runs. '
+            + '(In a studio session, `run_playtest` runs exactly this.)',
             '',
         );
     });

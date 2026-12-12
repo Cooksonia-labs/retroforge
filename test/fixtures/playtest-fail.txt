@@ -1,0 +1,43 @@
+check-godot-safety.py: OK -- templates-godot/stealth reaches nothing outside itself
+playtest-godot.sh: playing stealth in retroforge/toolchain-godot:dev
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+ERROR: Parse JSON failed. Error at line 0: Expected ']'
+   at: parse_string (core/io/json.cpp:629)
+   GDScript backtrace (most recent call first):
+       [0] _read_json (res://scripts/game.gd:155)
+       [1] _load_campaign (res://scripts/game.gd:142)
+       [2] _ready (res://scripts/game.gd:69)
+ERROR: res://missions/campaign.json is not a JSON object
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _read_json (res://scripts/game.gd:157)
+       [1] _load_campaign (res://scripts/game.gd:142)
+       [2] _ready (res://scripts/game.gd:69)
+quovel: ready
+SCRIPT ERROR: Out of bounds get index '-1' (on base: 'Array[Dictionary]')
+          at: choose_mission (res://scripts/game.gd:186)
+          GDScript backtrace (most recent call first):
+              [0] choose_mission (res://scripts/game.gd:186)
+              [1] _check_rules (res://tests/selftest.gd:165)
+              [2] _main (res://tests/selftest.gd:46)
+SCRIPT ERROR: Invalid call. Nonexistent function 'set_physics_process' in base 'Nil'.
+          at: _freeze (res://tests/selftest.gd:134)
+          GDScript backtrace (most recent call first):
+              [0] _freeze (res://tests/selftest.gd:134)
+              [1] _check_rules (res://tests/selftest.gd:169)
+              [2] _main (res://tests/selftest.gd:46)
+SCRIPT ERROR: Invalid access to property or key 'player_start' on a base object of type 'Nil'.
+          at: _check_rules (res://tests/selftest.gd:174)
+          GDScript backtrace (most recent call first):
+              [0] _check_rules (res://tests/selftest.gd:174)
+              [1] _physics (res://tests/selftest.gd:118)
+quovel selftest: FAIL -- the campaign lists at least one mission
+quovel selftest: FAIL -- choosing a mission shows its briefing
+quovel selftest: FAIL -- the mission spawns guards and lamps
+quovel selftest: FAIL -- engine error: core/io/json.cpp:629 Condition "error != Error::OK" is true. Returning: Variant() Parse JSON failed. Error at line 0: Expected ']'
+quovel selftest: FAIL -- engine error: core/variant/variant_utility.cpp:1023 res://missions/campaign.json is not a JSON object 
+quovel selftest: FAIL -- engine error: res://scripts/game.gd:186 Out of bounds get index '-1' (on base: 'Array[Dictionary]') 
+quovel selftest: FAIL -- engine error: res://tests/selftest.gd:134 Invalid call. Nonexistent function 'set_physics_process' in base 'Nil'. 
+quovel selftest: FAIL -- engine error: res://tests/selftest.gd:174 Invalid access to property or key 'player_start' on a base object of type 'Nil'. 
+playtest-godot.sh: PLAYTEST FAILED for stealth (exit 1)

@@ -23,6 +23,8 @@ a playable package. The source is always yours to read, edit and rebuild.
 - **Studio:** a browser IDE for a project in your own GitHub repository. It has an editor, a
   problems panel, build and save, and an agent that works on one milestone at a time and opens
   a pull request.
+- **An AI play-test loop for Godot games.** The studio agent plays the game it is changing,
+  reads what failed, fixes it and plays again. See [How the play-test loop works](#how-the-play-test-loop-works).
 - **A command-line client (`forge`) and an MCP server**, so a terminal or an AI coding agent can
   drive the same API.
 
@@ -33,6 +35,23 @@ template: 21 chapters, four acts, five choices and two endings. Ready-to-play de
 Windows, Mac and Linux (the prologue and the first three chapters, about 40 minutes) are on the
 repository's **[Releases](https://github.com/Cooksonia-labs/retroforge/releases)** page. They are unsigned, so the first launch needs one extra click; the
 README inside each download says how.
+
+## How the play-test loop works
+
+An AI can write a game that compiles and still does not work: a guard route that cannot be
+reached, a mission that cannot be finished. So the studio agent does not stop at "it builds".
+
+1. **The AI writes.** The agent changes the game: a mission file, a rule, a script.
+2. **The engine plays.** `run_playtest` runs the game's own self-test headless in Godot, in a
+   sandbox with no network. The self-test drives every rule and every mission to the end.
+3. **The AI reads and fixes.** The agent gets the failed checks and the engine errors, fixes
+   the first cause, and plays again, until the self-test passes or its 8 plays are spent.
+4. **A person reviews.** The pull request says how many plays ran and how the last one ended.
+   If the agent says "done" but its last play failed, the pull request says so in bold.
+
+The AI proposes changes; the engine and the self-test decide if they work. A pass proves the
+rules and the mission layouts, not how the game looks or feels, and the pull request says
+that too. Details: [docs/STUDIO.md](docs/STUDIO.md#the-play-test-loop-prompt-57).
 
 ## What is true and what is not
 

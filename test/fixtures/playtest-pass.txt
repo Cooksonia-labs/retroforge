@@ -1,0 +1,7 @@
+check-godot-safety.py: OK -- templates-godot/stealth reaches nothing outside itself
+playtest-godot.sh: playing stealth in retroforge/toolchain-godot:dev
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+quovel: ready
+quovel selftest: PASS (2 missions)
+playtest-godot.sh: PLAYTEST PASSED for stealth

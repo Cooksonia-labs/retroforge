@@ -235,6 +235,7 @@ The game prompt is unchanged; both paths keep one file each.
 | spend | $5 | $5 | **$14** | `FORGE_STUDIO_MAX_USD` |
 | wall clock | 30 min | 30 min | **90 min** | `FORGE_STUDIO_TIMEOUT_MS` |
 | builds | 4 | **0** | **6** | `FORGE_STUDIO_BUILDS` |
+| play-tests | — | — | **8** | `FORGE_STUDIO_PLAYTESTS` |
 | turns | uncapped | uncapped | uncapped | — |
 
 Derived, not picked. A measured reskin cost **$5.17 over 47 turns and died on
@@ -280,6 +281,45 @@ about hardware, which on a screen is indistinguishable from one that passed.
 
 Record a real measurement and every later pull request on that project quotes
 it, because it is a `hardware` note in the project memory like any other.
+
+## The play-test loop (Prompt 57)
+
+Story mode writes the same acceptance into every milestone: the game's own
+`tests/selftest.gd` passes. Until Prompt 57 the agent could not run it — it has
+no shell, and `run_build` detects a *console* toolchain, so on a Godot project
+it refused. Every mission was written blind.
+
+**`run_playtest`** closes that. It takes no arguments:
+
+1. `forge/playtest.js` finds the one Godot game in the checkout (the root, or up
+   to three folders down). None, or more than one, is refused by name and costs
+   nothing.
+2. `toolchain/playtest-godot.sh` scans the game with
+   `scripts/check-godot-safety.py`, then imports it and runs the self-test in
+   the Godot build box, under `toolchain/sandbox.sh` with no network. It
+   exports nothing, so a play is seconds.
+3. The agent gets a report that leads with the verdict, then the failed checks,
+   then the engine errors (usually the cause), then the raw output.
+
+The prompt tells the agent to use it as a loop — change, play, fix the first
+failure, play again — and that a milestone whose last play-test failed is **not
+met**. Each session gets 8 plays; a refusal does not count.
+
+**The pull request says how it went.** A `### Play-test` section reports how
+many plays ran and how the **last** one ended, since that is the one describing
+the branch. If the agent reports the acceptance met but its own last play-test
+failed, the section says so in bold. A session that ran no play-test (every
+console project) gets no section.
+
+**What a pass proves** is what the self-test checks: the rules, every mission's
+layout and reachability, and the endings. It proves nothing about how the game
+looks or feels, and the report and the pull request both say so. On a cinematic
+game with its cast not downloaded, people are grey stand-ins, and the report
+says that a pass does not prove the cast loads.
+
+The import writes Godot's cache into `.godot/` in the checkout. `forge/git.js`
+treats an untracked `.godot/` as build output, so it never reaches a pull
+request even in a repository that does not ignore it.
 
 ## Failure is recorded too
 

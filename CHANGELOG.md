@@ -2,6 +2,12 @@
 
 Three lines per prompt, newest first.
 
+## Prompt 57 — the play-test loop
+
+- **The studio agent can now play the game it is changing.** `run_playtest` finds the Godot game in the checkout and runs its own `tests/selftest.gd` headless through the new `toolchain/playtest-godot.sh` (safety scan, sandbox, no network, no export), then reports the failed checks and engine errors first. Story mode's acceptance line was "the self-test passes", and until now the agent had no tool that could run it: `run_build` refused every Godot project.
+- **The pull request says how it went.** A `### Play-test` section gives the number of plays and how the last one ended, and calls out in bold an agent that reports a milestone met after a failed last play. 8 plays per session (`FORGE_STUDIO_PLAYTESTS`); a refusal costs nothing.
+- **Verified on the real game:** the real studio worker, the real script and Godot 4.7.2 (a stand-in only for `docker run`) played `templates-godot/stealth`, failed it with 8 failures after a scripted break, and passed it after the fix; both outputs are now test fixtures. Found on the way: the import's ~150 progress lines pushed the failures off the tail, and an untracked `.godot/` import cache would have been committed into a user's pull request (`forge/git.js` now drops it).
+
 ## December 2026 — Railway, and the audit's fixes
 
 - **Ready for Railway, site only.** Railway gives a service no Docker, so it cannot build: `QUOVEL_BUILDS=off` makes every build route answer `501 not_configured` and greys out the home page's prompt; `railway.json` + `deploy/railway-start.sh` put `games/`, `state/`, `workspace/` and `dist/` on the one volume (and refuse to start without it); `GET /healthz` answers Railway's checker past the host guard. `docs/DEPLOY.md` §13 is the walkthrough; `test/server/railway.test.js` pins it.

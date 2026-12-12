@@ -24,7 +24,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync,
+    chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -60,12 +60,13 @@ function scratchProject() {
  * default -- so the negative control below silently ran the studio worker it
  * was written to exclude, and passed while proving nothing.
  */
-const run = ({ root, clone, script, defaultWorker = false }) => runClaudeViaSdk({
+const run = ({ root, clone, script, defaultWorker = false, playtestBudget = 0 }) => runClaudeViaSdk({
     cwd: clone,
     instructions: 'work on M1',
     repoRoot: root,
     readRoots: [],
     buildBudget: 4,
+    playtestBudget,
     systemPromptPath: SYSTEM_PROMPT_PATH,
     ...(defaultWorker ? {} : { workerPath: STUDIO_WORKER }),
     env: {
@@ -306,4 +307,111 @@ test('the agent is given no way to reach git', () => {
     const names = result.argv.join(' ');
     assert.ok(!/\bgit\b/.test(names), `a git-shaped tool was offered: ${names}`);
     assert.match(names, /record_note/, 'the studio allowlist should name record_note');
+});
+
+/* ---- Prompt 57: the play-test loop, through the real process ---- */
+
+/*
+ * A stand-in for toolchain/playtest-godot.sh inside the scratch repo root.
+ * runPlaytest runs the script from repoRoot, so this is the real seam: the
+ * worker spawns, the tool finds the game in the CHECKOUT, runs the script from
+ * QUOVEL's root, parses what it printed, and the reply carries the result.
+ * The stub leaves a marker, so a test can also prove it was NOT run.
+ */
+function stubPlaytest(root, { output, exitCode = 0 }) {
+    mkdirSync(join(root, 'toolchain'), { recursive: true });
+    const marker = join(root, 'playtest-ran');
+    const script = join(root, 'toolchain', 'playtest-godot.sh');
+    writeFileSync(script, `#!/bin/sh\ntouch '${marker}'\ncat <<'OUT'\n${output}\nOUT\nexit ${exitCode}\n`);
+    chmodSync(script, 0o755);
+    return marker;
+}
+
+function godotCheckout(clone) {
+    mkdirSync(join(clone, 'tests'), { recursive: true });
+    writeFileSync(join(clone, 'project.godot'), 'config_version=5\n');
+    writeFileSync(join(clone, 'tests', 'selftest.gd'), 'extends SceneTree\n');
+}
+
+test('run_playtest plays the game in the checkout and the reply carries the result', () => {
+    const { root, clone } = scratchProject();
+    godotCheckout(clone);
+    const marker = stubPlaytest(root, { output: 'quovel selftest: PASS (3 missions)' });
+    const result = run({
+        root,
+        clone,
+        playtestBudget: 4,
+        script: [
+            { tool: 'run_playtest', args: {} },
+            { tool: 'done', args: { description: PARAGRAPH, acceptance_met: true } },
+        ],
+    });
+
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.ok(existsSync(marker), 'the play-test script never ran');
+    assert.deepEqual(result.playtests, [{ passed: true, missions: 3, failures: 0, rel: '.' }]);
+    const call = result.toolCalls.find((c) => c.tool === 'run_playtest');
+    assert.equal(call.ok, true);
+    assert.match(call.detail, /play-test 1: PASSED/);
+});
+
+test('a failed play-test comes back as a failure with its count', () => {
+    const { root, clone } = scratchProject();
+    godotCheckout(clone);
+    stubPlaytest(root, {
+        output: 'quovel selftest: FAIL -- m02: guard Ines route point [9, 9] is on the same map as the player',
+        exitCode: 1,
+    });
+    const result = run({
+        root,
+        clone,
+        playtestBudget: 4,
+        script: [
+            { tool: 'run_playtest', args: {} },
+            { tool: 'done', args: { description: PARAGRAPH, acceptance_met: false } },
+        ],
+    });
+
+    assert.deepEqual(result.playtests, [{ passed: false, missions: null, failures: 1, rel: '.' }]);
+    assert.equal(result.acceptanceMet, false);
+});
+
+test('on a console checkout run_playtest refuses and the script is never started', () => {
+    /* scratchProject is a C project: no project.godot anywhere. */
+    const { root, clone } = scratchProject();
+    const marker = stubPlaytest(root, { output: 'quovel selftest: PASS (1 missions)' });
+    const result = run({
+        root,
+        clone,
+        playtestBudget: 4,
+        script: [
+            { tool: 'run_playtest', args: {} },
+            { tool: 'done', args: { description: PARAGRAPH, acceptance_met: true } },
+        ],
+    });
+
+    assert.equal(existsSync(marker), false, 'nothing should have been played');
+    assert.deepEqual(result.playtests, []);
+    assert.equal(result.toolCalls.find((c) => c.tool === 'run_playtest').ok, false);
+});
+
+test('the negative control: the GAME worker cannot even be ASKED to play-test', () => {
+    /* The same fingerprint as record_note's control above: the fake SDK
+     * refuses a tool forge never registered, so the request fails at the
+     * server -- and the stub proves nothing was played on the way. */
+    const { root, clone } = scratchProject();
+    godotCheckout(clone);
+    const marker = stubPlaytest(root, { output: 'quovel selftest: PASS (1 missions)' });
+    assert.throws(() => run({
+        root,
+        clone,
+        defaultWorker: true,
+        playtestBudget: 4,
+        script: [{ tool: 'run_playtest', args: {} }],
+    }), (error) => {
+        assert.match(error.message, /run_playtest/);
+        assert.match(error.message, /did not register/);
+        return true;
+    });
+    assert.equal(existsSync(marker), false);
 });

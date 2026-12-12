@@ -233,11 +233,20 @@ export function createTools({
      * detect. forge/studio-worker.js is the only caller that passes one.
      */
     notes = null,
+    /*
+     * Prompt 57: plays a Godot game headless and reports what failed -- see
+     * forge/playtest.js. Absent means run_playtest is NOT IN THE SET, the same
+     * rule as `notes`: only the studio pipeline can play a game, and a tool
+     * offered where nothing could run it would be a promise nothing keeps.
+     * Called with `{attempt, budget}` so the report can count.
+     */
+    runPlaytest = null,
+    playtestBudget = 0,
 }) {
     /* What the agent has actually done, so the runner can tell a session that
      * finished from one that stopped talking. */
     const state = { builds: 0, lastBuildOk: false, done: false, description: null,
-        writes: 0, art: [], acceptanceMet: null, notes: 0 };
+        writes: 0, art: [], acceptanceMet: null, notes: 0, playtests: [] };
 
     const note = (tool, detail, succeeded) => {
         record({ tool, detail, ok: succeeded });
@@ -475,6 +484,43 @@ export function createTools({
         });
     }
 
+    if (runPlaytest) {
+        handlers.run_playtest = guarded('run_playtest', () => {
+            const played = state.playtests.length;
+            if (played >= playtestBudget) {
+                note('run_playtest', `refused: budget of ${playtestBudget} spent`, false);
+                return fail(
+                    `You have used all ${playtestBudget} play-tests for this session. Fix what `
+                    + 'you can from the failures you already have, then call done with an '
+                    + 'honest verdict -- a milestone whose last play-test failed is not met.',
+                );
+            }
+            const result = runPlaytest({ attempt: played + 1, budget: playtestBudget });
+            if (!result.ran) {
+                /*
+                 * Nothing was played, so nothing is spent: the agent learned
+                 * nothing about its game. Recorded, so the log shows the
+                 * refusal rather than a tool that seemed never to be called.
+                 */
+                note('run_playtest', 'refused: nothing to play', false);
+                return fail(result.output);
+            }
+            /* Kept for the pull request: a reviewer is told how many times the
+             * game was played and how the LAST play ended, which is the one
+             * that describes the code being merged. */
+            state.playtests.push({
+                passed: result.passed,
+                missions: result.missions,
+                failures: result.failures.length,
+                rel: result.rel,
+            });
+            note('run_playtest',
+                `play-test ${played + 1}: ${result.passed ? 'PASSED' : `FAILED (${result.failures.length})`}`,
+                result.passed);
+            return ok(result.output);
+        });
+    }
+
     return { handlers, state };
 }
 
@@ -496,9 +542,13 @@ export const TOOL_NAMES = [
  * position matters only for how the list reads -- record_note belongs beside
  * done, because both are things the agent does at the end.
  */
-export const STUDIO_TOOL_NAMES = TOOL_NAMES.flatMap(
-    (name) => (name === 'done' ? ['record_note', name] : [name]),
-);
+export const STUDIO_TOOL_NAMES = TOOL_NAMES.flatMap((name) => {
+    if (name === 'done') return ['record_note', name];
+    /* Prompt 57: playing sits beside building -- both are how the agent
+     * checks its work before it says it is finished. */
+    if (name === 'run_build') return [name, 'run_playtest'];
+    return [name];
+});
 
 export const TOOL_DESCRIPTIONS = {
     read_file:
@@ -523,6 +573,13 @@ export const TOOL_DESCRIPTIONS = {
         'Compile the game in the toolchain container and return the compiler output. Use this '
         + 'to check your work before finishing. The number of builds per session is limited, so '
         + 'do not call it after every small edit.',
+    run_playtest:
+        'Play the Godot game in this checkout headless with its own self-test '
+        + '(tests/selftest.gd), which drives every rule and every mission, and return what '
+        + 'failed. No arguments. Use it after a change and again after each fix, until it '
+        + 'passes: a story milestone\'s acceptance is this test passing. It refuses, without '
+        + 'counting, when there is no Godot game here. The number per session is limited. A '
+        + 'pass proves the rules and layouts, not how the game looks or feels.',
     done:
         'Finish the run. Pass `description`: one paragraph of player-facing prose, three to six '
         + 'sentences, describing the game as it is now. This writes description.md and ends the '

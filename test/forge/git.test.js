@@ -365,11 +365,15 @@ test('the artefact rule matches output and not source', () => {
      * ROOT is where a build writes. A rule that matched `build` anywhere would
      * drop a legitimate directory. */
     for (const path of ['build/main.o', 'dist/x/boot.dol', 'game.elf', 'a/b/t.o',
-        'out.z64', 'EBOOT.PBP', 'x.map', 'disc.cue']) {
+        'out.z64', 'EBOOT.PBP', 'x.map', 'disc.cue',
+        /* Prompt 57: the import cache a play-test leaves, at the root and in a folder. */
+        '.godot/imported/colormap.png-1a2b.ctex', 'games/slack-water/.godot/uid_cache.bin']) {
         assert.equal(isBuildArtifact(path), true, path);
     }
     for (const path of ['source/main.c', 'Makefile', 'README.md', 'build.sh',
-        'scripts/build/run.sh', 'source/config.h', 'meta.xml', 'PLAN.md']) {
+        'scripts/build/run.sh', 'source/config.h', 'meta.xml', 'PLAN.md',
+        /* A Godot project's own files stay the project's business. */
+        'project.godot', 'assets/colormap.png.import', 'scripts/game.gd.uid', 'my.godot/x.gd']) {
         assert.equal(isBuildArtifact(path), false, path);
     }
 });

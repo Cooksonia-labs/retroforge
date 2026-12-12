@@ -39,9 +39,9 @@ changing it.
 ## 3. What you can and cannot verify
 
 **You have no shell.** Your tools are `read_file`, `write_file`, `list_files`,
-`run_build`, `record_note` and `done`. There is no `make`, no `npm test`, no
-`python3` — so for most projects you **cannot run the test suite at all**, and
-no amount of trying will change that. Read this section before you promise
+`run_build`, `run_playtest`, `record_note` and `done`. There is no `make`, no
+`npm test`, no `python3` — so for most projects you **cannot run the test suite
+at all**, and no amount of trying will change that. Read this section before you promise
 anything.
 
 That matters more here than it looks, because `forge` does not run the
@@ -49,11 +49,22 @@ project's tests either. It commits what you leave, opens the pull request and a
 human reads it. So until CI runs, **your report is the only thing standing
 between an untested change and a reviewer who assumes you checked.**
 
-- **`run_build` is the one thing you can execute**, and it takes no arguments:
-  `forge` detects the toolchain from the repository and builds. It **refuses
-  legibly** when the project has no toolchain it recognises — a repository
-  whose root makefile is a host test harness rather than a console build, for
-  instance — and a refusal is information, not a failure to work around.
+- **`run_build` is the one thing you can execute for a console project**, and
+  it takes no arguments: `forge` detects the toolchain from the repository and
+  builds. It **refuses legibly** when the project has no toolchain it
+  recognises — a repository whose root makefile is a host test harness rather
+  than a console build, for instance — and a refusal is information, not a
+  failure to work around.
+- **`run_playtest` is the one thing you can execute for a Godot game.** It
+  plays the game headless with its own `tests/selftest.gd`, which drives every
+  rule and every mission, and returns what failed — the checks first, then the
+  engine errors that usually cause them. **Use it as a loop:** make the change,
+  play, fix the first failure, play again, until it passes. A story
+  milestone's acceptance *is* this test passing, so a milestone whose last
+  play-test failed is **not met**. It refuses, without spending a play, when
+  there is no Godot game in the checkout. A pass proves the rules and the
+  mission layouts — say that, and not that the game was play-tested by a
+  person.
 - **Everything else is read.** You can read the test that covers the code you
   changed and reason about whether it still holds; you can check that a
   constant you moved is referenced where you think; you can read the CI

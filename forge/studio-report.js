@@ -59,6 +59,7 @@ export function milestonePullBody({
         '',
         oneLine(session.description ?? session.text ?? 'The session reported nothing.'),
         '',
+        ...playtestSection(session.playtests, acceptanceMet),
         '### Hardware',
         '',
         hardware.length > 0
@@ -86,6 +87,47 @@ export function milestonePullBody({
             + `log beside the clone]\n${log.slice(log.length - room)}`;
 
     return `${head}${fence}\n${kept}\n${fence}\n`;
+}
+
+/*
+ * Prompt 57: what the play-tests said, when the session ran any.
+ *
+ * ABSENT when none ran, unlike the hardware section, because most studio
+ * projects are console projects with nothing to play headless, and a section
+ * saying so on every one of them would be noise a reviewer learns to skip.
+ *
+ * THE LAST PLAY-TEST IS THE ONE THAT DESCRIBES THIS BRANCH -- the earlier ones
+ * describe code the agent then changed. So it leads, and a "met" verdict that
+ * it contradicts is called out in bold: the verdict is the agent's word, the
+ * play-test is a measurement, and when they disagree the reviewer must see it
+ * before merging.
+ */
+export function playtestSection(playtests, acceptanceMet) {
+    if (!Array.isArray(playtests) || playtests.length === 0) {
+        return [];
+    }
+    const last = playtests[playtests.length - 1];
+    const failedRuns = playtests.filter((p) => !p.passed).length;
+    const lines = [
+        '### Play-test',
+        '',
+        last.passed
+            ? `**The last play-test PASSED** (\`${last.rel}\``
+                + (last.missions !== null && last.missions !== undefined
+                    ? `, ${last.missions} mission(s)` : '')
+                + `), after ${playtests.length} run(s) this session`
+                + (failedRuns > 0 ? `, ${failedRuns} of them failing first.` : '.')
+            : `**The last play-test FAILED** with ${last.failures} failure(s) `
+                + `(\`${last.rel}\`, ${playtests.length} run(s) this session).`,
+    ];
+    if (!last.passed && acceptanceMet === true) {
+        lines.push('', '**The agent reports the acceptance met, but its own last play-test '
+            + 'failed.** Treat the verdict as unproven until the self-test passes.');
+    }
+    lines.push('', 'The play-test is the game\'s own headless self-test '
+        + '(`toolchain/playtest-godot.sh`): it proves the rules and the mission layouts, '
+        + 'not how the game looks or feels. Nobody has played this branch.', '');
+    return lines;
 }
 
 /** The project's hardware findings, for the pull request's own section. */
